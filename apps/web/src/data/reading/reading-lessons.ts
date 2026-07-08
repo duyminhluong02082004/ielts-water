@@ -1,0 +1,46 @@
+import {
+  kakapoQuestionNavigatorItems,
+  kakapoReadingDemo,
+} from "./kakapo-demo";
+
+import {
+  urbanFarmingNavigatorItems,
+  urbanFarmingReadingDemo,
+} from "./urban-farming-demo";
+
+import {
+  fullReadingTestDemo,
+  fullReadingTestNavigatorItems,
+} from "./full-reading-test-demo";
+
+export const readingLessonBundles = [
+  {
+    lesson: kakapoReadingDemo,
+    navigatorItems: kakapoQuestionNavigatorItems,
+  },
+  {
+    lesson: urbanFarmingReadingDemo,
+    navigatorItems: urbanFarmingNavigatorItems,
+  },
+  {
+    lesson: fullReadingTestDemo,
+    navigatorItems: fullReadingTestNavigatorItems,
+  },
+] as const;
+
+export type ReadingLessonBundle = (typeof readingLessonBundles)[number];
+
+export type ReadingLessonData = ReadingLessonBundle["lesson"];
+
+export type ReadingLessonNavigatorItems = ReadingLessonBundle["navigatorItems"];
+
+export function getReadingLessonById(testId: string) {
+  return (
+    readingLessonBundles.find((bundle) => bundle.lesson.testId === testId) ??
+    null
+  );
+}
+
+export function getAllReadingLessons() {
+  return readingLessonBundles;
+}

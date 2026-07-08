@@ -1,0 +1,901 @@
+"use client";
+
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
+import { useParams, useRouter } from "next/navigation";
+import { ExamTopBar } from "../../../../../components/reading-exam/ExamTopBar";
+import { getReadingLessonById } from "../../../../../data/reading/reading-lessons";
+import { PassagePanel } from "../../../../../components/reading-exam/PassagePanel";
+import { QuestionPanel } from "../../../../../components/reading-exam/QuestionPanel";
+import {
+  QuestionNavigator,
+  type QuestionNavigatorPassageGroup,
+} from "../../../../../components/reading-exam/QuestionNavigator";
+import { ReviewSummaryBar } from "../../../../../components/reading-exam/ReviewSummaryBar";
+import { AttemptHistoryPanel } from "../../../../../components/reading-exam/AttemptHistoryPanel";
+import {
+  getFullReadingScope,
+  resolveReadingScopeFromConfig,
+} from "../../../../../lib/reading-exam/readingScopeConfig";
+import type { LearningAttempt } from "../../../../../types/learning.types";
+import styles from "../../../../../styles/readingExam.module.css";
+import {
+  getReadingAccuracyPercent,
+  isFullReadingBandEligible,
+} from "../../../../../lib/reading-exam/scoring";
+import Link from "next/link";
+
+type QuestionNavigatorItem = {
+  id: number;
+  targetId: string;
+  highlightQuestionId?: number;
+};
+
+function getParamValue(param: string | string[] | undefined) {
+  if (Array.isArray(param)) {
+    return param[0] ?? "";
+  }
+
+  return param ?? "";
+}
+
+function formatSubmittedTime(submittedAt?: string) {
+  if (!submittedAt) return "Not submitted";
+
+  return new Intl.DateTimeFormat("vi-VN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(submittedAt));
+}
+
+function formatTimeSpent(seconds?: number) {
+  if (seconds === undefined) return "Unknown time";
+
+  const minutes = Math.floor(seconds / 60);
+  const remainingSeconds = seconds % 60;
+
+  if (minutes === 0) {
+    return `${remainingSeconds}s`;
+  }
+
+  return `${minutes}m ${remainingSeconds}s`;
+}
+
+function getCorrectAnswers(
+  questions: {
+    id: number;
+    correctAnswer: string;
+  }[],
+) {
+  return Object.fromEntries(
+    questions.map((question) => [question.id, question.correctAnswer]),
+  ) as Record<number, string>;
+}
+
+function getAttemptAnswers(attempt: LearningAttempt) {
+  return Object.fromEntries(
+    attempt.responses
+      .filter((response) => response.questionId !== undefined)
+      .map((response) => [response.questionId, response.userAnswer]),
+  ) as Record<number, string>;
+}
+
+function getQuestionPassageNumber(question: { passageNumber?: number }) {
+  return typeof question.passageNumber === "number"
+    ? question.passageNumber
+    : 1;
+}
+
+function getParagraphPassageNumber(
+  paragraph: {
+    id: string;
+    titleEn: string;
+    titleVi: string;
+    passageNumber?: number;
+  },
+  index: number,
+) {
+  if (typeof paragraph.passageNumber === "number") {
+    return paragraph.passageNumber;
+  }
+
+  const rawText = [paragraph.id, paragraph.titleEn, paragraph.titleVi]
+    .join(" ")
+    .toLowerCase();
+
+  const match =
+    rawText.match(/passage\s*[-_ ]?\s*(\d+)/i) ??
+    rawText.match(/(?:^|[^a-z0-9])p\s*[-_ ]?\s*(\d+)(?:$|[^a-z0-9])/i) ??
+    rawText.match(/bài\s*đọc\s*(\d+)/i) ??
+    rawText.match(/bai\s*doc\s*(\d+)/i);
+
+  if (match?.[1]) {
+    const parsed = Number(match[1]);
+
+    if (Number.isFinite(parsed)) {
+      return parsed;
+    }
+  }
+
+  return index + 1;
+}
+
+export default function AttemptReviewPage() {
+  const params = useParams();
+  const router = useRouter();
+  const testId = getParamValue(params.testId);
+  const attemptId = getParamValue(params.attemptId);
+
+
+  const readingLessonBundle = useMemo(() => {
+    if (!testId) return null;
+
+    return getReadingLessonById(testId);
+  }, [testId]);
+
+  const lesson = readingLessonBundle?.lesson ?? null;
+
+  const [attempt, setAttempt] = useState<LearningAttempt | null>(null);
+  const [submittedAttempts, setSubmittedAttempts] = useState<LearningAttempt[]>(
+    [],
+  );
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const [activeQuestionId, setActiveQuestionId] = useState<number | null>(null);
+  const [activeEvidence, setActiveEvidence] = useState<{
+  text: string;
+  questionId: number;
+  questionNumber: number;
+} | null>(null);
+  const [isAttemptHistoryVisible, setIsAttemptHistoryVisible] = useState(false);
+  const [isReviewSummaryVisible, setIsReviewSummaryVisible] = useState(true);
+  const [isNotesVisible, setIsNotesVisible] = useState(false);
+  const [attemptIndex, setAttemptIndex] = useState<number | null>(null);
+  const [attemptCount, setAttemptCount] = useState(0);
+  const [reviewPassageWidth, setReviewPassageWidth] = useState(54);
+  const [reviewTheme, setReviewTheme] = useState<"midnight" | "paper">(
+    "paper",
+  );
+  const [readingFontScale, setReadingFontScale] = useState(1);
+  const [showSavedHighlights, setShowSavedHighlights] = useState(true);
+
+
+  const attemptScopeConfig = attempt?.scopeConfig ?? null;
+
+const resolvedScope = useMemo(() => {
+  if (!lesson) return null;
+
+  if (attemptScopeConfig) {
+    return resolveReadingScopeFromConfig({
+      lesson,
+      scopeConfig: attemptScopeConfig,
+    });
+  }
+
+  return getFullReadingScope(lesson);
+}, [lesson, attemptScopeConfig]);
+
+const activeQuestions = resolvedScope?.visibleQuestions ?? [];
+const activeQuestionGroups = resolvedScope?.visibleQuestionGroups ?? [];
+const activeParagraphs = resolvedScope?.visibleParagraphs ?? [];
+const activeNavigatorItems = resolvedScope?.visibleNavigatorItems ?? [];
+const scopeLabel =
+  resolvedScope?.scopeConfig.scopeLabel ?? lesson?.subtitle ?? "";
+  
+const passageNumbersInScope = resolvedScope?.scopeConfig.passageNumbers ?? [];
+const passageNumbersSignature = passageNumbersInScope.join("|");
+const hasMultiplePassagesInScope = passageNumbersInScope.length > 1;
+
+const [requestedPassageNumber, setRequestedPassageNumber] = useState<
+  number | null
+>(null);
+
+const activeReviewPassageNumber = useMemo(() => {
+  const firstPassageNumber = passageNumbersInScope[0] ?? null;
+
+  if (
+    requestedPassageNumber &&
+    passageNumbersInScope.includes(requestedPassageNumber)
+  ) {
+    return requestedPassageNumber;
+  }
+
+  return firstPassageNumber;
+}, [passageNumbersSignature, requestedPassageNumber]);
+
+const activeReviewParagraphs = useMemo(() => {
+  if (!hasMultiplePassagesInScope || activeReviewPassageNumber === null) {
+    return activeParagraphs;
+  }
+
+  const filteredParagraphs = activeParagraphs.filter((paragraph, index) => {
+    return (
+      getParagraphPassageNumber(paragraph, index) === activeReviewPassageNumber
+    );
+  });
+
+  return filteredParagraphs.length > 0 ? filteredParagraphs : activeParagraphs;
+}, [
+  activeParagraphs,
+  activeReviewPassageNumber,
+  hasMultiplePassagesInScope,
+]);
+
+const navigatorPassageGroups = useMemo<QuestionNavigatorPassageGroup[]>(() => {
+  if (!hasMultiplePassagesInScope) return [];
+
+  return passageNumbersInScope
+    .map((passageNumber) => {
+      const questionIdsForPassage = new Set(
+        activeQuestions
+          .filter(
+            (question) => getQuestionPassageNumber(question) === passageNumber,
+          )
+          .map((question) => question.id),
+      );
+
+      const items = activeNavigatorItems.filter((item) =>
+        questionIdsForPassage.has(item.id),
+      );
+
+      return {
+        passageNumber,
+        label: `Passage ${passageNumber}`,
+        items,
+      };
+    })
+    .filter((group) => group.items.length > 0);
+}, [
+  activeNavigatorItems,
+  activeQuestions,
+  hasMultiplePassagesInScope,
+  passageNumbersSignature,
+]);
+
+
+  const answers = useMemo(() => {
+    if (!attempt) return {};
+
+    return getAttemptAnswers(attempt);
+  }, [attempt]);
+
+
+
+const correctAnswers = useMemo(() => {
+  return getCorrectAnswers(activeQuestions);
+}, [activeQuestions]);
+
+  const score = attempt?.score ?? 0;
+  // const maxScore = attempt?.maxScore ?? lesson?.questions.length ?? 0;
+  const maxScore = attempt?.maxScore ?? activeQuestions.length;
+  const hasAnnotations = Boolean(attempt?.annotations.length);
+
+  const canShowBandEstimate = isFullReadingBandEligible(maxScore);
+  const accuracyPercent = getReadingAccuracyPercent(score, maxScore);
+
+  const reviewThemeClass =
+    reviewTheme === "midnight" ? styles.attemptReviewDark : "";
+
+  const attemptStatusLabel =
+    attemptIndex !== null && attemptCount > 0
+      ? `Viewing Attempt ${attemptIndex} of ${attemptCount}`
+      : "Viewing attempt";
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      if (!testId || !attemptId) {
+        setAttempt(null);
+        setSubmittedAttempts([]);
+        setHasLoaded(true);
+        return;
+      }
+
+      const attemptsStorageKey = `ielts-water-reading-attempts-${testId}`;
+      const rawAttempts = window.localStorage.getItem(attemptsStorageKey);
+
+      if (!rawAttempts) {
+        setAttempt(null);
+        setSubmittedAttempts([]);
+        setHasLoaded(true);
+        return;
+      }
+
+      try {
+        const attempts = JSON.parse(rawAttempts) as LearningAttempt[];
+        const matchedAttempt =
+          attempts.find((item) => item.id === attemptId) ?? null;
+        const matchedIndex = attempts.findIndex(
+          (item) => item.id === attemptId,
+        );
+
+        setSubmittedAttempts(attempts);
+        setAttempt(matchedAttempt);
+        setAttemptIndex(
+          matchedIndex >= 0 ? attempts.length - matchedIndex : null,
+        );
+        setAttemptCount(attempts.length);
+      } catch {
+        setAttempt(null);
+        setSubmittedAttempts([]);
+        setAttemptIndex(null);
+        setAttemptCount(0);
+      }
+
+      setHasLoaded(true);
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [attemptId, testId]);
+
+  function scrollToElement(
+    elementId: string,
+    block: ScrollLogicalPosition = "start",
+  ) {
+    window.setTimeout(() => {
+      const target = document.getElementById(elementId);
+
+      if (!target) return;
+
+      target.scrollIntoView({
+        behavior: "smooth",
+        block,
+      });
+    }, 0);
+  }
+
+function handleToggleEvidence(evidence: string, questionId?: number) {
+  setActiveEvidence((current) => {
+    if (current?.text === evidence) {
+      return null;
+    }
+
+//     const matchedQuestion = lesson?.questions.find(
+//   (question) => question.id === questionId,
+// );
+
+    const matchedQuestion = activeQuestions.find(
+  (question) => question.id === questionId,
+);
+
+    return {
+      text: evidence,
+      questionId: matchedQuestion?.id ?? questionId ?? 0,
+      questionNumber: matchedQuestion?.questionNumber ?? questionId ?? 0,
+    };
+  });
+}
+
+  function handleHideEvidence() {
+    setActiveEvidence(null);
+  }
+
+ function handleJumpToQuestionFromSummary(questionId: number) {
+  const targetQuestion = activeQuestions.find(
+    (question) => question.id === questionId,
+  );
+
+  if (targetQuestion?.passageNumber) {
+    setRequestedPassageNumber(targetQuestion.passageNumber);
+  }
+
+  setActiveQuestionId(questionId);
+  scrollToElement(`question-${questionId}`, "center");
+}
+
+  function handleNavigatorJump(item: QuestionNavigatorItem) {
+    const questionId = item.highlightQuestionId ?? item.id;
+    const targetId =
+      item.highlightQuestionId !== undefined
+        ? `question-${item.highlightQuestionId}`
+        : item.targetId;
+
+    const targetQuestion = activeQuestions.find(
+      (question) => question.id === questionId,
+    );
+
+    if (targetQuestion?.passageNumber) {
+      setRequestedPassageNumber(targetQuestion.passageNumber);
+    }
+
+    setActiveQuestionId(questionId);
+    scrollToElement(targetId, "center");
+  }
+
+  function handleSelectReviewPassage(passageNumber: number) {
+    setRequestedPassageNumber(passageNumber);
+
+    const firstQuestionInPassage = activeQuestions.find(
+      (question) => getQuestionPassageNumber(question) === passageNumber,
+    );
+
+    if (firstQuestionInPassage) {
+      setActiveQuestionId(firstQuestionInPassage.id);
+    }
+  }
+
+  function handleShowAttemptHistory() {
+    setIsAttemptHistoryVisible(true);
+    scrollToElement("attempt-review-history");
+  }
+
+  function handleShowReviewSummary() {
+    setIsReviewSummaryVisible(true);
+    scrollToElement("attempt-review-summary");
+  }
+
+  function handleShowNotes() {
+    setIsNotesVisible(true);
+    scrollToElement("attempt-review-notes");
+  }
+
+  function handleToggleReviewTheme() {
+    setReviewTheme((current) =>
+      current === "midnight" ? "paper" : "midnight",
+    );
+  }
+
+  function handleDecreaseFontScale() {
+    setReadingFontScale((current) => Math.max(0.9, Number((current - 0.05).toFixed(2))));
+  }
+
+  function handleIncreaseFontScale() {
+    setReadingFontScale((current) => Math.min(1.25, Number((current + 0.05).toFixed(2))));
+  }
+
+  function handleReviewDividerMouseDown(
+    event: ReactMouseEvent<HTMLButtonElement>,
+  ) {
+    event.preventDefault();
+
+    function handleMouseMove(moveEvent: MouseEvent) {
+      const shell = document.getElementById("attempt-review-exam-shell");
+
+      if (!shell) return;
+
+      const rect = shell.getBoundingClientRect();
+      const rawPercent = ((moveEvent.clientX - rect.left) / rect.width) * 100;
+      const clampedPercent = Math.min(68, Math.max(38, rawPercent));
+
+      setReviewPassageWidth(clampedPercent);
+    }
+
+    function handleMouseUp() {
+      document.removeEventListener("mousemove", handleMouseMove);
+      document.removeEventListener("mouseup", handleMouseUp);
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    }
+
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+
+    document.addEventListener("mousemove", handleMouseMove);
+    document.addEventListener("mouseup", handleMouseUp);
+  }
+
+  if (!hasLoaded) {
+    return (
+      <main className={`${styles.attemptReviewPage} ${reviewThemeClass}`}>
+        <section className={styles.attemptReviewShell}>
+          <p className={styles.attemptReviewLoading}>Loading attempt...</p>
+        </section>
+      </main>
+    );
+  }
+
+  if (!lesson) {
+  return (
+    <main className={`${styles.attemptReviewPage} ${reviewThemeClass}`}>
+      <section className={styles.attemptReviewShell}>
+        <p className={styles.attemptReviewKicker}>Attempt Review</p>
+        <h1 className={styles.attemptReviewTitle}>Reading lesson not found</h1>
+        <p className={styles.attemptReviewSubtitle}>
+          This Reading lesson does not exist or has not been registered in the
+          reading lesson data source yet.
+        </p>
+      </section>
+    </main>
+  );
+}
+
+  if (!attempt) {
+    return (
+      <main className={`${styles.attemptReviewPage} ${reviewThemeClass}`}>
+        <section className={styles.attemptReviewShell}>
+          <p className={styles.attemptReviewKicker}>Attempt Review</p>
+          <h1 className={styles.attemptReviewTitle}>Attempt not found</h1>
+          <p className={styles.attemptReviewSubtitle}>
+            This attempt may have been removed from localStorage, or it belongs
+            to another browser/device.
+          </p>
+        </section>
+      </main>
+    );
+  }
+
+  const reviewSubtitle = (
+    <div className={styles.reviewTopbarSubtitleStack}>
+      <span>
+        Previous Attempt
+        {attemptIndex !== null && attemptCount > 0
+          ? ` · Attempt ${attemptIndex} of ${attemptCount}`
+          : ""}{" "}
+        · {scopeLabel}
+      </span>
+
+      <span className={styles.reviewTopbarSubtitleMuted}>
+        Submitted on {formatSubmittedTime(attempt.submittedAt)} · Time spent:{" "}
+        {formatTimeSpent(attempt.timeSpentSeconds)}
+      </span>
+    </div>
+  );
+
+  return (
+    <main className={`${styles.attemptReviewPage} ${reviewThemeClass}`}>
+      <ExamTopBar
+        title={lesson.title}
+        subtitle={reviewSubtitle}
+        timerText="Reviewing"
+        submitted={true}
+        attemptMode="EXAM"
+        onGoHome={() => router.push("/")}
+        onSubmit={() => {}}
+        onReset={() => router.push(`/reading/${testId}/start`)}
+        rightSlot={
+          <div className={styles.attemptReviewScoreCard}>
+            <span className={styles.attemptReviewScore}>
+              {score}/{maxScore}
+            </span>
+
+            <span className={styles.attemptReviewBand}>
+              {canShowBandEstimate
+                ? `Band estimate: ${attempt.bandEstimate ?? "N/A"}/9`
+                : `Practice accuracy: ${accuracyPercent}%`}
+            </span>
+          </div>
+        }
+      />
+
+      <div className={styles.attemptReviewActionBar}>
+        <div className={styles.attemptReviewActionLeft}>
+          <Link
+            href={`/reading/${testId}/start`}
+            className={styles.reviewToolToggleButton}
+            title="Practice this lesson again"
+          >
+            Practice again
+          </Link>
+        </div>
+
+        
+
+        <div className={styles.attemptReviewActionButtons}>
+          <button
+            type="button"
+            className={styles.reviewToolToggleButton}
+            onClick={handleToggleReviewTheme}
+            title={
+              reviewTheme === "midnight"
+                ? "Switch to paper mode"
+                : "Switch to midnight mode"
+            }
+            aria-label={
+              reviewTheme === "midnight"
+                ? "Switch to paper mode"
+                : "Switch to midnight mode"
+            }
+          >
+            <span aria-hidden>{reviewTheme === "midnight" ? "☀️" : "🌙"}</span>
+            <span className={styles.reviewToolButtonText}>
+              {reviewTheme === "midnight" ? "Paper" : "Midnight"}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className={styles.reviewToolToggleButton}
+            onClick={handleDecreaseFontScale}
+            title="Decrease text size"
+            aria-label="Decrease text size"
+          >
+            A−
+          </button>
+
+          <button
+            type="button"
+            className={styles.reviewToolToggleButton}
+            onClick={handleIncreaseFontScale}
+            title="Increase text size"
+            aria-label="Increase text size"
+          >
+            A+
+          </button>
+
+          <button
+            type="button"
+            className={styles.reviewToolToggleButton}
+            onClick={() =>
+              setIsAttemptHistoryVisible((current) => !current)
+            }
+            title={
+              isAttemptHistoryVisible
+                ? "Hide attempt history"
+                : "Show attempt history"
+            }
+            aria-label={
+              isAttemptHistoryVisible
+                ? "Hide attempt history"
+                : "Show attempt history"
+            }
+          >
+            <span aria-hidden>🕘</span>
+            <span className={styles.reviewToolButtonText}>
+              {isAttemptHistoryVisible ? "Hide history" : "History"}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className={styles.reviewToolToggleButton}
+            onClick={() => {
+              if (isReviewSummaryVisible) {
+                setIsReviewSummaryVisible(false);
+                return;
+              }
+
+              handleShowReviewSummary();
+            }}
+            title={
+              isReviewSummaryVisible
+                ? "Hide review summary"
+                : "Show review summary"
+            }
+            aria-label={
+              isReviewSummaryVisible
+                ? "Hide review summary"
+                : "Show review summary"
+            }
+          >
+            <span aria-hidden>📊</span>
+            <span className={styles.reviewToolButtonText}>
+              {isReviewSummaryVisible ? "Hide summary" : "Summary"}
+            </span>
+          </button>
+
+          {hasAnnotations ? (
+            <button
+              type="button"
+              className={styles.reviewToolToggleButton}
+              onClick={() => setShowSavedHighlights((current) => !current)}
+              title={
+                showSavedHighlights
+                  ? "Hide passage highlights and notes"
+                  : "Show passage highlights and notes"
+              }
+              aria-label={
+                showSavedHighlights
+                  ? "Hide passage highlights and notes"
+                  : "Show passage highlights and notes"
+              }
+            >
+              <span aria-hidden>🖍️</span>
+              <span className={styles.reviewToolButtonText}>
+                {showSavedHighlights ? "Hide marks" : "Marks"}
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={styles.reviewToolToggleButtonDisabled}
+              disabled
+              title="No saved highlights or notes"
+            >
+              🖍️ No marks
+            </button>
+          )}
+
+          
+
+          {/* {hasAnnotations ? (
+            <button
+              type="button"
+              className={styles.reviewToolToggleButton}
+              onClick={() => {
+                if (isNotesVisible) {
+                  setIsNotesVisible(false);
+                  return;
+                }
+
+                handleShowNotes();
+              }}
+              title={isNotesVisible ? "Hide notes panel" : "Show notes panel"}
+              aria-label={
+                isNotesVisible ? "Hide notes panel" : "Show notes panel"
+              }
+            >
+              <span aria-hidden>📝</span>
+              <span className={styles.reviewToolButtonText}>
+                {isNotesVisible ? "Hide notes" : "Notes"}
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={styles.reviewToolToggleButtonDisabled}
+              disabled
+              title="No saved notes"
+            >
+              📝 No notes
+            </button>
+          )} */}
+
+          {/* {activeEvidence && (
+            <button
+              type="button"
+              className={styles.hideEvidenceButton}
+              onClick={handleHideEvidence}
+              title="Hide active evidence"
+              aria-label="Hide active evidence"
+            >
+              <span aria-hidden>👁️</span> Hide evidence
+            </button>
+          )} */}
+        </div>
+      </div>
+
+      <section
+  id="attempt-review-exam-shell"
+  className={`${styles.attemptReviewExamShell} ${styles.readingFontScaleHost} ${styles.readingExamFontScaled}`}
+  style={
+    {
+      gridTemplateColumns: `${reviewPassageWidth}% 10px minmax(0, 1fr)`,
+      "--reading-font-scale": String(readingFontScale),
+      "--reading-body-font-size": `${18 * readingFontScale}px`,
+      "--reading-question-font-size": `${18 * readingFontScale}px`,
+      "--reading-question-title-font-size": `${34 * readingFontScale}px`,
+      "--reading-section-title-font-size": `${24 * readingFontScale}px`,
+      "--reading-input-font-size": `${17 * readingFontScale}px`,
+      "--reading-option-font-size": `${16 * readingFontScale}px`,
+    } as CSSProperties
+  }
+>
+        <div className={styles.attemptReviewPassageColumn}>
+          <PassagePanel
+            paragraphs={activeReviewParagraphs}
+            activeEvidence={activeEvidence}
+            readOnly
+            savedAnnotations={attempt.annotations}
+            showSavedAnnotations={showSavedHighlights}
+          />
+        </div>
+
+        <button
+          type="button"
+          className={styles.attemptReviewResizeDivider}
+          onMouseDown={handleReviewDividerMouseDown}
+          aria-label="Resize passage and question panels"
+        >
+          <span />
+        </button>
+
+        <div className={styles.attemptReviewQuestionColumn}>
+          {isAttemptHistoryVisible && (
+            <div id="attempt-review-history">
+              <AttemptHistoryPanel
+                attempts={submittedAttempts}
+                latestAttemptId={submittedAttempts[0]?.id}
+                currentAttemptId={attempt.id}
+                onClose={() => setIsAttemptHistoryVisible(false)}
+              />
+            </div>
+          )}
+
+          {isReviewSummaryVisible && (
+            <div id="attempt-review-summary">
+              <ReviewSummaryBar
+                questions={activeQuestions}
+                answers={answers}
+                onJumpToQuestion={handleJumpToQuestionFromSummary}
+                onClose={() => setIsReviewSummaryVisible(false)}
+              />
+            </div>
+          )}
+
+          {hasAnnotations && isNotesVisible && (
+            <section
+              id="attempt-review-notes"
+              className={styles.attemptNotesPanel}
+            >
+              <div className={styles.attemptNotesHeader}>
+                <div>
+                  <Link href="/" className={styles.attemptReviewBrand}>
+                    <span className={styles.attemptReviewBrandMark}>▰</span>
+                    <span>IELTS Water</span>
+                  </Link>
+                  <p className={styles.attemptReviewKicker}>
+                    Notes & Highlights
+                  </p>
+                  <h2 className={styles.attemptNotesTitle}>
+                    Saved from this attempt
+                  </h2>
+                </div>
+
+                <button
+                  type="button"
+                  className={styles.reviewToolCloseButton}
+                  onClick={() => setIsNotesVisible(false)}
+                  aria-label="Hide notes and highlights"
+                >
+                  ×
+                </button>
+              </div>
+
+              <div className={styles.attemptNotesList}>
+                {attempt.annotations.map((annotation) => (
+                  <article
+                    key={annotation.id}
+                    className={styles.attemptNoteItem}
+                  >
+                    <div className={styles.attemptNoteTopLine}>
+                      <span className={styles.attemptNoteType}>
+                        {annotation.type === "NOTE" ? "Note" : "Highlight"}
+                      </span>
+
+                      {annotation.color && (
+                        <span className={styles.attemptNoteColor}>
+                          {annotation.color}
+                        </span>
+                      )}
+                    </div>
+
+                    {annotation.selectedText && (
+                      <p className={styles.attemptNoteSelectedText}>
+                        “{annotation.selectedText}”
+                      </p>
+                    )}
+
+                    {annotation.noteText && (
+                      <p className={styles.attemptNoteBody}>
+                        {annotation.noteText}
+                      </p>
+                    )}
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <QuestionPanel
+            questions={activeQuestions}
+            questionGroups={activeQuestionGroups}
+            answers={answers}
+            submitted={true}
+            activeQuestionId={activeQuestionId}
+            activeEvidence={activeEvidence}
+            onAnswerChange={() => {}}
+            onToggleEvidence={handleToggleEvidence}
+            onJumpToQuestionFromSummary={handleJumpToQuestionFromSummary}
+          />
+        </div>
+      </section>
+
+      <QuestionNavigator
+  items={activeNavigatorItems}
+  passageGroups={navigatorPassageGroups}
+  activePassageNumber={activeReviewPassageNumber}
+  onSelectPassage={handleSelectReviewPassage}
+  answers={answers}
+  submitted
+  activeQuestionId={activeQuestionId}
+  correctAnswers={correctAnswers}
+  onJumpToQuestion={handleNavigatorJump}
+/>
+    </main>
+  );
+}

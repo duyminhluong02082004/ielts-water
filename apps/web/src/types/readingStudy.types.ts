@@ -1,0 +1,277 @@
+import type { ReadingQuestionType } from "./reading.types";
+
+export type LexiconLevel =
+  | "A1"
+  | "A2"
+  | "B1"
+  | "B2"
+  | "C1"
+  | "C2"
+  | "B2-C1"
+  | "C1-C2";
+
+export type LexiconEntryType =
+  | "word"
+  | "phrase"
+  | "collocation"
+  | "phrasal verb"
+  | "idiom"
+  | "compound adjective"
+  | "compound noun"
+  | "noun phrase"
+  | "verb phrase"
+  | "adjective phrase"
+  | "adverb phrase"
+  | "linking phrase"
+  | "academic phrase"
+  | "question phrase"
+  | "paraphrase"
+  | "trap language";
+
+export type LexiconSource =
+  | "PASSAGE_TEXT"
+  | "QUESTION_LANGUAGE"
+  | "ANSWER_CRITICAL"
+  | "ACADEMIC_TRANSFER"
+  | "TEACHER_CURATED"
+  | "CUSTOM";
+
+export type LearningPriority = "essential" | "core" | "deep" | "optional";
+
+export type TransferValue = "high" | "medium" | "low";
+
+export type SpoilerLevel =
+  | "SAFE_BEFORE_ATTEMPT"
+  | "POST_ATTEMPT_ONLY";
+
+export type LexiconExample = {
+  en: string;
+  vi: string;
+  focus?: string;
+};
+
+export type LexiconOccurrence = {
+  passageNumber: number;
+  paragraphId: string;
+  sentenceId?: string;
+  quote?: string;
+};
+
+export type LexiconWordFamily = {
+  noun?: string[];
+  verb?: string[];
+  adjective?: string[];
+  adverb?: string[];
+};
+
+export type LexiconEntry = {
+  id: string;
+
+  text: string;
+  normalizedText: string;
+
+  level?: LexiconLevel;
+  type: LexiconEntryType;
+
+  ipaUK?: string;
+  ipaUS?: string;
+
+  audioUK?: string;
+  audioUS?: string;
+
+  meaningVi: string;
+  simpleMeaningEn: string;
+  academicMeaningEn?: string;
+
+  contextMeaningEn?: string;
+  contextMeaningVi?: string;
+
+  collocations: string[];
+  synonyms: string[];
+  antonyms?: string[];
+
+  wordFamily?: LexiconWordFamily;
+
+  exampleBank: LexiconExample[];
+
+  originalSentence?: string;
+  occurrences: LexiconOccurrence[];
+
+  source: LexiconSource;
+  learningPriority: LearningPriority;
+  transferValue: TransferValue;
+
+  isAnswerCritical?: boolean;
+  isTechnicalOnly?: boolean;
+
+  relatedQuestionIds?: number[];
+  relatedQuestionTypes?: ReadingQuestionType[];
+  relatedBreakdownIds?: string[];
+
+  topicTags?: string[];
+  skillTags?: string[];
+  trapTags?: string[];
+
+  usageNote?: string;
+  commonMistakes?: string[];
+
+  spoilerLevel: SpoilerLevel;
+};
+
+export type PassageMapItemV2 = {
+  id: string;
+  passageNumber: number;
+  paragraphId: string;
+
+  titleEn: string;
+  titleVi: string;
+
+  mainIdeaEn: string;
+  mainIdeaVi: string;
+
+  writerMove?: string;
+  writerMoveVi?: string;
+
+  transitionToNext?: string;
+  transitionToNextVi?: string;
+
+  beginnerTip?: string;
+  beginnerTipVi?: string;
+
+  likelyQuestionTypes?: ReadingQuestionType[];
+  relatedQuestionIds?: number[];
+
+  spoilerLevel: SpoilerLevel;
+};
+
+export type SentenceBreakdownChunk = {
+  text: string;
+  meaningVi: string;
+  note?: string;
+};
+
+export type SentenceBreakdownV2 = {
+  id: string;
+
+  passageNumber: number;
+  paragraphId: string;
+  sentenceId?: string;
+
+  original: string;
+  simpleEnglish: string;
+  vietnamese: string;
+
+  chunks: SentenceBreakdownChunk[];
+
+  grammarSkeleton?: string;
+  readingFunction?: string;
+  readingFunctionVi?: string;
+
+  relatedQuestionIds?: number[];
+  relatedLexiconIds?: string[];
+
+  isEvidenceSentence?: boolean;
+  spoilerLevel: SpoilerLevel;
+};
+
+export type ReadingStudyData = {
+  passageMaps: PassageMapItemV2[];
+  sentenceBreakdowns: SentenceBreakdownV2[];
+  lexicon: LexiconEntry[];
+};
+
+export type StudyPackLevel = "essential" | "core" | "deep" | "custom";
+
+export type UserVocabPackSource =
+  | "study_mode"
+  | "post_attempt"
+  | "attempt_history"
+  | "manual_selection"
+  | "exit_popup";
+
+export type UserVocabPackStats = {
+  totalItems: number;
+  answerCriticalCount: number;
+  transferCount: number;
+  mistakeLinkedCount: number;
+  technicalOnlyCount: number;
+};
+
+export type UserVocabPack = {
+  id: string;
+
+  lessonId: string;
+  sourceAttemptId?: string;
+
+  title: string;
+  source: UserVocabPackSource;
+  packLevel: StudyPackLevel;
+
+  entryIds: string[];
+
+  createdAt: string;
+  updatedAt: string;
+
+  stats: UserVocabPackStats;
+};
+
+export type SavedLexiconStatus = "new" | "learning" | "known" | "hidden";
+
+export type SavedLexiconItem = {
+  entryId: string;
+  lessonId: string;
+
+  savedAt: string;
+  savedFromPackIds: string[];
+
+  status: SavedLexiconStatus;
+  difficulty: 1 | 2 | 3 | 4 | 5;
+
+  reviewCount: number;
+  correctCount: number;
+  wrongCount: number;
+
+  lastReviewedAt?: string;
+  nextReviewAt?: string;
+
+  userNote?: string;
+};
+
+export type VocabReviewMode =
+  | "quick_recall"
+  | "multiple_choice"
+  | "matching"
+  | "typing"
+  | "cloze";
+
+export type VocabReviewResult = "correct" | "wrong" | "forgot" | "easy";
+
+export type VocabReviewLog = {
+  id: string;
+
+  entryId: string;
+  lessonId: string;
+
+  mode: VocabReviewMode;
+  result: VocabReviewResult;
+
+  reviewedAt: string;
+  responseTimeMs?: number;
+};
+
+export type ResolvedReadingStudyScope = {
+  lessonId: string;
+  scopeId: string;
+  scopeLabel: string;
+
+  passageNumbers: number[];
+  questionIds: number[];
+
+  visibleLexiconEntries: LexiconEntry[];
+  visiblePassageMaps: PassageMapItemV2[];
+  visibleSentenceBreakdowns: SentenceBreakdownV2[];
+
+  mistakeLinkedLexiconEntries: LexiconEntry[];
+  answerCriticalLexiconEntries: LexiconEntry[];
+  recommendedLexiconEntries: LexiconEntry[];
+};

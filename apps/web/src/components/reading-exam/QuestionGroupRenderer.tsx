@@ -1,0 +1,1134 @@
+import type {
+  ReadingQuestion,
+  ReadingQuestionGroup,
+} from "../../types/reading.types";
+import styles from "../../styles/readingExam.module.css";
+import { MatchingHeadingsQuestion } from "./question-types/MatchingHeadingsQuestion";
+import { MatchingInformationQuestion } from "./question-types/MatchingInformationQuestion";
+import { MultipleChoiceQuestion } from "./question-types/MultipleChoiceQuestion";
+import { MultipleSelectionQuestion } from "./question-types/MultipleSelectionQuestion";
+import { TFNGQuestion } from "./question-types/TFNGQuestion";
+import { useState } from "react";
+
+type QuestionGroupRendererProps = {
+  group: ReadingQuestionGroup;
+  questions: ReadingQuestion[];
+  answers: Record<number, string>;
+  submitted: boolean;
+  activeQuestionId: number | null;
+activeEvidence: {
+  text: string;
+  questionId: number;
+  questionNumber: number;
+} | null;
+onToggleEvidence: (evidence: string, questionId?: number) => void;
+  onAnswerChange: (questionId: number, value: string) => void;
+
+};
+
+type LearningReviewData = {
+  questionFocus?: {
+    en?: string;
+    vi?: string;
+  };
+  reason?: {
+    en?: string;
+    vi?: string;
+  };
+  answerLogic?: {
+    label?: string;
+    explanation?: string;
+  };
+  readingTakeaway?: {
+    en?: string;
+    vi?: string;
+  };
+  keywordBridge?: {
+    questionSide: string;
+    passageSide: string;
+  }[];
+  trapInsight?: {
+    name?: string;
+    explanationEn?: string;
+    explanationVi?: string;
+  };
+  whatFooledYou?: {
+    en?: string;
+    vi?: string;
+  };
+};
+
+export function QuestionGroupRenderer({
+  group,
+  questions,
+  answers,
+  submitted,
+  activeQuestionId,
+  activeEvidence,
+  onAnswerChange,
+  onToggleEvidence,
+}: QuestionGroupRendererProps) {
+  const groupQuestions = group.questionIds
+    .map((questionId) => questions.find((question) => question.id === questionId))
+    .filter(Boolean) as ReadingQuestion[];
+
+  function getGroupOptions() {
+    return group.options ?? [];
+  }
+
+  const [openAnalysisIds, setOpenAnalysisIds] = useState<Record<number, boolean>>(
+  {},
+);
+
+
+
+
+
+function toggleAnalysis(questionId: number) {
+  setOpenAnalysisIds((current) => ({
+    ...current,
+    [questionId]: !current[questionId],
+  }));
+}
+
+function scrollToElementById(elementId: string, block: ScrollLogicalPosition = "center") {
+  window.setTimeout(() => {
+    const target = document.getElementById(elementId);
+
+    if (!target) {
+      console.warn("Cannot find scroll target:", elementId);
+      return;
+    }
+
+    target.scrollIntoView({
+      behavior: "smooth",
+      block,
+    });
+  }, 160);
+}
+
+function scrollToLearningReview(questionId: number) {
+  scrollToElementById(`learning-review-content-${questionId}`, "nearest");
+}
+
+function scrollToMoreAnalysis(questionId: number) {
+  scrollToElementById(`learning-analysis-content-${questionId}`, "nearest");
+}
+
+function scrollToQuestionAfterReview(questionId: number) {
+  window.setTimeout(() => {
+    const target =
+      document.getElementById(`question-${questionId}`) ??
+      document.querySelector(`[data-question-id="${questionId}"]`);
+
+    if (!target) {
+      console.warn("Cannot find question card:", questionId);
+      return;
+    }
+
+    target.scrollIntoView({
+      behavior: "smooth",
+      block: "center",
+    });
+
+    target.removeAttribute("data-return-focus");
+
+    window.setTimeout(() => {
+      target.setAttribute("data-return-focus", String(Date.now()));
+    }, 80);
+
+    window.setTimeout(() => {
+      target.removeAttribute("data-return-focus");
+    }, 2400);
+  }, 180);
+}
+
+function closeLearningReview(
+  questionId: number,
+  evidenceForSearch: string,
+  isEvidenceActive: boolean,
+) {
+  if (isEvidenceActive) {
+    onToggleEvidence(evidenceForSearch, questionId);
+  }
+
+  setOpenAnalysisIds((current) => ({
+    ...current,
+    [questionId]: false,
+  }));
+
+  scrollToQuestionAfterReview(questionId);
+}
+
+
+
+function getLearningReviewData(question: ReadingQuestion) {
+  return question as ReadingQuestion & {
+    learningReview?: LearningReviewData;
+  };
+}
+
+function getAnswerLogicLabel(question: ReadingQuestion) {
+  const correctAnswer = question.correctAnswer.trim().toUpperCase();
+
+  if (correctAnswer === "TRUE") {
+    return "TRUE = supported by the passage";
+  }
+
+  if (correctAnswer === "FALSE") {
+    return "FALSE = contradicted by the passage";
+  }
+
+  if (correctAnswer === "NOT GIVEN") {
+    return "NOT GIVEN = not confirmed or denied";
+  }
+
+  return `${question.correctAnswer} = correct answer`;
+}
+
+function getFallbackTakeaway(question: ReadingQuestion) {
+  const evidenceText = `${question.displayEvidence ?? ""} ${question.evidence ?? ""}`.toLowerCase();
+  const questionText = question.questionText.toLowerCase();
+
+  if (evidenceText.includes("only") || questionText.includes("other")) {
+    return "When the passage uses an absolute word like “only”, check whether the question adds another group or possibility.";
+  }
+
+  if (evidenceText.includes("however") || evidenceText.includes("but")) {
+    return "Contrast words such as “but” and “however” often change the direction of the answer.";
+  }
+
+  return "";
+}
+
+    const [openExplanationIds, setOpenExplanationIds] = useState<
+    Record<number, boolean>
+  >({});
+
+  function toggleExplanation(questionId: number) {
+    setOpenExplanationIds((current) => ({
+      ...current,
+      [questionId]: !current[questionId],
+    }));
+  }
+
+  function renderGroupHeader() {
+    return (
+      <>
+        <div className={styles.examSectionHeader}>
+          <h3>{group.title}</h3>
+          <p>{group.instruction}</p>
+        </div>
+
+        {group.answerRule && (
+          <div className={styles.tfngRuleBox}>
+            {group.answerRule.map((rule) => (
+              <div key={rule.label}>
+                <b>{rule.label}</b>
+                <span>{rule.meaning}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </>
+    );
+  }
+
+  function getFallbackKeywordBridge(question: ReadingQuestion) {
+  const evidenceText = `${question.displayEvidence ?? ""} ${question.evidence ?? ""}`.toLowerCase();
+  const questionText = question.questionText.toLowerCase();
+
+  const bridge: {
+    questionSide: string;
+    passageSide: string;
+  }[] = [];
+
+  if (questionText.includes("other") && evidenceText.includes("only")) {
+    bridge.push({
+      questionSide: "other",
+      passageSide: "only",
+    });
+  }
+
+  if (
+    questionText.includes("inability to fly") &&
+    evidenceText.includes("flightless")
+  ) {
+    bridge.push({
+      questionSide: "inability to fly",
+      passageSide: "flightless",
+    });
+  }
+
+  if (
+    questionText.includes("cannot fly") &&
+    evidenceText.includes("flightless")
+  ) {
+    bridge.push({
+      questionSide: "cannot fly",
+      passageSide: "flightless",
+    });
+  }
+
+  return bridge;
+}
+
+function getFallbackTrapInsight(question: ReadingQuestion) {
+  const evidenceText = `${question.displayEvidence ?? ""} ${question.evidence ?? ""}`.toLowerCase();
+  const questionText = question.questionText.toLowerCase();
+
+  if (evidenceText.includes("only") || questionText.includes("other")) {
+    return {
+      name: "Absolute-word trap",
+      explanationEn:
+        "Words like “only”, “all”, “never” and “always” can completely change the answer because they limit or exclude other possibilities.",
+      explanationVi:
+        "Những từ như “only”, “all”, “never”, “always” rất quan trọng vì chúng có thể loại trừ các khả năng khác và quyết định đáp án.",
+    };
+  }
+
+  if (evidenceText.includes("however") || evidenceText.includes("but")) {
+    return {
+      name: "Contrast trap",
+      explanationEn:
+        "Contrast words such as “but” and “however” often signal that the direction of the idea is changing.",
+      explanationVi:
+        "Các từ tương phản như “but” và “however” thường báo hiệu ý trong bài đang đổi hướng.",
+    };
+  }
+
+  return null;
+}
+
+function getFallbackWhatFooledYou(question: ReadingQuestion) {
+  const evidenceText = `${question.displayEvidence ?? ""} ${question.evidence ?? ""}`.toLowerCase();
+  const questionText = question.questionText.toLowerCase();
+
+  if (questionText.includes("other") && evidenceText.includes("only")) {
+    return {
+      en:
+        "You may have focused on the shared idea of being flightless and missed the word “only”. The key issue is not whether the kākāpō can fly, but whether other parrots share that feature.",
+      vi:
+        "Bạn có thể đã chú ý vào ý “không bay được” nhưng bỏ sót từ “only”. Vấn đề chính không phải kākāpō có bay được không, mà là có loài vẹt khác cũng có đặc điểm đó hay không.",
+    };
+  }
+
+  return null;
+}
+
+  function renderTextWithBlankTemplate(text: string) {
+    const parts = text.split(/(\{\{\d+\}\})/g);
+
+    return parts.map((part, index) => {
+      const match = part.match(/\{\{(\d+)\}\}/);
+
+      if (!match) {
+        return <span key={`${part}-${index}`}>{part}</span>;
+      }
+
+      const questionId = Number(match[1]);
+      const question = questions.find((item) => item.id === questionId);
+
+      if (!question) return null;
+
+      return (
+        <span key={`blank-${questionId}`} className={styles.inlineBlankWrap}>
+          <span className={styles.examQuestionNumber}>
+            {question.questionNumber}.
+          </span>
+
+          <input
+  className={styles.inlineTextInput}
+  value={answers[questionId] ?? ""}
+  disabled={submitted}
+  onChange={(event) => onAnswerChange(questionId, event.target.value)}
+/>
+        </span>
+      );
+    });
+  }
+
+function renderReviewBox(question: ReadingQuestion, userAnswer: string) {
+  const evidenceForDisplay = question.displayEvidence ?? question.evidence;
+  const evidenceForSearch = question.evidenceText ?? question.evidence;
+
+  const reviewData = question.learningReview;
+
+  const questionFocus =
+    reviewData?.questionFocus?.en ?? reviewData?.questionFocus?.vi ?? "";
+
+  const reasonEn = reviewData?.reason?.en ?? "";
+  const reasonVi = reviewData?.reason?.vi ?? "";
+
+  const answerLogicEn = reviewData?.answerLogic?.en ?? "";
+  const answerLogicVi = reviewData?.answerLogic?.vi ?? "";
+
+  const readingTakeawayEn = reviewData?.readingTakeaway?.en ?? "";
+  const readingTakeawayVi = reviewData?.readingTakeaway?.vi ?? "";
+
+  const keywordBridge = reviewData?.keywordBridge ?? [];
+  const trapInsight = reviewData?.trapInsight;
+  const whatFooledYou = reviewData?.whatFooledYou;
+  const optionCheck = reviewData?.optionCheck ?? [];
+
+  const hasMoreAnalysis =
+    keywordBridge.length > 0 ||
+    Boolean(
+      trapInsight?.name ||
+        trapInsight?.explanationEn ||
+        trapInsight?.explanationVi ||
+        trapInsight?.tipEn ||
+        trapInsight?.tipVi,
+    ) ||
+    Boolean(whatFooledYou?.en || whatFooledYou?.vi) ||
+    optionCheck.length > 0;
+
+  const trimmedAnswer = userAnswer.trim();
+  const isUnanswered = !trimmedAnswer;
+
+  const isCorrect =
+    trimmedAnswer.toLowerCase() === question.correctAnswer.trim().toLowerCase();
+
+  const statusLabel = isUnanswered ? "Blank" : isCorrect ? "Correct" : "Wrong";
+  const statusSymbol = isUnanswered ? "–" : isCorrect ? "✓" : "×";
+
+  const statusClass = isUnanswered
+    ? styles.questionReviewStatusBlank
+    : isCorrect
+      ? styles.questionReviewStatusCorrect
+      : styles.questionReviewStatusWrong;
+
+  const isEvidenceActive = activeEvidence?.text === evidenceForSearch;
+  const isAnalysisOpen = Boolean(openAnalysisIds[question.id]);
+
+  return (
+    <div className={styles.questionReviewCard}>
+      <div className={styles.questionReviewTop}>
+        <span className={`${styles.questionReviewStatus} ${statusClass}`}>
+          <span>{statusSymbol}</span>
+          {statusLabel}
+        </span>
+
+        <div className={styles.questionReviewAnswers}>
+          <span>
+            <b>Your answer</b>
+            <em>{trimmedAnswer || "—"}</em>
+          </span>
+
+          <span>
+            <b>Correct</b>
+            <em>{question.correctAnswer}</em>
+          </span>
+        </div>
+      </div>
+
+      <div className={styles.questionReviewActions}>
+  {evidenceForSearch && (
+    <button
+      type="button"
+      className={`${styles.showEvidenceButton} ${styles.questionReviewBubbleButton} ${
+        isEvidenceActive ? styles.showEvidenceButtonActive : ""
+      }`}
+onClick={() => {
+  onToggleEvidence(evidenceForSearch, question.id);
+
+  if (isEvidenceActive) {
+    scrollToQuestionAfterReview(question.id);
+  } else {
+    scrollToLearningReview(question.id);
+  }
+}}
+    >
+      <span className={styles.questionReviewButtonDot} />
+      {isEvidenceActive ? "Evidence shown" : "Show evidence"}
+    </button>
+  )}
+
+  {hasMoreAnalysis && (
+    <button
+      type="button"
+      className={`${styles.questionReviewSecondaryButton} ${styles.questionReviewBubbleButton} ${
+        isAnalysisOpen ? styles.questionReviewSecondaryButtonActive : ""
+      }`}
+      onClick={() => {
+  const nextIsOpen = !isAnalysisOpen;
+
+  setOpenAnalysisIds((current) => ({
+    ...current,
+    [question.id]: nextIsOpen,
+  }));
+
+  if (nextIsOpen) {
+    scrollToMoreAnalysis(question.id);
+  } else {
+    scrollToQuestionAfterReview(question.id);
+  }
+}}
+      aria-expanded={isAnalysisOpen}
+    >
+      <span className={styles.questionReviewButtonDot} />
+      {isAnalysisOpen ? "Analysis open" : "More analysis"}
+    </button>
+  )}
+
+  {(isEvidenceActive || isAnalysisOpen) && (
+    <button
+      type="button"
+      className={`${styles.questionReviewBubbleButton} ${styles.questionReviewCloseBubbleButton}`}
+      onClick={() =>
+        closeLearningReview(question.id, evidenceForSearch, isEvidenceActive)
+      }
+      aria-label="Close evidence and analysis"
+      title="Close evidence and analysis"
+    >
+      ×
+    </button>
+  )}
+</div>
+
+      {isEvidenceActive && (
+  <div
+    id={`learning-review-content-${question.id}`}
+    className={styles.learningReviewStack}
+  >
+          {evidenceForDisplay && (
+            <section
+              className={`${styles.learningReviewBlock} ${styles.learningReviewEvidenceBlock}`}
+            >
+              <span className={styles.learningReviewKicker}>Evidence</span>
+              <p>{evidenceForDisplay}</p>
+            </section>
+          )}
+
+          {questionFocus && (
+            <section
+  className={`${styles.learningReviewBlock} ${styles.learningReviewCoreBlock}`}
+>
+  <span className={styles.learningReviewKicker}>Question focus</span>
+  <p>{questionFocus}</p>
+</section>
+          )}
+
+          {(reasonEn || reasonVi) && (
+            <section
+  className={`${styles.learningReviewBlock} ${styles.learningReviewCoreBlock}`}
+>
+              <span className={styles.learningReviewKicker}>Reason</span>
+              {reasonEn && <p>{reasonEn}</p>}
+              {reasonVi && <p>{reasonVi}</p>}
+            </section>
+          )}
+
+          {(answerLogicEn || answerLogicVi) && (
+            <section
+  className={`${styles.learningReviewBlock} ${styles.learningReviewCoreBlock}`}
+>
+              <span className={styles.learningReviewKicker}>Answer logic</span>
+              {answerLogicEn && <p>{answerLogicEn}</p>}
+              {answerLogicVi && <p>{answerLogicVi}</p>}
+            </section>
+          )}
+
+          {(readingTakeawayEn || readingTakeawayVi) && (
+            <section className={styles.learningReviewTakeaway}>
+              <span className={styles.learningReviewKicker}>
+                Reading takeaway
+              </span>
+              {readingTakeawayEn && <p>{readingTakeawayEn}</p>}
+              {readingTakeawayVi && <p>{readingTakeawayVi}</p>}
+            </section>
+          )}
+        </div>
+      )}
+
+      {isAnalysisOpen && hasMoreAnalysis && (
+<div
+    id={`learning-analysis-content-${question.id}`}
+    className={styles.learningReviewMore}
+  >
+          {keywordBridge.length > 0 && (
+            <section
+  className={`${styles.learningReviewBlock} ${styles.learningReviewCoreBlock}`}
+>
+              <span className={styles.learningReviewKicker}>
+                Question ↔ Passage
+              </span>
+
+              <div className={styles.keywordBridgeList}>
+                {keywordBridge.map((item, index) => (
+                  <div
+                    key={`${item.questionSide}-${item.passageSide}-${index}`}
+                  >
+                    <span>{item.questionSide}</span>
+                    <b>→</b>
+                    <span>{item.passageSide}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {(trapInsight?.name ||
+            trapInsight?.explanationEn ||
+            trapInsight?.explanationVi ||
+            trapInsight?.tipEn ||
+            trapInsight?.tipVi) && (
+            <section
+  className={`${styles.learningReviewBlock} ${styles.learningReviewCoreBlock}`}
+>
+              <span className={styles.learningReviewKicker}>Trap insight</span>
+
+              {trapInsight.name && <strong>{trapInsight.name}</strong>}
+              {trapInsight.explanationEn && <p>{trapInsight.explanationEn}</p>}
+              {trapInsight.explanationVi && <p>{trapInsight.explanationVi}</p>}
+              {trapInsight.tipEn && <p>{trapInsight.tipEn}</p>}
+              {trapInsight.tipVi && <p>{trapInsight.tipVi}</p>}
+            </section>
+          )}
+
+          {(whatFooledYou?.en || whatFooledYou?.vi) && (
+            <section
+  className={`${styles.learningReviewBlock} ${styles.learningReviewCoreBlock}`}
+>
+              <span className={styles.learningReviewKicker}>
+                What may have fooled you?
+              </span>
+
+              {whatFooledYou.en && <p>{whatFooledYou.en}</p>}
+              {whatFooledYou.vi && <p>{whatFooledYou.vi}</p>}
+            </section>
+          )}
+
+          {optionCheck.length > 0 && (
+            <section
+  className={`${styles.learningReviewBlock} ${styles.learningReviewCoreBlock}`}
+>
+              <span className={styles.learningReviewKicker}>Option check</span>
+
+              <div className={styles.optionCheckList}>
+                {optionCheck.map((item) => (
+                  <div key={item.option} className={styles.optionCheckItem}>
+                    <strong>{item.option}</strong>
+
+                    {item.whyTempting && (
+                      <p>
+                        <b>Why it may look tempting:</b> {item.whyTempting}
+                      </p>
+                    )}
+
+                    <p>
+                      <b>Why it is not the best answer:</b> {item.whyNotBest}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+  function getQuestionCardClass(
+    question: ReadingQuestion,
+    baseClass = styles.questionCard,
+  ) {
+    const userAnswer = answers[question.id] ?? "";
+    const isCorrect =
+      userAnswer.trim().toLowerCase() ===
+      question.correctAnswer.trim().toLowerCase();
+
+    let cardClass = baseClass;
+
+    if (submitted) {
+      cardClass += isCorrect
+        ? ` ${styles.questionCardCorrect}`
+        : ` ${styles.questionCardWrong}`;
+    }
+
+    if (activeQuestionId === question.id) {
+      cardClass += ` ${styles.questionCardActive}`;
+    }
+
+    return cardClass;
+  }
+
+  function renderCompletionQuestion(question: ReadingQuestion) {
+    const userAnswer = answers[question.id] ?? "";
+
+    return (
+      <article
+        key={question.id}
+        
+        id={`question-${question.id}`}
+        data-question-id={question.id}
+        className={getQuestionCardClass(question)}
+      >
+        <div className={styles.noteCompletionLine}>
+          <span className={styles.examQuestionNumber}>
+            {question.questionNumber}.
+          </span>
+
+          <span>{question.questionText.replace("____.", "")}</span>
+
+          <input
+            className={styles.inlineTextInput}
+            value={userAnswer}
+            disabled={submitted}
+            onChange={(event) =>
+                onAnswerChange(question.id, event.target.value)
+            }
+            />
+        </div>
+
+        {submitted && renderReviewBox(question, userAnswer)}
+      </article>
+    );
+  }
+
+  function renderTFNGLikeGroup() {
+    return (
+      <section id={group.targetId} className={styles.examQuestionBlock}>
+        {renderGroupHeader()}
+
+        <div className={styles.questionList}>
+          {groupQuestions.map((question) => (
+            <div
+              key={question.id}
+              id={`question-${question.id}`}
+              data-question-id={question.id}
+              className={
+                activeQuestionId === question.id
+                  ? styles.questionCardActivePlain
+                  : undefined
+              }
+            >
+              <TFNGQuestion
+                id={question.questionNumber}
+                text={question.questionText}
+                value={answers[question.id] ?? ""}
+                options={question.options ?? []}
+                disabled={submitted}
+                onChange={(value) => onAnswerChange(question.id, value)}
+                />
+
+              {submitted &&
+                renderReviewBox(question, answers[question.id] ?? "")}
+            </div>
+          ))}
+        </div>
+      </section>
+    );
+  }
+
+  function renderCompletionGroup() {
+    return (
+      <section id={group.targetId} className={styles.examQuestionBlock}>
+        {renderGroupHeader()}
+
+        <div className={styles.questionList}>
+          {groupQuestions.map(renderCompletionQuestion)}
+        </div>
+      </section>
+    );
+  }
+
+  function renderMultipleChoiceGroup() {
+    return (
+      <section id={group.targetId} className={styles.examQuestionBlock}>
+        {renderGroupHeader()}
+
+        <div className={styles.questionList}>
+          {groupQuestions.map((question) => {
+            const userAnswer = answers[question.id] ?? "";
+
+            return (
+              <div
+  key={question.id}
+  id={`question-${question.id}`}
+  data-question-id={question.id}
+  className={getQuestionCardClass(question, "")}
+>
+                <MultipleChoiceQuestion
+  id={question.questionNumber}
+  text={question.questionText}
+  options={question.options ?? []}
+  value={userAnswer}
+  disabled={submitted}
+  onChange={(value) => onAnswerChange(question.id, value)}
+/>
+
+                {submitted && renderReviewBox(question, userAnswer)}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    );
+  }
+
+  function renderSummaryCompletionGroup() {
+    return (
+      <section id={group.targetId} className={styles.examQuestionBlock}>
+        {renderGroupHeader()}
+
+        <div className={styles.summaryBox}>
+          <p>
+            {group.summary?.textBefore}
+
+            {group.summary?.blanks.map((blank) => (
+              <span key={blank.questionId}>
+                {renderTextWithBlankTemplate(`{{${blank.questionId}}}`)}
+                {blank.textAfter}
+              </span>
+            ))}
+          </p>
+        </div>
+
+        {submitted && (
+          <div className={styles.questionList}>
+            {groupQuestions.map(renderCompletionQuestion)}
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  function renderTableCompletionGroup() {
+    return (
+      <section id={group.targetId} className={styles.examQuestionBlock}>
+        {renderGroupHeader()}
+
+        <div className={styles.tableCompletionWrap}>
+          <table className={styles.tableCompletion}>
+            <thead>
+              <tr>
+                {group.table?.columns.map((column) => (
+                  <th key={column}>{column}</th>
+                ))}
+              </tr>
+            </thead>
+
+            <tbody>
+              {group.table?.rows.map((row, rowIndex) => (
+                <tr key={`table-row-${rowIndex}`}>
+                  {row.cells.map((cell, cellIndex) => (
+                    <td key={`${rowIndex}-${cellIndex}`}>
+                      {renderTextWithBlankTemplate(cell)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {submitted && (
+          <div className={styles.questionList}>
+            {groupQuestions.map(renderCompletionQuestion)}
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  function renderMatchingHeadingsGroup() {
+    const headingItems =
+      group.items?.map((item) => ({
+        id: item.questionId,
+        paragraph: item.label,
+      })) ?? [];
+
+    return (
+      <div id={group.targetId}>
+        <MatchingHeadingsQuestion
+  title={group.title}
+  instruction={group.instruction}
+  headings={getGroupOptions()}
+  items={headingItems}
+  answers={answers}
+  disabled={submitted}
+  onAnswerChange={onAnswerChange}
+/>
+
+        {submitted && (
+          <div className={styles.questionList}>
+            {groupQuestions.map((question) => {
+              const userAnswer = answers[question.id] ?? "";
+
+              return (
+                <article
+                  key={question.id}
+                  id={`question-${question.id}`}
+                  data-question-id={question.id}
+                  className={getQuestionCardClass(question)}
+                >
+                  <div className={styles.noteCompletionLine}>
+                    <span className={styles.examQuestionNumber}>
+                      {question.questionNumber}.
+                    </span>
+
+                    <span>{question.questionText}</span>
+                  </div>
+
+                  {renderReviewBox(question, userAnswer)}
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  function handleMultipleSelectionToggle(value: string) {
+    const currentValues = group.questionIds
+      .map((questionId) => answers[questionId])
+      .filter(Boolean);
+
+    const isAlreadySelected = currentValues.includes(value);
+
+    let nextValues: string[];
+
+    if (isAlreadySelected) {
+      nextValues = currentValues.filter((item) => item !== value);
+    } else {
+      if (currentValues.length >= group.questionIds.length) return;
+      nextValues = [...currentValues, value];
+    }
+
+    group.questionIds.forEach((questionId, index) => {
+      onAnswerChange(questionId, nextValues[index] ?? "");
+    });
+  }
+
+  function renderMultipleSelectionGroup() {
+    const selectedValues = group.questionIds
+      .map((questionId) => answers[questionId])
+      .filter(Boolean);
+
+    return (
+      <div id={group.targetId}>
+        <MultipleSelectionQuestion
+  title={group.title}
+  instruction={group.instruction}
+  options={getGroupOptions()}
+  selectedValues={selectedValues}
+  maxChoices={group.questionIds.length}
+  questionIds={group.questionIds}
+  disabled={submitted}
+  onToggle={handleMultipleSelectionToggle}
+/>
+
+        {submitted && (
+          <div className={styles.questionList}>
+            {groupQuestions.map((question) => {
+              const userAnswer = answers[question.id] ?? "";
+
+              return (
+                <article
+                  key={question.id}
+                  id={`question-${question.id}`}
+                  data-question-id={question.id}
+                  className={getQuestionCardClass(question)}
+                >
+                  <div className={styles.noteCompletionLine}>
+                    <span className={styles.examQuestionNumber}>
+                      {question.questionNumber}.
+                    </span>
+
+                    <span>{question.questionText}</span>
+                  </div>
+
+                  {renderReviewBox(question, userAnswer)}
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  function renderMatchingInformationGroup() {
+    const matchingInfoItems =
+      group.items?.map((item) => ({
+        id: item.questionId,
+        text: item.label,
+      })) ?? [];
+
+    const paragraphLetters = getGroupOptions().map((option) => option.value);
+
+    return (
+      <div id={group.targetId}>
+        <MatchingInformationQuestion
+  title={group.title}
+  instruction={group.instruction}
+  paragraphLetters={paragraphLetters}
+  items={matchingInfoItems}
+  answers={answers}
+  disabled={submitted}
+  onAnswerChange={onAnswerChange}
+/>
+
+        {submitted && (
+          <div className={styles.questionList}>
+            {groupQuestions.map((question) => {
+              const userAnswer = answers[question.id] ?? "";
+
+              return (
+                <article
+                  key={question.id}
+                  id={`question-${question.id}`}
+                  data-question-id={question.id}
+                  className={getQuestionCardClass(question)}
+                >
+                  <div className={styles.noteCompletionLine}>
+                    <span className={styles.examQuestionNumber}>
+                      {question.questionNumber}.
+                    </span>
+
+                    <span>{question.questionText}</span>
+                  </div>
+
+                  {renderReviewBox(question, userAnswer)}
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  function renderFlowChartCompletionGroup() {
+  return (
+    <section id={group.targetId} className={styles.examQuestionBlock}>
+      {renderGroupHeader()}
+
+      <div className={styles.flowChartBox}>
+        {group.table?.rows.map((row, rowIndex) => (
+          <div key={`flow-row-${rowIndex}`} className={styles.flowChartStep}>
+            <div className={styles.flowChartStepNumber}>{rowIndex + 1}</div>
+
+            <div className={styles.flowChartStepContent}>
+              {row.cells.map((cell, cellIndex) => (
+                <p key={`${rowIndex}-${cellIndex}`}>
+                  {renderTextWithBlankTemplate(cell)}
+                </p>
+              ))}
+            </div>
+
+            {rowIndex < (group.table?.rows.length ?? 0) - 1 && (
+              <div className={styles.flowChartArrow}>↓</div>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {submitted && (
+        <div className={styles.questionList}>
+          {groupQuestions.map(renderCompletionQuestion)}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function renderDiagramLabelingGroup() {
+  return (
+    <section id={group.targetId} className={styles.examQuestionBlock}>
+      {renderGroupHeader()}
+
+      <div className={styles.diagramLabelBox}>
+        <div className={styles.diagramBirdCard}>
+          <div className={styles.diagramBirdEmoji}>🦜</div>
+          <p className={styles.diagramBirdTitle}>Kākāpō body diagram</p>
+          <p className={styles.diagramBirdHint}>
+            Demo diagram placeholder. Later this can be replaced by an uploaded
+            image from S3.
+          </p>
+        </div>
+
+        <div className={styles.diagramLabelList}>
+          {groupQuestions.map((question) => (
+            <label
+              key={question.id}
+              id={`question-${question.id}`}
+              data-question-id={question.id}
+              className={getQuestionCardClass(question, styles.diagramLabelItem)}
+            >
+              <span className={styles.examQuestionNumber}>
+                {question.questionNumber}.
+              </span>
+
+              <span>{question.questionText}</span>
+
+              <input
+  className={styles.inlineTextInput}
+  value={answers[question.id] ?? ""}
+  disabled={submitted}
+  onChange={(event) =>
+    onAnswerChange(question.id, event.target.value)
+  }
+/>
+            </label>
+          ))}
+        </div>
+      </div>
+
+      {submitted && (
+        <div className={styles.questionList}>
+          {groupQuestions.map(renderCompletionQuestion)}
+        </div>
+      )}
+    </section>
+  );
+}
+
+  switch (group.questionType) {
+    case "TRUE_FALSE_NOT_GIVEN":
+    case "YES_NO_NOT_GIVEN":
+      return renderTFNGLikeGroup();
+
+case "SENTENCE_COMPLETION":
+case "NOTE_COMPLETION":
+case "SHORT_ANSWER":
+  return renderCompletionGroup();
+
+    case "MULTIPLE_CHOICE":
+      return renderMultipleChoiceGroup();
+
+    case "SUMMARY_COMPLETION":
+      return renderSummaryCompletionGroup();
+
+case "TABLE_COMPLETION":
+  return renderTableCompletionGroup();
+
+case "FLOW_CHART_COMPLETION":
+  return renderFlowChartCompletionGroup();
+
+    case "MATCHING_HEADINGS":
+      return renderMatchingHeadingsGroup();
+
+    case "MULTIPLE_SELECTION":
+      return renderMultipleSelectionGroup();
+
+case "MATCHING_INFORMATION":
+case "MATCHING_FEATURES":
+case "MATCHING_SENTENCE_ENDINGS":
+  return renderMatchingInformationGroup();
+
+    case "DIAGRAM_LABELING":
+  return renderDiagramLabelingGroup();
+
+    default:
+      return (
+        <section id={group.targetId} className={styles.examQuestionBlock}>
+          {renderGroupHeader()}
+          <p>Unsupported question type: {group.questionType}</p>
+        </section>
+      );
+  }
+}

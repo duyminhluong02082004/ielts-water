@@ -1,0 +1,231 @@
+import type {
+  QuestionNavigatorItem,
+  ReadingLesson,
+  ReadingQuestion,
+  ReadingQuestionType,
+  RendererType,
+} from "../../types/reading.types";
+
+const fullTestQuestions: ReadingQuestion[] = Array.from(
+  { length: 40 },
+  (_, index) => {
+  const questionNumber = index + 1;
+
+  const passageNumber =
+    questionNumber <= 13 ? 1 : questionNumber <= 26 ? 2 : 3;
+
+  const questionType: ReadingQuestionType =
+    questionNumber <= 5
+      ? "MATCHING_HEADINGS"
+      : questionNumber <= 13
+        ? "TRUE_FALSE_NOT_GIVEN"
+        : questionNumber <= 20
+          ? "MATCHING_INFORMATION"
+          : questionNumber <= 26
+            ? "SENTENCE_COMPLETION"
+            : questionNumber <= 32
+              ? "MULTIPLE_CHOICE"
+              : "YES_NO_NOT_GIVEN";
+
+const rendererType: RendererType =
+  questionType === "SENTENCE_COMPLETION"
+    ? "TEXT_INPUT"
+      : questionType === "MULTIPLE_CHOICE"
+        ? "RADIO_GROUP"
+        : questionType === "MATCHING_HEADINGS" ||
+            questionType === "MATCHING_INFORMATION"
+          ? "MATCHING_SELECT"
+          : "SELECT";
+
+  const options =
+    questionType === "TRUE_FALSE_NOT_GIVEN"
+      ? ["TRUE", "FALSE", "NOT GIVEN"]
+      : questionType === "YES_NO_NOT_GIVEN"
+        ? ["YES", "NO", "NOT GIVEN"]
+        : questionType === "MULTIPLE_CHOICE"
+          ? ["A", "B", "C", "D"]
+          : questionType === "MATCHING_HEADINGS" ||
+              questionType === "MATCHING_INFORMATION"
+            ? ["A", "B", "C", "D", "E"]
+            : undefined;
+
+  const correctAnswer =
+    questionType === "TRUE_FALSE_NOT_GIVEN"
+      ? "TRUE"
+      : questionType === "YES_NO_NOT_GIVEN"
+        ? "YES"
+        : questionType === "MULTIPLE_CHOICE"
+          ? "A"
+            : questionType === "SENTENCE_COMPLETION"
+            ? "research"
+            : "A";
+
+  return {
+    id: questionNumber,
+    questionNumber,
+    passageNumber,
+    questionType,
+    rendererType,
+    questionText: `Demo question ${questionNumber}`,
+    options,
+    correctAnswer,
+    evidence: `full-p${passageNumber}`,
+    evidenceText: `This is the evidence sentence for question ${questionNumber}.`,
+    explanationVi: `Đây là giải thích mẫu cho câu ${questionNumber}.`,
+  };
+});
+
+export const fullReadingTestDemo = {
+  testId: "full-reading-test-demo",
+  title: "IELTS Reading Full Test Demo",
+  subtitle: "IELTS Reading · Full Test · 3 Passages",
+  examType: "IELTS",
+  skill: "READING",
+  status: "PUBLISHED",
+  estimatedTimeMinutes: 60,
+  difficulty: "Band 6.0-7.5",
+  topic: "Mixed Topics",
+  source: "Teacher-created Full Test Demo",
+
+  mediaLinks: {},
+
+  paragraphs: [
+    {
+      id: "full-p1",
+      passageNumber: 1,
+      titleEn: "Passage 1",
+      titleVi: "Bài đọc 1",
+      text:
+        "This is a short demo passage used to test the full IELTS Reading setup page. It represents Passage 1 in a three-passage reading test.",
+      quickMapVi: "Đây là Passage 1 dùng để test giao diện full test.",
+    },
+    {
+      id: "full-p2",
+      passageNumber: 2,
+      titleEn: "Passage 2",
+      titleVi: "Bài đọc 2",
+      text:
+        "This is a short demo passage used to test passage selection and question grouping. It represents Passage 2 in a full reading test.",
+      quickMapVi: "Đây là Passage 2 dùng để test chọn passage.",
+    },
+    {
+      id: "full-p3",
+      passageNumber: 3,
+      titleEn: "Passage 3",
+      titleVi: "Bài đọc 3",
+      text:
+        "This is a short demo passage used to test the Timed Test option. It represents Passage 3 and completes the 40-question full test structure.",
+      quickMapVi: "Đây là Passage 3 dùng để test Timed Test.",
+    },
+  ],
+
+  questions: fullTestQuestions,
+
+  questionGroups: [
+    {
+      id: "full-p1-q1-5",
+      passageNumber: 1,
+      title: "Questions 1–5",
+      questionType: "MATCHING_HEADINGS",
+      rendererType: "MATCHING_SELECT",
+      instruction: "Choose the correct heading.",
+      questionIds: [1, 2, 3, 4, 5],
+      targetId: "full-p1-q1-5",
+      shouldHighlightSingleQuestion: false,
+      options: ["A", "B", "C", "D", "E"].map((value) => ({
+        value,
+        label: value,
+      })),
+      items: [1, 2, 3, 4, 5].map((questionId) => ({
+        questionId,
+        label: `Question ${questionId}`,
+      })),
+    },
+    {
+      id: "full-p1-q6-13",
+      passageNumber: 1,
+      title: "Questions 6–13",
+      questionType: "TRUE_FALSE_NOT_GIVEN",
+      rendererType: "SELECT",
+      instruction: "Choose TRUE, FALSE or NOT GIVEN.",
+      questionIds: [6, 7, 8, 9, 10, 11, 12, 13],
+      targetId: "full-p1-q6-13",
+      shouldHighlightSingleQuestion: true,
+      options: ["TRUE", "FALSE", "NOT GIVEN"].map((value) => ({
+        value,
+        label: value,
+      })),
+    },
+    {
+      id: "full-p2-q14-20",
+      passageNumber: 2,
+      title: "Questions 14–20",
+      questionType: "MATCHING_INFORMATION",
+      rendererType: "MATCHING_SELECT",
+      instruction: "Match each question with the correct paragraph.",
+      questionIds: [14, 15, 16, 17, 18, 19, 20],
+      targetId: "full-p2-q14-20",
+      shouldHighlightSingleQuestion: false,
+      options: ["A", "B", "C", "D", "E"].map((value) => ({
+        value,
+        label: value,
+      })),
+      items: [14, 15, 16, 17, 18, 19, 20].map((questionId) => ({
+        questionId,
+        label: `Question ${questionId}`,
+      })),
+    },
+    {
+    id: "full-p2-q21-26",
+    passageNumber: 2,
+    title: "Questions 21–26",
+    questionType: "SENTENCE_COMPLETION",
+    rendererType: "TEXT_INPUT",
+    instruction: "Complete the sentences using words from the passage.",
+    questionIds: [21, 22, 23, 24, 25, 26],
+    targetId: "full-p2-q21-26",
+    shouldHighlightSingleQuestion: true,
+    },
+    {
+      id: "full-p3-q27-32",
+      passageNumber: 3,
+      title: "Questions 27–32",
+      questionType: "MULTIPLE_CHOICE",
+      rendererType: "RADIO_GROUP",
+      instruction: "Choose the correct answer.",
+      questionIds: [27, 28, 29, 30, 31, 32],
+      targetId: "full-p3-q27-32",
+      shouldHighlightSingleQuestion: true,
+      options: ["A", "B", "C", "D"].map((value) => ({
+        value,
+        label: value,
+      })),
+    },
+    {
+      id: "full-p3-q33-40",
+      passageNumber: 3,
+      title: "Questions 33–40",
+      questionType: "YES_NO_NOT_GIVEN",
+      rendererType: "SELECT",
+      instruction: "Choose YES, NO or NOT GIVEN.",
+      questionIds: [33, 34, 35, 36, 37, 38, 39, 40],
+      targetId: "full-p3-q33-40",
+      shouldHighlightSingleQuestion: true,
+      options: ["YES", "NO", "NOT GIVEN"].map((value) => ({
+        value,
+        label: value,
+      })),
+    },
+  ],
+
+  passageMap: [],
+  sentenceBreakdowns: [],
+  teacherKeywords: [],
+} satisfies ReadingLesson;
+
+export const fullReadingTestNavigatorItems: QuestionNavigatorItem[] =
+  fullReadingTestDemo.questions.map((question) => ({
+    id: question.id,
+    targetId: `question-${question.id}`,
+    highlightQuestionId: question.id,
+  }));
