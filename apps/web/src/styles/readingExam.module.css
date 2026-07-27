@@ -1,7 +1,5 @@
 .page {
-  height: 100vh;
   min-height: 100vh;
-  overflow: hidden;
   display: flex;
   flex-direction: column;
   background: #f8fafc;
@@ -80,7 +78,7 @@
 }
 
 .layout {
-  flex: 1 1 auto;
+  height: calc(100vh - 76px);
   min-height: 0;
   width: 100%;
   max-width: 100%;
@@ -380,6 +378,7 @@
 
   .layout {
     display: block;
+    height: auto;
     overflow: visible;
   }
 
@@ -3271,6 +3270,9 @@ input:disabled {
    ========================= */
 
 .examUtilityBar {
+  position: sticky;
+  top: 0;
+  z-index: 15;
   width: min(1500px, calc(100vw - 28px));
   margin: 10px auto 0;
   padding: 8px 10px;
