@@ -39,35 +39,9 @@
   max-width: 760px;
 }
 
-.statusRow {
-  display: flex;
-  gap: 7px;
-  flex-wrap: wrap;
-}
-
-.statusBadge {
-  border-radius: 999px;
-  padding: 5px 9px;
-  font-size: 11px;
-  font-weight: 900;
-  white-space: nowrap;
-}
-
-.statusReady {
-  border: 1px solid #bbf7d0;
-  background: #f0fdf4;
-  color: #166534;
-}
-
-.statusPending {
-  border: 1px solid #fed7aa;
-  background: #fff7ed;
-  color: #c2410c;
-}
-
 .stepGrid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 10px;
 }
 
@@ -114,33 +88,7 @@
   line-height: 1.5;
 }
 
-.actionRow {
-  display: flex;
-  gap: 7px;
-  flex-wrap: wrap;
-  align-items: center;
-}
-
-.actionButton,
-.actionLink {
-  border: 1px solid #cbd5e1;
-  border-radius: 999px;
-  background: #f8fafc;
-  color: #334155;
-  padding: 7px 10px;
-  font-size: 11px;
-  font-weight: 950;
-  cursor: pointer;
-  text-decoration: none;
-}
-
-.primaryActionLink {
-  border-color: #4f46e5;
-  background: #4f46e5;
-  color: #ffffff;
-}
-
-@media (max-width: 960px) {
+@media (max-width: 480px) {
   .stepGrid {
     grid-template-columns: 1fr;
   }
@@ -164,40 +112,445 @@
   border: 1px solid #c7d2fe;
   border-radius: 28px;
   background: rgba(255, 255, 255, 0.92);
-  padding: 22px;
+  padding: 20px 22px;
   box-shadow: 0 24px 60px rgba(15, 23, 42, 0.08);
 }
 
+.heroTop {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.heroKicker {
+  margin: 0 0 6px;
+  color: #4f46e5;
+  font-size: 12px;
+  font-weight: 950;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.heroTitle {
+  margin: 0;
+  color: #0f172a;
+  font-size: clamp(24px, 3.2vw, 34px);
+  line-height: 1.08;
+}
+
+.heroSubtitle {
+  margin: 8px 0 0;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.55;
+  max-width: 640px;
+}
+
+.heroChipRow {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.heroScopeChip {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  border-radius: 999px;
+  padding: 5px 9px;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+/* Compact toolbar: passage chips + reading controls + Practice CTA.
+   Sticks to the very top of the viewport on desktop, above the
+   workspace split, while staying thin. */
+.studyBar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(6px);
+  padding: 8px 10px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+}
+
+.studyBarPassageSection {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.studyBarLessonLabel {
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studyBarPassageChips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.studyBarPassageChip {
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  border-radius: 999px;
+  padding: 6px 11px;
+  font-size: 12px;
+  font-weight: 950;
+  cursor: pointer;
+}
+
+.studyBarPassageChipActive {
+  border-color: #4f46e5;
+  background: #eef2ff;
+  color: #3730a3;
+}
+
+.studyBarControls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.supportLevelControl {
+  display: flex;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.supportLevelButton {
+  border: 0;
+  background: #ffffff;
+  color: #334155;
+  padding: 7px 11px;
+  font-size: 11px;
+  font-weight: 950;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.supportLevelButton:not(:first-child) {
+  border-left: 1px solid #e2e8f0;
+}
+
+.supportLevelButtonActive {
+  background: #4f46e5;
+  color: #ffffff;
+}
+
+.fontSizeControl {
+  display: flex;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.fontSizeButton {
+  border: 0;
+  background: #ffffff;
+  color: #334155;
+  padding: 7px 11px;
+  font-size: 12px;
+  font-weight: 950;
+  cursor: pointer;
+}
+
+.fontSizeButton:not(:first-child) {
+  border-left: 1px solid #e2e8f0;
+}
+
+.fontSizeButton:disabled {
+  color: #cbd5e1;
+  cursor: not-allowed;
+}
+
+.themeToggleButton {
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  background: #ffffff;
+  padding: 7px 10px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.themeToggleButton:hover {
+  border-color: #c7d2fe;
+  background: #eef2ff;
+}
+
+.studyBarPracticeCta {
+  appearance: none;
+  font: inherit;
+  border: 1px solid #4f46e5;
+  border-radius: 999px;
+  background: #4f46e5;
+  color: #ffffff;
+  padding: 8px 14px;
+  font-size: 12px;
+  font-weight: 950;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.studyBarPracticeCta:hover {
+  background: #4338ca;
+}
+
+@media (max-width: 640px) {
+  .studyBarControls {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+/* Workspace: sticky split so the reading pane and Study Tools stay
+   independently scrollable and Study Tools never disappears. */
 .studyLayout {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(360px, 0.65fr);
+  grid-template-columns: minmax(0, 1.4fr) minmax(380px, 1fr);
   gap: 18px;
   align-items: start;
   min-width: 0;
+  position: sticky;
+  top: 60px;
 }
 
 .passageColumn {
   display: grid;
   gap: 14px;
   min-width: 0;
+  align-content: start;
+  max-height: calc(100vh - 72px);
+  overflow-y: auto;
+  padding-right: 4px;
+  padding-bottom: 8px;
+}
+
+.passageCard {
+  border: 1px solid #e2e8f0;
+  border-radius: 28px;
+  background: #ffffff;
+  padding: 22px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.06);
+}
+
+.paragraphHeaderRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.paragraphLabel {
+  margin: 0 0 5px;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.paragraphTitleEn {
+  margin: 0;
+  color: #0f172a;
+  font-size: 18px;
+}
+
+.paragraphTitleVi {
+  margin: 4px 0 0;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.quickMapBox {
+  margin-top: 10px;
+  border-radius: 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  padding: 11px;
+}
+
+.quickMapLabel {
+  color: #334155;
+  font-size: 12px;
+}
+
+.quickMapText {
+  margin: 4px 0 0;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* Full bilingual support block — a native <details> so it's collapsible
+   for free with no extra JS state, and stays visually compact/contained
+   rather than making the passage feel heavy. */
+.fullSupportDetails {
+  margin-top: 10px;
+  border-radius: 14px;
+  background: #f5f3ff;
+  border: 1px solid #ddd6fe;
+  padding: 9px 11px;
+}
+
+.fullSupportSummary {
+  cursor: pointer;
+  color: #5b21b6;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.fullSupportBody {
+  margin-top: 8px;
+  display: grid;
+  gap: 8px;
+}
+
+.fullSupportRow {
+  display: grid;
+  gap: 2px;
+}
+
+.fullSupportRowLabel {
+  color: #6d28d9;
+  font-size: 10px;
+  font-weight: 950;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.fullSupportTextEn {
+  margin: 0;
+  color: #334155;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.fullSupportTextVi {
+  margin: 0;
+  color: #64748b;
+  font-size: 12.5px;
+  font-style: italic;
+  line-height: 1.5;
+}
+
+/* Reading passage body text — the primary target of the A-/A+ font-scale
+   control, shared with Study Tools content via --study-font-scale. */
+.passageBodyText {
+  margin: 12px 0 0;
+  color: #1e293b;
+  font-size: calc(16px * var(--study-font-scale, 1));
+  line-height: 1.85;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .studyToolsAside {
-  position: sticky;
-  top: 18px;
   min-width: 0;
   border: 1px solid #c7d2fe;
   border-radius: 28px;
   background: #ffffff;
   padding: 16px;
   box-shadow: 0 24px 60px rgba(15, 23, 42, 0.08);
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 14px;
+  max-height: calc(100vh - 72px);
+  overflow: hidden;
+}
+
+.studyToolsHeader {
+  display: grid;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+/* Compact one-line header: title + paragraph chips share a row and wrap
+   together on narrow panels instead of stacking into a tall block. */
+.studyToolsHeaderRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.studyToolsTitle {
+  margin: 0;
+  color: #0f172a;
+  font-size: 16px;
+  white-space: nowrap;
+}
+
+.studyToolsParagraphChips {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.studyToolsParagraphChip {
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #334155;
+  border-radius: 999px;
+  width: 22px;
+  height: 22px;
+  font-size: 10px;
+  font-weight: 950;
+  cursor: pointer;
+  padding: 0;
+}
+
+.studyToolsParagraphChip:hover {
+  border-color: #c7d2fe;
+  background: #eef2ff;
+  color: #3730a3;
+}
+
+.studyToolsTabRow {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.studyToolsTabButton {
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #475569;
+  border-radius: 14px;
+  padding: 9px 8px;
+  font-size: 12px;
+  font-weight: 950;
+  cursor: pointer;
+}
+
+.studyToolsTabButtonActive {
+  border-color: #4f46e5;
+  background: #eef2ff;
+  color: #3730a3;
 }
 
 .studyToolsScrollArea {
-  max-height: calc(100vh - 220px);
-  overflow: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
   padding-right: 2px;
 }
 
@@ -206,13 +559,25 @@
     padding: 18px min(20px, 4vw) 34px;
   }
 
+  .studyBar {
+    position: static;
+  }
+
   .studyLayout {
     grid-template-columns: minmax(0, 1fr);
+    position: static;
+    top: auto;
+  }
+
+  .passageColumn {
+    max-height: none;
+    overflow-y: visible;
+    padding-right: 0;
   }
 
   .studyToolsAside {
-    position: static;
-    top: auto;
+    max-height: none;
+    overflow: visible;
   }
 
   .studyToolsScrollArea {
@@ -232,8 +597,2139 @@
   }
 
   .heroCard,
-  .studyToolsAside {
+  .studyToolsAside,
+  .passageCard {
     border-radius: 22px;
     padding: 16px;
   }
+
+  .studyBar {
+    border-radius: 14px;
+  }
+}
+
+.vocabHotspot {
+  border: 0;
+  border-bottom: 2px solid #818cf8;
+  background: #eef2ff;
+  color: #312e81;
+  padding: 1px 3px;
+  border-radius: 5px;
+  font: inherit;
+  line-height: inherit;
+  cursor: pointer;
+  /* Browsers' default UA stylesheet treats <button> text as
+     unselectable — without this, a Manual Selection drag that starts or
+     ends inside a hotspot word silently fails to include it. */
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.vocabHotspot:hover,
+.vocabHotspotActive {
+  background: #c7d2fe;
+  color: #1e1b4b;
+}
+
+/* Manual note marker — same green identity as everything else
+   manual-selection-related (.manualSelectionBadge), deliberately distinct
+   from .vocabHotspot's indigo so a teacher hotspot and a learner's own
+   note are never visually confused. Used for the full-span highlight
+   (non-overlap case). */
+.manualNoteHotspot {
+  border: 0;
+  border-bottom: 2px solid #86efac;
+  background: #f0fdf4;
+  color: #166534;
+  padding: 1px 3px;
+  border-radius: 5px;
+  font: inherit;
+  line-height: inherit;
+  cursor: pointer;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.manualNoteHotspot:hover {
+  background: #dcfce7;
+}
+
+/* Small "NOTE" pill — rendered either nested inside .manualNoteHotspot
+   (non-overlap case, decorative) or standalone as its own <button>
+   (overlap case, where the underlying teacher hotspot is left untouched
+   and this is the only clickable marker). Same class either way. */
+.manualNoteHotspotBadge {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #86efac;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #166534;
+  padding: 1px 6px;
+  margin-left: 3px;
+  font-size: 9px;
+  font-weight: 950;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.6;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.manualNoteHotspotBadge:hover {
+  background: #f0fdf4;
+}
+
+.learningDetailCard {
+  border: 1px solid #c7d2fe;
+  border-radius: 18px;
+  background: #ffffff;
+  padding: 14px;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.08);
+  display: grid;
+  gap: 12px;
+}
+
+.detailHeader {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.detailKicker {
+  margin: 0 0 5px;
+  color: #4f46e5;
+  font-size: 11px;
+  font-weight: 950;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.detailTitle {
+  margin: 0;
+  color: #0f172a;
+  font-size: calc(18px * var(--study-font-scale, 1));
+  line-height: 1.3;
+}
+
+.detailMeta {
+  margin: 5px 0 0;
+  color: #64748b;
+  font-size: calc(12px * var(--study-font-scale, 1));
+  font-weight: 800;
+  line-height: 1.45;
+}
+
+.ipaRow {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ipaBadge {
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #334155;
+  padding: 6px 10px;
+  font-size: calc(12px * var(--study-font-scale, 1));
+  font-weight: 750;
+  font-family: "Times New Roman", Georgia, serif;
+}
+
+.voiceActionRow {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.voiceButton {
+  border: 1px solid #c7d2fe;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #3730a3;
+  padding: 7px 11px;
+  font-size: 11px;
+  font-weight: 950;
+  cursor: pointer;
+}
+
+.voiceButton:disabled {
+  border-color: #e2e8f0;
+  background: #f8fafc;
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+
+.translateLink {
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #334155;
+  padding: 7px 11px;
+  font-size: 11px;
+  font-weight: 950;
+  text-decoration: none;
+}
+
+.translateLink:hover {
+  border-color: #c7d2fe;
+  background: #eef2ff;
+  color: #3730a3;
+}
+
+.detailCloseButton,
+.breakdownActionButton {
+  border: 1px solid #c7d2fe;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #3730a3;
+  padding: 7px 10px;
+  font-size: 11px;
+  font-weight: 950;
+  cursor: pointer;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.breakdownActionButtonActive {
+  border-color: #4f46e5;
+  background: #4f46e5;
+  color: #ffffff;
+}
+
+.detailGrid {
+  display: grid;
+  gap: 9px;
+}
+
+.detailRow {
+  border-radius: 12px;
+  background: #f8fafc;
+  padding: 10px;
+  display: grid;
+  gap: 4px;
+  color: #475569;
+  font-size: calc(12px * var(--study-font-scale, 1));
+  line-height: 1.5;
+}
+
+.detailRow strong {
+  color: #334155;
+}
+
+.detailTagList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.detailTag {
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #3730a3;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 850;
+}
+
+.exampleBank,
+.chunkList {
+  display: grid;
+  gap: 8px;
+  color: #334155;
+  font-size: calc(12px * var(--study-font-scale, 1));
+}
+
+.exampleItem,
+.chunkItem {
+  border-radius: 12px;
+  background: #f8fafc;
+  padding: 10px;
+  display: grid;
+  gap: 4px;
+}
+
+.exampleItem p {
+  margin: 0;
+  color: #475569;
+  line-height: 1.5;
+}
+
+.chunkItem span:first-child {
+  color: #0f172a;
+  font-weight: 900;
+}
+
+.emptyState {
+  border: 1px dashed #cbd5e1;
+  border-radius: 18px;
+  background: #f8fafc;
+  padding: 16px;
+}
+
+.emptyStateTitle {
+  margin: 0;
+  color: #0f172a;
+  font-size: 15px;
+}
+
+.emptyStateDescription {
+  margin: 7px 0 0;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.paragraphBreakdownPanel {
+  border: 1px solid #e0e7ff;
+  border-radius: 18px;
+  background: #f8fafc;
+  overflow: hidden;
+}
+
+/* Sticks to the top of the Study Tools scroll area while the learner
+   reads a long sentence breakdown below, so another sentence is
+   always one click away without scrolling back up. */
+.sentenceChooserHeader {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px 14px 0;
+}
+
+.sentenceChooserTitle {
+  margin: 0;
+  color: #0f172a;
+  font-size: calc(15px * var(--study-font-scale, 1));
+  line-height: 1.35;
+}
+
+.paragraphBreakdownBody {
+  padding: 10px 14px 14px;
+  display: grid;
+  gap: 12px;
+}
+
+/* Sits at the very top of the detail screen so the learner never has to
+   scroll to get back to the sentence chooser. */
+.breakdownBackButton {
+  justify-self: start;
+  border: 1px solid #c7d2fe;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #3730a3;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 950;
+  cursor: pointer;
+}
+
+.breakdownBackButton:hover {
+  background: #e0e7ff;
+}
+
+.sentenceChooserIntro {
+  display: grid;
+  gap: 2px;
+}
+
+.sentenceChooserIntroTitle {
+  margin: 0;
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.sentenceChooserIntroText {
+  margin: 0;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* The primary sentence chooser — every real sentence in the paragraph,
+   always labelled "Sentence N" with the full text, never a role name. */
+.sentenceChoiceList {
+  display: grid;
+  gap: 6px;
+}
+
+.sentenceChoiceItem {
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background: #ffffff;
+  color: #334155;
+  padding: 10px;
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sentenceChoiceNumber {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: #4f46e5;
+  font-size: 11px;
+  font-weight: 950;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.sentenceChoiceText {
+  font-size: calc(13px * var(--study-font-scale, 1));
+  line-height: 1.5;
+  color: #334155;
+}
+
+.sentenceChoiceItemActive {
+  border-color: #818cf8;
+  background: #eef2ff;
+}
+
+.sentenceChoiceItemActive .sentenceChoiceText {
+  color: #312e81;
+}
+
+.sentenceChoiceItemPending {
+  border-style: dashed;
+  background: #f8fafc;
+}
+
+.sentenceChoiceItemPending .sentenceChoiceText {
+  color: #64748b;
+}
+
+/* Secondary role tag — beside the sentence number only, never the main
+   control text (e.g. "Sentence 1 · Evidence sentence"). */
+.sentenceRoleTag {
+  display: inline-block;
+  vertical-align: middle;
+  margin-left: 6px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #64748b;
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.sentencePendingTag {
+  border-radius: 999px;
+  background: #fff7ed;
+  color: #c2410c;
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+/* Compact "not ready yet" state for a selected-but-undocumented sentence —
+   deliberately much smaller than EmptyStudyState so it never reads as the
+   main content of the panel. */
+.breakdownPendingNote {
+  border: 1px dashed #cbd5e1;
+  border-radius: 14px;
+  background: #f8fafc;
+  padding: 10px 12px;
+  display: grid;
+  gap: 4px;
+}
+
+.breakdownPendingText {
+  margin: 0;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* Floating quick switcher bubble — mirrors the sticky evidence/analysis
+   bar in Exam/Review (.questionReviewActions / .questionReviewBubbleButton):
+   a small pill that hugs its own content width and sticks a little below
+   the top of the scroll area, rather than a full-width sticky header. */
+.sentenceBubbleBar {
+  position: sticky;
+  top: 8px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  width: fit-content;
+  max-width: 100%;
+  padding: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  backdrop-filter: blur(12px);
+  box-shadow:
+    0 10px 24px rgba(15, 23, 42, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+.sentenceBubbleChip {
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: #475569;
+  padding: 6px 11px;
+  font-size: 11px;
+  font-weight: 950;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.sentenceBubbleChip:hover {
+  background: rgba(148, 163, 184, 0.14);
+}
+
+.sentenceBubbleChipActive {
+  border-color: rgba(79, 70, 229, 0.4);
+  background: #4f46e5;
+  color: #ffffff;
+}
+
+.sentenceBubbleChipPending {
+  opacity: 0.6;
+  border-style: dashed;
+  border-color: rgba(148, 163, 184, 0.4);
+}
+
+@media (max-width: 640px) {
+  .sentenceBubbleBar {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 640px) {
+  .detailHeader,
+  .sentenceChooserHeader {
+    display: grid;
+  }
+}
+
+.modalOverlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 200;
+}
+
+.modalCard {
+  width: 100%;
+  max-width: 420px;
+  max-height: min(600px, 88vh);
+  overflow-y: auto;
+  border: 1px solid #c7d2fe;
+  border-radius: 24px;
+  background: #ffffff;
+  padding: 20px;
+  box-shadow: 0 30px 80px rgba(15, 23, 42, 0.32);
+  display: grid;
+  gap: 16px;
+}
+
+.modalHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.modalTitle {
+  margin: 0;
+  color: #0f172a;
+  font-size: 20px;
+}
+
+.modalSection {
+  display: grid;
+  gap: 8px;
+}
+
+.modalSectionLabel {
+  margin: 0;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.modalSectionHint {
+  color: #94a3b8;
+  font-weight: 800;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.modalOptionRow {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.modalOptionButton {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  border-radius: 999px;
+  padding: 8px 13px;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.modalOptionButtonActive {
+  border-color: #4f46e5;
+  background: #4f46e5;
+  color: #ffffff;
+}
+
+.modalPrimaryAction {
+  display: block;
+  text-align: center;
+  border: 1px solid #4f46e5;
+  border-radius: 999px;
+  background: #4f46e5;
+  color: #ffffff;
+  padding: 12px 16px;
+  font-size: 14px;
+  font-weight: 950;
+  text-decoration: none;
+}
+
+.modalPrimaryAction:hover {
+  background: #4338ca;
+}
+
+/* Lesson vocab-save choice cards in the Study→Practice save prompt —
+   stacked, full-width, friendly vertical cards (not cramped pills), each
+   with a title + one-line description. */
+.vocabSaveOptionList {
+  display: grid;
+  gap: 12px;
+}
+
+/* Shared layout only — no color here. Each option's color comes from one
+   of the variant modifiers below, so the four choices read as different
+   *kinds* of source/commitment, not just four purple buttons. */
+.vocabSaveOptionCard {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: 20px;
+  padding: 16px 18px;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+  cursor: pointer;
+}
+
+.vocabSaveOptionCardTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 950;
+}
+
+.vocabSaveOptionCardDescription {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.vocabSaveOptionCardBadge {
+  display: inline-block;
+  border-radius: 999px;
+  background: #4f46e5;
+  color: #ffffff;
+  padding: 2px 8px;
+  font-size: 10px;
+  font-weight: 950;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* Teacher Pack — this file's established primary/indigo accent, the
+   balanced, suggested default; a slightly thicker border plus the
+   "Best default" badge mark it as the one to reach for first. */
+.vocabSaveOptionCardTeacherPack {
+  border-color: #c7d2fe;
+  border-width: 2px;
+  background: #eef2ff;
+  color: #3730a3;
+}
+
+.vocabSaveOptionCardTeacherPack:hover {
+  background: #e0e7ff;
+}
+
+/* Looked-up Words — blue/info: a personal, activity-based source. */
+.vocabSaveOptionCardLookedUpWords {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.vocabSaveOptionCardLookedUpWords:hover {
+  background: #dbeafe;
+}
+
+/* Manual Selections — green/teal, user-created source. Reuses the hex
+   this file used for the old "Essential" tier, which no longer exists as
+   a separate option now that Teacher Pack covers that ground. */
+.vocabSaveOptionCardManualSelections {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+  color: #166534;
+}
+
+.vocabSaveOptionCardManualSelections:hover {
+  background: #dcfce7;
+}
+
+/* Low-emphasis text-only action — "Not now" should read as skip, distinct
+   from Review First's outlined .modalOptionButton pill. */
+.modalTextAction {
+  appearance: none;
+  font: inherit;
+  border: none;
+  background: none;
+  color: #64748b;
+  padding: 8px 6px;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.modalTextAction:hover {
+  color: #475569;
+  text-decoration: underline;
+}
+
+/* Wide modal variant for Lexicon Overview — same overlay/card shell as
+   Ready to Practice, wider and taller with an internal scroll area so the
+   tabs/filters stay put while the card grid scrolls. */
+.lexiconModalCardWide {
+  max-width: 1100px;
+  max-height: min(780px, 92vh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.lexiconModalScrollArea {
+  overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding-right: 2px;
+}
+
+.lexiconTabRow {
+  display: flex;
+  gap: 8px;
+}
+
+.lexiconTabButton {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.lexiconTabButtonActive {
+  border-color: #4f46e5;
+  background: #4f46e5;
+  color: #ffffff;
+}
+
+/* Separates the 3 source tabs (Teacher Lexicon / Looked-up Words / Manual
+   Selections) from the My Lexicon destination tab. */
+.lexiconTabDivider {
+  width: 1px;
+  align-self: stretch;
+  margin: 2px 4px;
+  background: #e2e8f0;
+}
+
+/* My Lexicon reads as "the saved destination", not a 4th source among
+   equals — a permanent soft fill, not just an active-state color change,
+   so it stays visually distinct even when another tab is active. */
+.lexiconTabButtonDestination {
+  border-color: #c7d2fe;
+  background: #eef2ff;
+  color: #3730a3;
+}
+
+.lexiconTabButtonDestination.lexiconTabButtonActive {
+  border-color: #4f46e5;
+  background: #4f46e5;
+  color: #ffffff;
+}
+
+/* Compact per-tab source strip: one context line on the left, a small CTA
+   pill on the right when there's something to add. Deliberately slim (a
+   soft strip, not a card) and sits above the filters/chips so the CTA is
+   never buried below them — but must never rival the lexicon cards below
+   for visual weight, so no title/helper/meta stacking here, just one line. */
+.lexiconSourceBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.lexiconSourceBarLabel {
+  margin: 0;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 800;
+  color: #475569;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lexiconSourceBarAction {
+  flex-shrink: 0;
+}
+
+.lexiconSourceBarCta {
+  appearance: none;
+  display: block;
+  width: max-content;
+  max-width: 220px;
+  border: 1px solid #4f46e5;
+  border-radius: 999px;
+  background: #4f46e5;
+  color: #ffffff;
+  padding: 8px 16px;
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.lexiconSourceBarCta:hover {
+  background: #4338ca;
+}
+
+@media (max-width: 640px) {
+  .lexiconSourceBar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .lexiconSourceBarLabel {
+    white-space: normal;
+  }
+
+  .lexiconSourceBarAction {
+    width: 100%;
+  }
+
+  .lexiconSourceBarCta {
+    width: 100%;
+    max-width: none;
+    text-align: center;
+  }
+}
+
+.lexiconFilterRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.lexiconSearchInput {
+  flex: 1 1 200px;
+  min-width: 160px;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  padding: 9px 12px;
+  font-size: 13px;
+  color: #0f172a;
+}
+
+.lexiconFilterSelect {
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  padding: 9px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #334155;
+  background: #ffffff;
+}
+
+.lexiconChipRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lexiconChip {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.lexiconChipActive {
+  border-color: #4f46e5;
+  background: #eef2ff;
+  color: #3730a3;
+}
+
+.lexiconGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+.lexiconCard {
+  border: 1px solid #e2e8f0;
+  border-radius: 18px;
+  background: #ffffff;
+  padding: 15px;
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+
+.lexiconCardHeadRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+/* Left side of the card header: title + meta, free to wrap onto multiple
+   lines for a long word/phrase without disturbing the action cluster's
+   position on the right (min-width: 0 lets it actually shrink inside the
+   flex row instead of forcing the row wider). */
+.lexiconCardTitleBlock {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+/* Right side of the card header: Listen / Copy / Save-or-Remove, always
+   in the same place regardless of title length — this is what keeps the
+   action buttons from shifting around when a word/phrase is long. */
+.lexiconCardActionCluster {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Icon-only "listen" button in the card's action cluster. Sized for a
+   comfortable touch target (36px) rather than a decorative sliver. */
+.lexiconVoiceButton {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid #c7d2fe;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #3730a3;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.lexiconVoiceButton:hover {
+  background: #e0e7ff;
+}
+
+/* Same icon-button recipe as .lexiconVoiceButton — copies only the
+   card's main word/phrase/selected text, never the whole card. */
+.lexiconCopyButton {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid #c7d2fe;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #3730a3;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.lexiconCopyButton:hover {
+  background: #e0e7ff;
+}
+
+.lexiconCopyButtonCopied {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+  color: #166534;
+}
+
+.lexiconSaveButton {
+  flex: 0 0 auto;
+  border: 1px solid #c7d2fe;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #3730a3;
+  padding: 6px 12px;
+  font-size: 11px;
+  font-weight: 950;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.lexiconSaveButtonActive {
+  border-color: #4f46e5;
+  background: #4f46e5;
+  color: #ffffff;
+}
+
+/* My Lexicon tab's main action — distinct from Save so removing a saved
+   word never looks like the same button as saving one. */
+.lexiconRemoveButton {
+  flex: 0 0 auto;
+  border: 1px solid #fecaca;
+  border-radius: 999px;
+  background: #fef2f2;
+  color: #b91c1c;
+  padding: 6px 12px;
+  font-size: 11px;
+  font-weight: 950;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.lexiconRemoveButton:hover {
+  background: #fee2e2;
+}
+
+.lexiconHighlightBadge {
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 10px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.lexiconHighlightBadgeOn {
+  background: #f0fdf4;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+}
+
+.lexiconHighlightBadgeOff {
+  background: #f8fafc;
+  color: #64748b;
+  border: 1px solid #e2e8f0;
+}
+
+/* Explicit "have I saved this yet" signal for Looked-up Words and Manual
+   Selections cards — the Save/Remove button alone is a subtle cue, this
+   is the "quickly scan the grid" one. Saved items get no equivalent badge
+   here; the existing Remove-labeled button already covers that case. */
+.notSavedBadge {
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 10px;
+  font-weight: 900;
+  white-space: nowrap;
+  background: #fff7ed;
+  color: #c2410c;
+  border: 1px solid #fed7aa;
+}
+
+.lexiconEmptyState {
+  padding: 30px 10px;
+  text-align: center;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.myLexiconEmptyState {
+  display: grid;
+  gap: 16px;
+}
+
+.myLexiconSourceCardGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.myLexiconSourceCard {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  background: #ffffff;
+  padding: 14px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.myLexiconSourceCard:hover {
+  border-color: #c7d2fe;
+  background: #f8fafc;
+}
+
+.myLexiconSourceCardTitle {
+  margin: 0 0 4px;
+  color: #0f172a;
+  font-size: 14px;
+}
+
+.myLexiconSourceCardDescription {
+  margin: 0;
+  color: #64748b;
+  font-size: 12.5px;
+}
+
+.myLexiconSourceCardButton {
+  justify-self: start;
+  border: 1px solid #4f46e5;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #3730a3;
+  padding: 7px 13px;
+  font-size: 12px;
+  font-weight: 950;
+  cursor: pointer;
+}
+
+.myLexiconSourceCardButton:hover {
+  background: #e0e7ff;
+}
+
+/* Manual Selection — same green/teal identity as the exit prompt's
+   "Save manual selections" card, so the source reads consistently
+   everywhere it appears. */
+.manualSelectionBadge {
+  background: #f0fdf4;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+}
+
+/* Delete is only ever shown in the Manual Selections source tab (never in
+   My Lexicon, where the only action is Remove) — kept visually distinct
+   from .lexiconRemoveButton so the two "remove-ish" actions in this file
+   are never confused for the same thing. */
+.manualSelectionDeleteButton {
+  justify-self: start;
+  border: 1px solid #fecaca;
+  border-radius: 999px;
+  background: none;
+  color: #b91c1c;
+  padding: 5px 11px;
+  font-size: 11px;
+  font-weight: 950;
+  cursor: pointer;
+}
+
+.manualSelectionDeleteButton:hover {
+  background: #fef2f2;
+}
+
+/* Holds Edit note / Delete side by side — both are source-tab management
+   actions, never shown together with My Lexicon's read-only Remove card. */
+.manualSelectionActionRow {
+  display: flex;
+  gap: 8px;
+}
+
+.manualSelectionEditNoteButton {
+  border: 1px solid #c7d2fe;
+  border-radius: 999px;
+  background: none;
+  color: #3730a3;
+  padding: 5px 11px;
+  font-size: 11px;
+  font-weight: 950;
+  cursor: pointer;
+}
+
+.manualSelectionEditNoteButton:hover {
+  background: #eef2ff;
+}
+
+.manualSelectionNoteEditRow {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.manualSelectionNoteEditInput {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 1px solid #c7d2fe;
+  border-radius: 10px;
+  background: #eef2ff;
+  color: #1e1b4b;
+  padding: 6px 9px;
+  font-size: 12.5px;
+}
+
+.manualSelectionSaveNoteButton {
+  flex: 0 0 auto;
+  border: 1px solid #4f46e5;
+  border-radius: 999px;
+  background: #4f46e5;
+  color: #ffffff;
+  padding: 5px 11px;
+  font-size: 11px;
+  font-weight: 950;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.manualSelectionSaveNoteButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.manualSelectionCancelNoteButton {
+  flex: 0 0 auto;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* Floating popover for Manual Selection capture — anchored near the raw
+   text selection in the passage via inline top/left (position: fixed, so
+   it tracks the viewport, not the document). Dismissed by the study page
+   on scroll rather than repositioned, to keep this simple. */
+.selectionPopover {
+  position: fixed;
+  width: 300px;
+  max-width: calc(100vw - 24px);
+  /* Safety net for pathologically short viewports where neither the
+     above/below flip has enough room — the popover scrolls internally
+     rather than clipping the note field off-screen. */
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  border: 1px solid #c7d2fe;
+  border-radius: 16px;
+  background: #ffffff;
+  padding: 14px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+  display: grid;
+  gap: 8px;
+  z-index: 210;
+}
+
+/* Narrow/mobile viewport: docked to the bottom edge, full width minus
+   margins, ignoring the anchored top/left the JS side would otherwise
+   compute — an anchored popover risks overflowing or hiding the note
+   field on small screens, so it gets its own fixed, predictable spot. */
+.selectionPopoverDocked {
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  top: auto;
+  width: auto;
+  max-width: none;
+}
+
+.selectionPopoverKicker {
+  margin: 0;
+  color: #3730a3;
+  font-size: 11px;
+  font-weight: 950;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.selectionPopoverTextInput {
+  border: 1px solid #c7d2fe;
+  border-radius: 10px;
+  background: #eef2ff;
+  color: #1e1b4b;
+  padding: 8px 10px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.selectionPopoverContextLabel {
+  margin: 0;
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.selectionPopoverContextText {
+  margin: 0;
+  color: #475569;
+  font-size: 12px;
+  line-height: 1.5;
+  max-height: 64px;
+  overflow-y: auto;
+}
+
+.selectionPopoverNoteInput {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #1e293b;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  font-family: inherit;
+}
+
+.selectionPopoverActionRow {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.selectionPopoverCancelButton {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.selectionPopoverAddButton {
+  border: 1px solid #4f46e5;
+  background: #4f46e5;
+  color: #ffffff;
+  border-radius: 999px;
+  padding: 7px 16px;
+  font-size: 12px;
+  font-weight: 950;
+  cursor: pointer;
+}
+
+.selectionPopoverAddButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Bottom-right floating entry point into the Lexicon system — supplements
+   the top-bar "Lexicon · N" trigger, doesn't replace it. z-index sits
+   below .modalOverlay (200) and .selectionPopover (210) so it's naturally
+   covered whenever either is open, same as the rest of the study bar. */
+.studyVocabularyDock {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 150;
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+}
+
+.studyVocabularyDockButton {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #4f46e5;
+  border-radius: 999px;
+  background: #4f46e5;
+  color: #ffffff;
+  padding: 12px 16px;
+  font-size: 13px;
+  font-weight: 950;
+  cursor: pointer;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.28);
+}
+
+.studyVocabularyDockButton:hover {
+  background: #4338ca;
+}
+
+.studyVocabularyDockGlyph {
+  font-size: 15px;
+  line-height: 1;
+}
+
+/* Hidden by default, revealed on hover/focus — keeps the resting FAB
+   compact (a circle) while still explaining itself once noticed. */
+.studyVocabularyDockLabel {
+  max-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  opacity: 0;
+  transition:
+    max-width 0.18s ease,
+    opacity 0.18s ease;
+}
+
+.studyVocabularyDockButton:hover .studyVocabularyDockLabel,
+.studyVocabularyDockButton:focus-visible .studyVocabularyDockLabel {
+  max-width: 120px;
+  opacity: 1;
+}
+
+.studyVocabularyDockBadge {
+  border-radius: 999px;
+  background: #ffffff;
+  color: #3730a3;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 950;
+  line-height: 1.4;
+}
+
+.studyVocabularyDockMenu {
+  display: grid;
+  gap: 4px;
+  border: 1px solid #c7d2fe;
+  border-radius: 16px;
+  background: #ffffff;
+  padding: 8px;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.24);
+  min-width: 190px;
+}
+
+.studyVocabularyDockMenuItem {
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: #1e293b;
+  text-align: left;
+  padding: 9px 11px;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.studyVocabularyDockMenuItem:hover {
+  background: #eef2ff;
+  color: #3730a3;
+}
+
+@media (max-width: 640px) {
+  .studyVocabularyDock {
+    right: 14px;
+    bottom: 14px;
+  }
+}
+
+.lexiconOverviewTrigger {
+  justify-self: start;
+  border: 1px solid #4f46e5;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #3730a3;
+  padding: 9px 16px;
+  font-size: 12px;
+  font-weight: 950;
+  cursor: pointer;
+}
+
+.lexiconOverviewTrigger:hover {
+  background: #e0e7ff;
+}
+
+@media (max-width: 640px) {
+  .lexiconFilterRow {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .lexiconSearchInput,
+  .lexiconFilterSelect {
+    width: 100%;
+  }
+}
+
+.mapList {
+  display: grid;
+  gap: 12px;
+}
+
+.mapCard {
+  border: 1px solid #e2e8f0;
+  border-radius: 18px;
+  background: #ffffff;
+  padding: 15px;
+  display: grid;
+  gap: 12px;
+}
+
+.mapCardHeader {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #eef2ff;
+}
+
+.mapParagraphLabel {
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #3730a3;
+  padding: 4px 9px;
+  font-size: 11px;
+  font-weight: 950;
+  white-space: nowrap;
+}
+
+.mapTitleEn {
+  margin: 0;
+  color: #0f172a;
+  font-size: 15px;
+}
+
+.mapTitleVi {
+  margin: 3px 0 0;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.mapSection {
+  display: grid;
+  gap: 4px;
+}
+
+.mapSectionLabel {
+  margin: 0;
+  color: #4f46e5;
+  font-size: 10px;
+  font-weight: 950;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.mapTextEn {
+  margin: 0;
+  color: #334155;
+  font-size: calc(13px * var(--study-font-scale, 1));
+  line-height: 1.55;
+}
+
+.mapTextVi {
+  margin: 0;
+  color: #64748b;
+  font-size: calc(12.5px * var(--study-font-scale, 1));
+  font-style: italic;
+  line-height: 1.55;
+}
+
+.mapTipSection {
+  border-radius: 12px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  padding: 10px;
+}
+
+.mapTipSection .mapSectionLabel {
+  color: #b45309;
+}
+
+.mapJumpButton {
+  justify-self: start;
+  border: 1px solid #c7d2fe;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #3730a3;
+  padding: 7px 10px;
+  font-size: 11px;
+  font-weight: 950;
+  cursor: pointer;
+}
+
+.listCardTitleRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.listCardOriginal {
+  margin: 0;
+  color: #0f172a;
+  font-size: calc(13px * var(--study-font-scale, 1));
+  line-height: 1.6;
+  font-weight: 750;
+}
+
+.listCardNote {
+  margin: 0;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.5;
+  font-weight: 750;
+}
+
+.answerCriticalBadge {
+  border-radius: 999px;
+  background: #fff7ed;
+  color: #c2410c;
+  border: 1px solid #fed7aa;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+/* =========================
+   Study Mode "midnight" theme
+   Reuses the exact color tokens from Practice/Exam's dark mode
+   (.readingExamDark in readingExam.module.css) so Study Mode stays
+   visually consistent with the rest of Reading instead of inventing
+   a new palette.
+   ========================= */
+
+.studyDark {
+  background:
+    radial-gradient(circle at top left, rgba(14, 165, 233, 0.16), transparent 34%),
+    radial-gradient(circle at bottom right, rgba(34, 197, 94, 0.1), transparent 34%),
+    #020617;
+  color: #e5e7eb;
+}
+
+.studyDark .heroCard,
+.studyDark .guideCard,
+.studyDark .stepCard,
+.studyDark .studyBar,
+.studyDark .passageCard,
+.studyDark .studyToolsAside,
+.studyDark .mapCard,
+.studyDark .lexiconCard,
+.studyDark .learningDetailCard,
+.studyDark .paragraphBreakdownPanel,
+.studyDark .modalCard,
+.studyDark .emptyState,
+.studyDark .breakdownPendingNote {
+  background:
+    linear-gradient(135deg, rgba(15, 23, 42, 0.96), rgba(15, 23, 42, 0.88)),
+    #020617;
+  border-color: rgba(125, 211, 252, 0.18);
+  color: #e5e7eb;
+  box-shadow: none;
+}
+
+.studyDark .heroTitle,
+.studyDark .guideTitle,
+.studyDark .stepTitle,
+.studyDark .studyToolsTitle,
+.studyDark .detailTitle,
+.studyDark .mapTitleEn,
+.studyDark .paragraphTitleEn,
+.studyDark .modalTitle,
+.studyDark .sentenceChooserTitle,
+.studyDark .sentenceChooserIntroTitle,
+.studyDark .emptyStateTitle {
+  color: #f8fafc;
+}
+
+.studyDark .heroSubtitle,
+.studyDark .guideDescription,
+.studyDark .stepDescription,
+.studyDark .paragraphTitleVi,
+.studyDark .mapTitleVi,
+.studyDark .detailMeta,
+.studyDark .emptyStateDescription,
+.studyDark .quickMapText,
+.studyDark .listCardNote,
+.studyDark .studyBarLessonLabel,
+.studyDark .fullSupportTextVi,
+.studyDark .sentenceChooserIntroText,
+.studyDark .breakdownPendingText,
+.studyDark .modalSectionHint {
+  color: #cbd5e1;
+}
+
+.studyDark .heroKicker,
+.studyDark .guideKicker,
+.studyDark .detailKicker,
+.studyDark .paragraphLabel,
+.studyDark .mapSectionLabel,
+.studyDark .quickMapLabel {
+  color: #67e8f9;
+}
+
+.studyDark .passageBodyText,
+.studyDark .mapTextEn,
+.studyDark .listCardOriginal,
+.studyDark .exampleItem p,
+.studyDark .chunkItem span,
+.studyDark .fullSupportTextEn,
+.studyDark .sentenceChoiceText {
+  color: #e5e7eb;
+}
+
+.studyDark .sentenceChoiceItem {
+  background: rgba(2, 6, 23, 0.42);
+  border-color: rgba(148, 163, 184, 0.18);
+}
+
+.studyDark .sentenceChoiceItemActive {
+  background: rgba(79, 70, 229, 0.28);
+  border-color: rgba(129, 140, 248, 0.6);
+}
+
+.studyDark .sentenceChoiceItemActive .sentenceChoiceText {
+  color: #f8fafc;
+}
+
+.studyDark .sentenceRoleTag,
+.studyDark .sentencePendingTag {
+  background: rgba(15, 23, 42, 0.94);
+  color: #cbd5e1;
+}
+
+.studyDark .mapTextVi {
+  color: #cbd5e1;
+}
+
+.studyDark .quickMapBox {
+  background: rgba(2, 6, 23, 0.42);
+  border-color: rgba(148, 163, 184, 0.18);
+}
+
+.studyDark .fullSupportDetails {
+  background: rgba(76, 29, 149, 0.22);
+  border-color: rgba(167, 139, 250, 0.32);
+}
+
+.studyDark .fullSupportSummary {
+  color: #d8b4fe;
+}
+
+.studyDark .fullSupportRowLabel {
+  color: #c4b5fd;
+}
+
+.studyDark .detailRow,
+.studyDark .exampleItem,
+.studyDark .chunkItem,
+.studyDark .ipaBadge {
+  background: rgba(2, 6, 23, 0.42);
+  border-color: rgba(148, 163, 184, 0.18);
+  color: #e5e7eb;
+}
+
+.studyDark .mapTipSection {
+  background: rgba(180, 83, 9, 0.16);
+  border-color: rgba(251, 191, 36, 0.3);
+}
+
+.studyDark .mapTipSection .mapSectionLabel {
+  color: #fbbf24;
+}
+
+.studyDark .mapCardHeader {
+  border-color: rgba(125, 211, 252, 0.14);
+}
+
+/* Buttons / chips / tabs / tags: same treatment as Exam's dark inputs */
+.studyDark .studyBarPassageChip,
+.studyDark .fontSizeButton,
+.studyDark .themeToggleButton,
+.studyDark .studyToolsTabButton,
+.studyDark .studyToolsParagraphChip,
+.studyDark .voiceButton,
+.studyDark .translateLink,
+.studyDark .mapJumpButton,
+.studyDark .breakdownActionButton,
+.studyDark .breakdownBackButton,
+.studyDark .detailCloseButton,
+.studyDark .sentenceBubbleChip,
+.studyDark .modalOptionButton,
+.studyDark .detailTag,
+.studyDark .answerCriticalBadge,
+.studyDark .supportLevelControl,
+.studyDark .supportLevelButton,
+.studyDark .lexiconTabButton,
+.studyDark .lexiconFilterSelect,
+.studyDark .lexiconSearchInput,
+.studyDark .lexiconChip,
+.studyDark .lexiconSaveButton,
+.studyDark .lexiconOverviewTrigger {
+  background: rgba(15, 23, 42, 0.94);
+  border-color: rgba(148, 163, 184, 0.32);
+  color: #f8fafc;
+}
+
+.studyDark .lexiconVoiceButton {
+  background: rgba(79, 70, 229, 0.24);
+  border-color: rgba(129, 140, 248, 0.4);
+  color: #e0e7ff;
+}
+
+.studyDark .lexiconVoiceButton:hover {
+  background: rgba(79, 70, 229, 0.4);
+}
+
+.studyDark .lexiconCopyButton {
+  background: rgba(79, 70, 229, 0.24);
+  border-color: rgba(129, 140, 248, 0.4);
+  color: #e0e7ff;
+}
+
+.studyDark .lexiconCopyButton:hover {
+  background: rgba(79, 70, 229, 0.4);
+}
+
+.studyDark .lexiconCopyButtonCopied {
+  background: rgba(22, 101, 52, 0.28);
+  border-color: rgba(134, 239, 172, 0.4);
+  color: #bbf7d0;
+}
+
+.studyDark .notSavedBadge {
+  background: rgba(154, 52, 18, 0.24);
+  border-color: rgba(253, 186, 116, 0.4);
+  color: #fed7aa;
+}
+
+.studyDark .lexiconHighlightBadgeOn {
+  background: rgba(22, 101, 52, 0.28);
+  border-color: rgba(134, 239, 172, 0.32);
+  color: #bbf7d0;
+}
+
+.studyDark .vocabSaveOptionCardTeacherPack {
+  background: rgba(79, 70, 229, 0.22);
+  border-color: rgba(129, 140, 248, 0.4);
+  color: #e0e7ff;
+}
+
+.studyDark .vocabSaveOptionCardTeacherPack:hover {
+  background: rgba(79, 70, 229, 0.32);
+}
+
+.studyDark .vocabSaveOptionCardLookedUpWords {
+  background: rgba(29, 78, 216, 0.24);
+  border-color: rgba(147, 197, 253, 0.4);
+  color: #bfdbfe;
+}
+
+.studyDark .vocabSaveOptionCardLookedUpWords:hover {
+  background: rgba(29, 78, 216, 0.36);
+}
+
+.studyDark .vocabSaveOptionCardManualSelections {
+  background: rgba(22, 101, 52, 0.24);
+  border-color: rgba(134, 239, 172, 0.35);
+  color: #bbf7d0;
+}
+
+.studyDark .vocabSaveOptionCardManualSelections:hover {
+  background: rgba(22, 101, 52, 0.36);
+}
+
+.studyDark .vocabSaveOptionCardDescription {
+  color: #cbd5e1;
+}
+
+.studyDark .lexiconTabDivider {
+  background: rgba(148, 163, 184, 0.32);
+}
+
+.studyDark .lexiconTabButtonDestination {
+  background: rgba(79, 70, 229, 0.22);
+  border-color: rgba(129, 140, 248, 0.4);
+  color: #e0e7ff;
+}
+
+.studyDark .lexiconTabButtonDestination.lexiconTabButtonActive {
+  background: #4f46e5;
+  border-color: #4f46e5;
+  color: #ffffff;
+}
+
+.studyDark .lexiconSourceBar {
+  background: rgba(15, 23, 42, 0.94);
+  border-color: rgba(148, 163, 184, 0.32);
+}
+
+.studyDark .lexiconSourceBarLabel {
+  color: #cbd5e1;
+}
+
+.studyDark .modalTextAction {
+  color: #94a3b8;
+}
+
+.studyDark .modalTextAction:hover {
+  color: #cbd5e1;
+}
+
+.studyDark .lexiconRemoveButton {
+  background: rgba(127, 29, 29, 0.28);
+  border-color: rgba(252, 165, 165, 0.32);
+  color: #fecaca;
+}
+
+.studyDark .lexiconRemoveButton:hover {
+  background: rgba(127, 29, 29, 0.4);
+}
+
+.studyDark .lexiconHighlightBadgeOff {
+  background: rgba(15, 23, 42, 0.94);
+  border-color: rgba(148, 163, 184, 0.32);
+  color: #cbd5e1;
+}
+
+.studyDark .lexiconEmptyState {
+  color: #cbd5e1;
+}
+
+.studyDark .myLexiconSourceCard {
+  background: rgba(15, 23, 42, 0.94);
+  border-color: rgba(148, 163, 184, 0.32);
+}
+
+.studyDark .myLexiconSourceCard:hover {
+  border-color: rgba(129, 140, 248, 0.5);
+  background: rgba(30, 41, 59, 0.94);
+}
+
+.studyDark .myLexiconSourceCardTitle {
+  color: #f8fafc;
+}
+
+.studyDark .myLexiconSourceCardDescription {
+  color: #cbd5e1;
+}
+
+.studyDark .myLexiconSourceCardButton {
+  background: rgba(79, 70, 229, 0.24);
+  border-color: rgba(129, 140, 248, 0.4);
+  color: #e0e7ff;
+}
+
+.studyDark .myLexiconSourceCardButton:hover {
+  background: rgba(79, 70, 229, 0.4);
+}
+
+.studyDark .supportLevelButton:not(:first-child) {
+  border-left-color: rgba(148, 163, 184, 0.32);
+}
+
+.studyDark .themeToggleButton:hover {
+  background: rgba(30, 41, 59, 0.94);
+  border-color: rgba(125, 211, 252, 0.4);
+}
+
+.studyDark .fontSizeControl {
+  border-color: rgba(148, 163, 184, 0.32);
+}
+
+.studyDark .fontSizeButton:not(:first-child) {
+  border-left-color: rgba(148, 163, 184, 0.32);
+}
+
+.studyDark .fontSizeButton:disabled {
+  color: rgba(148, 163, 184, 0.5);
+}
+
+/* Active / primary states keep an indigo identity, tuned for dark bg */
+.studyDark .studyBarPassageChipActive,
+.studyDark .studyToolsTabButtonActive,
+.studyDark .breakdownActionButtonActive,
+.studyDark .sentenceBubbleChipActive,
+.studyDark .modalOptionButtonActive,
+.studyDark .supportLevelButtonActive,
+.studyDark .studyBarPracticeCta,
+.studyDark .lexiconSourceBarCta,
+.studyDark .modalPrimaryAction {
+  background: linear-gradient(135deg, #4338ca, #4f46e5);
+  border-color: rgba(129, 140, 248, 0.6);
+  color: #f8fafc;
+}
+
+.studyDark .vocabHotspot {
+  background: rgba(79, 70, 229, 0.24);
+  border-bottom-color: rgba(129, 140, 248, 0.7);
+  color: #e0e7ff;
+}
+
+.studyDark .vocabHotspot:hover,
+.studyDark .vocabHotspotActive {
+  background: rgba(79, 70, 229, 0.4);
+  color: #f8fafc;
+}
+
+.studyDark .manualNoteHotspot {
+  background: rgba(22, 101, 52, 0.24);
+  border-bottom-color: rgba(134, 239, 172, 0.6);
+  color: #bbf7d0;
+}
+
+.studyDark .manualNoteHotspot:hover {
+  background: rgba(22, 101, 52, 0.36);
+}
+
+.studyDark .manualNoteHotspotBadge {
+  background: rgba(15, 23, 42, 0.94);
+  border-color: rgba(134, 239, 172, 0.4);
+  color: #bbf7d0;
+}
+
+.studyDark .manualNoteHotspotBadge:hover {
+  background: rgba(22, 101, 52, 0.28);
+}
+
+.studyDark .sentenceBubbleBar {
+  background: rgba(15, 23, 42, 0.82);
+  border-color: rgba(125, 211, 252, 0.22);
+}
+
+.studyDark .modalOverlay {
+  background: rgba(2, 6, 23, 0.72);
+}
+
+.studyDark .manualSelectionBadge {
+  background: rgba(22, 101, 52, 0.24);
+  border-color: rgba(134, 239, 172, 0.35);
+  color: #bbf7d0;
+}
+
+.studyDark .manualSelectionDeleteButton {
+  border-color: rgba(252, 165, 165, 0.32);
+  color: #fecaca;
+}
+
+.studyDark .manualSelectionDeleteButton:hover {
+  background: rgba(127, 29, 29, 0.28);
+}
+
+.studyDark .manualSelectionEditNoteButton {
+  border-color: rgba(129, 140, 248, 0.4);
+  color: #c7d2fe;
+}
+
+.studyDark .manualSelectionEditNoteButton:hover {
+  background: rgba(79, 70, 229, 0.24);
+}
+
+.studyDark .manualSelectionNoteEditInput {
+  background: rgba(79, 70, 229, 0.24);
+  border-color: rgba(129, 140, 248, 0.4);
+  color: #e0e7ff;
+}
+
+.studyDark .manualSelectionCancelNoteButton {
+  background: rgba(15, 23, 42, 0.94);
+  border-color: rgba(148, 163, 184, 0.32);
+  color: #cbd5e1;
+}
+
+.studyDark .selectionPopover {
+  background: #0f172a;
+  border-color: rgba(129, 140, 248, 0.4);
+  box-shadow: 0 24px 60px rgba(2, 6, 23, 0.6);
+}
+
+.studyDark .selectionPopoverKicker {
+  color: #c7d2fe;
+}
+
+.studyDark .selectionPopoverTextInput {
+  background: rgba(79, 70, 229, 0.24);
+  border-color: rgba(129, 140, 248, 0.4);
+  color: #e0e7ff;
+}
+
+.studyDark .selectionPopoverContextLabel {
+  color: #94a3b8;
+}
+
+.studyDark .selectionPopoverContextText {
+  color: #cbd5e1;
+}
+
+.studyDark .selectionPopoverNoteInput {
+  background: rgba(15, 23, 42, 0.94);
+  border-color: rgba(148, 163, 184, 0.32);
+  color: #e2e8f0;
+}
+
+.studyDark .selectionPopoverCancelButton {
+  background: rgba(15, 23, 42, 0.94);
+  border-color: rgba(148, 163, 184, 0.32);
+  color: #cbd5e1;
+}
+
+.studyDark .selectionPopoverAddButton {
+  background: linear-gradient(135deg, #4338ca, #4f46e5);
+  border-color: rgba(129, 140, 248, 0.6);
+  color: #f8fafc;
+}
+
+.studyDark .studyVocabularyDockButton {
+  background: linear-gradient(135deg, #4338ca, #4f46e5);
+  border-color: rgba(129, 140, 248, 0.6);
+  color: #f8fafc;
+}
+
+.studyDark .studyVocabularyDockButton:hover {
+  background: linear-gradient(135deg, #3730a3, #4338ca);
+}
+
+.studyDark .studyVocabularyDockBadge {
+  background: #0f172a;
+  color: #c7d2fe;
+}
+
+.studyDark .studyVocabularyDockMenu {
+  background: #0f172a;
+  border-color: rgba(129, 140, 248, 0.4);
+  box-shadow: 0 18px 40px rgba(2, 6, 23, 0.6);
+}
+
+.studyDark .studyVocabularyDockMenuItem {
+  color: #e2e8f0;
+}
+
+.studyDark .studyVocabularyDockMenuItem:hover {
+  background: rgba(79, 70, 229, 0.24);
+  color: #f8fafc;
 }

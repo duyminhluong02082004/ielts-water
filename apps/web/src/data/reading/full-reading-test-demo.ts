@@ -5,7 +5,232 @@ import type {
   ReadingQuestionType,
   RendererType,
 } from "../../types/reading.types";
+import type { ReadingStudyData } from "../../types/readingStudy.types";
 
+import { convertV26VocabularyToLexiconEntries } from "../../lib/reading-study/v26ReadingDataAdapter";
+
+const kakapoPassageOneV26VocabularySample = [
+  {
+    id: "v26-kakapo-p1-critically-endangered",
+    text: "critically endangered",
+    level: "B2-C1",
+    type: "adjective phrase",
+    ipaUK: "/kritikli in-deyn-juhd/",
+    ipaUS: "/kritikli in-deyn-jerd/",
+    meaningVi: "cuc ky nguy cap, co nguy co tuyet chung rat cao",
+    simpleMeaningEn: "in very serious danger of disappearing forever",
+    collocations: ["critically endangered species", "critically endangered bird"],
+    synonyms: ["severely threatened", "at risk of extinction"],
+    exampleBank: [
+      {
+        en: "The kakapo is a critically endangered parrot.",
+        vi: "Kakapo la mot loai vet cuc ky nguy cap.",
+      },
+    ],
+    passageOccurrences: [{ paragraphId: "full-p1", sentenceId: "full-p1-s1" }],
+    transferValue: "transferable",
+    source: "passage",
+    isAnswerCritical: true,
+  },
+  {
+    id: "v26-kakapo-p1-flightless",
+    text: "flightless",
+    level: "B2",
+    type: "word",
+    ipaUK: "/flite-luhs/",
+    ipaUS: "/flite-luhs/",
+    meaningVi: "khong biet bay",
+    simpleMeaningEn: "unable to fly",
+    collocations: ["flightless bird", "flightless parrot"],
+    synonyms: ["unable to fly"],
+    exampleBank: [
+      {
+        en: "It is the world's only flightless parrot.",
+        vi: "No la loai vet khong biet bay duy nhat tren the gioi.",
+      },
+    ],
+    passageOccurrences: [{ paragraphId: "full-p1", sentenceId: "full-p1-s1" }],
+    transferValue: "transferable",
+    source: "question",
+    isAnswerCritical: true,
+  },
+  {
+    id: "v26-kakapo-p1-nocturnal",
+    text: "nocturnal",
+    level: "C1",
+    type: "word",
+    ipaUK: "/nok-turn-uhl/",
+    ipaUS: "/nok-turn-uhl/",
+    meaningVi: "hoat dong ve dem",
+    simpleMeaningEn: "active at night",
+    collocations: ["nocturnal animal", "nocturnal bird"],
+    synonyms: ["night-active"],
+    exampleBank: [
+      {
+        en: "The kakapo is a nocturnal parrot.",
+        vi: "Kakapo la mot loai vet hoat dong ve dem.",
+      },
+    ],
+    passageOccurrences: [{ paragraphId: "full-p1", sentenceId: "full-p1-s1" }],
+    transferValue: "high",
+    source: "passage",
+  },
+  {
+    id: "v26-kakapo-p1-also-known-as",
+    text: "also known as",
+    level: "B1",
+    type: "phrase",
+    ipaUK: "/awl-soh nohn az/",
+    ipaUS: "/awl-soh nohn az/",
+    meaningVi: "con duoc goi la",
+    simpleMeaningEn: "used to give another name for something",
+    collocations: ["also known as the owl parrot", "also known as"],
+    synonyms: ["called", "referred to as"],
+    exampleBank: [
+      {
+        en: "The kakapo is also known as the owl parrot.",
+        vi: "Kakapo con duoc goi la vet cu.",
+      },
+    ],
+    passageOccurrences: [{ paragraphId: "full-p1", sentenceId: "full-p1-s2" }],
+    transferValue: "transferable",
+    source: "passage",
+  },
+  {
+    id: "v26-kakapo-p1-forest-dwelling",
+    text: "forest-dwelling",
+    level: "C1",
+    type: "compound adjective",
+    ipaUK: "/for-ist dwel-ing/",
+    ipaUS: "/for-ist dwel-ing/",
+    meaningVi: "song trong rung",
+    simpleMeaningEn: "living in forests",
+    collocations: ["forest-dwelling bird", "forest-dwelling species"],
+    synonyms: ["forest-living"],
+    exampleBank: [
+      {
+        en: "It is a large, forest-dwelling bird.",
+        vi: "No la mot loai chim lon song trong rung.",
+      },
+    ],
+    passageOccurrences: [{ paragraphId: "full-p1", sentenceId: "full-p1-s2" }],
+    transferValue: "transferable",
+    source: "passage",
+  },
+  {
+    id: "v26-kakapo-p1-predominantly",
+    text: "predominantly",
+    level: "C1",
+    type: "word",
+    ipaUK: "/pri-dom-in-uhnt-lee/",
+    ipaUS: "/pri-dom-in-uhnt-lee/",
+    meaningVi: "chu yeu, phan lon",
+    simpleMeaningEn: "mostly; mainly",
+    collocations: ["predominantly yellow-green", "predominantly found in"],
+    synonyms: ["mainly", "mostly", "largely"],
+    exampleBank: [
+      {
+        en: "It has predominantly yellow-green feathers.",
+        vi: "No co bo long chu yeu mau vang xanh.",
+      },
+    ],
+    passageOccurrences: [{ paragraphId: "full-p1", sentenceId: "full-p1-s3" }],
+    transferValue: "transferable",
+    source: "passage",
+  },
+  {
+    id: "v26-kakapo-p1-reported-lifespan",
+    text: "reported lifespan",
+    level: "B2-C1",
+    type: "noun phrase",
+    ipaUK: "/ri-por-tid life-span/",
+    ipaUS: "/ri-por-tid life-span/",
+    meaningVi: "tuoi tho duoc ghi nhan hoac bao cao",
+    simpleMeaningEn: "the length of life that has been recorded or reported",
+    collocations: ["reported lifespan", "lifespan of up to 100 years"],
+    synonyms: ["recorded lifespan", "reported life expectancy"],
+    exampleBank: [
+      {
+        en: "It has a reported lifespan of up to 100 years.",
+        vi: "No co tuoi tho duoc ghi nhan len toi 100 nam.",
+      },
+    ],
+    passageOccurrences: [{ paragraphId: "full-p1", sentenceId: "full-p1-s4" }],
+    transferValue: "transferable",
+    source: "passage",
+    isAnswerCritical: true,
+  },
+  {
+    id: "v26-kakapo-p1-solitary",
+    text: "solitary",
+    level: "C1",
+    type: "word",
+    ipaUK: "/sol-uh-tree/",
+    ipaUS: "/sol-uh-ter-ee/",
+    meaningVi: "song don doc, mot minh",
+    simpleMeaningEn: "living or being alone",
+    collocations: ["solitary birds", "solitary lifestyle"],
+    synonyms: ["alone", "lone"],
+    exampleBank: [
+      {
+        en: "Kakapo are solitary birds.",
+        vi: "Kakapo la loai chim song don doc.",
+      },
+    ],
+    passageOccurrences: [{ paragraphId: "full-p1", sentenceId: "full-p1-s5" }],
+    transferValue: "transferable",
+    source: "passage",
+    isAnswerCritical: true,
+  },
+  {
+    id: "v26-kakapo-p1-tend-to",
+    text: "tend to",
+    level: "B1",
+    type: "phrase",
+    ipaUK: "/tend too/",
+    ipaUS: "/tend too/",
+    meaningVi: "co xu huong, thuong",
+    simpleMeaningEn: "usually do something or be likely to do something",
+    collocations: ["tend to occupy", "tend to live"],
+    synonyms: ["usually", "be likely to"],
+    exampleBank: [
+      {
+        en: "They tend to occupy the same home range for many years.",
+        vi: "Chung co xu huong chiem cung mot vung song trong nhieu nam.",
+      },
+    ],
+    passageOccurrences: [{ paragraphId: "full-p1", sentenceId: "full-p1-s5" }],
+    transferValue: "transferable",
+    source: "passage",
+  },
+  {
+    id: "v26-kakapo-p1-forage",
+    text: "forage",
+    level: "C1",
+    type: "word",
+    ipaUK: "/for-ij/",
+    ipaUS: "/for-ij/",
+    meaningVi: "kiem an, tim thuc an",
+    simpleMeaningEn: "search for food",
+    collocations: ["forage on the ground", "forage for food"],
+    synonyms: ["search for food", "look for food"],
+    exampleBank: [
+      {
+        en: "They forage on the ground and climb into trees.",
+        vi: "Chung kiem an tren mat dat va treo len cay.",
+      },
+    ],
+    passageOccurrences: [{ paragraphId: "full-p1", sentenceId: "full-p1-s6" }],
+    transferValue: "transferable",
+    source: "question",
+    isAnswerCritical: true,
+  },
+];
+
+const kakapoPassageOneLexicon = convertV26VocabularyToLexiconEntries(
+  kakapoPassageOneV26VocabularySample,
+  1,
+);
 const fullTestQuestions: ReadingQuestion[] = Array.from(
   { length: 40 },
   (_, index) => {
@@ -220,8 +445,11 @@ export const fullReadingTestDemo = {
 
   passageMap: [],
   sentenceBreakdowns: [],
+  study: {
+    lexicon: kakapoPassageOneLexicon,
+  },
   teacherKeywords: [],
-} satisfies ReadingLesson;
+} satisfies ReadingLesson & { study: Pick<ReadingStudyData, "lexicon"> };
 
 export const fullReadingTestNavigatorItems: QuestionNavigatorItem[] =
   fullReadingTestDemo.questions.map((question) => ({

@@ -1,6 +1,6 @@
 export const readingTests = [
   {
-    id: "kakapo-test-1",
+    id: "kakapo-demo",
     title: "The Kākāpō",
     source: "IELTS Reading Lesson 1",
     level: "Band 5.5 - 6.5",

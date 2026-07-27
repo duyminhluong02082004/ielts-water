@@ -12,6 +12,10 @@ export type LexiconLevel =
 
 export type LexiconEntryType =
   | "word"
+  | "noun"
+  | "verb"
+  | "adjective"
+  | "adverb"
   | "phrase"
   | "collocation"
   | "phrasal verb"
@@ -104,6 +108,14 @@ export type LexiconEntry = {
   isAnswerCritical?: boolean;
   isTechnicalOnly?: boolean;
 
+  /**
+   * Whether this entry should render as an inline passage hotspot.
+   * Undefined/omitted defaults to true (existing behavior for every entry
+   * that doesn't set it). Set false for lexicon-only entries: words worth
+   * knowing that shouldn't clutter the passage with a click target.
+   */
+  isHighlighted?: boolean;
+
   relatedQuestionIds?: number[];
   relatedQuestionTypes?: ReadingQuestionType[];
   relatedBreakdownIds?: string[];
@@ -131,6 +143,9 @@ export type PassageMapItemV2 = {
 
   writerMove?: string;
   writerMoveVi?: string;
+
+  transitionFromPrevious?: string;
+  transitionFromPreviousVi?: string;
 
   transitionToNext?: string;
   transitionToNextVi?: string;
@@ -171,6 +186,15 @@ export type SentenceBreakdownV2 = {
   relatedLexiconIds?: string[];
 
   isEvidenceSentence?: boolean;
+
+  /**
+   * Optional teacher/AI-authored label describing this sentence's role
+   * (e.g. "Topic sentence", "Counter-argument"). When present, the UI
+   * shows this instead of an inferred label (first-sentence/evidence/
+   * transition/dense heuristics) or the neutral "Sentence N" fallback.
+   */
+  sentenceRole?: string;
+
   spoilerLevel: SpoilerLevel;
 };
 
@@ -257,6 +281,39 @@ export type VocabReviewLog = {
 
   reviewedAt: string;
   responseTimeMs?: number;
+};
+
+/**
+ * A learner-selected span from the passage — text, phrase, or short
+ * fragment picked directly in Study Mode. Deliberately NOT a LexiconEntry:
+ * it has no authored meaning/collocations/IPA/etc., only what the learner
+ * captured plus location context. Kept as its own pool (Manual Selections),
+ * separate from My Lexicon, until the learner explicitly saves it.
+ */
+export type ManualLexiconSelection = {
+  id: string;
+  lessonId: string;
+
+  passageNumber: number;
+  paragraphId: string;
+  sentenceId?: string;
+
+  selectedText: string;
+  contextSentence: string;
+  note?: string;
+
+  /**
+   * Character offsets of selectedText within the paragraph's raw text, at
+   * the moment it was captured. Optional — only present for selections
+   * made after this field was added; older records fall back to a
+   * best-effort text match when rendering a passage highlight. Used to
+   * disambiguate which occurrence was actually selected when the same
+   * phrase appears more than once in a paragraph.
+   */
+  startOffset?: number;
+  endOffset?: number;
+
+  createdAt: string;
 };
 
 export type ResolvedReadingStudyScope = {

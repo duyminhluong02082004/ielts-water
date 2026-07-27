@@ -2,9 +2,1337 @@ import type {
   QuestionNavigatorItem,
   ReadingLesson,
 } from "../../types/reading.types";
+import type {
+  LexiconEntry,
+  PassageMapItemV2,
+  ReadingStudyData,
+  SentenceBreakdownV2,
+} from "../../types/readingStudy.types";
+
+const kakapoLexicon: LexiconEntry[] = [
+  {
+    id: "lex-critically-endangered",
+    text: "critically endangered",
+    normalizedText: "critically endangered",
+    level: "C1",
+    type: "collocation",
+    ipaUK: "/ˈkrɪt.ɪ.kli ɪnˈdeɪn.dʒəd/",
+    ipaUS: "/ˈkrɪt̬.ɪ.kli ɪnˈdeɪn.dʒɚd/",
+    meaningVi: "cực kỳ nguy cấp",
+    simpleMeaningEn: "at an extremely high risk of extinction",
+    contextMeaningEn:
+      "The kākāpō population is so small that the species needs intensive protection.",
+    contextMeaningVi:
+      "Quần thể kākāpō quá nhỏ nên loài này cần được bảo vệ tích cực.",
+    collocations: [
+      "critically endangered species",
+      "be listed as critically endangered",
+      "protect critically endangered wildlife",
+      "become critically endangered",
+    ],
+    synonyms: [
+      "gravely threatened",
+      "at severe risk",
+      "on the brink of extinction",
+    ],
+    antonyms: ["thriving", "abundant"],
+    exampleBank: [
+      {
+        en: "The kākāpō is one of the world's most critically endangered birds.",
+        vi: "Kākāpō là một trong những loài chim cực kỳ nguy cấp nhất thế giới.",
+      },
+      {
+        en: "Conservationists are working to protect critically endangered species across New Zealand.",
+        vi: "Các nhà bảo tồn đang nỗ lực bảo vệ các loài cực kỳ nguy cấp trên khắp New Zealand.",
+      },
+    ],
+    occurrences: [{ passageNumber: 1, paragraphId: "p1" }],
+    source: "PASSAGE_TEXT",
+    learningPriority: "essential",
+    transferValue: "high",
+    usageNote:
+      "Always written as an adverb + adjective pair ('critically' + 'endangered'), usually placed before the noun it describes.",
+    commonMistakes: [
+      "Writing 'critical endangered' instead of 'critically endangered'.",
+      "Confusing it with the weaker term 'endangered', which describes a lower level of risk.",
+    ],
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "lex-nocturnal",
+    text: "nocturnal",
+    normalizedText: "nocturnal",
+    level: "B2",
+    type: "adjective",
+    ipaUK: "/nɒkˈtɜː.nəl/",
+    ipaUS: "/nɑːkˈtɝː.nəl/",
+    meaningVi: "hoạt động về đêm",
+    simpleMeaningEn: "active mainly at night rather than during the day",
+    contextMeaningEn:
+      "The kākāpō sleeps during the day and comes out to feed and move around at night.",
+    contextMeaningVi:
+      "Kākāpō ngủ vào ban ngày và ra ngoài kiếm ăn, di chuyển vào ban đêm.",
+    collocations: ["nocturnal animal", "nocturnal habits", "strictly nocturnal"],
+    synonyms: ["night-active", "night-dwelling"],
+    antonyms: ["diurnal"],
+    exampleBank: [
+      {
+        en: "Owls are well known for being nocturnal hunters.",
+        vi: "Cú là loài nổi tiếng vì săn mồi vào ban đêm.",
+      },
+    ],
+    occurrences: [{ passageNumber: 1, paragraphId: "p1" }],
+    source: "PASSAGE_TEXT",
+    learningPriority: "core",
+    transferValue: "medium",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "lex-flightless",
+    text: "flightless",
+    normalizedText: "flightless",
+    level: "B1",
+    type: "adjective",
+    ipaUK: "/ˈflaɪt.ləs/",
+    ipaUS: "/ˈflaɪt̬.ləs/",
+    meaningVi: "không biết bay",
+    simpleMeaningEn: "unable to fly",
+    contextMeaningEn:
+      "The kākāpō cannot fly and instead moves by walking and climbing.",
+    contextMeaningVi:
+      "Kākāpō không thể bay mà di chuyển bằng cách đi bộ và leo trèo.",
+    collocations: ["flightless bird", "flightless parrot"],
+    synonyms: ["unable to fly"],
+    exampleBank: [
+      {
+        en: "The kiwi is another famous flightless bird from New Zealand.",
+        vi: "Chim kiwi cũng là một loài chim không biết bay nổi tiếng của New Zealand.",
+      },
+    ],
+    occurrences: [{ passageNumber: 1, paragraphId: "p1" }],
+    source: "PASSAGE_TEXT",
+    learningPriority: "core",
+    transferValue: "medium",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "lex-solitary",
+    text: "solitary",
+    normalizedText: "solitary",
+    level: "B2",
+    type: "adjective",
+    ipaUK: "/ˈsɒl.ɪ.tri/",
+    ipaUS: "/ˈsɑː.lə.ter.i/",
+    meaningVi: "đơn độc",
+    simpleMeaningEn: "preferring to live or spend time alone",
+    contextMeaningEn:
+      "Kākāpō generally live and travel alone rather than in groups.",
+    contextMeaningVi:
+      "Kākāpō thường sống và di chuyển một mình thay vì theo bầy đàn.",
+    collocations: ["solitary animal", "solitary lifestyle", "live a solitary life"],
+    synonyms: ["reclusive", "lone"],
+    antonyms: ["sociable", "gregarious"],
+    exampleBank: [
+      {
+        en: "Many large cats, such as tigers, are solitary hunters.",
+        vi: "Nhiều loài mèo lớn, như hổ, là những kẻ săn mồi đơn độc.",
+      },
+    ],
+    occurrences: [{ passageNumber: 1, paragraphId: "p2" }],
+    source: "PASSAGE_TEXT",
+    learningPriority: "core",
+    transferValue: "medium",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "lex-forage",
+    text: "forage",
+    normalizedText: "forage",
+    level: "B2",
+    type: "verb",
+    ipaUK: "/ˈfɒr.ɪdʒ/",
+    ipaUS: "/ˈfɔːr.ɪdʒ/",
+    meaningVi: "kiếm ăn (trong tự nhiên)",
+    simpleMeaningEn: "to search for food in the wild",
+    contextMeaningEn: "Kākāpō forage on the ground for leaves, roots and seeds.",
+    contextMeaningVi: "Kākāpō kiếm ăn trên mặt đất, tìm lá, rễ và hạt.",
+    collocations: ["forage for food", "forage on the ground"],
+    synonyms: ["scavenge", "hunt for food"],
+    exampleBank: [
+      {
+        en: "Wild boars forage for roots and insects in the forest.",
+        vi: "Lợn rừng kiếm ăn tìm rễ cây và côn trùng trong rừng.",
+      },
+    ],
+    occurrences: [{ passageNumber: 1, paragraphId: "p2" }],
+    source: "PASSAGE_TEXT",
+    learningPriority: "optional",
+    transferValue: "medium",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "lex-vegetarian",
+    text: "vegetarian",
+    normalizedText: "vegetarian",
+    level: "B1",
+    type: "adjective",
+    ipaUK: "/ˌvedʒ.əˈteə.ri.ən/",
+    ipaUS: "/ˌvedʒ.əˈter.i.ən/",
+    meaningVi: "ăn chay / ăn thực vật",
+    simpleMeaningEn: "eating only plants, not meat",
+    contextMeaningEn:
+      "The kākāpō's diet is entirely plant-based, including leaves, roots and bark.",
+    contextMeaningVi:
+      "Chế độ ăn của kākāpō hoàn toàn từ thực vật, gồm lá, rễ và vỏ cây.",
+    collocations: ["strictly vegetarian", "vegetarian diet"],
+    synonyms: ["plant-eating", "herbivorous"],
+    antonyms: ["carnivorous"],
+    exampleBank: [
+      {
+        en: "Gorillas are almost entirely vegetarian, eating mostly leaves and fruit.",
+        vi: "Khỉ đột gần như ăn chay hoàn toàn, chủ yếu ăn lá và trái cây.",
+      },
+    ],
+    occurrences: [{ passageNumber: 1, paragraphId: "p2" }],
+    source: "PASSAGE_TEXT",
+    learningPriority: "optional",
+    transferValue: "medium",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "lex-incubation",
+    text: "incubation",
+    normalizedText: "incubation",
+    level: "C1",
+    type: "noun",
+    ipaUK: "/ˌɪŋ.kjəˈbeɪ.ʃən/",
+    ipaUS: "/ˌɪŋ.kjəˈbeɪ.ʃən/",
+    meaningVi: "sự ấp trứng",
+    simpleMeaningEn: "the process of keeping eggs warm until they hatch",
+    contextMeaningEn:
+      "Female kākāpō are solely responsible for incubation, keeping the eggs warm until they hatch.",
+    contextMeaningVi:
+      "Kākāpō cái chịu trách nhiệm duy nhất cho việc ấp trứng, giữ ấm trứng cho đến khi nở.",
+    collocations: ["during incubation", "incubation period"],
+    synonyms: ["egg-warming"],
+    exampleBank: [
+      {
+        en: "Incubation of chicken eggs usually takes about 21 days.",
+        vi: "Việc ấp trứng gà thường mất khoảng 21 ngày.",
+      },
+    ],
+    occurrences: [{ passageNumber: 1, paragraphId: "p3" }],
+    source: "PASSAGE_TEXT",
+    learningPriority: "core",
+    transferValue: "medium",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "lex-vulnerable-to-predators",
+    text: "vulnerable to predators",
+    normalizedText: "vulnerable to predators",
+    level: "B2",
+    type: "collocation",
+    ipaUK: "/ˈvʌl.nər.ə.bəl tə ˈpred.ə.təz/",
+    ipaUS: "/ˈvʌl.nɚ.ə.bəl tə ˈpred.ə.tɚz/",
+    meaningVi: "dễ bị tổn thương trước những kẻ săn mồi",
+    simpleMeaningEn: "easily harmed or attacked by predators; at risk",
+    contextMeaningEn:
+      "Unattended eggs and chicks are particularly vulnerable to predators.",
+    contextMeaningVi:
+      "Trứng và chim non không được trông coi đặc biệt dễ bị kẻ săn mồi tấn công.",
+    collocations: [
+      "particularly vulnerable to predators",
+      "leave something vulnerable to predators",
+    ],
+    synonyms: ["exposed", "at risk", "defenceless"],
+    antonyms: ["resilient", "protected"],
+    exampleBank: [
+      {
+        en: "Ground-nesting birds are especially vulnerable to introduced predators.",
+        vi: "Các loài chim làm tổ trên mặt đất đặc biệt dễ bị tổn thương trước những kẻ săn mồi du nhập.",
+      },
+    ],
+    occurrences: [{ passageNumber: 1, paragraphId: "p3" }],
+    source: "PASSAGE_TEXT",
+    learningPriority: "essential",
+    transferValue: "high",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "lex-plentiful",
+    text: "plentiful",
+    normalizedText: "plentiful",
+    level: "B2",
+    type: "adjective",
+    ipaUK: "/ˈplen.tɪ.fəl/",
+    ipaUS: "/ˈplen.t̬i.fəl/",
+    meaningVi: "dồi dào, phong phú",
+    simpleMeaningEn: "available in large amounts",
+    contextMeaningEn: "Kākāpō only breed in years when food is plentiful.",
+    contextMeaningVi: "Kākāpō chỉ sinh sản vào những năm thức ăn dồi dào.",
+    collocations: ["plentiful food", "when food is plentiful"],
+    synonyms: ["abundant", "ample"],
+    antonyms: ["scarce"],
+    exampleBank: [
+      {
+        en: "Many animals breed only when food is plentiful.",
+        vi: "Nhiều loài động vật chỉ sinh sản khi thức ăn dồi dào.",
+      },
+    ],
+    occurrences: [{ passageNumber: 1, paragraphId: "p3" }],
+    source: "PASSAGE_TEXT",
+    learningPriority: "optional",
+    transferValue: "medium",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "lex-mammalian-predators",
+    text: "mammalian predators",
+    normalizedText: "mammalian predators",
+    level: "C1",
+    type: "noun phrase",
+    meaningVi: "động vật ăn thịt có vú",
+    simpleMeaningEn: "meat-eating mammals that hunt other animals",
+    contextMeaningEn:
+      "European settlers introduced stoats, cats and other mammalian predators that hunted kākāpō.",
+    contextMeaningVi:
+      "Người định cư châu Âu đã mang đến chồn ecmin, mèo và các loài động vật ăn thịt có vú khác săn kākāpō.",
+    collocations: ["introduce mammalian predators", "hunted by mammalian predators"],
+    synonyms: ["carnivorous mammals"],
+    exampleBank: [
+      {
+        en: "Many island species have no natural defence against mammalian predators.",
+        vi: "Nhiều loài trên đảo không có khả năng tự vệ tự nhiên trước các động vật ăn thịt có vú.",
+      },
+    ],
+    occurrences: [{ passageNumber: 1, paragraphId: "p4" }],
+    source: "PASSAGE_TEXT",
+    learningPriority: "core",
+    transferValue: "medium",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "lex-devastating-speed",
+    text: "devastating speed",
+    normalizedText: "devastating speed",
+    level: "C1",
+    type: "noun phrase",
+    meaningVi: "tốc độ tàn khốc",
+    simpleMeaningEn: "extremely quickly and with a very harmful effect",
+    contextMeaningEn:
+      "Introduced predators hunted kākāpō and their eggs with devastating speed.",
+    contextMeaningVi:
+      "Những kẻ săn mồi du nhập đã săn kākāpō và trứng của chúng với tốc độ tàn khốc.",
+    collocations: ["with devastating speed", "devastating effect"],
+    synonyms: ["alarming rate", "catastrophic pace"],
+    exampleBank: [
+      {
+        en: "Deforestation is spreading across the region with devastating speed.",
+        vi: "Nạn phá rừng đang lan rộng khắp khu vực với tốc độ tàn khốc.",
+      },
+    ],
+    occurrences: [{ passageNumber: 1, paragraphId: "p4" }],
+    source: "PASSAGE_TEXT",
+    learningPriority: "optional",
+    transferValue: "high",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "lex-collapsed",
+    text: "collapsed",
+    normalizedText: "collapsed",
+    level: "B2",
+    type: "verb",
+    meaningVi: "sụp đổ, giảm mạnh",
+    simpleMeaningEn: "fell suddenly and dramatically in number or amount",
+    contextMeaningEn:
+      "Kākāpō numbers collapsed from hundreds of thousands to just a few dozen.",
+    contextMeaningVi:
+      "Số lượng kākāpō đã sụp đổ từ hàng trăm nghìn xuống chỉ còn vài chục.",
+    collocations: ["numbers collapsed", "population collapsed"],
+    synonyms: ["plummeted", "crashed"],
+    antonyms: ["recovered", "rebounded"],
+    exampleBank: [
+      {
+        en: "Fish stocks collapsed after years of overfishing.",
+        vi: "Trữ lượng cá đã sụp đổ sau nhiều năm đánh bắt quá mức.",
+      },
+    ],
+    occurrences: [{ passageNumber: 1, paragraphId: "p4" }],
+    source: "PASSAGE_TEXT",
+    learningPriority: "core",
+    transferValue: "high",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "lex-predator-free",
+    text: "predator-free",
+    normalizedText: "predator-free",
+    level: "B2",
+    type: "compound adjective",
+    meaningVi: "không có kẻ săn mồi",
+    simpleMeaningEn:
+      "describes an area where harmful predator animals have been removed",
+    contextMeaningEn:
+      "Surviving kākāpō were relocated to predator-free offshore islands.",
+    contextMeaningVi:
+      "Những cá thể kākāpō còn sống sót được di dời đến các đảo ngoài khơi không có kẻ săn mồi.",
+    collocations: ["predator-free island", "predator-free sanctuary"],
+    synonyms: ["predator-controlled"],
+    exampleBank: [
+      {
+        en: "New Zealand has created several predator-free islands to protect native birds.",
+        vi: "New Zealand đã tạo ra một số đảo không có kẻ săn mồi để bảo vệ các loài chim bản địa.",
+      },
+    ],
+    occurrences: [{ passageNumber: 1, paragraphId: "p5" }],
+    source: "PASSAGE_TEXT",
+    learningPriority: "core",
+    transferValue: "high",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "lex-supplementary-feeding",
+    text: "supplementary feeding",
+    normalizedText: "supplementary feeding",
+    level: "C1",
+    type: "noun phrase",
+    meaningVi: "cho ăn bổ sung",
+    simpleMeaningEn: "giving animals extra food beyond what they find naturally",
+    contextMeaningEn:
+      "Supplementary feeding stations help raise female kākāpō's body condition before breeding.",
+    contextMeaningVi:
+      "Các trạm cho ăn bổ sung giúp cải thiện thể trạng của kākāpō cái trước mùa sinh sản.",
+    collocations: ["supplementary feeding station", "provide supplementary feeding"],
+    synonyms: ["extra feeding", "supplemental nutrition"],
+    exampleBank: [
+      {
+        en: "Rangers use supplementary feeding to support breeding in endangered species.",
+        vi: "Các kiểm lâm viên sử dụng biện pháp cho ăn bổ sung để hỗ trợ sinh sản ở các loài nguy cấp.",
+      },
+    ],
+    occurrences: [{ passageNumber: 1, paragraphId: "p5" }],
+    source: "PASSAGE_TEXT",
+    learningPriority: "core",
+    transferValue: "medium",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "lex-relocated",
+    text: "relocated",
+    normalizedText: "relocated",
+    level: "B2",
+    type: "verb",
+    meaningVi: "di dời, tái định cư",
+    simpleMeaningEn: "moved to a new place",
+    contextMeaningEn:
+      "Every known surviving kākāpō was relocated to predator-free islands.",
+    contextMeaningVi:
+      "Mọi cá thể kākāpō còn sống sót được biết đến đều được di dời đến các đảo không có kẻ săn mồi.",
+    collocations: ["relocated to", "successfully relocated"],
+    synonyms: ["moved", "transferred"],
+    exampleBank: [
+      {
+        en: "The entire colony of birds was relocated to a safer habitat.",
+        vi: "Toàn bộ đàn chim đã được di dời đến một môi trường sống an toàn hơn.",
+      },
+    ],
+    occurrences: [{ passageNumber: 1, paragraphId: "p5" }],
+    source: "PASSAGE_TEXT",
+    learningPriority: "optional",
+    transferValue: "medium",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "lex-genetic-diversity",
+    text: "genetic diversity",
+    normalizedText: "genetic diversity",
+    level: "C1",
+    type: "noun phrase",
+    ipaUK: "/dʒəˌnet.ɪk daɪˈvɜː.sə.ti/",
+    ipaUS: "/dʒəˌnet̬.ɪk daɪˈvɝː.sə.t̬i/",
+    meaningVi: "đa dạng di truyền",
+    simpleMeaningEn: "the range of different genes within a population",
+    contextMeaningEn:
+      "Because all kākāpō descend from so few survivors, genetic diversity is extremely limited.",
+    contextMeaningVi:
+      "Vì tất cả kākāpō đều có nguồn gốc từ rất ít cá thể sống sót, sự đa dạng di truyền cực kỳ hạn chế.",
+    collocations: [
+      "low genetic diversity",
+      "limited genetic diversity",
+      "increase genetic diversity",
+    ],
+    synonyms: ["gene pool variation"],
+    antonyms: ["genetic uniformity"],
+    exampleBank: [
+      {
+        en: "Small populations often suffer from low genetic diversity.",
+        vi: "Các quần thể nhỏ thường gặp phải tình trạng đa dạng di truyền thấp.",
+      },
+    ],
+    occurrences: [{ passageNumber: 1, paragraphId: "p6" }],
+    source: "PASSAGE_TEXT",
+    learningPriority: "essential",
+    transferValue: "high",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "lex-fertility",
+    text: "fertility",
+    normalizedText: "fertility",
+    level: "B2",
+    type: "noun",
+    meaningVi: "khả năng sinh sản",
+    simpleMeaningEn: "the ability to reproduce successfully",
+    contextMeaningEn: "Limited genetic diversity reduces the kākāpō's fertility.",
+    contextMeaningVi:
+      "Sự đa dạng di truyền hạn chế làm giảm khả năng sinh sản của kākāpō.",
+    collocations: ["reduce fertility", "low fertility"],
+    synonyms: ["reproductive ability"],
+    antonyms: ["infertility"],
+    exampleBank: [
+      {
+        en: "Poor nutrition can affect an animal's fertility.",
+        vi: "Dinh dưỡng kém có thể ảnh hưởng đến khả năng sinh sản của động vật.",
+      },
+    ],
+    occurrences: [{ passageNumber: 1, paragraphId: "p6" }],
+    source: "PASSAGE_TEXT",
+    learningPriority: "core",
+    transferValue: "medium",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "lex-cautiously-optimistic",
+    text: "cautiously optimistic",
+    normalizedText: "cautiously optimistic",
+    level: "C1",
+    type: "adjective phrase",
+    meaningVi: "lạc quan một cách thận trọng",
+    simpleMeaningEn:
+      "hopeful about the future, but aware that things could still go wrong",
+    contextMeaningEn:
+      "Conservationists remain cautiously optimistic about the kākāpō's future, despite ongoing risks.",
+    contextMeaningVi:
+      "Các nhà bảo tồn vẫn lạc quan một cách thận trọng về tương lai của kākāpō, dù vẫn còn nhiều rủi ro.",
+    collocations: ["remain cautiously optimistic", "cautiously optimistic outlook"],
+    synonyms: ["guardedly hopeful"],
+    antonyms: ["pessimistic", "despairing"],
+    exampleBank: [
+      {
+        en: "Doctors are cautiously optimistic about the patient's recovery.",
+        vi: "Các bác sĩ lạc quan một cách thận trọng về sự hồi phục của bệnh nhân.",
+      },
+    ],
+    occurrences: [{ passageNumber: 1, paragraphId: "p6" }],
+    source: "PASSAGE_TEXT",
+    learningPriority: "core",
+    transferValue: "high",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "lex-predominantly",
+    text: "predominantly",
+    normalizedText: "predominantly",
+    level: "C1",
+    type: "adverb",
+    ipaUK: "/prɪˈdɒm.ɪ.nənt.li/",
+    ipaUS: "/prɪˈdɑː.mə.nənt.li/",
+    meaningVi: "chủ yếu là",
+    simpleMeaningEn: "mostly or mainly",
+    contextMeaningEn:
+      "The kākāpō has predominantly yellow-green feathers.",
+    contextMeaningVi: "Kākāpō có bộ lông chủ yếu là màu vàng xanh.",
+    collocations: ["predominantly yellow-green", "predominantly found in"],
+    synonyms: ["mainly", "mostly", "largely"],
+    exampleBank: [
+      {
+        en: "The population is predominantly made up of older birds.",
+        vi: "Quần thể chủ yếu bao gồm những cá thể lớn tuổi.",
+      },
+    ],
+    occurrences: [{ passageNumber: 1, paragraphId: "p1" }],
+    source: "PASSAGE_TEXT",
+    learningPriority: "optional",
+    transferValue: "medium",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "lex-reported-lifespan",
+    text: "reported lifespan",
+    normalizedText: "reported lifespan",
+    level: "C1",
+    type: "noun phrase",
+    ipaUK: "/rɪˈpɔː.tɪd ˈlaɪf.spæn/",
+    ipaUS: "/rɪˈpɔːr.t̬ɪd ˈlaɪf.spæn/",
+    meaningVi: "tuổi thọ được ghi nhận",
+    simpleMeaningEn: "how long something has been recorded to live",
+    contextMeaningEn:
+      "The kākāpō has a reported lifespan of up to 100 years.",
+    contextMeaningVi: "Kākāpō có tuổi thọ được ghi nhận lên tới 100 năm.",
+    collocations: ["reported lifespan of", "long reported lifespan"],
+    synonyms: ["recorded lifespan", "documented lifespan"],
+    exampleBank: [
+      {
+        en: "The tortoise has one of the longest reported lifespans of any animal.",
+        vi: "Rùa cạn có tuổi thọ được ghi nhận thuộc hàng dài nhất trong các loài động vật.",
+      },
+    ],
+    occurrences: [{ passageNumber: 1, paragraphId: "p1" }],
+    source: "PASSAGE_TEXT",
+    learningPriority: "optional",
+    transferValue: "medium",
+    // Lexicon-only: worth knowing, but paragraph 1 already highlights enough
+    // words — this one stays in the full lexicon without an inline hotspot.
+    isHighlighted: false,
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "lex-unique-treasures",
+    text: "unique treasures",
+    normalizedText: "unique treasures",
+    level: "B2",
+    type: "noun phrase",
+    meaningVi: "báu vật độc đáo",
+    simpleMeaningEn: "rare, one-of-a-kind things that deserve to be valued",
+    contextMeaningEn:
+      "The kākāpō is described as one of New Zealand's unique treasures.",
+    contextMeaningVi:
+      "Kākāpō được mô tả là một trong những báu vật độc đáo của New Zealand.",
+    collocations: ["national treasures", "unique treasures of a country"],
+    synonyms: ["rare gems", "national treasures"],
+    exampleBank: [
+      {
+        en: "Ancient temples are considered unique treasures of the region.",
+        vi: "Các ngôi đền cổ được coi là báu vật độc đáo của khu vực.",
+      },
+    ],
+    occurrences: [{ passageNumber: 1, paragraphId: "p1" }],
+    source: "PASSAGE_TEXT",
+    learningPriority: "optional",
+    transferValue: "medium",
+    // Lexicon-only: appears in the passage but isn't an inline hotspot —
+    // part of the full lesson lexicon, not just the highlighted subset.
+    isHighlighted: false,
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "lex-pale-owl-like-face",
+    text: "pale owl-like face",
+    normalizedText: "pale owl-like face",
+    level: "B2",
+    type: "noun phrase",
+    meaningVi: "khuôn mặt nhạt màu giống cú",
+    simpleMeaningEn: "a light-coloured face that looks like an owl's",
+    contextMeaningEn:
+      "The kākāpō is a large, forest-dwelling bird, with a pale owl-like face.",
+    contextMeaningVi:
+      "Kākāpō là một loài chim lớn sống trong rừng, có khuôn mặt nhạt màu giống cú.",
+    collocations: ["owl-like face", "pale feathers"],
+    synonyms: ["owlish face"],
+    exampleBank: [
+      {
+        en: "Several owl species share a similar pale, owl-like face pattern.",
+        vi: "Nhiều loài cú có kiểu khuôn mặt nhạt màu giống nhau.",
+      },
+    ],
+    occurrences: [{ passageNumber: 1, paragraphId: "p1" }],
+    source: "PASSAGE_TEXT",
+    learningPriority: "optional",
+    transferValue: "low",
+    isHighlighted: false,
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "lex-relatively-short-wings-and-tail",
+    text: "relatively short wings and tail",
+    normalizedText: "relatively short wings and tail",
+    level: "B1",
+    type: "noun phrase",
+    meaningVi: "cánh và đuôi tương đối ngắn",
+    simpleMeaningEn: "wings and a tail that are fairly short compared to similar birds",
+    contextMeaningEn:
+      "The kākāpō has predominantly yellow-green feathers and relatively short wings and tail.",
+    contextMeaningVi:
+      "Kākāpō có bộ lông chủ yếu màu vàng xanh cùng cánh và đuôi tương đối ngắn.",
+    collocations: ["relatively short", "short wings"],
+    synonyms: ["fairly short wings"],
+    exampleBank: [
+      {
+        en: "Many flightless birds have relatively short wings compared to flying species.",
+        vi: "Nhiều loài chim không biết bay có cánh tương đối ngắn so với các loài biết bay.",
+      },
+    ],
+    occurrences: [{ passageNumber: 1, paragraphId: "p1" }],
+    source: "PASSAGE_TEXT",
+    learningPriority: "optional",
+    transferValue: "low",
+    isHighlighted: false,
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "lex-long-term-survival",
+    text: "long-term survival",
+    normalizedText: "long-term survival",
+    level: "B2",
+    type: "noun phrase",
+    meaningVi: "khả năng tồn tại lâu dài",
+    simpleMeaningEn: "the ability to keep existing far into the future",
+    contextMeaningEn:
+      "The species remains critically endangered, and its long-term survival is far from guaranteed.",
+    contextMeaningVi:
+      "Loài này vẫn đang cực kỳ nguy cấp, và khả năng tồn tại lâu dài của nó vẫn chưa được đảm bảo.",
+    collocations: ["long-term survival of", "guarantee long-term survival"],
+    synonyms: ["long-term viability", "lasting survival"],
+    antonyms: ["extinction"],
+    exampleBank: [
+      {
+        en: "Habitat protection is essential for the long-term survival of many species.",
+        vi: "Bảo vệ môi trường sống là điều thiết yếu cho khả năng tồn tại lâu dài của nhiều loài.",
+      },
+    ],
+    occurrences: [{ passageNumber: 1, paragraphId: "p6" }],
+    source: "PASSAGE_TEXT",
+    learningPriority: "core",
+    transferValue: "high",
+    isHighlighted: false,
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "lex-home-range",
+    text: "home range",
+    normalizedText: "home range",
+    level: "C1",
+    type: "noun phrase",
+    ipaUK: "/ˈhəʊm reɪndʒ/",
+    ipaUS: "/ˈhoʊm reɪndʒ/",
+    meaningVi: "phạm vi sinh sống",
+    simpleMeaningEn: "the area an animal normally lives and moves within",
+    contextMeaningEn:
+      "Kākāpō tend to occupy the same home range for many years.",
+    contextMeaningVi:
+      "Kākāpō thường chiếm giữ cùng một phạm vi sinh sống trong nhiều năm.",
+    collocations: ["occupy a home range", "same home range"],
+    synonyms: ["territory", "habitat range"],
+    exampleBank: [
+      {
+        en: "Many predators defend their home range against rivals.",
+        vi: "Nhiều loài săn mồi bảo vệ phạm vi sinh sống của mình trước các đối thủ.",
+      },
+    ],
+    occurrences: [{ passageNumber: 1, paragraphId: "p2" }],
+    source: "PASSAGE_TEXT",
+    learningPriority: "optional",
+    transferValue: "medium",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "lex-controlled-descent",
+    text: "controlled descent",
+    normalizedText: "controlled descent",
+    level: "C1",
+    type: "noun phrase",
+    ipaUK: "/kənˌtrəʊld dɪˈsent/",
+    ipaUS: "/kənˌtroʊld dɪˈsent/",
+    meaningVi: "sự hạ xuống có kiểm soát",
+    simpleMeaningEn: "a slow, managed movement downwards rather than a fall",
+    contextMeaningEn:
+      "Kākāpō flap their wings but at best manage a controlled descent to the ground.",
+    contextMeaningVi:
+      "Kākāpō vỗ cánh nhưng tốt nhất chỉ có thể hạ xuống mặt đất một cách có kiểm soát.",
+    collocations: ["a controlled descent", "manage a controlled descent"],
+    synonyms: ["gliding descent", "managed drop"],
+    exampleBank: [
+      {
+        en: "Flying squirrels use their skin flaps to make a controlled descent between trees.",
+        vi: "Sóc bay dùng màng da để hạ xuống có kiểm soát giữa các cây.",
+      },
+    ],
+    occurrences: [{ passageNumber: 1, paragraphId: "p2" }],
+    source: "PASSAGE_TEXT",
+    learningPriority: "optional",
+    transferValue: "medium",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "lex-forest-clearance",
+    text: "forest clearance",
+    normalizedText: "forest clearance",
+    level: "C1",
+    type: "noun phrase",
+    ipaUK: "/ˈfɒr.ɪst ˈklɪə.rəns/",
+    ipaUS: "/ˈfɔːr.əst ˈklɪr.əns/",
+    meaningVi: "việc phát quang rừng",
+    simpleMeaningEn: "the removal of forests, usually for farming or building",
+    contextMeaningEn:
+      "Widespread forest clearance for farming further destroyed the kākāpō's natural habitat.",
+    contextMeaningVi:
+      "Việc phát quang rừng trên diện rộng để làm nông nghiệp đã phá hủy thêm môi trường sống tự nhiên của kākāpō.",
+    collocations: ["widespread forest clearance", "habitat loss through forest clearance"],
+    synonyms: ["deforestation", "clearing of woodland"],
+    exampleBank: [
+      {
+        en: "Forest clearance for agriculture has reduced the habitat of many native species.",
+        vi: "Việc phát quang rừng để làm nông nghiệp đã thu hẹp môi trường sống của nhiều loài bản địa.",
+      },
+    ],
+    occurrences: [{ passageNumber: 1, paragraphId: "p4" }],
+    source: "PASSAGE_TEXT",
+    learningPriority: "core",
+    transferValue: "high",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "lex-introduced-species",
+    text: "introduced species",
+    normalizedText: "introduced species",
+    level: "C1",
+    type: "noun phrase",
+    meaningVi: "loài được đưa vào",
+    simpleMeaningEn: "species brought by humans into a new place",
+    contextMeaningEn:
+      "These introduced species competed with kākāpō for food and habitat.",
+    contextMeaningVi:
+      "Những loài được đưa vào này cạnh tranh thức ăn và môi trường sống với kākāpō.",
+    collocations: ["introduced species", "impact of introduced species"],
+    synonyms: ["non-native species", "invasive species"],
+    exampleBank: [
+      {
+        en: "Introduced species can disrupt ecosystems that evolved without them.",
+        vi: "Các loài được đưa vào có thể làm rối loạn hệ sinh thái vốn tiến hóa mà không có chúng.",
+      },
+    ],
+    occurrences: [{ passageNumber: 1, paragraphId: "p4" }],
+    source: "PASSAGE_TEXT",
+    learningPriority: "core",
+    transferValue: "high",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "lex-cautious-optimism",
+    text: "cautious optimism",
+    normalizedText: "cautious optimism",
+    level: "C1-C2",
+    type: "noun phrase",
+    ipaUK: "/ˈkɔː.ʃəs ˈɒp.tɪ.mɪ.zəm/",
+    ipaUS: "/ˈkɑː.ʃəs ˈɑːp.tə.mɪ.zəm/",
+    meaningVi: "sự lạc quan thận trọng",
+    simpleMeaningEn:
+      "hopefulness mixed with care because the situation is still uncertain",
+    contextMeaningEn:
+      "This cautious optimism is tempered by the fact that any single disease outbreak could still threaten the species.",
+    contextMeaningVi:
+      "Sự lạc quan thận trọng này vẫn đi kèm với thực tế rằng chỉ một đợt dịch bệnh cũng có thể đe dọa loài này.",
+    collocations: ["express cautious optimism", "a sense of cautious optimism"],
+    synonyms: ["guarded hope", "tentative optimism"],
+    exampleBank: [
+      {
+        en: "For the first time, there was cautious optimism about the species' future.",
+        vi: "Lần đầu tiên, có sự lạc quan thận trọng về tương lai của loài này.",
+      },
+    ],
+    occurrences: [{ passageNumber: 1, paragraphId: "p6" }],
+    source: "PASSAGE_TEXT",
+    learningPriority: "core",
+    transferValue: "high",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+];
+
+const kakapoPassageMaps: PassageMapItemV2[] = [
+  {
+    id: "map-p1",
+    passageNumber: 1,
+    paragraphId: "p1",
+    titleEn: "Species profile",
+    titleVi: "Giới thiệu loài",
+    mainIdeaEn:
+      "Introduces the kākāpō as a unique, critically endangered, flightless parrot native to New Zealand.",
+    mainIdeaVi:
+      "Giới thiệu kākāpō là một loài vẹt độc đáo, không biết bay và đang cực kỳ nguy cấp, đặc hữu của New Zealand.",
+    writerMove:
+      "The writer opens with a striking identity statement to establish why the species matters before describing it in detail.",
+    writerMoveVi:
+      "Người viết mở đầu bằng một tuyên bố nổi bật để khẳng định tầm quan trọng của loài trước khi mô tả chi tiết.",
+    transitionFromPrevious:
+      "This is the opening paragraph, so there is no previous paragraph to transition from.",
+    transitionFromPreviousVi:
+      "Đây là đoạn mở đầu nên chưa có đoạn trước để chuyển ý.",
+    transitionToNext:
+      "After establishing what the kākāpō is, the passage moves on to describe how it lives day to day.",
+    transitionToNextVi:
+      "Sau khi giới thiệu kākāpō là gì, đoạn văn chuyển sang mô tả cách nó sống hàng ngày.",
+    beginnerTip:
+      "Look for the first sentence of a paragraph — it usually states the main idea.",
+    beginnerTipVi: "Hãy chú ý câu đầu tiên của đoạn văn — nó thường nêu ý chính.",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "map-p2",
+    passageNumber: 1,
+    paragraphId: "p2",
+    titleEn: "Lifestyle and diet",
+    titleVi: "Lối sống và chế độ ăn",
+    mainIdeaEn:
+      "Describes the kākāpō's solitary, ground-based lifestyle and entirely plant-based diet.",
+    mainIdeaVi:
+      "Mô tả lối sống đơn độc, chủ yếu trên mặt đất và chế độ ăn hoàn toàn từ thực vật của kākāpō.",
+    writerMove:
+      "The writer uses concrete behavioural details (climbing, leaping, gliding) to make the bird's unusual movement vivid.",
+    writerMoveVi:
+      "Người viết dùng các chi tiết hành vi cụ thể để làm nổi bật cách di chuyển khác thường của loài chim.",
+    transitionFromPrevious:
+      "The previous paragraph identifies what the kākāpō is; this paragraph explains how it lives day to day.",
+    transitionFromPreviousVi:
+      "Đoạn trước giới thiệu kākāpō là loài gì; đoạn này giải thích nó sống ra sao hằng ngày.",
+    transitionToNext:
+      "Having covered daily life, the passage turns to the more vulnerable topic of breeding.",
+    transitionToNextVi:
+      "Sau khi đề cập đến đời sống hàng ngày, đoạn văn chuyển sang chủ đề sinh sản dễ tổn thương hơn.",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "map-p3",
+    passageNumber: 1,
+    paragraphId: "p3",
+    titleEn: "Breeding and vulnerability",
+    titleVi: "Sinh sản và điểm yếu",
+    mainIdeaEn:
+      "Explains the kākāpō's irregular breeding pattern and why unattended nests are easy targets for predators.",
+    mainIdeaVi:
+      "Giải thích kiểu sinh sản không đều đặn của kākāpō và lý do tổ không được trông coi dễ bị kẻ săn mồi tấn công.",
+    writerMove:
+      "The writer links breeding biology directly to vulnerability, foreshadowing the conservation threats discussed later.",
+    writerMoveVi:
+      "Người viết liên kết trực tiếp sinh học sinh sản với sự dễ tổn thương, báo trước các mối đe dọa bảo tồn được đề cập sau.",
+    transitionFromPrevious:
+      "Having described daily behaviour, the writer now narrows the focus to the more fragile topic of breeding.",
+    transitionFromPreviousVi:
+      "Sau khi mô tả hành vi hằng ngày, tác giả thu hẹp trọng tâm sang chủ đề sinh sản dễ tổn thương hơn.",
+    transitionToNext:
+      "The passage then steps back in time to explain how this vulnerability turned into a historical crisis.",
+    transitionToNextVi:
+      "Đoạn văn sau đó quay ngược thời gian để giải thích sự tổn thương này đã trở thành khủng hoảng lịch sử như thế nào.",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "map-p4",
+    passageNumber: 1,
+    paragraphId: "p4",
+    titleEn: "Threats and historical decline",
+    titleVi: "Mối đe dọa và sự suy giảm trong lịch sử",
+    mainIdeaEn:
+      "Traces how introduced predators caused a catastrophic decline in kākāpō numbers after human settlement.",
+    mainIdeaVi:
+      "Trình bày cách các loài săn mồi du nhập gây ra sự suy giảm nghiêm trọng số lượng kākāpō sau khi con người đến định cư.",
+    writerMove:
+      "The writer moves chronologically, contrasting the pre-human environment with the arrival of predators to explain cause and effect.",
+    writerMoveVi:
+      "Người viết trình bày theo trình tự thời gian, đối chiếu môi trường trước khi có con người với sự xuất hiện của kẻ săn mồi để giải thích quan hệ nhân quả.",
+    transitionFromPrevious:
+      "The previous paragraph shows why nests are biologically vulnerable; this paragraph shows how human settlement made that vulnerability much worse.",
+    transitionFromPreviousVi:
+      "Đoạn trước cho thấy vì sao tổ chim dễ tổn thương về mặt sinh học; đoạn này cho thấy việc con người đến định cư đã khiến tình trạng đó tệ hơn nhiều.",
+    transitionToNext:
+      "Having established the crisis, the passage moves on to describe the conservation response.",
+    transitionToNextVi:
+      "Sau khi trình bày cuộc khủng hoảng, đoạn văn chuyển sang mô tả phản ứng bảo tồn.",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "map-p5",
+    passageNumber: 1,
+    paragraphId: "p5",
+    titleEn: "Conservation programme",
+    titleVi: "Chương trình bảo tồn",
+    mainIdeaEn:
+      "Outlines the Kākāpō Recovery Programme's key strategies: predator-free islands, individual tracking and supplementary feeding.",
+    mainIdeaVi:
+      "Trình bày các chiến lược chính của Chương trình Phục hồi Kākāpō: đảo không có kẻ săn mồi, theo dõi từng cá thể và cho ăn bổ sung.",
+    writerMove:
+      "The writer lists concrete, specific interventions to demonstrate the scale and precision of the recovery effort.",
+    writerMoveVi:
+      "Người viết liệt kê các biện pháp can thiệp cụ thể để thể hiện quy mô và độ chính xác của nỗ lực phục hồi.",
+    transitionFromPrevious:
+      "After describing the historical collapse, the writer moves from the problem to the first organised rescue effort.",
+    transitionFromPreviousVi:
+      "Sau khi mô tả sự suy giảm trong lịch sử, tác giả chuyển từ vấn đề sang nỗ lực cứu hộ có tổ chức đầu tiên.",
+    transitionToNext:
+      "The passage closes by evaluating how effective these efforts have been so far.",
+    transitionToNextVi:
+      "Đoạn văn kết thúc bằng việc đánh giá hiệu quả của những nỗ lực này cho đến nay.",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "map-p6",
+    passageNumber: 1,
+    paragraphId: "p6",
+    titleEn: "Current status and outlook",
+    titleVi: "Tình trạng hiện tại và triển vọng",
+    mainIdeaEn:
+      "Summarises the population's recovery, the ongoing risk from low genetic diversity, and cautious optimism for the future.",
+    mainIdeaVi:
+      "Tóm tắt sự phục hồi số lượng, rủi ro liên tục từ sự đa dạng di truyền thấp, và sự lạc quan thận trọng về tương lai.",
+    writerMove:
+      "The writer balances a positive statistic with a cautionary explanation, reflecting the passage's overall measured tone.",
+    writerMoveVi:
+      "Người viết cân bằng giữa số liệu tích cực và lời giải thích thận trọng, phản ánh giọng điệu cân nhắc chung của đoạn văn.",
+    transitionFromPrevious:
+      "Having outlined the recovery programme's strategies, the writer now evaluates how effective those strategies have been.",
+    transitionFromPreviousVi:
+      "Sau khi trình bày các chiến lược của chương trình phục hồi, tác giả đánh giá mức độ hiệu quả của những chiến lược đó.",
+    beginnerTip:
+      "The final paragraph often signals the writer's overall stance — look for words like 'however' or 'nevertheless'.",
+    beginnerTipVi:
+      "Đoạn cuối thường thể hiện quan điểm tổng thể của người viết — hãy chú ý các từ như 'tuy nhiên' hoặc 'dù vậy'.",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+];
+
+const kakapoSentenceBreakdowns: SentenceBreakdownV2[] = [
+  {
+    id: "sb-p1-1",
+    passageNumber: 1,
+    paragraphId: "p1",
+    original:
+      "The kākāpō is a nocturnal, flightless parrot that is critically endangered and one of New Zealand's unique treasures.",
+    simpleEnglish:
+      "The kākāpō is a parrot from New Zealand. It is active at night, cannot fly, and is in serious danger of extinction.",
+    vietnamese:
+      "Kākāpō là một loài vẹt của New Zealand. Nó hoạt động về đêm, không biết bay và đang có nguy cơ tuyệt chủng nghiêm trọng.",
+    chunks: [
+      {
+        text: "The kākāpō is a nocturnal, flightless parrot",
+        meaningVi: "Kākāpō là một loài vẹt hoạt động về đêm và không biết bay",
+      },
+      {
+        text: "that is critically endangered",
+        meaningVi: "đang bị đe dọa tuyệt chủng nghiêm trọng",
+      },
+      {
+        text: "and one of New Zealand's unique treasures",
+        meaningVi: "và là một trong những báu vật độc đáo của New Zealand",
+      },
+    ],
+    grammarSkeleton: "Subject + is + noun phrase + relative clause.",
+    readingFunction:
+      "This opening sentence introduces the species and its conservation importance.",
+    readingFunctionVi:
+      "Câu mở đầu giới thiệu loài vật và tầm quan trọng bảo tồn của nó.",
+    isEvidenceSentence: true,
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "sb-p1-2",
+    passageNumber: 1,
+    paragraphId: "p1",
+    original:
+      "The kākāpō, also known as the owl parrot, is a large, forest-dwelling bird, with a pale owl-like face.",
+    simpleEnglish:
+      "The kākāpō is also called the owl parrot. It is a large bird that lives in the forest and has a pale, owl-like face.",
+    vietnamese:
+      "Kākāpō còn được gọi là vẹt cú. Đây là một loài chim lớn sống trong rừng và có khuôn mặt nhạt màu giống cú.",
+    chunks: [
+      {
+        text: "The kākāpō, also known as the owl parrot,",
+        meaningVi: "Kākāpō, còn được gọi là vẹt cú,",
+      },
+      {
+        text: "is a large, forest-dwelling bird,",
+        meaningVi: "là một loài chim lớn sống trong rừng,",
+      },
+      {
+        text: "with a pale owl-like face",
+        meaningVi: "có khuôn mặt nhạt màu giống cú",
+      },
+    ],
+    grammarSkeleton:
+      "Subject + appositive phrase + is + noun phrase + with + feature.",
+    readingFunction:
+      "This sentence gives the bird's other name and a first visual description.",
+    readingFunctionVi:
+      "Câu này nêu tên gọi khác của loài chim và mô tả ngoại hình đầu tiên.",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "sb-p1-3",
+    passageNumber: 1,
+    paragraphId: "p1",
+    original:
+      "Up to 64 cm in length, it has predominantly yellow-green feathers, forward-facing eyes, a large grey beak, large blue feet, and relatively short wings and tail.",
+    simpleEnglish:
+      "It can grow up to 64 cm long. It is mostly yellow-green, with forward-facing eyes, a large grey beak, large blue feet, and short wings and tail.",
+    vietnamese:
+      "Nó có thể dài tới 64 cm. Nó chủ yếu có màu vàng xanh, mắt hướng về phía trước, mỏ xám lớn, chân xanh lớn, cùng cánh và đuôi tương đối ngắn.",
+    chunks: [
+      {
+        text: "Up to 64 cm in length,",
+        meaningVi: "Dài tới 64 cm,",
+      },
+      {
+        text: "it has predominantly yellow-green feathers, forward-facing eyes,",
+        meaningVi: "nó có bộ lông chủ yếu màu vàng xanh, mắt hướng về phía trước,",
+      },
+      {
+        text: "a large grey beak, large blue feet,",
+        meaningVi: "mỏ xám lớn, chân xanh lớn,",
+      },
+      {
+        text: "and relatively short wings and tail",
+        meaningVi: "và cánh, đuôi tương đối ngắn",
+      },
+    ],
+    grammarSkeleton:
+      "Fronted measurement phrase + subject + has + list of physical features.",
+    readingFunction:
+      "This sentence lists physical details and is mainly descriptive rather than argumentative.",
+    readingFunctionVi:
+      "Câu này liệt kê các chi tiết ngoại hình và chủ yếu mang tính mô tả chứ không phải lập luận.",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "sb-p1-4",
+    passageNumber: 1,
+    paragraphId: "p1",
+    original:
+      "It is the world's only flightless parrot, and is also possibly one of the world's longest-living birds, with a reported lifespan of up to 100 years.",
+    simpleEnglish:
+      "The kākāpō is the only parrot in the world that cannot fly. It may also be one of the longest-living birds, sometimes living up to 100 years.",
+    vietnamese:
+      "Kākāpō là loài vẹt duy nhất trên thế giới không biết bay. Nó cũng có thể là một trong những loài chim sống lâu nhất, đôi khi sống tới 100 năm.",
+    chunks: [
+      {
+        text: "It is the world's only flightless parrot",
+        meaningVi: "Đây là loài vẹt duy nhất trên thế giới không biết bay",
+      },
+      {
+        text: "and is also possibly one of the world's longest-living birds",
+        meaningVi:
+          "và cũng có thể là một trong những loài chim sống lâu nhất thế giới",
+      },
+      {
+        text: "with a reported lifespan of up to 100 years",
+        meaningVi: "với tuổi thọ được ghi nhận lên tới 100 năm",
+      },
+    ],
+    grammarSkeleton:
+      "Subject + is + noun phrase, and + is + noun phrase + prepositional phrase.",
+    readingFunction:
+      "This sentence adds two further distinguishing facts about the species to build background knowledge.",
+    readingFunctionVi:
+      "Câu này bổ sung hai đặc điểm nổi bật khác của loài để xây dựng kiến thức nền.",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "sb-p2-1",
+    passageNumber: 1,
+    paragraphId: "p2",
+    original:
+      "Kākāpō are solitary birds and tend to occupy the same home range for many years.",
+    simpleEnglish:
+      "Kākāpō live alone and usually stay in the same area for many years.",
+    vietnamese:
+      "Kākāpō sống đơn độc và thường ở trong cùng một khu vực sinh sống trong nhiều năm.",
+    chunks: [
+      { text: "Kākāpō are solitary birds", meaningVi: "Kākāpō là loài chim sống đơn độc" },
+      {
+        text: "and tend to occupy the same home range",
+        meaningVi: "và thường chiếm giữ cùng một khu vực sinh sống",
+      },
+      { text: "for many years", meaningVi: "trong nhiều năm" },
+    ],
+    grammarSkeleton:
+      "Subject + is + adjective, and + verb phrase + object + adverbial.",
+    readingFunction:
+      "This sentence introduces the bird's solitary lifestyle, a key behavioural trait.",
+    readingFunctionVi:
+      "Câu này giới thiệu lối sống đơn độc của loài chim, một đặc điểm hành vi quan trọng.",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "sb-p3-1",
+    passageNumber: 1,
+    paragraphId: "p3",
+    original:
+      "The female kākāpō has to spend long periods away from the nest searching for food, which leaves the unattended eggs and chicks particularly vulnerable to predators.",
+    simpleEnglish:
+      "Female kākāpō must leave the nest for long periods to find food. This means the eggs and chicks are often left alone and are in serious danger from predators.",
+    vietnamese:
+      "Kākāpō cái phải rời tổ trong thời gian dài để tìm thức ăn. Điều này khiến trứng và chim non thường bị bỏ lại một mình và gặp nguy hiểm nghiêm trọng từ những kẻ săn mồi.",
+    chunks: [
+      {
+        text: "The female kākāpō has to spend long periods away from the nest",
+        meaningVi: "Kākāpō cái phải dành thời gian dài xa tổ",
+      },
+      { text: "searching for food", meaningVi: "để tìm kiếm thức ăn" },
+      {
+        text: "which leaves the unattended eggs and chicks particularly vulnerable to predators",
+        meaningVi:
+          "khiến trứng và chim non không được trông coi trở nên đặc biệt dễ bị tổn thương trước những kẻ săn mồi",
+      },
+    ],
+    grammarSkeleton:
+      "Subject + has to + verb phrase + adverbial, + non-defining relative clause.",
+    readingFunction:
+      "This sentence explains why kākāpō nests are especially vulnerable, supporting the paragraph's main idea.",
+    readingFunctionVi:
+      "Câu này giải thích tại sao tổ của kākāpō đặc biệt dễ bị tổn thương, hỗ trợ ý chính của đoạn văn.",
+    isEvidenceSentence: true,
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "sb-p4-1",
+    passageNumber: 1,
+    paragraphId: "p4",
+    original:
+      "This changed when Polynesian settlers introduced the kiore, a small Pacific rat, roughly seven hundred years ago.",
+    simpleEnglish:
+      "This situation changed when Polynesian settlers brought a small rat called the kiore to New Zealand about seven hundred years ago.",
+    vietnamese:
+      "Tình hình thay đổi khi những người định cư Polynesia mang theo loài chuột nhỏ gọi là kiore đến khoảng bảy trăm năm trước.",
+    chunks: [
+      { text: "This changed", meaningVi: "Điều này đã thay đổi" },
+      {
+        text: "when Polynesian settlers introduced the kiore, a small Pacific rat",
+        meaningVi:
+          "khi những người định cư Polynesia mang theo loài kiore, một loài chuột nhỏ ở Thái Bình Dương",
+      },
+      { text: "roughly seven hundred years ago", meaningVi: "khoảng bảy trăm năm trước" },
+    ],
+    grammarSkeleton: "Subject + verb + adverbial clause (when...).",
+    readingFunction:
+      "This sentence marks the historical turning point when kākāpō first faced predator threats.",
+    readingFunctionVi:
+      "Câu này đánh dấu bước ngoặt lịch sử khi kākāpō lần đầu đối mặt với mối đe dọa từ kẻ săn mồi.",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "sb-p4-2",
+    passageNumber: 1,
+    paragraphId: "p4",
+    original:
+      "Kākāpō numbers collapsed from an estimated population in the hundreds of thousands to just a few dozen individuals by the mid-1990s.",
+    simpleEnglish:
+      "The kākāpō population fell from hundreds of thousands of birds to only a few dozen by the mid-1990s.",
+    vietnamese:
+      "Số lượng kākāpō đã giảm từ hàng trăm nghìn con xuống chỉ còn vài chục cá thể vào giữa những năm 1990.",
+    chunks: [
+      { text: "Kākāpō numbers collapsed", meaningVi: "Số lượng kākāpō sụp đổ" },
+      {
+        text: "from an estimated population in the hundreds of thousands",
+        meaningVi: "từ số lượng ước tính hàng trăm nghìn con",
+      },
+      {
+        text: "to just a few dozen individuals by the mid-1990s",
+        meaningVi: "xuống chỉ còn vài chục cá thể vào giữa những năm 1990",
+      },
+    ],
+    grammarSkeleton:
+      "Subject + verb + prepositional phrase (from X to Y) + time adverbial.",
+    readingFunction:
+      "This sentence quantifies the severity of the population decline described in the paragraph.",
+    readingFunctionVi:
+      "Câu này định lượng mức độ nghiêm trọng của sự suy giảm dân số được mô tả trong đoạn văn.",
+    isEvidenceSentence: true,
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "sb-p5-1",
+    passageNumber: 1,
+    paragraphId: "p5",
+    original:
+      "In 1995, New Zealand's Department of Conservation launched the Kākāpō Recovery Programme to save the species from extinction.",
+    simpleEnglish:
+      "In 1995, New Zealand's government conservation department started the Kākāpō Recovery Programme to stop the species from going extinct.",
+    vietnamese:
+      "Năm 1995, Cục Bảo tồn New Zealand đã khởi động Chương trình Phục hồi Kākāpō để cứu loài này khỏi nguy cơ tuyệt chủng.",
+    chunks: [
+      {
+        text: "In 1995, New Zealand's Department of Conservation launched the Kākāpō Recovery Programme",
+        meaningVi:
+          "Năm 1995, Cục Bảo tồn New Zealand đã khởi động Chương trình Phục hồi Kākāpō",
+      },
+      { text: "to save the species from extinction", meaningVi: "để cứu loài này khỏi tuyệt chủng" },
+    ],
+    grammarSkeleton:
+      "Time adverbial + subject + verb + object + infinitive of purpose.",
+    readingFunction:
+      "This sentence introduces the conservation programme that is the focus of the paragraph.",
+    readingFunctionVi:
+      "Câu này giới thiệu chương trình bảo tồn là trọng tâm của đoạn văn.",
+    isEvidenceSentence: true,
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "sb-p6-1",
+    passageNumber: 1,
+    paragraphId: "p6",
+    original:
+      "Thanks to decades of intensive management, the kākāpō population has slowly recovered from a low of around fifty birds to more than two hundred and fifty today.",
+    simpleEnglish:
+      "Because of decades of careful management, the kākāpō population has slowly grown from about fifty birds to more than two hundred and fifty today.",
+    vietnamese:
+      "Nhờ nhiều thập kỷ quản lý chặt chẽ, số lượng kākāpō đã dần phục hồi từ khoảng năm mươi con lên hơn hai trăm năm mươi con ngày nay.",
+    chunks: [
+      {
+        text: "Thanks to decades of intensive management",
+        meaningVi: "Nhờ nhiều thập kỷ quản lý chặt chẽ",
+      },
+      {
+        text: "the kākāpō population has slowly recovered",
+        meaningVi: "số lượng kākāpō đã dần phục hồi",
+      },
+      {
+        text: "from a low of around fifty birds to more than two hundred and fifty today",
+        meaningVi: "từ mức thấp khoảng năm mươi con lên hơn hai trăm năm mươi con ngày nay",
+      },
+    ],
+    grammarSkeleton:
+      "Prepositional phrase + subject + present perfect verb + prepositional phrase (from X to Y).",
+    readingFunction:
+      "This sentence presents the recovery trend that opens the paragraph's discussion of current status.",
+    readingFunctionVi:
+      "Câu này trình bày xu hướng phục hồi mở đầu phần thảo luận về tình trạng hiện tại của đoạn văn.",
+    isEvidenceSentence: true,
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "sb-p6-2",
+    passageNumber: 1,
+    paragraphId: "p6",
+    original:
+      "Because the entire population descends from such a small number of survivors, genetic diversity is extremely limited, which reduces fertility and makes the birds more vulnerable to disease.",
+    simpleEnglish:
+      "Because all living kākāpō come from so few survivors, they have very little genetic diversity. This lowers fertility and makes the birds more likely to get sick.",
+    vietnamese:
+      "Vì toàn bộ quần thể hiện nay đều có nguồn gốc từ một số lượng rất ít cá thể sống sót, sự đa dạng di truyền cực kỳ hạn chế, làm giảm khả năng sinh sản và khiến loài chim này dễ mắc bệnh hơn.",
+    chunks: [
+      {
+        text: "Because the entire population descends from such a small number of survivors",
+        meaningVi: "Vì toàn bộ quần thể có nguồn gốc từ một số lượng rất ít cá thể sống sót",
+      },
+      {
+        text: "genetic diversity is extremely limited",
+        meaningVi: "sự đa dạng di truyền cực kỳ hạn chế",
+      },
+      {
+        text: "which reduces fertility and makes the birds more vulnerable to disease",
+        meaningVi: "điều này làm giảm khả năng sinh sản và khiến loài chim dễ mắc bệnh hơn",
+      },
+    ],
+    grammarSkeleton:
+      "Adverbial clause (Because...) + subject + verb + complement, + relative clause (which...).",
+    readingFunction:
+      "This sentence explains the genetic risk that underlies the paragraph's cautious tone about the species' future.",
+    readingFunctionVi:
+      "Câu này giải thích rủi ro di truyền làm nền cho giọng điệu thận trọng của đoạn văn về tương lai loài chim.",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+];
 
 export const kakapoReadingDemo = {
-  testId: "kakapo-test-1",
+  testId: "kakapo-demo",
   title: "The Kākāpō",
   subtitle: "IELTS Reading · Passage 1 · Demo Lesson",
   examType: "IELTS",
@@ -40,6 +1368,24 @@ export const kakapoReadingDemo = {
       titleEn: "Breeding and vulnerability",
       titleVi: "Sinh sản và điểm yếu",
       text: "Kākāpō breed in summer and autumn, but only in years when food is plentiful. Males play no part in incubation or chick-rearing - females alone incubate eggs and feed the chicks. The 1-4 eggs are laid in soil, which is repeatedly turned over before and during incubation. The female kākāpō has to spend long periods away from the nest searching for food, which leaves the unattended eggs and chicks particularly vulnerable to predators.",
+    },
+    {
+      id: "p4",
+      titleEn: "Threats and historical decline",
+      titleVi: "Mối đe dọa và sự suy giảm trong lịch sử",
+      text: "Before humans arrived in New Zealand, the kākāpō had no natural land predators and could safely nest on the ground. This changed when Polynesian settlers introduced the kiore, a small Pacific rat, roughly seven hundred years ago. European settlers later introduced stoats, cats and other mammalian predators, which hunted kākāpō and their eggs with devastating speed. Widespread forest clearance for farming further destroyed the kākāpō's natural habitat, while these introduced species competed with the birds for food. Because the species is flightless, ground-nesting and slow to reproduce, it had almost no defence against these new threats. Kākāpō numbers collapsed from an estimated population in the hundreds of thousands to just a few dozen individuals by the mid-1990s.",
+    },
+    {
+      id: "p5",
+      titleEn: "Conservation programme",
+      titleVi: "Chương trình bảo tồn",
+      text: "In 1995, New Zealand's Department of Conservation launched the Kākāpō Recovery Programme to save the species from extinction. Conservationists relocated every known surviving bird to predator-free offshore islands, including Whenua Hou and Anchor Island, where introduced predators have been eliminated. Each kākāpō is individually named and fitted with a small radio transmitter so that rangers can monitor its health, movements and breeding activity around the clock. During breeding seasons, supplementary feeding stations are used to raise female body condition, which has been shown to significantly increase the number of eggs laid and chicks successfully raised.",
+    },
+    {
+      id: "p6",
+      titleEn: "Current status and outlook",
+      titleVi: "Tình trạng hiện tại và triển vọng",
+      text: "Thanks to decades of intensive management, the kākāpō population has slowly recovered from a low of around fifty birds to more than two hundred and fifty today. The species nevertheless remains critically endangered, and its long-term survival is far from guaranteed. Because the entire population descends from such a small number of survivors, genetic diversity is extremely limited, which reduces fertility and makes the birds more vulnerable to disease. Conservationists remain cautiously optimistic, however, pointing to a series of record-breaking breeding seasons as evidence that the Kākāpō Recovery Programme is gradually pulling the species back from the brink of extinction. This cautious optimism is tempered by the fact that any single disease outbreak could still threaten the species.",
     },
   ],
 
@@ -1106,8 +2452,14 @@ displayEvidence: "It is the world's only flightless parrot.",
   ],
 },
 
-  ] 
-} satisfies ReadingLesson;
+  ],
+
+  study: {
+    lexicon: kakapoLexicon,
+    passageMaps: kakapoPassageMaps,
+    sentenceBreakdowns: kakapoSentenceBreakdowns,
+  },
+} satisfies ReadingLesson & { study: ReadingStudyData };
 
 export const kakapoQuestionNavigatorItems =
   kakapoReadingDemo.questionGroups.flatMap((group) =>

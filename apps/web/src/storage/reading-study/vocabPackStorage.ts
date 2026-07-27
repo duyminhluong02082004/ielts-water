@@ -6,6 +6,8 @@ import type {
 const VOCAB_PACKS_STORAGE_KEY = "ielts-water:reading-study:vocab-packs";
 const SAVED_LEXICON_ITEMS_STORAGE_KEY =
   "ielts-water:reading-study:saved-lexicon-items";
+const LEXICON_PROMPT_DISMISSED_LESSONS_KEY =
+  "ielts-water:reading-study:lexicon-prompt-dismissed-lessons";
 
 function canUseLocalStorage() {
   return typeof window !== "undefined" && Boolean(window.localStorage);
@@ -127,48 +129,92 @@ export function getSavedLexiconItem(entryId: string) {
   );
 }
 
+function upsertSavedLexiconItemInMap({
+  itemMap,
+  entryId,
+  lessonId,
+  packId,
+  now,
+}: {
+  itemMap: Map<string, SavedLexiconItem>;
+  entryId: string;
+  lessonId: string;
+  packId?: string;
+  now: string;
+}) {
+  const existingItem = itemMap.get(entryId);
+
+  if (existingItem) {
+    itemMap.set(entryId, {
+      ...existingItem,
+      lessonId: existingItem.lessonId || lessonId,
+      savedFromPackIds: packId
+        ? uniqueStrings([...existingItem.savedFromPackIds, packId])
+        : existingItem.savedFromPackIds,
+    });
+
+    return;
+  }
+
+  itemMap.set(entryId, {
+    entryId,
+    lessonId,
+
+    savedAt: now,
+    savedFromPackIds: packId ? [packId] : [],
+
+    status: "new",
+    difficulty: 3,
+
+    reviewCount: 0,
+    correctCount: 0,
+    wrongCount: 0,
+  });
+}
+
 export function saveLexiconItemsFromPack(pack: UserVocabPack) {
   const now = new Date().toISOString();
-  const existingItems = listSavedLexiconItems();
-  const existingItemMap = new Map(
-    existingItems.map((item) => [item.entryId, item]),
+  const itemMap = new Map(
+    listSavedLexiconItems().map((item) => [item.entryId, item]),
   );
 
   for (const entryId of pack.entryIds) {
-    const existingItem = existingItemMap.get(entryId);
-
-    if (existingItem) {
-      existingItemMap.set(entryId, {
-        ...existingItem,
-        lessonId: existingItem.lessonId || pack.lessonId,
-        savedFromPackIds: uniqueStrings([
-          ...existingItem.savedFromPackIds,
-          pack.id,
-        ]),
-      });
-
-      continue;
-    }
-
-    existingItemMap.set(entryId, {
+    upsertSavedLexiconItemInMap({
+      itemMap,
       entryId,
       lessonId: pack.lessonId,
-
-      savedAt: now,
-      savedFromPackIds: [pack.id],
-
-      status: "new",
-      difficulty: 3,
-
-      reviewCount: 0,
-      correctCount: 0,
-      wrongCount: 0,
+      packId: pack.id,
+      now,
     });
   }
 
+  writeStorageArray(SAVED_LEXICON_ITEMS_STORAGE_KEY, Array.from(itemMap.values()));
+}
+
+/** Bookmarks a single lexicon entry to My Lexicon, independent of any pack. */
+export function upsertSavedLexiconItem({
+  entryId,
+  lessonId,
+}: {
+  entryId: string;
+  lessonId: string;
+}) {
+  const now = new Date().toISOString();
+  const itemMap = new Map(
+    listSavedLexiconItems().map((item) => [item.entryId, item]),
+  );
+
+  upsertSavedLexiconItemInMap({ itemMap, entryId, lessonId, now });
+
+  writeStorageArray(SAVED_LEXICON_ITEMS_STORAGE_KEY, Array.from(itemMap.values()));
+
+  return itemMap.get(entryId) as SavedLexiconItem;
+}
+
+export function removeSavedLexiconItem(entryId: string) {
   writeStorageArray(
     SAVED_LEXICON_ITEMS_STORAGE_KEY,
-    Array.from(existingItemMap.values()),
+    listSavedLexiconItems().filter((item) => item.entryId !== entryId),
   );
 }
 
@@ -178,4 +224,28 @@ export function saveUserVocabPackWithLexiconItems(pack: UserVocabPack) {
   saveLexiconItemsFromPack(savedPack);
 
   return savedPack;
+}
+
+/**
+ * Whether the learner has already dismissed ("Not now") the lesson vocab
+ * save prompt for this lesson — a deliberate choice, distinct from just
+ * closing the prompt without deciding.
+ */
+export function hasLexiconPromptBeenDismissed(lessonId: string) {
+  return readStorageArray<string>(LEXICON_PROMPT_DISMISSED_LESSONS_KEY).includes(
+    lessonId,
+  );
+}
+
+export function dismissLexiconPromptForLesson(lessonId: string) {
+  const dismissedLessonIds = readStorageArray<string>(
+    LEXICON_PROMPT_DISMISSED_LESSONS_KEY,
+  );
+
+  if (dismissedLessonIds.includes(lessonId)) return;
+
+  writeStorageArray(LEXICON_PROMPT_DISMISSED_LESSONS_KEY, [
+    ...dismissedLessonIds,
+    lessonId,
+  ]);
 }
