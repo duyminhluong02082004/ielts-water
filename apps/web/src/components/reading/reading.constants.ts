@@ -33,6 +33,25 @@ export const readingTests = [
       "A normal single-passage demo for testing passage-level practice, question grouping and flexible timing.",
   },
   {
+    id: "urban-noise-demo",
+    title: "The Psychology of Urban Noise",
+    source: "Teacher-created Demo",
+    level: "Band 6.5 - 7.5",
+    topic: "Psychology & Cities",
+    questionTypes: [
+      "Matching Headings",
+      "TRUE/FALSE/NOT GIVEN",
+      "Summary Completion",
+      "Multiple Choice",
+    ],
+    passages: 1,
+    questions: 13,
+    estimatedTime: 35,
+    status: "Available",
+    description:
+      "A longer, more IELTS-like single-passage demo on the psychology of noise in cities, with distractor-based Matching Headings, richer academic vocabulary and full Study Mode support.",
+  },
+  {
     id: "full-reading-test-demo",
     title: "IELTS Reading Full Test Demo",
     source: "Teacher-created Full Test Demo",
@@ -95,6 +114,7 @@ export const readingTopics = [
   "All topics",
   "Animals & Conservation",
   "Cities & Environment",
+  "Psychology & Cities",
   "Technology & Education",
   "Mixed Topics",
 ];
