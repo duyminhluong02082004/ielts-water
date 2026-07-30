@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import type {
   LexiconEntry,
@@ -115,12 +115,24 @@ export function StudyAssistDrawer({
 
   const hasSavedEssentialPack = Boolean(matchingSavedPack || savedPackId);
 
+  const showVocabTab = attemptMode !== "PRACTICE" || submitted;
+
+  useEffect(() => {
+    if (!showVocabTab && activeTab === "vocab") {
+      setActiveTab("gist");
+    }
+  }, [showVocabTab, activeTab]);
+
   if (!isOpen) return null;
 
   const passageLabel =
     typeof activePassageNumber === "number"
       ? `Passage ${activePassageNumber}`
       : "Current scope";
+
+  const visibleTabs: StudyAssistTab[] = showVocabTab
+    ? ["gist", "vocab", "sentence"]
+    : ["gist", "sentence"];
 
       
   function handleSaveEssentialPack() {
@@ -257,12 +269,12 @@ export function StudyAssistDrawer({
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+            gridTemplateColumns: `repeat(${visibleTabs.length}, minmax(0, 1fr))`,
             gap: 8,
             marginTop: 16,
           }}
         >
-          {(["gist", "vocab", "sentence"] as StudyAssistTab[]).map((tab) => {
+          {visibleTabs.map((tab) => {
             const isActive = tab === activeTab;
 
             return (
@@ -291,7 +303,7 @@ export function StudyAssistDrawer({
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+          gridTemplateColumns: `repeat(${showVocabTab ? 3 : 2}, minmax(0, 1fr))`,
           gap: 8,
           padding: 14,
           borderBottom: "1px solid #e2e8f0",
@@ -312,19 +324,21 @@ export function StudyAssistDrawer({
           </p>
         </div>
 
-        <div
-          style={{
-            borderRadius: 16,
-            background: "#ffffff",
-            border: "1px solid #e2e8f0",
-            padding: 12,
-          }}
-        >
-          <strong>{lexiconEntries.length}</strong>
-          <p style={{ margin: "3px 0 0", fontSize: 12, color: "#64748b" }}>
-            vocab items
-          </p>
-        </div>
+        {showVocabTab ? (
+          <div
+            style={{
+              borderRadius: 16,
+              background: "#ffffff",
+              border: "1px solid #e2e8f0",
+              padding: 12,
+            }}
+          >
+            <strong>{lexiconEntries.length}</strong>
+            <p style={{ margin: "3px 0 0", fontSize: 12, color: "#64748b" }}>
+              vocab items
+            </p>
+          </div>
+        ) : null}
 
         <div
           style={{
@@ -437,7 +451,7 @@ export function StudyAssistDrawer({
           </div>
         ) : null}
 
-                {activeTab === "vocab" ? (
+                {showVocabTab && activeTab === "vocab" ? (
           <div style={{ display: "grid", gap: 12 }}>
             <div
               style={{
