@@ -5,7 +5,7 @@ import type {
   MouseEvent as ReactMouseEvent,
   ReactNode,
 } from "react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type {
   LexiconEntry,
@@ -32,6 +32,13 @@ import {
   removeManualLexiconSelection,
   updateManualLexiconSelectionNote,
 } from "../../storage/reading-study/manualLexiconStorage";
+import {
+  buildLessonLexiconQuizPool,
+  canStartVocabQuiz,
+  MIN_QUIZ_POOL_ITEMS,
+  type VocabQuizGateReasonCode,
+} from "../../lib/reading-study/vocabQuizBuilder";
+import { VocabQuizModal } from "./VocabQuizModal";
 
 import styles from "../../styles/readingStudy.module.css";
 
@@ -66,6 +73,13 @@ type LexiconOverviewModalProps = {
   lessonTitle: string;
   entries: LexiconEntry[];
   recommendedEntries: LexiconEntry[];
+  /** Every lexicon entry in the lesson, unlike `entries` above which is
+   * scoped to the passage currently being studied — needed so the
+   * Battle quiz pool can draw on saved words from every passage in the
+   * lesson, not just the one on screen right now. Not used for anything
+   * this modal displays (Teacher Lexicon/Looked-up/Manual tabs all still
+   * use the passage-scoped `entries`). */
+  allLessonLexiconEntries: LexiconEntry[];
   paragraphs: { id: string }[];
   getParagraphLabel: (paragraphId: string) => string;
   /** Which tab the modal should show as soon as it opens. Defaults to "teacher". */
@@ -78,6 +92,19 @@ type LexiconOverviewModalProps = {
 
 function normalizeQuery(value: string) {
   return value.trim().toLowerCase();
+}
+
+// canStartVocabQuiz only returns a scope-neutral reason code — this modal
+// is the one place that knows its quiz pool is the whole lesson's My
+// Lexicon, so that scope-specific copy lives here, not in the builder.
+function getLessonQuizDisabledReason(
+  reasonCode: VocabQuizGateReasonCode | undefined,
+) {
+  if (reasonCode === "TOO_FEW_DISTINCT_ANSWERS") {
+    return "Need a bit more variety — some saved meanings are too similar.";
+  }
+
+  return `Save at least ${MIN_QUIZ_POOL_ITEMS} words to unlock the quiz.`;
 }
 
 function matchesSearch(entry: LexiconEntry, query: string) {
@@ -272,6 +299,7 @@ function LexiconEntryCard({
   entry,
   isSaved,
   paragraphLabel,
+  passageNumber,
   showRemoveAction,
   showSavedStatusBadge,
   onToggleSave,
@@ -279,6 +307,12 @@ function LexiconEntryCard({
   entry: LexiconEntry;
   isSaved: boolean;
   paragraphLabel: string | null;
+  /** Only passed in the My Lexicon tab, which (unlike Teacher Lexicon /
+   * Looked-up Words) now spans every passage in the lesson — a plain
+   * paragraph label alone can't tell the learner which passage a saved
+   * word came from, since getParagraphLabel only resolves paragraphs in
+   * the passage currently on screen. */
+  passageNumber?: number;
   /** True in the My Lexicon tab: the main action becomes Remove, not Save. */
   showRemoveAction: boolean;
   /** True only in the Looked-up Words tab — a quick "Not saved" signal so
@@ -298,6 +332,7 @@ function LexiconEntryCard({
           <p className={styles.detailMeta}>
             {entry.type} · {entry.level ?? "Level pending"}
             {paragraphLabel ? ` · ${paragraphLabel}` : ""}
+            {passageNumber ? ` · Passage ${passageNumber}` : ""}
           </p>
         </div>
 
@@ -389,6 +424,7 @@ function ManualSelectionCard({
   selection,
   isSaved,
   paragraphLabel,
+  passageNumber,
   showDeleteAction,
   showEditNoteAction,
   onToggleSave,
@@ -398,6 +434,9 @@ function ManualSelectionCard({
   selection: ManualLexiconSelection;
   isSaved: boolean;
   paragraphLabel: string | null;
+  /** Only passed in the My Lexicon tab — see the same prop on
+   * LexiconEntryCard for why. */
+  passageNumber?: number;
   /** Delete is only ever offered from the Manual Selections source tab —
    * never from My Lexicon, where the only action is Remove. */
   showDeleteAction: boolean;
@@ -457,6 +496,7 @@ function ManualSelectionCard({
           <h3 className={styles.detailTitle}>{selection.selectedText}</h3>
           <p className={styles.detailMeta}>
             Manual selection{paragraphLabel ? ` · ${paragraphLabel}` : ""}
+            {passageNumber ? ` · Passage ${passageNumber}` : ""}
           </p>
         </div>
 
@@ -621,6 +661,7 @@ export function LexiconOverviewModal({
   lessonTitle,
   entries,
   recommendedEntries,
+  allLessonLexiconEntries,
   paragraphs,
   getParagraphLabel,
   initialTab = "teacher",
@@ -646,11 +687,26 @@ export function LexiconOverviewModal({
   const [manualSelections, setManualSelections] = useState<
     ManualLexiconSelection[]
   >([]);
+  const [isQuizOpen, setIsQuizOpen] = useState(false);
+
+  // Applies initialTab only on the closed->open transition, never while
+  // already open. Without this guard, onActiveTabChange below echoes every
+  // tab change back into the parent's lexiconModalInitialTab state, which
+  // flows back in as this effect's own initialTab dependency — an infinite
+  // setActiveTab <-> onActiveTabChange loop ("Maximum update depth
+  // exceeded") the moment the two ever briefly disagree (e.g. reopening
+  // via an entry point that requests a specific tab while a different tab
+  // was left active from the previous time the modal was open).
+  const wasLexiconModalOpenRef = useRef(false);
 
   useEffect(() => {
-    if (!isOpen) return;
+    const justOpened = isOpen && !wasLexiconModalOpenRef.current;
 
-    setActiveTab(initialTab);
+    if (justOpened) {
+      setActiveTab(initialTab);
+    }
+
+    wasLexiconModalOpenRef.current = isOpen;
   }, [isOpen, initialTab]);
 
   useEffect(() => {
@@ -735,13 +791,21 @@ export function LexiconOverviewModal({
   }, [entries, sortMode, paragraphOrderIndex]);
 
   // "My Lexicon" resolves SavedLexiconItem.entryId against two independent
-  // pools: authored LexiconEntry[] (this lesson's lexicon prop) and the
-  // learner's own ManualLexiconSelection[]. Neither list can stand in for
-  // the other, so both are computed explicitly and rendered with their own
-  // card component (LexiconEntryCard / ManualSelectionCard).
+  // pools: authored LexiconEntry[] and the learner's own
+  // ManualLexiconSelection[]. Neither list can stand in for the other, so
+  // both are computed explicitly and rendered with their own card
+  // component (LexiconEntryCard / ManualSelectionCard).
+  //
+  // Deliberately filters allLessonLexiconEntries (every passage), not the
+  // passage-scoped `entries` prop Teacher Lexicon/Looked-up Words use —
+  // My Lexicon and the Battle quiz built from it are both lesson-wide by
+  // design (a learner's saved words don't stop existing when they switch
+  // passages), so this is the one place in the modal that intentionally
+  // ignores which passage is currently on screen.
   const myLexiconAuthoredEntries = useMemo(
-    () => entries.filter((entry) => savedEntryIds.has(entry.id)),
-    [entries, savedEntryIds],
+    () =>
+      allLessonLexiconEntries.filter((entry) => savedEntryIds.has(entry.id)),
+    [allLessonLexiconEntries, savedEntryIds],
   );
 
   const sessionViewOrderIndex = useMemo(() => {
@@ -782,6 +846,42 @@ export function LexiconOverviewModal({
       manualSelections.filter((selection) => savedEntryIds.has(selection.id)),
     [manualSelections, savedEntryIds],
   );
+
+  // Lesson-wide quiz pool (current MVP scope: "My Lexicon Battle" fights
+  // every saved word in the lesson, from any passage — not just the one on
+  // screen). Now that myLexiconAuthoredEntries above is itself lesson-wide,
+  // this can reuse it directly rather than keeping a second, identical
+  // memo around — the My Lexicon tab display and the Battle pool are the
+  // same underlying set. Memoized so VocabQuizModal's build-on-open effect
+  // doesn't see a new array on every render (which would silently restart
+  // an in-progress quiz). Note-less manual selections are dropped inside
+  // the builder since they have nothing to quiz on.
+  const lessonQuizPool = useMemo(
+    () =>
+      buildLessonLexiconQuizPool({
+        lessonId,
+        lessonTitle,
+        authoredEntries: myLexiconAuthoredEntries,
+        manualSelections: savedManualSelections,
+        sessionEntryIds,
+      }),
+    [
+      lessonId,
+      lessonTitle,
+      myLexiconAuthoredEntries,
+      savedManualSelections,
+      sessionEntryIds,
+    ],
+  );
+
+  const lessonQuizGate = useMemo(
+    () => canStartVocabQuiz(lessonQuizPool),
+    [lessonQuizPool],
+  );
+
+  useEffect(() => {
+    if (!isOpen) setIsQuizOpen(false);
+  }, [isOpen]);
 
   // "custom" + every entry id bypasses vocabPackBuilder's tier scoring
   // entirely (packLevel "core" would silently drop plain, low-priority
@@ -1027,6 +1127,7 @@ export function LexiconOverviewModal({
   if (!isOpen) return null;
 
   return (
+    <>
     <div className={styles.modalOverlay} onClick={onClose}>
       <div
         className={`${styles.modalCard} ${styles.lexiconModalCardWide}`}
@@ -1157,6 +1258,25 @@ export function LexiconOverviewModal({
         {activeTab === "my" ? (
           <LexiconSourceBar
             contextLabel={`My Lexicon · ${myLexiconCount} saved for this reading`}
+            action={
+              <div className={styles.vocabQuizEntryActions}>
+                <button
+                  type="button"
+                  className={styles.vocabBattleCta}
+                  disabled={!lessonQuizGate.canStart}
+                  onClick={() => setIsQuizOpen(true)}
+                >
+                  ⚔ Battle Vocabulary
+                </button>
+                <p className={styles.vocabQuizEntryReason}>
+                  {lessonQuizGate.canStart
+                    ? `${lessonQuizPool.length} saved word${
+                        lessonQuizPool.length === 1 ? "" : "s"
+                      } ready`
+                    : getLessonQuizDisabledReason(lessonQuizGate.reasonCode)}
+                </p>
+              </div>
+            }
           />
         ) : null}
 
@@ -1344,6 +1464,7 @@ export function LexiconOverviewModal({
                       paragraphLabel={
                         paragraphId ? getParagraphLabel(paragraphId) : null
                       }
+                      passageNumber={entry.occurrences[0]?.passageNumber}
                       showRemoveAction
                       showSavedStatusBadge={false}
                       onToggleSave={handleToggleSave}
@@ -1357,6 +1478,7 @@ export function LexiconOverviewModal({
                     selection={selection}
                     isSaved
                     paragraphLabel={getParagraphLabel(selection.paragraphId)}
+                    passageNumber={selection.passageNumber}
                     showDeleteAction={false}
                     showEditNoteAction={false}
                     onToggleSave={handleToggleSaveManualSelection}
@@ -1420,5 +1542,14 @@ export function LexiconOverviewModal({
         </div>
       </div>
     </div>
+
+    <VocabQuizModal
+      isOpen={isQuizOpen}
+      quizTitle="Vocabulary Battle"
+      scopeLabel={lessonTitle}
+      poolItems={lessonQuizPool}
+      onClose={() => setIsQuizOpen(false)}
+    />
+    </>
   );
 }

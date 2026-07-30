@@ -39,6 +39,11 @@ import {
   removeManualLexiconSelection,
   updateManualLexiconSelectionNote,
 } from "../../storage/reading-study/manualLexiconStorage";
+import {
+  buildLessonLexiconQuizPool,
+  canStartVocabQuiz,
+  type VocabQuizPoolItem,
+} from "../../lib/reading-study/vocabQuizBuilder";
 
 import { LexiconOverviewModal, type LexiconTab } from "./LexiconOverviewModal";
 import { ReadingLessonReadinessPanel } from "./ReadingLessonReadinessPanel";
@@ -52,6 +57,8 @@ import {
   type PendingManualNotePopover,
 } from "./SavedManualNotePopover";
 import { StudyVocabularyDock } from "./StudyVocabularyDock";
+import { VocabBattleFloatingButton } from "./VocabBattleFloatingButton";
+import { VocabQuizModal } from "./VocabQuizModal";
 
 import styles from "../../styles/readingStudy.module.css";
 
@@ -1995,6 +2002,22 @@ export function ReadingStudyPage({
   const [isLexiconModalOpen, setIsLexiconModalOpen] = useState(false);
   const [lexiconModalInitialTab, setLexiconModalInitialTab] =
     useState<LexiconTab>("teacher");
+  // Backs both the floating "Battle Vocabulary" button and its own quiz
+  // modal — refreshed independently of the Lexicon modal (see the effect
+  // below) so the button is accurate even if the learner never opens the
+  // Lexicon modal at all this session.
+  const [lessonQuizPool, setLessonQuizPool] = useState<VocabQuizPoolItem[]>(
+    [],
+  );
+  const [isBattleQuizOpen, setIsBattleQuizOpen] = useState(false);
+  // Pool size at the moment a battle quiz was last completed this page
+  // session; null until the first completion. Comparing it against the
+  // current pool size (not a separate boolean) is what lets the button
+  // become prominent again once new words are saved, without any extra
+  // "did the pool change" tracking.
+  const [battleQuizCompletedAtCount, setBattleQuizCompletedAtCount] = useState<
+    number | null
+  >(null);
   const [fontScale, setFontScale] = useState(DEFAULT_FONT_SCALE);
   const [theme, setTheme] = useState<"paper" | "midnight">("paper");
   const [supportLevel, setSupportLevel] = useState<SupportLevel>("hint");
@@ -2282,6 +2305,53 @@ const getActiveParagraphLabel = (paragraphId: string) =>
     setCanSaveVocabulary(canSave);
     setManualSelections(listManualLexiconSelectionsByLesson(lesson.testId));
   }, [isLexiconModalOpen, isExitPromptOpen, lesson.testId]);
+
+  // Keeps the floating "Battle Vocabulary" button's pool accurate even if
+  // the learner never opens the Lexicon modal this session (e.g.
+  // returning to a lesson with words already saved from before). Kept
+  // separate from the effect above rather than folded in since it reads
+  // studyScope (memoized separately, see below) instead of that effect's
+  // deps.
+  //
+  // Current MVP scope: this is a lesson-level "My Lexicon Battle" — the
+  // pool draws on every saved word in the lesson, from any passage, not
+  // just the one currently on screen. Deliberately does NOT filter by
+  // activePassageNumber (studyScope.visibleLexiconEntries is already the
+  // whole lesson's lexicon, and listManualLexiconSelectionsByLesson
+  // already returns every passage's selections) — a future "Global My
+  // Lexicon Battle" would go further still, across lessons, but that's out
+  // of scope for this MVP.
+  useEffect(() => {
+    if (isLexiconModalOpen || isExitPromptOpen) return;
+
+    const savedEntryIdSet = new Set(
+      listSavedLexiconItemsByLesson(lesson.testId).map(
+        (item) => item.entryId,
+      ),
+    );
+
+    setLessonQuizPool(
+      buildLessonLexiconQuizPool({
+        lessonId: lesson.testId,
+        lessonTitle: lesson.title,
+        authoredEntries: studyScope.visibleLexiconEntries.filter((entry) =>
+          savedEntryIdSet.has(entry.id),
+        ),
+        manualSelections: listManualLexiconSelectionsByLesson(
+          lesson.testId,
+        ).filter((selection) => savedEntryIdSet.has(selection.id)),
+        sessionEntryIds: new Set(
+          listSessionLexiconEntryIdsByLesson(lesson.testId),
+        ),
+      }),
+    );
+  }, [
+    isLexiconModalOpen,
+    isExitPromptOpen,
+    lesson.testId,
+    lesson.title,
+    studyScope,
+  ]);
 
   // Gate for the "Start Practice" link: offer to save lesson vocabulary
   // whenever the lesson actually has a lexicon and the learner hasn't
@@ -2720,6 +2790,16 @@ const getActiveParagraphLabel = (paragraphId: string) =>
   const isMapReady = activeMapItems.length > 0;
   const isBreakdownReady = activeBreakdowns.length > 0;
   const isVocabReady = activeLexiconEntries.length > 0;
+
+  // Hidden entirely below the quiz's minimum (see VocabBattleFloatingButton
+  // — a disabled floating icon with no room to explain itself would just
+  // be a nag); dimmed once completed this session unless the pool has
+  // grown past its size at completion time, which is what lets it become
+  // prominent again after saving more words without any extra state.
+  const battleQuizGate = canStartVocabQuiz(lessonQuizPool);
+  const isBattleQuizDimmed =
+    battleQuizCompletedAtCount !== null &&
+    lessonQuizPool.length <= battleQuizCompletedAtCount;
 
   return (
     <main
@@ -3209,6 +3289,7 @@ const getActiveParagraphLabel = (paragraphId: string) =>
         lessonTitle={lesson.title}
         entries={activeLexiconEntries}
         recommendedEntries={activeRecommendedLexiconEntries}
+        allLessonLexiconEntries={studyScope.visibleLexiconEntries}
         paragraphs={activeParagraphs}
         getParagraphLabel={getActiveParagraphLabel}
         initialTab={lexiconModalInitialTab}
@@ -3243,6 +3324,23 @@ const getActiveParagraphLabel = (paragraphId: string) =>
         // modal has been opened at least once this session.
         onOpenVocabulary={() => setIsLexiconModalOpen(true)}
         onSaveVocabulary={handleOpenSaveVocabularyPrompt}
+      />
+
+      <VocabBattleFloatingButton
+        isVisible={battleQuizGate.canStart}
+        isDimmed={isBattleQuizDimmed}
+        onOpen={() => setIsBattleQuizOpen(true)}
+      />
+
+      <VocabQuizModal
+        isOpen={isBattleQuizOpen}
+        quizTitle="Vocabulary Battle"
+        scopeLabel={lesson.title}
+        poolItems={lessonQuizPool}
+        onClose={() => setIsBattleQuizOpen(false)}
+        onSessionComplete={() =>
+          setBattleQuizCompletedAtCount(lessonQuizPool.length)
+        }
       />
     </main>
   );

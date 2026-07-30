@@ -1,6 +1,7 @@
 import type {
   SavedLexiconItem,
   UserVocabPack,
+  VocabReviewResult,
 } from "../../types/readingStudy.types";
 
 const VOCAB_PACKS_STORAGE_KEY = "ielts-water:reading-study:vocab-packs";
@@ -215,6 +216,39 @@ export function removeSavedLexiconItem(entryId: string) {
   writeStorageArray(
     SAVED_LEXICON_ITEMS_STORAGE_KEY,
     listSavedLexiconItems().filter((item) => item.entryId !== entryId),
+  );
+}
+
+/**
+ * Matches on (lessonId, entryId) rather than entryId alone — entryId isn't
+ * guaranteed unique once a future global quiz can review items saved from
+ * more than one lesson. Does nothing if no matching item exists.
+ */
+export function recordSavedLexiconItemReviewResult({
+  lessonId,
+  entryId,
+  result,
+}: {
+  lessonId: string;
+  entryId: string;
+  result: VocabReviewResult;
+}) {
+  const now = new Date().toISOString();
+
+  writeStorageArray(
+    SAVED_LEXICON_ITEMS_STORAGE_KEY,
+    listSavedLexiconItems().map((item) => {
+      if (item.entryId !== entryId || item.lessonId !== lessonId) return item;
+
+      return {
+        ...item,
+        reviewCount: item.reviewCount + 1,
+        correctCount:
+          result === "correct" ? item.correctCount + 1 : item.correctCount,
+        wrongCount: result === "wrong" ? item.wrongCount + 1 : item.wrongCount,
+        lastReviewedAt: now,
+      };
+    }),
   );
 }
 
