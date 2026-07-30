@@ -6,7 +6,7 @@ import {
 import {
   urbanFarmingNavigatorItems,
   urbanFarmingReadingDemo,
-} from "./urban-farming-demo";
+} from "./lessons/urban-farming-demo";
 
 import {
   fullReadingTestDemo,
