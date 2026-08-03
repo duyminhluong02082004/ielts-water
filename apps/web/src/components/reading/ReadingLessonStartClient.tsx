@@ -1,11 +1,48 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ReadingLesson } from "../../types/reading.types";
 import type { ReadingLessonSetupSummary } from "../../lib/reading/lessonSetupUtils";
-import { createReadingExamUrl } from "../../lib/reading-exam/readingExamUrl";
+import {
+  createReadingExamUrl,
+  getExamModeParamFromAttemptMode,
+  getPracticeMinutesFromDraftTimer,
+  getScopeParamFromScopeConfig,
+} from "../../lib/reading-exam/readingExamUrl";
+import {
+  READING_DRAFTS_CHANGED_EVENT,
+  clearReadingAttemptDraftFromDraft,
+  listReadingAttemptDrafts,
+  type ReadingAttemptDraft,
+} from "../../storage/reading-exam/attemptDraftStorage";
 type ReadingStartMode = "study" | "practice" | "timed";
+
+function getDraftContinueHref(draft: ReadingAttemptDraft) {
+  return createReadingExamUrl({
+    lessonId: draft.lessonId,
+    mode: getExamModeParamFromAttemptMode(draft.attemptMode),
+    scope: getScopeParamFromScopeConfig(draft.scopeConfig),
+    minutes: getPracticeMinutesFromDraftTimer(draft.timerConfig),
+  });
+}
+
+function formatDraftSavedAt(savedAt: string) {
+  const savedDate = new Date(savedAt);
+
+  if (Number.isNaN(savedDate.getTime())) return "Unknown time";
+
+  return savedDate.toLocaleString("vi-VN", {
+    dateStyle: "short",
+    timeStyle: "short",
+  });
+}
+
+function countDraftAnsweredQuestions(draft: ReadingAttemptDraft) {
+  return Object.values(draft.answers ?? {}).filter(
+    (answer) => typeof answer === "string" && answer.trim(),
+  ).length;
+}
 
 type ReadingLessonStartClientProps = {
   testId: string;
@@ -61,6 +98,48 @@ export function ReadingLessonStartClient({
   );
   const [customMinutes, setCustomMinutes] = useState("");
   const [notice, setNotice] = useState("");
+  const [practiceDraft, setPracticeDraft] = useState<ReadingAttemptDraft | null>(
+    null,
+  );
+
+  useEffect(() => {
+    function refreshPracticeDraft() {
+      const matchingDraft = listReadingAttemptDrafts().find(
+        (draft) => draft.lessonId === testId && draft.attemptMode === "PRACTICE",
+      );
+
+      setPracticeDraft(matchingDraft ?? null);
+    }
+
+    const timeoutId = window.setTimeout(refreshPracticeDraft, 0);
+
+    window.addEventListener(READING_DRAFTS_CHANGED_EVENT, refreshPracticeDraft);
+    window.addEventListener("storage", refreshPracticeDraft);
+    window.addEventListener("focus", refreshPracticeDraft);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+      window.removeEventListener(
+        READING_DRAFTS_CHANGED_EVENT,
+        refreshPracticeDraft,
+      );
+      window.removeEventListener("storage", refreshPracticeDraft);
+      window.removeEventListener("focus", refreshPracticeDraft);
+    };
+  }, [testId]);
+
+  function handleDiscardPracticeDraft() {
+    if (!practiceDraft) return;
+
+    const confirmed = window.confirm(
+      "Discard this unfinished Practice attempt? Its answers and progress will be lost.",
+    );
+
+    if (!confirmed) return;
+
+    clearReadingAttemptDraftFromDraft(practiceDraft);
+    setPracticeDraft(null);
+  }
 
   const passageLabel =
     passageCount === 1 ? "1 passage" : `${passageCount} passages`;
@@ -665,6 +744,44 @@ function getScopeValue(): string {
           </div>
 
           <div className="space-y-4 p-4">
+            {practiceDraft ? (
+              <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-4">
+                <p className="text-xs font-black uppercase tracking-[0.16em] text-emerald-700">
+                  Unfinished Practice attempt
+                </p>
+
+                <p className="mt-2 text-sm font-black text-slate-950">
+                  {practiceDraft.scopeConfig?.scopeLabel ?? "Full lesson"}
+                </p>
+
+                <p className="mt-1 text-xs font-semibold leading-5 text-slate-600">
+                  {countDraftAnsweredQuestions(practiceDraft)} answered ·
+                  saved {formatDraftSavedAt(practiceDraft.savedAt)}
+                </p>
+
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Link
+                    href={getDraftContinueHref(practiceDraft)}
+                    className="rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-black text-white hover:bg-emerald-700"
+                  >
+                    Continue previous Practice →
+                  </Link>
+
+                  <button
+                    type="button"
+                    onClick={handleDiscardPracticeDraft}
+                    className="rounded-2xl border border-slate-300 bg-white px-4 py-3 text-xs font-black text-slate-600 hover:bg-slate-50"
+                  >
+                    Discard
+                  </button>
+                </div>
+
+                <p className="mt-3 text-xs font-semibold leading-5 text-emerald-900/70">
+                  Starting a new Practice attempt below is still available.
+                </p>
+              </div>
+            ) : null}
+
             <div className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
               <p className="text-xs font-black uppercase tracking-[0.16em] text-slate-400">
                 Current selection

@@ -12,9 +12,16 @@ import {
   clearReadingAttemptDraftFromDraft,
   loadReadingAttemptDraft,
   saveReadingAttemptDraft,
+  type PracticeAssistUsage,
   type ReadingAttemptDraft,
   type ReadingAttemptMode,
 } from "../../storage/reading-exam/attemptDraftStorage";
+import {
+  computeAssistBudget,
+  createInitialAssistUsage,
+  getPointsRemaining,
+} from "../../lib/reading-exam/practiceAssistEconomy";
+import { getScopeParamFromScopeConfig } from "../../lib/reading-exam/readingExamUrl";
 import {
   addAnnotationWithOverlapResolution,
   convertAnnotationToNote,
@@ -58,6 +65,7 @@ import { AttemptHistoryPanel } from "./AttemptHistoryPanel";
 import { ReviewSummaryBar } from "./ReviewSummaryBar";
 import { NoteDrawer } from "./NoteDrawer";
 import { StudyAssistDrawer } from "./StudyAssistDrawer";
+import { PracticeAssistRail } from "./PracticeAssistRail";
 import { resolveReadingStudyScope } from "../../lib/reading-study/readingStudyResolver";
 
 import {
@@ -378,6 +386,22 @@ const [attemptMode, setAttemptMode] = useState<ReadingAttemptMode>(
   () => routeConfig.attemptMode,
 );
 
+// Practice Assist Credits budget for this attempt. Computed once from the
+// initial route scope; a restored draft (handleContinueDraft) or a fresh
+// restart (handleStartFreshFromDraft) can replace it, and the route-change
+// reset effect below clears it so a new scope/mode gets a fresh budget.
+const [assistUsage, setAssistUsage] = useState<PracticeAssistUsage | null>(
+  () =>
+    routeConfig.attemptMode === "PRACTICE"
+      ? createInitialAssistUsage(
+          computeAssistBudget({
+            scopeConfig: routeResolvedScope.scopeConfig,
+            questionCount: routeResolvedScope.visibleQuestions.length,
+          }),
+        )
+      : null,
+);
+
 
 const shouldUseTimer = timerConfig.mode !== "UNTIMED";
 const timerDurationSeconds = timerConfig.durationSeconds;
@@ -446,6 +470,17 @@ useEffect(() => {
   setIsReviewSummaryVisible(false);
   setIsStudyAssistVisible(false);
 
+  setAssistUsage(
+    routeConfig.attemptMode === "PRACTICE"
+      ? createInitialAssistUsage(
+          computeAssistBudget({
+            scopeConfig: routeResolvedScope.scopeConfig,
+            questionCount: routeResolvedScope.visibleQuestions.length,
+          }),
+        )
+      : null,
+  );
+
   setActiveQuestionId(firstQuestionId);
   clearTeacherEvidence();
   setActiveEvidence(null);
@@ -504,6 +539,7 @@ useEffect(() => {
       timerMode: timerConfig.mode,
       autoSubmitOnExpire: timerConfig.autoSubmitOnExpire,
       lastActiveQuestionId: activeQuestionId,
+      assistUsage: assistUsage ?? undefined,
       savedAt: new Date().toISOString(),
     });
 
@@ -521,6 +557,7 @@ useEffect(() => {
   answers,
   scopeConfig,
   annotations,
+  assistUsage,
   getCurrentRemainingSeconds,
   attemptMode,
   draftLessonId,
@@ -819,6 +856,7 @@ const saveCurrentDraftNow = useCallback(() => {
   timerMode: timerConfig.mode,
   autoSubmitOnExpire: timerConfig.autoSubmitOnExpire,
   lastActiveQuestionId: activeQuestionId,
+  assistUsage: assistUsage ?? undefined,
   savedAt: new Date().toISOString(),
 });
 
@@ -831,6 +869,7 @@ const saveCurrentDraftNow = useCallback(() => {
   scopeConfig,
   annotations,
   attemptMode,
+  assistUsage,
   getCurrentRemainingSeconds,
   draftLessonId,
   pendingDraft,
@@ -913,7 +952,27 @@ function handleContinueDraft() {
     }
   }
 
-  setAttemptMode(pendingDraft.attemptMode ?? DEFAULT_READING_ATTEMPT_MODE);
+  const restoredAttemptMode =
+    pendingDraft.attemptMode ?? DEFAULT_READING_ATTEMPT_MODE;
+
+  setAttemptMode(restoredAttemptMode);
+
+  if (pendingDraft.assistUsage) {
+    setAssistUsage(pendingDraft.assistUsage);
+  } else if (restoredAttemptMode === "PRACTICE") {
+    // Draft saved before Practice Assist Credits existed — compute a
+    // fresh budget for the restored scope rather than leaving it unset.
+    setAssistUsage(
+      createInitialAssistUsage(
+        computeAssistBudget({
+          scopeConfig: pendingDraft.scopeConfig ?? scopeConfig,
+          questionCount: activeQuestions.length,
+        }),
+      ),
+    );
+  } else {
+    setAssistUsage(null);
+  }
 
   if (typeof pendingDraft.lastActiveQuestionId === "number") {
     const restoredQuestion = activeQuestions.find(
@@ -979,6 +1038,16 @@ function handleStartFreshFromDraft() {
   setActiveScopeConfig(freshRouteScope.scopeConfig);
   setTimerConfig(routeConfig.timerConfig);
   setAttemptMode(routeConfig.attemptMode);
+  setAssistUsage(
+    routeConfig.attemptMode === "PRACTICE"
+      ? createInitialAssistUsage(
+          computeAssistBudget({
+            scopeConfig: freshRouteScope.scopeConfig,
+            questionCount: freshRouteScope.visibleQuestions.length,
+          }),
+        )
+      : null,
+  );
   setTimerTick(Date.now());
 
   setPendingDraft(null);
@@ -1006,6 +1075,29 @@ function handleGoHome() {
   if (!confirmLeaveCurrentAttempt()) return;
 
   router.push("/");
+}
+
+// Pause & Study: save the in-progress Practice attempt (no confirm dialog —
+// this is non-destructive and explicit) and jump to Study Mode for the
+// same lesson/scope. Study Mode's own "Resume Practice" affordance picks
+// the draft back up from there.
+function handlePauseAndStudy() {
+  saveCurrentDraftNow();
+
+  const scopeParam = getScopeParamFromScopeConfig(scopeConfig);
+  const params = new URLSearchParams();
+
+  if (scopeParam !== "full") {
+    params.set("scope", scopeParam);
+  }
+
+  const queryString = params.toString();
+
+  router.push(
+    queryString
+      ? `/reading/${lesson.testId}/study?${queryString}`
+      : `/reading/${lesson.testId}/study`,
+  );
 }
 
   function handleAnswerChange(questionId: number, value: string) {
@@ -1834,7 +1926,13 @@ const layoutStyle = {
           </button>
 
 
-        {isStudyAssistUnlocked ? (
+        {attemptMode === "PRACTICE" && !submitted && assistUsage ? (
+          <PracticeAssistRail
+            pointsRemaining={getPointsRemaining(assistUsage)}
+            pointsBudget={assistUsage.budget}
+            onPauseAndStudy={handlePauseAndStudy}
+          />
+        ) : isStudyAssistUnlocked ? (
           <button
             type="button"
             className={`${styles.reviewToolToggleButton} ${styles.iconToolButton}`}
