@@ -14,6 +14,17 @@ import type {
 } from "../../types/readingStudy.types";
 
 import { resolveReadingScopeFromSearchParams } from "../../lib/reading-exam/readingScopeConfig";
+import {
+  createReadingExamUrl,
+  getExamModeParamFromAttemptMode,
+  getPracticeMinutesFromDraftTimer,
+  getScopeParamFromScopeConfig,
+} from "../../lib/reading-exam/readingExamUrl";
+import {
+  READING_DRAFTS_CHANGED_EVENT,
+  listReadingAttemptDrafts,
+  type ReadingAttemptDraft,
+} from "../../storage/reading-exam/attemptDraftStorage";
 import { resolveReadingStudyScope } from "../../lib/reading-study/readingStudyResolver";
 import {
   buildVocabPackPreview,
@@ -197,6 +208,18 @@ function getPracticeHref({
   }
 
   return `/reading/${lessonId}/exam?${params.toString()}`;
+}
+
+// Builds the exact URL that hands a paused Practice draft back to
+// ReadingExamPage so its own draft-detection picks it up — same pattern
+// already proven by ReadingDraftPanel's getDraftContinueHref.
+function getDraftContinueHref(draft: ReadingAttemptDraft) {
+  return createReadingExamUrl({
+    lessonId: draft.lessonId,
+    mode: getExamModeParamFromAttemptMode(draft.attemptMode),
+    scope: getScopeParamFromScopeConfig(draft.scopeConfig),
+    minutes: getPracticeMinutesFromDraftTimer(draft.timerConfig),
+  });
 }
 
 // Study Mode always leads to Practice (never Exam), and Practice always
@@ -1999,6 +2022,8 @@ export function ReadingStudyPage({
     null,
   );
   const [isPracticeModalOpen, setIsPracticeModalOpen] = useState(false);
+  const [resumablePracticeDraft, setResumablePracticeDraft] =
+    useState<ReadingAttemptDraft | null>(null);
   const [isLexiconModalOpen, setIsLexiconModalOpen] = useState(false);
   const [lexiconModalInitialTab, setLexiconModalInitialTab] =
     useState<LexiconTab>("teacher");
@@ -2053,6 +2078,41 @@ export function ReadingStudyPage({
     useState<PendingManualNotePopover | null>(null);
 
   const router = useRouter();
+
+  // Practice Assist Credits Phase 1: surface a "Resume Practice" affordance
+  // when the learner paused an unfinished Practice attempt for this lesson
+  // (e.g. via the Pause & Study link in ReadingExamPage). Lesson-wide, not
+  // exact-scope — the learner may reach Study Mode by a different path than
+  // the one that saved the draft, and the draft should still surface.
+  useEffect(() => {
+    function refreshResumablePracticeDraft() {
+      const matchingDraft = listReadingAttemptDrafts().find(
+        (draft) =>
+          draft.lessonId === lesson.testId && draft.attemptMode === "PRACTICE",
+      );
+
+      setResumablePracticeDraft(matchingDraft ?? null);
+    }
+
+    const timeoutId = window.setTimeout(refreshResumablePracticeDraft, 0);
+
+    window.addEventListener(
+      READING_DRAFTS_CHANGED_EVENT,
+      refreshResumablePracticeDraft,
+    );
+    window.addEventListener("storage", refreshResumablePracticeDraft);
+    window.addEventListener("focus", refreshResumablePracticeDraft);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+      window.removeEventListener(
+        READING_DRAFTS_CHANGED_EVENT,
+        refreshResumablePracticeDraft,
+      );
+      window.removeEventListener("storage", refreshResumablePracticeDraft);
+      window.removeEventListener("focus", refreshResumablePracticeDraft);
+    };
+  }, [lesson.testId]);
 
   const searchParamsLike = useMemo(
     () => createUrlSearchParams(searchParams),
@@ -2936,6 +2996,16 @@ const getActiveParagraphLabel = (paragraphId: string) =>
             >
               Lexicon · {activeLexiconEntries.length}
             </button>
+
+            {resumablePracticeDraft ? (
+              <Link
+                href={getDraftContinueHref(resumablePracticeDraft)}
+                className={styles.resumePracticeCta}
+                title="Return to your unfinished Practice attempt"
+              >
+                Resume Practice
+              </Link>
+            ) : null}
 
             <button
               type="button"

@@ -3,6 +3,18 @@ import type { ReadingScopeConfig } from "../../types/reading.types";
 
 export type ReadingAttemptMode = "EXAM" | "PRACTICE" | "STUDY";
 
+// Practice Assist Credits: how many hint points a pre-submit Practice
+// attempt started with, how many have been spent, and which specific
+// hints were already revealed (so reopening one never re-charges).
+// `budget` is stored (not just `pointsSpent`) so a resumed attempt keeps
+// the exact budget it started with, even if the formula constants used
+// to compute it change later.
+export type PracticeAssistUsage = {
+  budget: number;
+  pointsSpent: number;
+  revealedHintIds: string[];
+};
+
 export type ReadingAttemptDraft = {
   lessonId: string;
   scopeConfig?: ReadingScopeConfig;
@@ -20,6 +32,7 @@ export type ReadingAttemptDraft = {
   timerMode?: "STRICT_EXAM" | "CUSTOM_PRACTICE" | "UNTIMED";
   autoSubmitOnExpire?: boolean;
   lastActiveQuestionId?: number | null;
+  assistUsage?: PracticeAssistUsage;
   savedAt: string;
 };
 

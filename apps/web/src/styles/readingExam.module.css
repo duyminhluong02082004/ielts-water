@@ -3324,6 +3324,90 @@ input:disabled {
   filter: grayscale(0.5);
 }
 
+/* Practice Assist Credits: points rail + Pause & Study link */
+.practiceAssistRail {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.practiceAssistPoints {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #fef3c7, #fde68a);
+  border: 1px solid rgba(217, 119, 6, 0.4);
+  color: #92400e;
+  font-size: 11px;
+  font-weight: 950;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.practiceAssistPauseLink {
+  appearance: none;
+  font: inherit;
+  border: none;
+  background: transparent;
+  color: #0e7490;
+  font-size: 11px;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+
+.practiceAssistPauseLink:hover {
+  color: #155e75;
+  background: rgba(14, 165, 233, 0.08);
+}
+
+.practiceAssistPauseLinkLow {
+  color: #ffffff;
+  background: linear-gradient(135deg, #f97316, #ef4444);
+  text-decoration: none;
+  padding: 6px 12px;
+  font-weight: 900;
+}
+
+.practiceAssistPauseLinkLow:hover {
+  color: #ffffff;
+  background: linear-gradient(135deg, #ea580c, #dc2626);
+}
+
+.readingExamDark .practiceAssistPoints {
+  background: linear-gradient(
+    135deg,
+    rgba(217, 119, 6, 0.3),
+    rgba(251, 191, 36, 0.28)
+  );
+  border-color: rgba(251, 191, 36, 0.4);
+  color: #fde68a;
+}
+
+.readingExamDark .practiceAssistPauseLink {
+  color: #67e8f9;
+}
+
+.readingExamDark .practiceAssistPauseLink:hover {
+  background: rgba(103, 232, 249, 0.12);
+}
+
+@media (max-width: 640px) {
+  .practiceAssistPauseLink,
+  .practiceAssistPauseLinkLow {
+    max-width: 220px;
+    white-space: normal;
+    text-align: left;
+  }
+}
+
 /* Font scale: controlled by --reading-font-scale from ReadingExamPage */
 #exam-reading-root {
   --reading-font-scale: 1;

@@ -315,6 +315,27 @@
   background: #4338ca;
 }
 
+.resumePracticeCta {
+  display: inline-flex;
+  align-items: center;
+  appearance: none;
+  font: inherit;
+  border: 1px solid #16a34a;
+  border-radius: 999px;
+  background: #16a34a;
+  color: #ffffff;
+  padding: 8px 14px;
+  font-size: 12px;
+  font-weight: 950;
+  white-space: nowrap;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.resumePracticeCta:hover {
+  background: #15803d;
+}
+
 @media (max-width: 640px) {
   .studyBarControls {
     width: 100%;
@@ -3065,6 +3086,16 @@
   background: linear-gradient(135deg, #4338ca, #4f46e5);
   border-color: rgba(129, 140, 248, 0.6);
   color: #f8fafc;
+}
+
+.studyDark .resumePracticeCta {
+  background: linear-gradient(135deg, #15803d, #16a34a);
+  border-color: rgba(74, 222, 128, 0.6);
+  color: #f0fdf4;
+}
+
+.studyDark .resumePracticeCta:hover {
+  background: linear-gradient(135deg, #166534, #15803d);
 }
 
 .studyDark .vocabHotspot {
