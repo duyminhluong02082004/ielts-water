@@ -15,6 +15,8 @@ export const PRACTICE_ASSIST_BUDGET_CONFIG = {
 // slightly stronger visual treatment (never hidden before or after).
 export const PRACTICE_ASSIST_LOW_POINTS_THRESHOLD = 1;
 
+export const PARAGRAPH_GIST_COST = 1;
+
 export function computeAssistBudget({
   scopeConfig,
   questionCount,
@@ -40,6 +42,11 @@ export function computeAssistBudget({
 
 export function createInitialAssistUsage(budget: number): PracticeAssistUsage {
   return { budget, pointsSpent: 0, revealedHintIds: [] };
+}
+
+// Namespaced so future hint types (sentence/vocab) can't collide with it.
+export function getParagraphGistHintId(paragraphId: string): string {
+  return `paragraph-gist:${paragraphId}`;
 }
 
 export function getPointsRemaining(usage: PracticeAssistUsage): number {

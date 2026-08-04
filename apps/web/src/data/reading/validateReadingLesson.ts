@@ -11,7 +11,24 @@ type ReadingLessonLike = {
   }[];
   questions: ReadingQuestion[];
   questionGroups: ReadingQuestionGroup[];
+  // Deliberately an index signature, not a literal `{ passageMaps?: ... }`
+  // shape — lessons whose `study` only has e.g. `{ lexicon: [...] }` (no
+  // passageMaps at all) share zero property names with a literal optional
+  // shape, which TypeScript's weak-type check rejects even though it's a
+  // valid, harmless case here. Read defensively at the call site instead.
+  study?: Record<string, unknown>;
 };
+
+type PassageMapLike = {
+  paragraphId: string;
+  practiceGistEn?: string;
+};
+
+function getPassageMaps(lesson: ReadingLessonLike): PassageMapLike[] {
+  const passageMaps = lesson.study?.passageMaps;
+
+  return Array.isArray(passageMaps) ? (passageMaps as PassageMapLike[]) : [];
+}
 
 export type ReadingLessonValidationResult = {
   errors: string[];
@@ -28,6 +45,33 @@ function normalizeText(text: string) {
 
 function hasDuplicateNumbers(numbers: number[]) {
   return new Set(numbers).size !== numbers.length;
+}
+
+// Lowercase, strip punctuation, collapse whitespace — deliberately crude so
+// the overlap check below catches obvious copy-paste / near-restatement
+// leaks. This is lexical only: it cannot detect a paraphrase that leaks the
+// same meaning in different words, so it is not a substitute for manually
+// reading each Practice Gist against its lesson's Matching Headings options.
+function normalizeForOverlapCheck(text: string) {
+  return text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function hasLexicalOverlap(gistText: string, optionText: string) {
+  const normalizedGist = normalizeForOverlapCheck(gistText);
+  const normalizedOption = normalizeForOverlapCheck(optionText);
+
+  if (!normalizedGist || !normalizedOption) return false;
+
+  if (normalizedGist === normalizedOption) return true;
+
+  return (
+    normalizedGist.includes(normalizedOption) ||
+    normalizedOption.includes(normalizedGist)
+  );
 }
 
 export function validateReadingLesson(
@@ -107,6 +151,33 @@ if (
     ) {
       errors.push(
         `Question ${question.questionNumber} uses ${question.rendererType} but has no options.`,
+      );
+    }
+  });
+
+  // Practice Gist / Matching Headings lexical-overlap check (warning only —
+  // see normalizeForOverlapCheck's comment above for why this can't prove
+  // semantic safety, only catch obvious copy-paste-level leaks).
+  const passageMapByParagraphId = new Map(
+    getPassageMaps(lesson).map((item) => [item.paragraphId, item]),
+  );
+
+  lesson.questions.forEach((question) => {
+    if (question.questionType !== "MATCHING_HEADINGS") return;
+
+    const practiceGistEn = passageMapByParagraphId.get(
+      question.evidence,
+    )?.practiceGistEn;
+
+    if (!practiceGistEn) return;
+
+    const overlappingOption = (question.options ?? []).find((option) =>
+      hasLexicalOverlap(practiceGistEn, option),
+    );
+
+    if (overlappingOption) {
+      warnings.push(
+        `Paragraph "${question.evidence}"'s practiceGistEn closely overlaps with Matching Headings option "${overlappingOption}" (question ${question.questionNumber}). This is a lexical-only check — review manually before trusting it.`,
       );
     }
   });

@@ -11,6 +11,10 @@ export const urbanFarmingPassageMaps: PassageMapItemV2[] = [
       "Introduces urban farming as a growing trend and names its two main claimed benefits: lower transport emissions and a stronger connection to nature.",
     mainIdeaVi:
       "Đoạn mở đầu giới thiệu urban farming và hai lợi ích chính: giảm vận chuyển, kết nối con người với thiên nhiên.",
+    practiceGistEn:
+      "Opening paragraph — introduces the topic and states why people support it, before any pushback appears.",
+    practiceGistVi:
+      "Đoạn mở đầu. Nêu quan điểm ủng hộ về chủ đề này trước khi bài viết đưa ra phản biện.",
     writerMove:
       "The writer opens with a popularity claim, then immediately backs it with the two benefits supporters point to.",
     writerMoveVi:
@@ -34,6 +38,10 @@ export const urbanFarmingPassageMaps: PassageMapItemV2[] = [
       "Argues that urban farming cannot replace conventional agriculture, listing three practical constraints: small plots, poor soil, and high property prices.",
     mainIdeaVi:
       "Lập luận rằng urban farming không thể thay thế nông nghiệp truyền thống, nêu ba giới hạn thực tế: diện tích nhỏ, đất kém, chi phí đô thị cao.",
+    practiceGistEn:
+      "This paragraph turns against the previous one, raising concerns that complicate the earlier picture.",
+    practiceGistVi:
+      "Đoạn này phản bác lại đoạn trước, nêu ra những băn khoăn khiến bức tranh ban đầu trở nên phức tạp hơn.",
     writerMove:
       "The writer signals a contrast with 'However' and lists three concrete constraints in one sentence to counterbalance the previous paragraph's optimism.",
     writerMoveVi:
@@ -58,6 +66,10 @@ export const urbanFarmingPassageMaps: PassageMapItemV2[] = [
       "Shifts from practical limitations to urban farming's educational role in schools and communities, and what students learn from it.",
     mainIdeaVi:
       "Chuyển từ những giới hạn thực tế sang vai trò giáo dục của urban farming trong trường học và cộng đồng, cùng những gì học sinh học được.",
+    practiceGistEn:
+      "Closing paragraph — returns to the opening position in a narrower, more qualified form.",
+    practiceGistVi:
+      "Đoạn kết — quay lại lập trường mở đầu nhưng theo một cách giới hạn và có điều kiện hơn.",
     writerMove:
       "The writer uses 'Despite these limitations' to pivot from criticism back to a positive, concrete use case.",
     writerMoveVi:

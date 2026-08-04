@@ -17,9 +17,14 @@ import {
   type ReadingAttemptMode,
 } from "../../storage/reading-exam/attemptDraftStorage";
 import {
+  canAffordHint,
   computeAssistBudget,
   createInitialAssistUsage,
+  getParagraphGistHintId,
   getPointsRemaining,
+  hasRevealedHint,
+  PARAGRAPH_GIST_COST,
+  spendPoints,
 } from "../../lib/reading-exam/practiceAssistEconomy";
 import { getScopeParamFromScopeConfig } from "../../lib/reading-exam/readingExamUrl";
 import {
@@ -36,7 +41,7 @@ import type {
 } from "../../data/reading/reading-lessons";
 import styles from "../../styles/readingExam.module.css";
 import { ExamTopBar } from "./ExamTopBar";
-import { PassagePanel } from "./PassagePanel";
+import { PassagePanel, type ParagraphGistHint } from "./PassagePanel";
 import {
   QuestionNavigator,
   type QuestionNavigatorPassageGroup,
@@ -402,6 +407,12 @@ const [assistUsage, setAssistUsage] = useState<PracticeAssistUsage | null>(
       : null,
 );
 
+// Which unlocked Paragraph Gists are currently shown expanded. Local-only,
+// never persisted — an unlocked gist is always free to expand/collapse, so
+// there's nothing to save; a reload/resume intentionally starts collapsed.
+const [expandedGistIds, setExpandedGistIds] = useState<Set<string>>(
+  () => new Set(),
+);
 
 const shouldUseTimer = timerConfig.mode !== "UNTIMED";
 const timerDurationSeconds = timerConfig.durationSeconds;
@@ -480,6 +491,7 @@ useEffect(() => {
         )
       : null,
   );
+  setExpandedGistIds(new Set());
 
   setActiveQuestionId(firstQuestionId);
   clearTeacherEvidence();
@@ -787,6 +799,78 @@ const activeStudyAssistPassageMapItems = useMemo(() => {
   );
 }, [resolvedStudyAssist.visiblePassageMaps, studyAssistActivePassageNumber]);
 
+// Practice Assist Credits: Paragraph Gist hints, Practice pre-submit only.
+// Only paragraphs with authored practiceGistEn/Vi get an entry — everything
+// else (Kakapo, the full-test demo, any lesson without this content) simply
+// offers no Gist control, by design (see Phase 2 plan).
+const activeParagraphGistHints = useMemo((): ParagraphGistHint[] | undefined => {
+  if (attemptMode !== "PRACTICE" || submitted || !assistUsage) {
+    return undefined;
+  }
+
+  return activeStudyAssistPassageMapItems
+    .filter(
+      (item): item is typeof item & { practiceGistEn: string; practiceGistVi: string } =>
+        Boolean(item.practiceGistEn && item.practiceGistVi),
+    )
+    .map((item) => {
+      const hintId = getParagraphGistHintId(item.paragraphId);
+      const isRevealed = hasRevealedHint(assistUsage, hintId);
+
+      return {
+        paragraphId: item.paragraphId,
+        gistEn: item.practiceGistEn,
+        gistVi: item.practiceGistVi,
+        cost: PARAGRAPH_GIST_COST,
+        isRevealed,
+        isExpanded: isRevealed && expandedGistIds.has(hintId),
+        canAfford: canAffordHint(assistUsage, PARAGRAPH_GIST_COST),
+      };
+    });
+}, [
+  attemptMode,
+  submitted,
+  assistUsage,
+  activeStudyAssistPassageMapItems,
+  expandedGistIds,
+]);
+
+function handleRequestParagraphGist(paragraphId: string) {
+  const hintId = getParagraphGistHintId(paragraphId);
+
+  setAssistUsage((previous) => {
+    if (!previous || !canAffordHint(previous, PARAGRAPH_GIST_COST)) {
+      return previous;
+    }
+
+    return spendPoints(previous, hintId, PARAGRAPH_GIST_COST);
+  });
+
+  setExpandedGistIds((previous) => {
+    if (previous.has(hintId)) return previous;
+
+    const next = new Set(previous);
+    next.add(hintId);
+    return next;
+  });
+}
+
+function handleToggleParagraphGist(paragraphId: string) {
+  const hintId = getParagraphGistHintId(paragraphId);
+
+  setExpandedGistIds((previous) => {
+    const next = new Set(previous);
+
+    if (next.has(hintId)) {
+      next.delete(hintId);
+    } else {
+      next.add(hintId);
+    }
+
+    return next;
+  });
+}
+
 const activeStudyAssistLexiconEntries = useMemo(() => {
   if (studyAssistActivePassageNumber === null) {
     return resolvedStudyAssist.visibleLexiconEntries;
@@ -974,6 +1058,8 @@ function handleContinueDraft() {
     setAssistUsage(null);
   }
 
+  setExpandedGistIds(new Set());
+
   if (typeof pendingDraft.lastActiveQuestionId === "number") {
     const restoredQuestion = activeQuestions.find(
       (question) => question.id === pendingDraft.lastActiveQuestionId,
@@ -1048,6 +1134,7 @@ function handleStartFreshFromDraft() {
         )
       : null,
   );
+  setExpandedGistIds(new Set());
   setTimerTick(Date.now());
 
   setPendingDraft(null);
@@ -2032,6 +2119,9 @@ const layoutStyle = {
   selectedAnnotationId={selectedAnnotationId}
   onSelectAnnotation={handleSelectAnnotation}
   onClearSelectedAnnotation={clearSelectedAnnotation}
+  paragraphGistHints={activeParagraphGistHints}
+  onRequestParagraphGist={handleRequestParagraphGist}
+  onToggleParagraphGist={handleToggleParagraphGist}
 />
 
         <button
