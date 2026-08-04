@@ -11,3 +11,7 @@ apps/web/.next/
 *.log
 .DS_Store
 Thumbs.db
+
+.vscode/
+CLAUDE.md
+references/
