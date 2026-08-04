@@ -141,6 +141,15 @@ export type PassageMapItemV2 = {
   mainIdeaEn: string;
   mainIdeaVi: string;
 
+  // Practice Assist Credits (Paragraph Gist hint, Practice pre-submit only):
+  // a deliberately spoiler-safe, structural description of the paragraph's
+  // rhetorical role. Unlike titleEn/mainIdeaEn above, this must never
+  // paraphrase content closely enough to identify a Matching Headings
+  // answer — see validateReadingLesson.ts's lexical-overlap check. Optional:
+  // a paragraph with no practiceGist authored simply offers no Gist hint.
+  practiceGistEn?: string;
+  practiceGistVi?: string;
+
   writerMove?: string;
   writerMoveVi?: string;
 

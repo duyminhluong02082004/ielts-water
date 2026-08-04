@@ -28,6 +28,21 @@ type AnnotationSelectionPayload = {
   };
 };
 
+// Practice Assist Credits (Practice pre-submit only). A paragraph with no
+// authored Practice Gist simply has no entry here — PassagePanel never
+// invents a control for it. `isRevealed` is the persisted, never-re-charged
+// entitlement; `isExpanded` is purely local UI state (collapse/reopen are
+// always free once revealed).
+export type ParagraphGistHint = {
+  paragraphId: string;
+  gistEn: string;
+  gistVi: string;
+  cost: number;
+  isRevealed: boolean;
+  isExpanded: boolean;
+  canAfford: boolean;
+};
+
 type PassagePanelProps = {
   paragraphs: Paragraph[];
   activeEvidence?: ActiveEvidence | null;
@@ -37,6 +52,9 @@ type PassagePanelProps = {
   selectedAnnotationId?: string | null;
   onSelectAnnotation?: (payload: AnnotationSelectionPayload) => void;
   onClearSelectedAnnotation?: () => void;
+  paragraphGistHints?: ParagraphGistHint[];
+  onRequestParagraphGist?: (paragraphId: string) => void;
+  onToggleParagraphGist?: (paragraphId: string) => void;
 };
 
 type TextRange = {
@@ -344,6 +362,9 @@ export function PassagePanel({
   selectedAnnotationId = null,
   onSelectAnnotation,
   onClearSelectedAnnotation,
+  paragraphGistHints,
+  onRequestParagraphGist,
+  onToggleParagraphGist,
 }: PassagePanelProps) {
   useEffect(() => {
     if (!activeEvidence) return;
@@ -392,6 +413,10 @@ export function PassagePanel({
             activeEvidence,
           );
 
+          const gistHint = paragraphGistHints?.find(
+            (hint) => hint.paragraphId === paragraph.id,
+          );
+
           return (
             <article
               key={paragraph.id}
@@ -404,7 +429,44 @@ export function PassagePanel({
               <p className={styles.paragraphLabel}>
                 Paragraph {index + 1} · {paragraph.titleEn}{" "}
                 <span>({paragraph.titleVi})</span>
+                {gistHint ? (
+                  gistHint.isRevealed ? (
+                    <button
+                      type="button"
+                      className={styles.paragraphGistToggle}
+                      onClick={() => onToggleParagraphGist?.(paragraph.id)}
+                      aria-expanded={gistHint.isExpanded}
+                    >
+                      {gistHint.isExpanded ? "▲ Gist" : "▼ Gist"}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className={styles.paragraphGistTrigger}
+                      onClick={() => onRequestParagraphGist?.(paragraph.id)}
+                      disabled={!gistHint.canAfford}
+                      title={
+                        gistHint.canAfford
+                          ? `Reveal this paragraph's gist (costs ${gistHint.cost} hint point${
+                              gistHint.cost === 1 ? "" : "s"
+                            })`
+                          : "Not enough hint points"
+                      }
+                    >
+                      💡 Gist · {gistHint.cost}pt
+                    </button>
+                  )
+                ) : null}
               </p>
+
+              {gistHint?.isRevealed && gistHint.isExpanded ? (
+                <div className={styles.paragraphGistStrip}>
+                  <p>{gistHint.gistVi}</p>
+                  <p className={styles.paragraphGistStripEn}>
+                    {gistHint.gistEn}
+                  </p>
+                </div>
+              ) : null}
 
               <p
                 className={styles.paragraphText}

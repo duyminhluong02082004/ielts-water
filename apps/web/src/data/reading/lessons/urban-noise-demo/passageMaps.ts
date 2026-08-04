@@ -16,6 +16,10 @@ export const urbanNoisePassageMaps: PassageMapItemV2[] = [
       "Introduces urban noise as an increasingly loud feature of city life that is often dismissed as minor, even though researchers now treat it as a genuine issue for both physical and mental health.",
     mainIdeaVi:
       "Giới thiệu tiếng ồn đô thị như một đặc điểm ngày càng lớn của đời sống thành phố, thường bị xem nhẹ dù các nhà nghiên cứu hiện coi đó là vấn đề thực sự ảnh hưởng đến sức khỏe thể chất lẫn tinh thần.",
+    practiceGistEn:
+      "Opening paragraph. Contrasts how this topic is usually shrugged off with how experts actually view it now.",
+    practiceGistVi:
+      "Đoạn mở đầu. Đối chiếu cách chủ đề này thường bị xem nhẹ với cách các chuyên gia thực sự đánh giá nó hiện nay.",
     writerMove:
       "The writer opens with a factual trend (cities growing louder), then pivots on 'however' to introduce the passage's real claim: researchers now take this seriously.",
     writerMoveVi:
@@ -40,6 +44,10 @@ export const urbanNoisePassageMaps: PassageMapItemV2[] = [
       "Explains how the body reacts to noise as a stressor — releasing cortisol and raising heart rate and blood pressure — and how prolonged exposure has been linked to cardiovascular risk, even during sleep.",
     mainIdeaVi:
       "Giải thích cách cơ thể phản ứng với tiếng ồn như một tác nhân gây căng thẳng — tiết cortisol, tăng nhịp tim và huyết áp — và việc phơi nhiễm kéo dài liên quan đến nguy cơ tim mạch, kể cả khi ngủ.",
+    practiceGistEn:
+      "Develops the opening position through a more detailed explanation.",
+    practiceGistVi:
+      "Phát triển lập luận mở đầu bằng một phần giải thích chi tiết hơn.",
     writerMove:
       "The writer moves from a general mechanism (any stressor) to the specific case (chronic urban noise), then adds a surprising detail — the reaction happens even during sleep — to strengthen the claim.",
     writerMoveVi:
@@ -64,6 +72,10 @@ export const urbanNoisePassageMaps: PassageMapItemV2[] = [
       "Describes how noise increases cognitive load and reduces concentration, with evidence from schoolchildren near busy roads or airports showing weaker reading scores and memory recall.",
     mainIdeaVi:
       "Mô tả việc tiếng ồn làm tăng tải nhận thức và giảm khả năng tập trung, với bằng chứng từ học sinh sống gần đường lớn hoặc sân bay cho thấy điểm đọc hiểu và trí nhớ kém hơn.",
+    practiceGistEn:
+      "Changes the focus to another angle and supports it with outside evidence.",
+    practiceGistVi:
+      "Chuyển trọng tâm sang một góc nhìn khác và củng cố bằng dẫn chứng bên ngoài.",
     writerMove:
       "The writer supports an abstract claim (noise competes for mental resources) with concrete real-world evidence (school studies), a common IELTS move from theory to data.",
     writerMoveVi:
@@ -88,6 +100,10 @@ export const urbanNoisePassageMaps: PassageMapItemV2[] = [
       "Distinguishes between habituation — the fading of conscious awareness of noise — and the body's ongoing physiological stress response, which research suggests continues even after people report feeling unaffected.",
     mainIdeaVi:
       "Phân biệt giữa sự quen dần — ý thức về tiếng ồn giảm đi — và phản ứng căng thẳng sinh lý của cơ thể vẫn tiếp diễn, ngay cả khi con người cảm thấy không còn bị ảnh hưởng.",
+    practiceGistEn:
+      "Introduces a common assumption, then qualifies and challenges it.",
+    practiceGistVi:
+      "Đưa ra một giả định phổ biến, sau đó giới hạn và phản biện giả định đó.",
     writerMove:
       "The writer first grants the common belief ('this is real'), then uses 'however' to complicate it — a concession-then-counter structure that often signals the paragraph's true main idea.",
     writerMoveVi:
@@ -116,6 +132,10 @@ export const urbanNoisePassageMaps: PassageMapItemV2[] = [
       "Argues that noise should be regulated as seriously as air pollution, proposing measures such as green buffer zones, construction-hour limits, and better sound insulation.",
     mainIdeaVi:
       "Lập luận rằng tiếng ồn nên được quản lý nghiêm túc như ô nhiễm không khí, đề xuất các biện pháp như vùng đệm cây xanh, giới hạn giờ thi công và cách âm tốt hơn.",
+    practiceGistEn:
+      "Closing paragraph. Moves from everything discussed toward a recommendation for what should happen next.",
+    practiceGistVi:
+      "Đoạn kết. Từ tất cả những gì đã trình bày, đoạn này chuyển sang một đề xuất cho bước tiếp theo.",
     writerMove:
       "The writer closes by moving from evidence to policy recommendation, ending on an open question (whether governments will act) rather than a firm prediction.",
     writerMoveVi:
