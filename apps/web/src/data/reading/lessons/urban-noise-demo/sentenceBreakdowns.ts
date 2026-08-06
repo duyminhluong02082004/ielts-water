@@ -77,6 +77,10 @@ export const urbanNoiseSentenceBreakdowns: SentenceBreakdownV2[] = [
       "The brain causes hormones like cortisol to be released, while heart rate and blood pressure increase quickly.",
     vietnamese:
       "Não bộ kích hoạt việc giải phóng các hormone như cortisol, trong khi nhịp tim và huyết áp tăng nhanh.",
+    practiceHelpEn:
+      "This sentence describes two reactions occurring together. Use 'while' to separate the process in the first clause from the changes reported in the second.",
+    practiceHelpVi:
+      "Câu này mô tả hai phản ứng xảy ra đồng thời. Hãy dựa vào 'while' để tách quá trình ở mệnh đề đầu khỏi những thay đổi được nêu ở mệnh đề sau.",
     chunks: [
       {
         text: "The brain triggers the release of hormones such as cortisol,",
@@ -169,6 +173,10 @@ export const urbanNoiseSentenceBreakdowns: SentenceBreakdownV2[] = [
       "This is not just a theory: several studies of schoolchildren at schools near busy roads or airports found clearly weaker reading scores and slower memory compared with children at quieter schools, even after considering differences in family income and school resources.",
     vietnamese:
       "Tác động này không chỉ là lý thuyết: một số nghiên cứu về học sinh theo học tại các trường gần đường lớn hoặc sân bay đã phát hiện điểm đọc hiểu thấp hơn rõ rệt và khả năng ghi nhớ chậm hơn so với học sinh ở các trường yên tĩnh hơn, ngay cả sau khi đã tính đến sự khác biệt về thu nhập gia đình và nguồn lực trường học.",
+    practiceHelpEn:
+      "This sentence reports research evidence. First identify the two groups being compared, then distinguish the measured outcomes from the conditions the researchers controlled.",
+    practiceHelpVi:
+      "Câu này trình bày bằng chứng nghiên cứu. Trước hết, hãy xác định hai nhóm được so sánh; sau đó phân biệt các kết quả được đo với những điều kiện mà nghiên cứu đã kiểm soát.",
     chunks: [
       { text: "This effect is not merely theoretical:", meaningVi: "Tác động này không chỉ là lý thuyết:" },
       {

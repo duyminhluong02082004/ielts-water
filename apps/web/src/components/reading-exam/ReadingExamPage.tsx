@@ -10,6 +10,10 @@ import {
 import {
   clearReadingAttemptDraft,
   clearReadingAttemptDraftFromDraft,
+  // Aliased: this file already has an unrelated local hasDraftProgress()
+  // (zero-arg, checks the live in-memory attempt state, not a saved
+  // draft) — keep the two namespaces distinct rather than shadowing it.
+  hasDraftProgress as hasDraftProgressFromDraft,
   loadReadingAttemptDraft,
   saveReadingAttemptDraft,
   type PracticeAssistUsage,
@@ -22,8 +26,11 @@ import {
   createInitialAssistUsage,
   getParagraphGistHintId,
   getPointsRemaining,
+  getSentenceHelpHintId,
+  getSentenceHelpReadiness,
   hasRevealedHint,
   PARAGRAPH_GIST_COST,
+  SENTENCE_HELP_COST,
   spendPoints,
 } from "../../lib/reading-exam/practiceAssistEconomy";
 import { getScopeParamFromScopeConfig } from "../../lib/reading-exam/readingExamUrl";
@@ -41,7 +48,11 @@ import type {
 } from "../../data/reading/reading-lessons";
 import styles from "../../styles/readingExam.module.css";
 import { ExamTopBar } from "./ExamTopBar";
-import { PassagePanel, type ParagraphGistHint } from "./PassagePanel";
+import {
+  PassagePanel,
+  type ParagraphGistHint,
+  type SentenceHelpHint,
+} from "./PassagePanel";
 import {
   QuestionNavigator,
   type QuestionNavigatorPassageGroup,
@@ -59,7 +70,11 @@ import {
   resolveReadingScopeFromConfig,
   resolveReadingScopeFromSearchParams,
 } from "../../lib/reading-exam/readingScopeConfig";
-import { validateReadingLesson } from "../../data/reading/validateReadingLesson";
+import {
+  ANSWER_RECALL_QUESTION_TYPES,
+  normalizeForOverlapCheck,
+  validateReadingLesson,
+} from "../../data/reading/validateReadingLesson";
 
 import type {
   AttemptAnnotation,
@@ -71,7 +86,10 @@ import { ReviewSummaryBar } from "./ReviewSummaryBar";
 import { NoteDrawer } from "./NoteDrawer";
 import { StudyAssistDrawer } from "./StudyAssistDrawer";
 import { PracticeAssistRail } from "./PracticeAssistRail";
-import { resolveReadingStudyScope } from "../../lib/reading-study/readingStudyResolver";
+import {
+  getReadingStudyData,
+  resolveReadingStudyScope,
+} from "../../lib/reading-study/readingStudyResolver";
 
 import {
   buildReadingAttemptResponses,
@@ -181,14 +199,31 @@ function isStudyAssistAnswerCorrect({
   );
 }
 
-function hasDraftProgressFromDraft(draft: ReadingAttemptDraft) {
-  const hasAnswers = Object.values(draft.answers ?? {}).some(
-    (answer) => typeof answer === "string" && answer.trim(),
-  );
+// Practice Assist Credits (Sentence Help): true when at least one in-scope
+// answer-recall question (SENTENCE_COMPLETION, SHORT_ANSWER, etc. — see
+// ANSWER_RECALL_QUESTION_TYPES) is mapped to this sentence via its
+// evidenceText being a substring of the sentence's original text.
+// evidenceText is used only for this mapping — never as answer-candidate
+// text (that's correctAnswer's job, checked separately by the validator).
+function isSentenceRiskyInScope(
+  breakdownOriginal: string,
+  activeQuestions: { questionType: string; evidence: string; evidenceText?: string }[],
+) {
+  const normalizedOriginal = normalizeForOverlapCheck(breakdownOriginal);
 
-  const hasAnnotations = (draft.annotations ?? []).length > 0;
+  return activeQuestions.some((question) => {
+    if (!ANSWER_RECALL_QUESTION_TYPES.has(question.questionType)) {
+      return false;
+    }
 
-  return hasAnswers || hasAnnotations;
+    const evidenceForMapping = (question.evidenceText ?? question.evidence).trim();
+
+    if (!evidenceForMapping) return false;
+
+    return normalizedOriginal.includes(
+      normalizeForOverlapCheck(evidenceForMapping),
+    );
+  });
 }
 
 export function ReadingExamPage({
@@ -414,6 +449,25 @@ const [expandedGistIds, setExpandedGistIds] = useState<Set<string>>(
   () => new Set(),
 );
 
+// Same local-only pattern as expandedGistIds, kept as a separate state
+// (not shared/renamed) so this Phase's work stays purely additive on top
+// of the already-merged Paragraph Gist behavior.
+const [expandedSentenceHelpIds, setExpandedSentenceHelpIds] = useState<
+  Set<string>
+>(() => new Set());
+
+// Practice Assist Credits (Assist Mode redesign): pure visibility toggle,
+// never charged and never touches assistUsage. Off by default so Practice
+// always opens on a completely clean passage. Local-only, reset (like
+// expandedGistIds) whenever the attempt route/draft changes.
+const [isAssistModeActive, setIsAssistModeActive] = useState(false);
+
+// Namespaced hint id (paragraph-gist:... / sentence-help:...) of the one
+// hint currently showing an unlock confirm prompt, or null. Shared across
+// both hint types — their ids can't collide — so at most one prompt is
+// ever open at a time.
+const [pendingHintId, setPendingHintId] = useState<string | null>(null);
+
 const shouldUseTimer = timerConfig.mode !== "UNTIMED";
 const timerDurationSeconds = timerConfig.durationSeconds;
 
@@ -492,6 +546,9 @@ useEffect(() => {
       : null,
   );
   setExpandedGistIds(new Set());
+  setExpandedSentenceHelpIds(new Set());
+  setIsAssistModeActive(false);
+  setPendingHintId(null);
 
   setActiveQuestionId(firstQuestionId);
   clearTeacherEvidence();
@@ -818,6 +875,7 @@ const activeParagraphGistHints = useMemo((): ParagraphGistHint[] | undefined => 
       const isRevealed = hasRevealedHint(assistUsage, hintId);
 
       return {
+        id: hintId,
         paragraphId: item.paragraphId,
         gistEn: item.practiceGistEn,
         gistVi: item.practiceGistVi,
@@ -835,7 +893,42 @@ const activeParagraphGistHints = useMemo((): ParagraphGistHint[] | undefined => 
   expandedGistIds,
 ]);
 
-function handleRequestParagraphGist(paragraphId: string) {
+// Practice Assist Credits: selecting a marker never charges by itself.
+// A locked hint opens (or, on a repeat click, closes) the shared confirm
+// prompt; an unlocked hint is the existing free expand/collapse toggle.
+// Shared across Gist and Sentence Help since pendingHintId is one value.
+function handleSelectParagraphGist(paragraphId: string) {
+  const hintId = getParagraphGistHintId(paragraphId);
+  const hint = activeParagraphGistHints?.find(
+    (candidate) => candidate.paragraphId === paragraphId,
+  );
+
+  if (!hint) return;
+
+  if (hint.isRevealed) {
+    setPendingHintId(null);
+    setExpandedGistIds((previous) => {
+      const next = new Set(previous);
+
+      if (next.has(hintId)) {
+        next.delete(hintId);
+      } else {
+        next.add(hintId);
+      }
+
+      return next;
+    });
+
+    return;
+  }
+
+  setPendingHintId((previous) => (previous === hintId ? null : hintId));
+}
+
+// The actual charge — only reachable via the confirm prompt's Unlock
+// button, never from selecting the marker itself. Race-safe functional
+// update + idempotent spendPoints, same pattern as Phase 1/2.
+function handleConfirmParagraphGist(paragraphId: string) {
   const hintId = getParagraphGistHintId(paragraphId);
 
   setAssistUsage((previous) => {
@@ -853,22 +946,8 @@ function handleRequestParagraphGist(paragraphId: string) {
     next.add(hintId);
     return next;
   });
-}
 
-function handleToggleParagraphGist(paragraphId: string) {
-  const hintId = getParagraphGistHintId(paragraphId);
-
-  setExpandedGistIds((previous) => {
-    const next = new Set(previous);
-
-    if (next.has(hintId)) {
-      next.delete(hintId);
-    } else {
-      next.add(hintId);
-    }
-
-    return next;
-  });
+  setPendingHintId(null);
 }
 
 const activeStudyAssistLexiconEntries = useMemo(() => {
@@ -896,6 +975,164 @@ const activeStudyAssistSentenceBreakdowns = useMemo(() => {
   resolvedStudyAssist.visibleSentenceBreakdowns,
   studyAssistActivePassageNumber,
 ]);
+
+// Practice Assist Credits: Sentence Help readiness, computed against the
+// FULL (unscoped) lesson — not the current attempt's scope — so a partial
+// scope (e.g. "Passage 1 only") never makes an incomplete lesson look
+// ready just because the scoped subset happens to pass. See
+// getSentenceHelpReadiness's doc comment for the exact per-paragraph
+// checks; this is a coverage-completeness gate, separate from and
+// complementary to the per-sentence match-safety check already inside
+// PassagePanel's getRangesForParagraph.
+const fullLessonStudyData = useMemo(() => getReadingStudyData(lesson), [lesson]);
+
+const sentenceHelpReadiness = useMemo(
+  () =>
+    getSentenceHelpReadiness({
+      passageMaps: fullLessonStudyData.passageMaps,
+      sentenceBreakdowns: fullLessonStudyData.sentenceBreakdowns,
+      paragraphs: lesson.paragraphs,
+    }),
+  [fullLessonStudyData, lesson.paragraphs],
+);
+
+// Practice Assist Credits: Sentence Help hints, Practice pre-submit only.
+// Gated on sentenceHelpReadiness.isReady — an incompletely-covered lesson
+// (Urban Noise: 9/21) shows zero Sentence Help anywhere, not even its
+// individually-safe entries, so coverage gaps can never leak which
+// sentences matter. Content selection per sentence: if a risky
+// answer-recall question is mapped to it (in the current scope), use
+// practiceHelpEn/Vi — and if that safe content isn't authored, suppress
+// the hint entirely rather than falling back to simpleEnglish/vietnamese
+// (fail closed). Otherwise simpleEnglish/vietnamese is safe to use as-is.
+const activeSentenceHelpHints = useMemo((): SentenceHelpHint[] | undefined => {
+  if (
+    attemptMode !== "PRACTICE" ||
+    submitted ||
+    !assistUsage ||
+    !sentenceHelpReadiness.isReady
+  ) {
+    return undefined;
+  }
+
+  return activeStudyAssistSentenceBreakdowns.reduce<SentenceHelpHint[]>(
+    (hints, breakdown) => {
+      const isRiskyInScope = isSentenceRiskyInScope(
+        breakdown.original,
+        activeQuestions,
+      );
+
+      let contentEn: string;
+      let contentVi: string;
+
+      if (isRiskyInScope) {
+        if (!breakdown.practiceHelpEn || !breakdown.practiceHelpVi) {
+          return hints;
+        }
+
+        contentEn = breakdown.practiceHelpEn;
+        contentVi = breakdown.practiceHelpVi;
+      } else {
+        contentEn = breakdown.simpleEnglish;
+        contentVi = breakdown.vietnamese;
+      }
+
+      const hintId = getSentenceHelpHintId(breakdown.id);
+      const isRevealed = hasRevealedHint(assistUsage, hintId);
+
+      hints.push({
+        id: hintId,
+        paragraphId: breakdown.paragraphId,
+        text: breakdown.original,
+        contentEn,
+        contentVi,
+        cost: SENTENCE_HELP_COST,
+        isRevealed,
+        isExpanded: isRevealed && expandedSentenceHelpIds.has(hintId),
+        canAfford: canAffordHint(assistUsage, SENTENCE_HELP_COST),
+      });
+
+      return hints;
+    },
+    [],
+  );
+}, [
+  attemptMode,
+  submitted,
+  assistUsage,
+  sentenceHelpReadiness.isReady,
+  activeStudyAssistSentenceBreakdowns,
+  activeQuestions,
+  expandedSentenceHelpIds,
+]);
+
+function handleSelectSentenceHelp(hintId: string) {
+  const hint = activeSentenceHelpHints?.find(
+    (candidate) => candidate.id === hintId,
+  );
+
+  if (!hint) return;
+
+  if (hint.isRevealed) {
+    setPendingHintId(null);
+    setExpandedSentenceHelpIds((previous) => {
+      const next = new Set(previous);
+
+      if (next.has(hintId)) {
+        next.delete(hintId);
+      } else {
+        next.add(hintId);
+      }
+
+      return next;
+    });
+
+    return;
+  }
+
+  setPendingHintId((previous) => (previous === hintId ? null : hintId));
+}
+
+function handleConfirmSentenceHelp(hintId: string) {
+  setAssistUsage((previous) => {
+    if (!previous || !canAffordHint(previous, SENTENCE_HELP_COST)) {
+      return previous;
+    }
+
+    return spendPoints(previous, hintId, SENTENCE_HELP_COST);
+  });
+
+  setExpandedSentenceHelpIds((previous) => {
+    if (previous.has(hintId)) return previous;
+
+    const next = new Set(previous);
+    next.add(hintId);
+    return next;
+  });
+
+  setPendingHintId(null);
+}
+
+function handleCancelPendingHint() {
+  setPendingHintId(null);
+}
+
+function handleToggleAssistMode() {
+  setIsAssistModeActive((previous) => !previous);
+}
+
+// Practice Assist Credits: the "Show hint locations" toggle only renders
+// when there's at least one hint to offer in the current scope — derived
+// from data already computed for other purposes, not a lesson-ID check.
+const hasAnyHintLocations =
+  (activeParagraphGistHints?.length ?? 0) > 0 ||
+  (activeSentenceHelpHints?.length ?? 0) > 0;
+
+// Compact rail count shown while Assist Mode is off (or at 0 credits) —
+// the intentional substitute for passage-visible feedback in that state.
+const unlockedHintCount =
+  (activeParagraphGistHints?.filter((hint) => hint.isRevealed).length ?? 0) +
+  (activeSentenceHelpHints?.filter((hint) => hint.isRevealed).length ?? 0);
 
 function hasDraftProgress() {
   const hasAnswers = Object.values(answers).some(
@@ -1059,6 +1296,9 @@ function handleContinueDraft() {
   }
 
   setExpandedGistIds(new Set());
+  setExpandedSentenceHelpIds(new Set());
+  setIsAssistModeActive(false);
+  setPendingHintId(null);
 
   if (typeof pendingDraft.lastActiveQuestionId === "number") {
     const restoredQuestion = activeQuestions.find(
@@ -1135,6 +1375,9 @@ function handleStartFreshFromDraft() {
       : null,
   );
   setExpandedGistIds(new Set());
+  setExpandedSentenceHelpIds(new Set());
+  setIsAssistModeActive(false);
+  setPendingHintId(null);
   setTimerTick(Date.now());
 
   setPendingDraft(null);
@@ -2016,7 +2259,10 @@ const layoutStyle = {
         {attemptMode === "PRACTICE" && !submitted && assistUsage ? (
           <PracticeAssistRail
             pointsRemaining={getPointsRemaining(assistUsage)}
-            pointsBudget={assistUsage.budget}
+            unlockedHintCount={unlockedHintCount}
+            hasAnyHintLocations={hasAnyHintLocations}
+            isAssistModeActive={isAssistModeActive}
+            onToggleAssistMode={handleToggleAssistMode}
             onPauseAndStudy={handlePauseAndStudy}
           />
         ) : isStudyAssistUnlocked ? (
@@ -2119,9 +2365,15 @@ const layoutStyle = {
   selectedAnnotationId={selectedAnnotationId}
   onSelectAnnotation={handleSelectAnnotation}
   onClearSelectedAnnotation={clearSelectedAnnotation}
+  isAssistModeActive={isAssistModeActive}
+  pendingHintId={pendingHintId}
   paragraphGistHints={activeParagraphGistHints}
-  onRequestParagraphGist={handleRequestParagraphGist}
-  onToggleParagraphGist={handleToggleParagraphGist}
+  onSelectParagraphGist={handleSelectParagraphGist}
+  onConfirmParagraphGist={handleConfirmParagraphGist}
+  sentenceHelpHints={activeSentenceHelpHints}
+  onSelectSentenceHelp={handleSelectSentenceHelp}
+  onConfirmSentenceHelp={handleConfirmSentenceHelp}
+  onCancelPendingHint={handleCancelPendingHint}
 />
 
         <button

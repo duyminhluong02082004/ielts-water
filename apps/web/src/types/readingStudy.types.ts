@@ -165,6 +165,13 @@ export type PassageMapItemV2 = {
   likelyQuestionTypes?: ReadingQuestionType[];
   relatedQuestionIds?: number[];
 
+  // Practice Assist Credits (Sentence Help readiness gate). Ground-truth
+  // count of sentences this paragraph is expected to have breakdowns for —
+  // see getSentenceHelpReadiness in practiceAssistEconomy.ts. Optional: a
+  // paragraph that never declares this is simply never readiness-checked
+  // (treated as not ready), which is correct for Kakapo/full-test demo.
+  totalSentenceCount?: number;
+
   spoilerLevel: SpoilerLevel;
 };
 
@@ -184,6 +191,19 @@ export type SentenceBreakdownV2 = {
   original: string;
   simpleEnglish: string;
   vietnamese: string;
+
+  // Practice Assist Credits (Sentence Help hint, Practice pre-submit only).
+  // Used instead of simpleEnglish/vietnamese whenever an in-scope
+  // word-recall question (SENTENCE_COMPLETION, SHORT_ANSWER, etc.) is
+  // mapped to this sentence, since a faithful translation of the sentence
+  // would otherwise reproduce the blanked answer. See
+  // validateReadingLesson.ts for the leak check and reading-exam
+  // ReadingExamPage.tsx for the runtime selection rule. Optional: a
+  // sentence with no practiceHelp authored simply falls back to
+  // simpleEnglish/vietnamese when no risky question is in scope, or is
+  // suppressed entirely when one is.
+  practiceHelpEn?: string;
+  practiceHelpVi?: string;
 
   chunks: SentenceBreakdownChunk[];
 

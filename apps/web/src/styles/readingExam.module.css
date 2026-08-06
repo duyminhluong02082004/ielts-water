@@ -257,6 +257,200 @@
   color: #a7f3d0 !important;
 }
 
+/* Practice Assist Credits: Sentence Help marker (icon-only boundary point —
+   no full-span background/underline, see Phase 3 Assist Mode redesign),
+   fallback row, strip */
+.sentenceHintMarker {
+  appearance: none;
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  margin: 0 2px;
+  border: 1px solid #fbbf24;
+  border-radius: 999px;
+  background: #fffbeb;
+  color: #92400e;
+  padding: 1px 7px;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1.6;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.sentenceHintMarker:hover {
+  background: #fef3c7;
+}
+
+.sentenceHintFallbackRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.sentenceHintFallbackButton {
+  appearance: none;
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #fbbf24;
+  border-radius: 999px;
+  background: #fffbeb;
+  color: #92400e;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.sentenceHintFallbackButton:hover {
+  background: #fef3c7;
+}
+
+.sentenceHintStripList {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.sentenceHintStrip {
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid #fbbf24;
+  background: #fffbeb;
+}
+
+.sentenceHintStripLabel {
+  margin: 0 0 4px;
+  font-size: 11px;
+  font-weight: 950;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #92400e;
+}
+
+.sentenceHintStrip p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #78350f;
+}
+
+.sentenceHintStripEn {
+  margin-top: 4px !important;
+  color: #92400e !important;
+  font-style: italic;
+}
+
+/* Practice Assist Credits: shared select→confirm unlock prompt, reused
+   inside both the Paragraph Gist strip and the Sentence Help strip. */
+.hintConfirmPrompt {
+  display: grid;
+  gap: 8px;
+}
+
+.hintConfirmPromptText {
+  margin: 0 !important;
+  font-size: 13px !important;
+  font-weight: 800;
+}
+
+.hintConfirmActions {
+  display: flex;
+  gap: 8px;
+}
+
+.hintConfirmButton {
+  appearance: none;
+  font: inherit;
+  border: none;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #ffffff;
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  cursor: pointer;
+}
+
+.hintConfirmButton:hover:not(:disabled) {
+  background: linear-gradient(135deg, #d97706, #b45309);
+}
+
+.hintConfirmButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+  filter: grayscale(0.4);
+}
+
+.hintCancelButton {
+  appearance: none;
+  font: inherit;
+  border: 1px solid rgba(120, 53, 15, 0.3);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #78350f;
+  background: transparent;
+  cursor: pointer;
+}
+
+.hintCancelButton:hover {
+  background: rgba(120, 53, 15, 0.08);
+}
+
+.hintConfirmInsufficient {
+  margin: 0 !important;
+  font-size: 11px !important;
+  font-weight: 800;
+  color: #b45309 !important;
+}
+
+.readingExamDark .sentenceHintMarker {
+  background: rgba(217, 119, 6, 0.24);
+  border-color: rgba(251, 191, 36, 0.4);
+  color: #fde68a;
+}
+
+.readingExamDark .sentenceHintFallbackButton {
+  background: rgba(217, 119, 6, 0.24);
+  border-color: rgba(251, 191, 36, 0.4);
+  color: #fde68a;
+}
+
+.readingExamDark .sentenceHintStrip {
+  background: rgba(217, 119, 6, 0.14);
+  border-color: rgba(251, 191, 36, 0.3);
+}
+
+.readingExamDark .sentenceHintStrip p,
+.readingExamDark .sentenceHintStripLabel {
+  color: #fde68a;
+}
+
+.readingExamDark .sentenceHintStripEn {
+  color: #fcd34d !important;
+}
+
+.readingExamDark .hintConfirmPromptText {
+  color: #fde68a;
+}
+
+.readingExamDark .hintCancelButton {
+  border-color: rgba(253, 230, 138, 0.35);
+  color: #fde68a;
+}
+
+.readingExamDark .hintCancelButton:hover {
+  background: rgba(253, 230, 138, 0.1);
+}
+
+.readingExamDark .hintConfirmInsufficient {
+  color: #fbbf24 !important;
+}
+
 .questionGroup {
   margin-bottom: 28px;
 }
@@ -3423,9 +3617,19 @@ input:disabled {
   filter: grayscale(0.5);
 }
 
-/* Practice Assist Credits: points rail + Pause & Study link */
+/* Practice Assist Credits: points rail + hint-locations toggle + Pause &
+   Study link. Column layout so the state-dependent extra line(s) — §8 of
+   the Assist Mode redesign — sit below the pill row instead of stretching
+   the whole exam utility bar. */
 .practiceAssistRail {
-  display: inline-flex;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.practiceAssistRailTopRow {
+  display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
@@ -3444,6 +3648,40 @@ input:disabled {
   font-weight: 950;
   letter-spacing: 0.02em;
   white-space: nowrap;
+}
+
+.assistModeToggle {
+  appearance: none;
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  background: #eef2ff;
+  border: 1px solid rgba(99, 102, 241, 0.4);
+  color: #3730a3;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.assistModeToggle:hover {
+  background: #e0e7ff;
+}
+
+.practiceAssistExtraLines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 4px;
+}
+
+.practiceAssistExtraLine {
+  font-size: 10px;
+  font-weight: 800;
+  color: #64748b;
 }
 
 .practiceAssistPauseLink {
@@ -3498,6 +3736,20 @@ input:disabled {
   background: rgba(103, 232, 249, 0.12);
 }
 
+.readingExamDark .assistModeToggle {
+  background: rgba(79, 70, 229, 0.24);
+  border-color: rgba(129, 140, 248, 0.4);
+  color: #e0e7ff;
+}
+
+.readingExamDark .assistModeToggle:hover {
+  background: rgba(79, 70, 229, 0.34);
+}
+
+.readingExamDark .practiceAssistExtraLine {
+  color: #94a3b8;
+}
+
 @media (max-width: 640px) {
   .practiceAssistPauseLink,
   .practiceAssistPauseLinkLow {
@@ -3505,6 +3757,15 @@ input:disabled {
     white-space: normal;
     text-align: left;
   }
+}
+
+/* Practice Assist Credits: always-mounted confirm-prompt/revealed-content
+   regions are visibility-controlled purely via the native hidden
+   attribute — this is a defensive backstop in case anything else's
+   specificity ever fights that default. :global() is required here since
+   CSS Modules rejects a bare attribute selector as an impure selector. */
+:global([hidden]) {
+  display: none;
 }
 
 /* Font scale: controlled by --reading-font-scale from ReadingExamPage */

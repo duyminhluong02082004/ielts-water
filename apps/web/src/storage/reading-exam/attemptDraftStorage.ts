@@ -201,6 +201,33 @@ export function listReadingAttemptDraftKeys() {
   );
 }
 
+// Single source of truth for "is this draft worth resuming" — used both to
+// decide whether a reload should offer to continue a draft and to decide
+// whether a draft is listed at all (Start Page / Study Mode / the drafts
+// panel). Previously duplicated inline in two places and only one got
+// updated when Assist Credits were added as a form of progress, so a
+// credits-only draft (hints unlocked, nothing answered yet) persisted
+// through reload but never surfaced a "Continue"/"Resume" affordance.
+// Keep this the only place that answers the question. assistUsage is
+// optional (older drafts, or a draft saved before Assist Credits existed)
+// and its fields may be partially populated, so every read is defensively
+// defaulted. An untouched initial budget (pointsSpent: 0, no revealed hint
+// ids) must NOT count as progress.
+export function hasDraftProgress(draft: ReadingAttemptDraft) {
+  const hasAnswers = Object.values(draft.answers ?? {}).some(
+    (answer) => typeof answer === "string" && answer.trim(),
+  );
+
+  const hasAnnotations = (draft.annotations ?? []).length > 0;
+
+  const hasSpentAssistPoints = (draft.assistUsage?.pointsSpent ?? 0) > 0;
+
+  const hasRevealedHints =
+    (draft.assistUsage?.revealedHintIds ?? []).length > 0;
+
+  return hasAnswers || hasAnnotations || hasSpentAssistPoints || hasRevealedHints;
+}
+
 export function listReadingAttemptDrafts() {
   if (typeof window === "undefined") return [];
 
@@ -213,13 +240,7 @@ export function listReadingAttemptDrafts() {
 
     if (!parsedDraft) continue;
 
-    const hasAnswers = Object.values(parsedDraft.answers ?? {}).some(
-      (answer) => typeof answer === "string" && answer.trim(),
-    );
-
-    const hasAnnotations = (parsedDraft.annotations ?? []).length > 0;
-
-    if (parsedDraft.lessonId && (hasAnswers || hasAnnotations)) {
+    if (parsedDraft.lessonId && hasDraftProgress(parsedDraft)) {
       drafts.push(parsedDraft);
     }
   }

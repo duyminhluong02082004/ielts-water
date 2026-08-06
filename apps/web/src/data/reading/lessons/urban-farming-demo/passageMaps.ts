@@ -26,6 +26,7 @@ export const urbanFarmingPassageMaps: PassageMapItemV2[] = [
     beginnerTip:
       "Look for the first sentence — it usually states the paragraph's main claim.",
     beginnerTipVi: "Hãy chú ý câu đầu tiên — nó thường nêu ý chính của đoạn.",
+    totalSentenceCount: 2,
     spoilerLevel: "SAFE_BEFORE_ATTEMPT",
   },
   {
@@ -54,6 +55,7 @@ export const urbanFarmingPassageMaps: PassageMapItemV2[] = [
       "Despite these limits, the passage next shifts to a value urban farming still clearly offers: education.",
     transitionToNextVi:
       "Dù có giới hạn, đoạn văn tiếp theo chuyển sang một giá trị mà urban farming vẫn mang lại rõ ràng: giáo dục.",
+    totalSentenceCount: 2,
     spoilerLevel: "SAFE_BEFORE_ATTEMPT",
   },
   {
@@ -82,6 +84,7 @@ export const urbanFarmingPassageMaps: PassageMapItemV2[] = [
       "The final paragraph often ends on the passage's broader takeaway — here, why consumption habits matter.",
     beginnerTipVi:
       "Đoạn cuối thường kết thúc bằng thông điệp lớn hơn của bài — ở đây là lý do thói quen tiêu dùng quan trọng.",
+    totalSentenceCount: 2,
     spoilerLevel: "SAFE_BEFORE_ATTEMPT",
   },
 ];
