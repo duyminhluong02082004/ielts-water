@@ -30,6 +30,56 @@ function getPassageMaps(lesson: ReadingLessonLike): PassageMapLike[] {
   return Array.isArray(passageMaps) ? (passageMaps as PassageMapLike[]) : [];
 }
 
+type SentenceBreakdownLike = {
+  id: string;
+  paragraphId: string;
+  original: string;
+  practiceHelpEn?: string;
+};
+
+function getSentenceBreakdowns(
+  lesson: ReadingLessonLike,
+): SentenceBreakdownLike[] {
+  const sentenceBreakdowns = lesson.study?.sentenceBreakdowns;
+
+  return Array.isArray(sentenceBreakdowns)
+    ? (sentenceBreakdowns as SentenceBreakdownLike[])
+    : [];
+}
+
+// Question types whose correctAnswer is a literal word/phrase lifted
+// straight from the passage ("answer recall"), as opposed to a judgment
+// (TFNG) or a letter/option choice (MCQ, Matching types) — only this
+// family can have its answer verbatim-leaked by a faithful sentence
+// translation, which is what the Sentence Help safety check below guards
+// against.
+export const ANSWER_RECALL_QUESTION_TYPES = new Set([
+  "SENTENCE_COMPLETION",
+  "NOTE_COMPLETION",
+  "SUMMARY_COMPLETION",
+  "TABLE_COMPLETION",
+  "FLOW_CHART_COMPLETION",
+  "DIAGRAM_LABELING",
+  "SHORT_ANSWER",
+]);
+
+function escapeRegExp(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+// Whole-word/whole-phrase occurrence check on normalized text, so "small"
+// is caught as its own word without false-flagging "smaller".
+function containsAnswerToken(text: string, answer: string) {
+  const normalizedText = normalizeForOverlapCheck(text);
+  const normalizedAnswer = normalizeForOverlapCheck(answer);
+
+  if (!normalizedText || !normalizedAnswer) return false;
+
+  const pattern = new RegExp(`\\b${escapeRegExp(normalizedAnswer)}\\b`, "i");
+
+  return pattern.test(normalizedText);
+}
+
 export type ReadingLessonValidationResult = {
   errors: string[];
   warnings: string[];
@@ -52,7 +102,7 @@ function hasDuplicateNumbers(numbers: number[]) {
 // leaks. This is lexical only: it cannot detect a paraphrase that leaks the
 // same meaning in different words, so it is not a substitute for manually
 // reading each Practice Gist against its lesson's Matching Headings options.
-function normalizeForOverlapCheck(text: string) {
+export function normalizeForOverlapCheck(text: string) {
   return text
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\s]/gu, "")
@@ -180,6 +230,51 @@ if (
         `Paragraph "${question.evidence}"'s practiceGistEn closely overlaps with Matching Headings option "${overlappingOption}" (question ${question.questionNumber}). This is a lexical-only check — review manually before trusting it.`,
       );
     }
+  });
+
+  // Sentence Help / answer-recall lexical-overlap check (warning only —
+  // same lexical-only caveat as above: this catches obvious verbatim or
+  // near-verbatim leaks, it cannot detect a paraphrase that leaks the same
+  // meaning in different words, so manual review of practiceHelpEn against
+  // each mapped question's correctAnswer remains mandatory regardless of
+  // what this reports).
+  //
+  // Risk-anchoring (which risky question, if any, maps to which sentence
+  // breakdown) uses evidenceText only to find the mapping — evidenceText
+  // itself is never treated as answer-candidate text. Only each mapped
+  // question's correctAnswer is checked against the authored
+  // practiceHelpEn.
+  const sentenceBreakdowns = getSentenceBreakdowns(lesson);
+
+  sentenceBreakdowns.forEach((breakdown) => {
+    if (!breakdown.practiceHelpEn) return;
+
+    const mappedRiskyQuestions = lesson.questions.filter((question) => {
+      if (!ANSWER_RECALL_QUESTION_TYPES.has(question.questionType)) {
+        return false;
+      }
+
+      const evidenceForMapping = question.evidenceText ?? question.evidence;
+
+      return (
+        evidenceForMapping.trim().length > 0 &&
+        normalizeForOverlapCheck(breakdown.original).includes(
+          normalizeForOverlapCheck(evidenceForMapping),
+        )
+      );
+    });
+
+    mappedRiskyQuestions.forEach((question) => {
+      const leaks =
+        hasLexicalOverlap(breakdown.practiceHelpEn as string, question.correctAnswer) ||
+        containsAnswerToken(breakdown.practiceHelpEn as string, question.correctAnswer);
+
+      if (leaks) {
+        warnings.push(
+          `Sentence breakdown "${breakdown.id}"'s practiceHelpEn closely overlaps with the correctAnswer "${question.correctAnswer}" of answer-recall question ${question.questionNumber}. This is a lexical-only check — review manually before trusting it.`,
+        );
+      }
+    });
   });
 
   lesson.questionGroups.forEach((group) => {

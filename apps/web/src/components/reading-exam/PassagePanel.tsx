@@ -32,11 +32,30 @@ type AnnotationSelectionPayload = {
 // authored Practice Gist simply has no entry here — PassagePanel never
 // invents a control for it. `isRevealed` is the persisted, never-re-charged
 // entitlement; `isExpanded` is purely local UI state (collapse/reopen are
-// always free once revealed).
+// always free once revealed). Marker visibility is gated by Assist Mode
+// (see PassagePanelProps.isAssistModeActive) independently of both.
 export type ParagraphGistHint = {
+  id: string;
   paragraphId: string;
   gistEn: string;
   gistVi: string;
+  cost: number;
+  isRevealed: boolean;
+  isExpanded: boolean;
+  canAfford: boolean;
+};
+
+// Practice Assist Credits (Practice pre-submit only). `text` is the exact
+// sentence string PassagePanel searches for within the paragraph — matching
+// happens inside this component (not the caller) so it can reuse the same
+// safe, ambiguity-aware indexOf logic already used for saved annotations
+// and evidence. Same persisted-vs-local split as ParagraphGistHint.
+export type SentenceHelpHint = {
+  id: string;
+  paragraphId: string;
+  text: string;
+  contentEn: string;
+  contentVi: string;
   cost: number;
   isRevealed: boolean;
   isExpanded: boolean;
@@ -52,19 +71,34 @@ type PassagePanelProps = {
   selectedAnnotationId?: string | null;
   onSelectAnnotation?: (payload: AnnotationSelectionPayload) => void;
   onClearSelectedAnnotation?: () => void;
+  // Practice Assist Credits: Assist Mode is a pure visibility toggle, never
+  // charged. When false, the passage is completely clean — no markers, no
+  // icons — regardless of what's already unlocked. Persisted entitlement
+  // (isRevealed) and local expand state (isExpanded) are untouched either
+  // way; only rendering is gated. See ReadingExamPage for the state owner.
+  isAssistModeActive?: boolean;
+  // Namespaced hint id (paragraph-gist:... / sentence-help:...) of the one
+  // hint currently showing an unlock confirm prompt, or null. Shared across
+  // both hint types since only one prompt can be open at a time.
+  pendingHintId?: string | null;
   paragraphGistHints?: ParagraphGistHint[];
-  onRequestParagraphGist?: (paragraphId: string) => void;
-  onToggleParagraphGist?: (paragraphId: string) => void;
+  onSelectParagraphGist?: (paragraphId: string) => void;
+  onConfirmParagraphGist?: (paragraphId: string) => void;
+  sentenceHelpHints?: SentenceHelpHint[];
+  onSelectSentenceHelp?: (hintId: string) => void;
+  onConfirmSentenceHelp?: (hintId: string) => void;
+  onCancelPendingHint?: () => void;
 };
 
 type TextRange = {
   start: number;
   end: number;
-  type: "evidence" | "highlight" | "note";
+  type: "evidence" | "highlight" | "note" | "sentence-hint";
   color?: AttemptAnnotation["color"];
   noteText?: string;
   text: string;
   annotationId?: string;
+  sentenceHintId?: string;
 };
 
 function paragraphContainsEvidence(
@@ -131,13 +165,27 @@ function findNonOverlappingTextIndex(
   return -1;
 }
 
+// Evidence always wins on a tied start offset; the learner's own saved
+// highlights/notes come next; a sentence-hint point is lowest priority —
+// if it lands strictly inside one of the above, the inline marker simply
+// doesn't render for it (see getRangesForParagraph's second return value,
+// which lets the caller offer a fallback control instead of losing access
+// to the hint).
+function getRangeTypePriority(type: TextRange["type"]) {
+  if (type === "evidence") return 0;
+  if (type === "sentence-hint") return 2;
+
+  return 1;
+}
+
 function getRangesForParagraph(
   text: string,
   paragraphId: string,
   activeEvidence?: ActiveEvidence | null,
   savedAnnotations: AttemptAnnotation[] = [],
   showSavedAnnotations = true,
-): TextRange[] {
+  sentenceHelpHints: SentenceHelpHint[] = [],
+): { acceptedRanges: TextRange[]; suppressedSentenceHintIds: string[] } {
   const ranges: TextRange[] = [];
   const lowerText = text.toLowerCase();
 
@@ -193,29 +241,84 @@ function getRangesForParagraph(
     }
   }
 
+  // Sentence Help: exact, case-insensitive, single-occurrence match only.
+  // No match, or more than one possible match, means this hint is never a
+  // candidate at all — not suppressed, simply not safe to offer anywhere.
+  // The marker itself is a zero-length point placed right after the
+  // matched sentence (start === end) — a boundary marker, not a span — so
+  // it never wraps or visually decorates the sentence text.
+  const sentenceHintCandidateIds: string[] = [];
+
+  for (const hint of sentenceHelpHints) {
+    if (hint.paragraphId !== paragraphId) continue;
+
+    const target = hint.text.trim();
+
+    if (!target) continue;
+
+    const lowerTarget = target.toLowerCase();
+    const start = lowerText.indexOf(lowerTarget);
+
+    if (start === -1) continue;
+
+    const secondOccurrence = lowerText.indexOf(lowerTarget, start + 1);
+
+    if (secondOccurrence !== -1) continue;
+
+    sentenceHintCandidateIds.push(hint.id);
+
+    const point = start + target.length;
+
+    ranges.push({
+      start: point,
+      end: point,
+      type: "sentence-hint",
+      text: "",
+      sentenceHintId: hint.id,
+    });
+  }
+
   const sortedRanges = ranges.sort((a, b) => {
-  if (a.start !== b.start) return a.start - b.start;
+    if (a.start !== b.start) return a.start - b.start;
 
-  if (a.type === "evidence") return -1;
-  if (b.type === "evidence") return 1;
+    return getRangeTypePriority(a.type) - getRangeTypePriority(b.type);
+  });
 
-  return 0;
-});
+  const acceptedRanges: TextRange[] = [];
 
-const acceptedRanges: TextRange[] = [];
+  for (const range of sortedRanges) {
+    const overlapsAcceptedRange = acceptedRanges.some(
+      (acceptedRange) =>
+        range.start < acceptedRange.end && range.end > acceptedRange.start,
+    );
 
-for (const range of sortedRanges) {
-  const overlapsAcceptedRange = acceptedRanges.some(
-    (acceptedRange) =>
-      range.start < acceptedRange.end && range.end > acceptedRange.start,
+    if (!overlapsAcceptedRange) {
+      acceptedRanges.push(range);
+    }
+  }
+
+  const acceptedSentenceHintIds = new Set(
+    acceptedRanges
+      .filter((range) => range.type === "sentence-hint")
+      .map((range) => range.sentenceHintId as string),
   );
 
-  if (!overlapsAcceptedRange) {
-    acceptedRanges.push(range);
-  }
+  const suppressedSentenceHintIds = sentenceHintCandidateIds.filter(
+    (hintId) => !acceptedSentenceHintIds.has(hintId),
+  );
+
+  return { acceptedRanges, suppressedSentenceHintIds };
 }
 
-return acceptedRanges;
+function isSentenceHintRegionVisible(
+  hint: SentenceHelpHint,
+  isAssistModeActive: boolean,
+  pendingHintId: string | null | undefined,
+) {
+  return (
+    isAssistModeActive &&
+    (hint.id === pendingHintId || (hint.isRevealed && hint.isExpanded))
+  );
 }
 
 function renderParagraphText(
@@ -226,16 +329,28 @@ function renderParagraphText(
   showSavedAnnotations = true,
   selectedAnnotationId?: string | null,
   onSelectAnnotation?: (payload: AnnotationSelectionPayload) => void,
-) {
-  const ranges = getRangesForParagraph(
-    text,
-    paragraphId,
-    activeEvidence,
-    savedAnnotations,
-    showSavedAnnotations,
-  );
+  sentenceHelpHints: SentenceHelpHint[] = [],
+  isAssistModeActive = false,
+  pendingHintId: string | null = null,
+  onSelectSentenceHelp?: (hintId: string) => void,
+): { nodes: React.ReactNode[] | string; suppressedSentenceHintIds: string[] } {
+  const { acceptedRanges: ranges, suppressedSentenceHintIds } =
+    getRangesForParagraph(
+      text,
+      paragraphId,
+      activeEvidence,
+      savedAnnotations,
+      showSavedAnnotations,
+      sentenceHelpHints,
+    );
 
-  if (ranges.length === 0) return text;
+  if (ranges.length === 0) {
+    return { nodes: text, suppressedSentenceHintIds };
+  }
+
+  const sentenceHelpHintById = new Map(
+    sentenceHelpHints.map((hint) => [hint.id, hint]),
+  );
 
   const parts: React.ReactNode[] = [];
 
@@ -319,6 +434,50 @@ if (range.type === "evidence") {
           )}
         </mark>,
       );
+    } else if (range.type === "sentence-hint") {
+      const hint = sentenceHelpHintById.get(range.sentenceHintId as string);
+
+      // A point marker only ever renders while Assist Mode is on — off,
+      // the passage must be completely clean. The strip region below the
+      // paragraph stays mounted regardless (see the component body), so
+      // no content or entitlement is lost by not rendering the marker.
+      if (hint && isAssistModeActive) {
+        const isLocked = !hint.isRevealed;
+        const isRegionVisible = isSentenceHintRegionVisible(
+          hint,
+          isAssistModeActive,
+          pendingHintId,
+        );
+
+        // Intentionally NOT disabled when !hint.canAfford: a locked marker
+        // stays clickable at 0 credits so the learner can still open the
+        // prompt and see what the hint is, what it costs, and why it can't
+        // be purchased right now. The actual purchase gate is the Unlock
+        // button inside the confirm prompt below, which IS natively
+        // disabled when unaffordable (see onConfirmSentenceHelp's prompt).
+        parts.push(
+          <button
+            key={`sentence-hint-${hint.id}`}
+            type="button"
+            className={styles.sentenceHintMarker}
+            onClick={() => onSelectSentenceHelp?.(hint.id)}
+            aria-expanded={isRegionVisible}
+            aria-controls={`sentence-help-strip-${hint.id}`}
+            data-annotation-ui="true"
+            title={
+              isLocked
+                ? hint.canAfford
+                  ? `Unlock Sentence Help (costs ${hint.cost} credit${hint.cost === 1 ? "" : "s"})`
+                  : "Not enough Assist Credits"
+                : hint.isExpanded
+                  ? "Collapse Sentence Help"
+                  : "Expand Sentence Help"
+            }
+          >
+            {isLocked ? `💬 ${hint.cost}` : "💬"}
+          </button>,
+        );
+      }
     } else {
       parts.push(
 <mark
@@ -350,7 +509,7 @@ if (range.type === "evidence") {
     parts.push(text.slice(cursor));
   }
 
-  return parts;
+  return { nodes: parts, suppressedSentenceHintIds };
 }
 
 export function PassagePanel({
@@ -362,9 +521,15 @@ export function PassagePanel({
   selectedAnnotationId = null,
   onSelectAnnotation,
   onClearSelectedAnnotation,
+  isAssistModeActive = false,
+  pendingHintId = null,
   paragraphGistHints,
-  onRequestParagraphGist,
-  onToggleParagraphGist,
+  onSelectParagraphGist,
+  onConfirmParagraphGist,
+  sentenceHelpHints,
+  onSelectSentenceHelp,
+  onConfirmSentenceHelp,
+  onCancelPendingHint,
 }: PassagePanelProps) {
   useEffect(() => {
     if (!activeEvidence) return;
@@ -417,6 +582,43 @@ export function PassagePanel({
             (hint) => hint.paragraphId === paragraph.id,
           );
 
+          const isGistRegionVisible =
+            Boolean(gistHint) &&
+            isAssistModeActive &&
+            (gistHint?.id === pendingHintId ||
+              (gistHint?.isRevealed && gistHint?.isExpanded));
+
+          const sentenceHintsForParagraph = (sentenceHelpHints ?? []).filter(
+            (hint) => hint.paragraphId === paragraph.id,
+          );
+
+          const { nodes: paragraphTextNodes, suppressedSentenceHintIds } =
+            renderParagraphText(
+              paragraph.text,
+              paragraph.id,
+              activeEvidence,
+              savedAnnotations,
+              showSavedAnnotations,
+              selectedAnnotationId,
+              onSelectAnnotation,
+              sentenceHintsForParagraph,
+              isAssistModeActive,
+              pendingHintId,
+              onSelectSentenceHelp,
+            );
+
+          const fallbackSentenceHints = sentenceHintsForParagraph.filter(
+            (hint) => suppressedSentenceHintIds.includes(hint.id),
+          );
+
+          function getSentenceOrdinal(hintId: string) {
+            return (
+              sentenceHintsForParagraph.findIndex(
+                (hint) => hint.id === hintId,
+              ) + 1
+            );
+          }
+
           return (
             <article
               key={paragraph.id}
@@ -429,42 +631,91 @@ export function PassagePanel({
               <p className={styles.paragraphLabel}>
                 Paragraph {index + 1} · {paragraph.titleEn}{" "}
                 <span>({paragraph.titleVi})</span>
-                {gistHint ? (
-                  gistHint.isRevealed ? (
-                    <button
-                      type="button"
-                      className={styles.paragraphGistToggle}
-                      onClick={() => onToggleParagraphGist?.(paragraph.id)}
-                      aria-expanded={gistHint.isExpanded}
-                    >
-                      {gistHint.isExpanded ? "▲ Gist" : "▼ Gist"}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className={styles.paragraphGistTrigger}
-                      onClick={() => onRequestParagraphGist?.(paragraph.id)}
-                      disabled={!gistHint.canAfford}
-                      title={
-                        gistHint.canAfford
-                          ? `Reveal this paragraph's gist (costs ${gistHint.cost} hint point${
+                {isAssistModeActive && gistHint ? (
+                  // Same intentional not-disabled-by-afford pattern as the
+                  // Sentence Help marker above — the Unlock button in the
+                  // confirm prompt below is the real purchase gate.
+                  <button
+                    type="button"
+                    className={
+                      gistHint.isRevealed
+                        ? styles.paragraphGistToggle
+                        : styles.paragraphGistTrigger
+                    }
+                    onClick={() => onSelectParagraphGist?.(paragraph.id)}
+                    aria-expanded={isGistRegionVisible}
+                    aria-controls={`paragraph-gist-strip-${paragraph.id}`}
+                    data-annotation-ui="true"
+                    title={
+                      gistHint.isRevealed
+                        ? gistHint.isExpanded
+                          ? "Collapse this paragraph's gist"
+                          : "Expand this paragraph's gist"
+                        : gistHint.canAfford
+                          ? `Unlock this paragraph's gist (costs ${gistHint.cost} credit${
                               gistHint.cost === 1 ? "" : "s"
                             })`
-                          : "Not enough hint points"
-                      }
-                    >
-                      💡 Gist · {gistHint.cost}pt
-                    </button>
-                  )
+                          : "Not enough Assist Credits"
+                    }
+                  >
+                    {gistHint.isRevealed
+                      ? gistHint.isExpanded
+                        ? "▲ Gist"
+                        : "▼ Gist"
+                      : `💡 Gist · ${gistHint.cost}`}
+                  </button>
                 ) : null}
               </p>
 
-              {gistHint?.isRevealed && gistHint.isExpanded ? (
-                <div className={styles.paragraphGistStrip}>
-                  <p>{gistHint.gistVi}</p>
-                  <p className={styles.paragraphGistStripEn}>
-                    {gistHint.gistEn}
-                  </p>
+              {gistHint ? (
+                <div
+                  id={`paragraph-gist-strip-${paragraph.id}`}
+                  hidden={!isGistRegionVisible}
+                  className={styles.paragraphGistStrip}
+                >
+                  {pendingHintId === gistHint.id ? (
+                    <div className={styles.hintConfirmPrompt}>
+                      <p className={styles.hintConfirmPromptText}>
+                        Unlock Paragraph Gist · {gistHint.cost} credit
+                        {gistHint.cost === 1 ? "" : "s"}
+                      </p>
+                      <div className={styles.hintConfirmActions}>
+                        {/* Real zero-credit gate — see the Sentence Help
+                            confirm prompt for the full explanation. */}
+                        <button
+                          type="button"
+                          className={styles.hintConfirmButton}
+                          onClick={() =>
+                            onConfirmParagraphGist?.(paragraph.id)
+                          }
+                          disabled={!gistHint.canAfford}
+                          data-annotation-ui="true"
+                        >
+                          Unlock
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.hintCancelButton}
+                          onClick={() => onCancelPendingHint?.()}
+                          data-annotation-ui="true"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                      {!gistHint.canAfford ? (
+                        <p className={styles.hintConfirmInsufficient}>
+                          Not enough Assist Credits.
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : gistHint.isRevealed && gistHint.isExpanded ? (
+                    <>
+                      <p>{gistHint.gistVi}</p>
+                      <p className={styles.paragraphGistStripEn}>
+                        {gistHint.gistEn}
+                      </p>
+                    </>
+                  ) : null}
                 </div>
               ) : null}
 
@@ -472,16 +723,116 @@ export function PassagePanel({
                 className={styles.paragraphText}
                 data-passage-text="true"
               >
-              {renderParagraphText(
-                paragraph.text,
-                paragraph.id,
-                activeEvidence,
-                savedAnnotations,
-                showSavedAnnotations,
-                selectedAnnotationId,
-                onSelectAnnotation,
-              )}
+              {paragraphTextNodes}
               </p>
+
+              {isAssistModeActive && fallbackSentenceHints.length > 0 ? (
+                <div className={styles.sentenceHintFallbackRow}>
+                  {fallbackSentenceHints.map((hint) => {
+                    const isLocked = !hint.isRevealed;
+                    const isRegionVisible = isSentenceHintRegionVisible(
+                      hint,
+                      isAssistModeActive,
+                      pendingHintId,
+                    );
+
+                    return (
+                      <button
+                        key={hint.id}
+                        type="button"
+                        className={styles.sentenceHintFallbackButton}
+                        onClick={() => onSelectSentenceHelp?.(hint.id)}
+                        aria-expanded={isRegionVisible}
+                        aria-controls={`sentence-help-strip-${hint.id}`}
+                        data-annotation-ui="true"
+                        title={
+                          isLocked
+                            ? hint.canAfford
+                              ? `Unlock Sentence Help (costs ${hint.cost} credit${
+                                  hint.cost === 1 ? "" : "s"
+                                })`
+                              : "Not enough Assist Credits"
+                            : hint.isExpanded
+                              ? "Collapse Sentence Help"
+                              : "Expand Sentence Help"
+                        }
+                      >
+                        Sentence {getSentenceOrdinal(hint.id)}:{" "}
+                        {isLocked ? `💬 ${hint.cost}` : "💬"}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+
+              {sentenceHintsForParagraph.length > 0 ? (
+                <div className={styles.sentenceHintStripList}>
+                  {sentenceHintsForParagraph.map((hint) => {
+                    const isRegionVisible = isSentenceHintRegionVisible(
+                      hint,
+                      isAssistModeActive,
+                      pendingHintId,
+                    );
+
+                    return (
+                      <div
+                        key={hint.id}
+                        id={`sentence-help-strip-${hint.id}`}
+                        hidden={!isRegionVisible}
+                        className={styles.sentenceHintStrip}
+                      >
+                        {pendingHintId === hint.id ? (
+                          <div className={styles.hintConfirmPrompt}>
+                            <p className={styles.hintConfirmPromptText}>
+                              Unlock Sentence Help · {hint.cost} credit
+                              {hint.cost === 1 ? "" : "s"}
+                            </p>
+                            <div className={styles.hintConfirmActions}>
+                              {/* The natively-disabled Unlock button is the
+                                  real zero-credit gate — opening this prompt
+                                  never spends anything on its own. */}
+                              <button
+                                type="button"
+                                className={styles.hintConfirmButton}
+                                onClick={() =>
+                                  onConfirmSentenceHelp?.(hint.id)
+                                }
+                                disabled={!hint.canAfford}
+                                data-annotation-ui="true"
+                              >
+                                Unlock
+                              </button>
+                              <button
+                                type="button"
+                                className={styles.hintCancelButton}
+                                onClick={() => onCancelPendingHint?.()}
+                                data-annotation-ui="true"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                            {!hint.canAfford ? (
+                              <p className={styles.hintConfirmInsufficient}>
+                                Not enough Assist Credits.
+                              </p>
+                            ) : null}
+                          </div>
+                        ) : hint.isRevealed && hint.isExpanded ? (
+                          <>
+                            <p className={styles.sentenceHintStripLabel}>
+                              Sentence {getSentenceOrdinal(hint.id)}
+                            </p>
+                            <p>{hint.contentVi}</p>
+                            <p className={styles.sentenceHintStripEn}>
+                              {hint.contentEn}
+                            </p>
+                          </>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
             </article>
           );
         })}
