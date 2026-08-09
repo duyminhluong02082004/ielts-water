@@ -1050,6 +1050,13 @@ const activeSentenceHelpHints = useMemo((): SentenceHelpHint[] | undefined => {
         isRevealed,
         isExpanded: isRevealed && expandedSentenceHelpIds.has(hintId),
         canAfford: canAffordHint(assistUsage, SENTENCE_HELP_COST),
+        // Looked up from the complete-lesson map computed alongside
+        // readiness — fixed before this risk-filter skip could ever run,
+        // so a sibling sentence suppressed here can never renumber this
+        // one. See getSentenceHelpReadiness's doc comment.
+        sentenceOrdinal: sentenceHelpReadiness.sentenceOrdinalsById.get(
+          breakdown.id,
+        ),
       });
 
       return hints;
@@ -1061,6 +1068,7 @@ const activeSentenceHelpHints = useMemo((): SentenceHelpHint[] | undefined => {
   submitted,
   assistUsage,
   sentenceHelpReadiness.isReady,
+  sentenceHelpReadiness.sentenceOrdinalsById,
   activeStudyAssistSentenceBreakdowns,
   activeQuestions,
   expandedSentenceHelpIds,

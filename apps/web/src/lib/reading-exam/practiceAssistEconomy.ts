@@ -106,6 +106,16 @@ export type SentenceHelpReadiness = {
   isReady: boolean;
   reason?: string;
   paragraphs: SentenceHelpParagraphReadiness[];
+  // Sentence Help: the visible "Sentence N" label's single source of
+  // truth, keyed by raw breakdown id (not the namespaced hint id). Built
+  // once here, from the complete per-paragraph breakdown set, before any
+  // Practice-scope or spoiler-risk filtering exists — so a hint that's
+  // later suppressed (fails-closed risky-with-no-practiceHelp) can never
+  // renumber its still-visible neighbors. Only populated for paragraphs
+  // that fully pass Checks 1-6; a paragraph that fails contributes no
+  // entries, which is harmless since Sentence Help never renders unless
+  // every paragraph is ready.
+  sentenceOrdinalsById: Map<string, number>;
 };
 
 // Practice Assist Credits: Sentence Help is a coverage-complete-or-nothing
@@ -142,6 +152,12 @@ export function getSentenceHelpReadiness({
   }
 
   const hasDuplicateIds = [...idCounts.values()].some((count) => count > 1);
+
+  // Populated per-paragraph, below, once that paragraph's breakdowns are
+  // confirmed uniquely matched — see the type's doc comment for why this
+  // must be computed here (from the complete set) rather than downstream
+  // from whatever subset of hints ends up renderable in Practice.
+  const sentenceOrdinalsById = new Map<string, number>();
 
   const paragraphResults: SentenceHelpParagraphReadiness[] = passageMaps.map(
     (passageMap): SentenceHelpParagraphReadiness => {
@@ -192,7 +208,7 @@ export function getSentenceHelpReadiness({
       }
 
       const lowerParagraphText = paragraphText.toLowerCase();
-      const matchedRanges: { start: number; end: number }[] = [];
+      const matchedRanges: { breakdownId: string; start: number; end: number }[] = [];
 
       // Check 4: every breakdown's original matches exactly once.
       for (const breakdown of breakdownsForParagraph) {
@@ -226,7 +242,11 @@ export function getSentenceHelpReadiness({
           };
         }
 
-        matchedRanges.push({ start: firstIndex, end: firstIndex + target.length });
+        matchedRanges.push({
+          breakdownId: breakdown.id,
+          start: firstIndex,
+          end: firstIndex + target.length,
+        });
       }
 
       // Check 5: no two breakdowns share a start offset or overlapping range.
@@ -257,6 +277,14 @@ export function getSentenceHelpReadiness({
         };
       }
 
+      // This paragraph fully passed — every breakdown in it has a
+      // confirmed, unique, non-overlapping match. Record its 1-indexed
+      // sentence order now, from the complete paragraph, before any
+      // Practice-scope or spoiler-risk filtering can ever see it.
+      sortedRanges.forEach((range, index) => {
+        sentenceOrdinalsById.set(range.breakdownId, index + 1);
+      });
+
       return { paragraphId, isReady: true };
     },
   );
@@ -273,5 +301,6 @@ export function getSentenceHelpReadiness({
       ? undefined
       : (firstFailure?.reason ?? "No paragraphs declare totalSentenceCount."),
     paragraphs: paragraphResults,
+    sentenceOrdinalsById,
   };
 }
