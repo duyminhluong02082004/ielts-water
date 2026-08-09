@@ -60,6 +60,13 @@ export type SentenceHelpHint = {
   isRevealed: boolean;
   isExpanded: boolean;
   canAfford: boolean;
+  // The sentence's real 1-indexed position within its paragraph, looked
+  // up by the caller from getSentenceHelpReadiness's sentenceOrdinalsById
+  // (computed from the complete, unfiltered lesson — never from this
+  // component's own render-time hint list). Optional so a missing/invalid
+  // match (should never happen once readiness passes) fails safe instead
+  // of asserting a wrong number — see getSentenceLabel below.
+  sentenceOrdinal?: number;
 };
 
 type PassagePanelProps = {
@@ -611,12 +618,15 @@ export function PassagePanel({
             (hint) => suppressedSentenceHintIds.includes(hint.id),
           );
 
-          function getSentenceOrdinal(hintId: string) {
-            return (
-              sentenceHintsForParagraph.findIndex(
-                (hint) => hint.id === hintId,
-              ) + 1
-            );
+          // Fail safe: sentenceOrdinal is computed upstream, once, from the
+          // complete ready paragraph — before any risk-filtering or
+          // expand/unlock state can affect it (see SentenceHelpHint's doc
+          // comment). If it's ever missing, render a plain "Sentence"
+          // label rather than asserting a specific, possibly-wrong number.
+          function getSentenceLabel(hint: SentenceHelpHint) {
+            return typeof hint.sentenceOrdinal === "number"
+              ? `Sentence ${hint.sentenceOrdinal}`
+              : "Sentence";
           }
 
           return (
@@ -757,7 +767,7 @@ export function PassagePanel({
                               : "Expand Sentence Help"
                         }
                       >
-                        Sentence {getSentenceOrdinal(hint.id)}:{" "}
+                        {getSentenceLabel(hint)}:{" "}
                         {isLocked ? `💬 ${hint.cost}` : "💬"}
                       </button>
                     );
@@ -820,7 +830,7 @@ export function PassagePanel({
                         ) : hint.isRevealed && hint.isExpanded ? (
                           <>
                             <p className={styles.sentenceHintStripLabel}>
-                              Sentence {getSentenceOrdinal(hint.id)}
+                              {getSentenceLabel(hint)}
                             </p>
                             <p>{hint.contentVi}</p>
                             <p className={styles.sentenceHintStripEn}>
