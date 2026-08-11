@@ -1,5 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import styles from "../../styles/readingExam.module.css";
+import { lookupOrTranslateEnglishText } from "../../lib/translation/dictionaryTranslator";
 
 type NoteDrawerProps = {
   isOpen: boolean;
@@ -23,25 +24,53 @@ export function NoteDrawer({
   onClose,
 }: NoteDrawerProps) {
   const noteTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const [isTranslating, setIsTranslating] = useState(false);
 
+  // Auto-focus and auto-translate lookup when drawer opens
   useEffect(() => {
     if (!isOpen) return;
 
     const timeoutId = window.setTimeout(() => {
       noteTextareaRef.current?.focus();
-      noteTextareaRef.current?.setSelectionRange(
-        noteTextareaRef.current.value.length,
-        noteTextareaRef.current.value.length,
-      );
     }, 80);
 
-    return () => window.clearTimeout(timeoutId);
-  }, [isOpen]);
+    let isSubscribed = true;
+    if (selectedText.trim() && !noteValue.trim()) {
+      setIsTranslating(true);
+      lookupOrTranslateEnglishText(selectedText)
+        .then((translation) => {
+          if (!isSubscribed) return;
+          if (translation && !noteValue.trim()) {
+            onNoteChange(translation);
+          }
+        })
+        .finally(() => {
+          if (isSubscribed) setIsTranslating(false);
+        });
+    }
+
+    return () => {
+      isSubscribed = false;
+      window.clearTimeout(timeoutId);
+    };
+  }, [isOpen, selectedText]);
+
+  const handleTranslateClick = async () => {
+    if (!selectedText.trim()) return;
+    setIsTranslating(true);
+    try {
+      const translation = await lookupOrTranslateEnglishText(selectedText);
+      if (translation) {
+        onNoteChange(translation);
+      }
+    } finally {
+      setIsTranslating(false);
+    }
+  };
 
   function handleNoteKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter") {
+    if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
-
       if (noteValue.trim()) {
         onSave();
       }
@@ -59,39 +88,53 @@ export function NoteDrawer({
     <aside className={styles.noteDrawer}>
       <div className={styles.noteDrawerHeader}>
         <div>
-          <p className={styles.noteDrawerKicker}>IELTS Water Note</p>
-          <h2 className={styles.noteDrawerTitle}>Add / edit note</h2>
+          <p className={styles.noteDrawerKicker}>IELTS WATER · GHI CHÚ BÀI ĐỌC</p>
+          <h2 className={styles.noteDrawerTitle}>Tạo Ghi Chú &amp; Dịch Từ Vựng</h2>
         </div>
 
         <button
           type="button"
           className={styles.noteDrawerClose}
           onClick={onClose}
-          aria-label="Close note drawer"
+          aria-label="Đóng bảng ghi chú"
         >
           ×
         </button>
       </div>
 
       <div className={styles.noteSelectedText}>
-        <p className={styles.noteSelectedLabel}>Selected text</p>
-        <p>{selectedText}</p>
+        <div className="flex items-center justify-between mb-1">
+          <p className={styles.noteSelectedLabel}>Cụm từ đã bôi đen</p>
+          <button
+            type="button"
+            onClick={handleTranslateClick}
+            className="text-xs font-bold text-cyan-600 hover:text-cyan-800 underline"
+            title="Tự động tra từ điển / dịch nghĩa sang Tiếng Việt"
+          >
+            {isTranslating ? "⏳ Đang dịch..." : "✨ Tự động dịch nghĩa"}
+          </button>
+        </div>
+        <p className="font-bold text-slate-800">{selectedText}</p>
       </div>
 
       <label className={styles.noteLabel}>
-        Your note
+        Ghi chú / Nghĩa Tiếng Việt
         <textarea
           ref={noteTextareaRef}
           className={styles.noteTextarea}
           value={noteValue}
           onChange={(event) => onNoteChange(event.target.value)}
           onKeyDown={handleNoteKeyDown}
-          placeholder="Write a quick note, translation, keyword, or exam strategy..."
+          placeholder={
+            isTranslating
+              ? "⏳ Đang tự động dịch nghĩa Tiếng Việt..."
+              : "Nhập ghi chú, chiến lược làm bài hoặc nghĩa từ vựng..."
+          }
         />
       </label>
 
       <p className={styles.noteKeyboardHint}>
-        Press <strong>Enter</strong> to save · Press <strong>Esc</strong> to cancel
+        Nhấn <strong>Enter</strong> để lưu vào Kho từ vựng · Nhấn <strong>Esc</strong> để hủy
       </p>
 
       <div className={styles.noteDrawerActions}>
@@ -101,7 +144,7 @@ export function NoteDrawer({
           onClick={onSave}
           disabled={!noteValue.trim()}
         >
-          Save note
+          Lưu vào Kho từ vựng
         </button>
 
         {canRemoveNote && (
@@ -110,7 +153,7 @@ export function NoteDrawer({
             className={styles.noteRemoveButton}
             onClick={onRemoveNote}
           >
-            Remove note
+            Xóa ghi chú
           </button>
         )}
 
@@ -119,7 +162,7 @@ export function NoteDrawer({
           className={styles.noteCancelButton}
           onClick={onClose}
         >
-          Cancel
+          Hủy
         </button>
       </div>
     </aside>

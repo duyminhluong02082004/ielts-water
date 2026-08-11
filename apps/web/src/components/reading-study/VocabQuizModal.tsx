@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type {
   VocabQuizGateReasonCode,
@@ -13,6 +13,12 @@ import {
   canStartVocabQuiz,
 } from "../../lib/reading-study/vocabQuizBuilder";
 import { recordQuizAnswer } from "../../storage/reading-study/vocabReviewStorage";
+import {
+  listSavedLexiconItems,
+  upsertSavedLexiconItem,
+} from "../../storage/reading-study/vocabPackStorage";
+import { saveLexiconEntry } from "../../storage/savedLexicon.storage";
+import { addManualLexiconSelection } from "../../storage/reading-study/manualLexiconStorage";
 
 import styles from "../../styles/readingStudy.module.css";
 
@@ -21,26 +27,14 @@ type AnsweredQuestionResult = {
   wasCorrect: boolean;
 };
 
-// This component is reused across future quiz scopes (one lesson, all
-// saved words, weak words, due-for-review, etc.), so this fallback stays
-// deliberately scope-neutral — never wording specific to any one scope.
-// In practice this branch is rarely seen: every entry point already gates
-// its own visibility/enabled state on canStartVocabQuiz before opening this
-// modal, with its own scope-accurate copy (e.g. LexiconOverviewModal's "N
-// saved words ready" / disabled reason). This is just the safety net for
-// the pool shrinking out from under an already-open quiz.
 function getGenericGateMessage(reasonCode: VocabQuizGateReasonCode | undefined) {
   if (reasonCode === "TOO_FEW_DISTINCT_ANSWERS") {
-    return "Need a bit more variety — some saved meanings are too similar.";
+    return "Cần thêm từ vựng đa dạng hơn — một số nghĩa từ vựng quá giống nhau.";
   }
 
-  return "Not enough saved words to start a quiz yet.";
+  return "Chưa có đủ từ vựng để bắt đầu bài trắc nghiệm.";
 }
 
-// True only when every underlying pool item in this question's dedupe
-// group is manual-selection-sourced — a manual note isn't a guaranteed
-// clean dictionary meaning, so the UI should say "meaning / note" instead
-// of implying translation quality that isn't there.
 function isManualSourceQuestion(question: VocabQuizQuestion) {
   return question.poolItems.every((item) => item.sourceType === "manual");
 }
@@ -68,8 +62,8 @@ function VocabQuizQuestionView({
   const wasCorrect = selectedOptionIndex === question.correctOptionIndex;
   const primaryItem = question.poolItems[0];
   const answerLabel = isManualSourceQuestion(question)
-    ? "meaning / note"
-    : "meaning";
+    ? "nghĩa / ghi chú"
+    : "nghĩa Tiếng Việt";
   const progressPercent = Math.round(
     ((questionNumber - 1) / totalQuestions) * 100,
   );
@@ -78,9 +72,9 @@ function VocabQuizQuestionView({
     <div className={styles.vocabQuizQuestionView}>
       <div className={styles.vocabQuizProgressHeader}>
         <p className={styles.vocabQuizProgress}>
-          Question {questionNumber} of {totalQuestions}
+          Câu {questionNumber} / {totalQuestions}
         </p>
-        <p className={styles.vocabQuizScoreLive}>Score {correctSoFar}</p>
+        <p className={styles.vocabQuizScoreLive}>Điểm: {correctSoFar}</p>
       </div>
 
       <div className={styles.vocabQuizProgressTrack}>
@@ -92,7 +86,7 @@ function VocabQuizQuestionView({
 
       <h4 className={styles.vocabQuizPrompt}>{primaryItem.prompt}</h4>
       <p className={styles.vocabQuizInstruction}>
-        Choose the correct {answerLabel}.
+        Chọn {answerLabel} chính xác nhất bên dưới.
       </p>
 
       <div className={styles.vocabQuizOptionGrid}>
@@ -127,7 +121,7 @@ function VocabQuizQuestionView({
 
       {!hasAnswered ? (
         <p className={styles.vocabQuizKeyboardHint}>
-          Tip: press 1–4 to answer
+          Mẹo: Phím 1–4 để chọn đáp án
         </p>
       ) : (
         <div
@@ -138,7 +132,9 @@ function VocabQuizQuestionView({
           }`}
         >
           <p className={styles.vocabQuizFeedbackText}>
-            {wasCorrect ? "🎉 Correct!" : "Not quite — correct answer above."}
+            {wasCorrect
+              ? "🎉 Chính xác!"
+              : "Chưa đúng — đáp án chính xác ở ô màu xanh."}
           </p>
 
           <button
@@ -146,7 +142,7 @@ function VocabQuizQuestionView({
             className={styles.vocabQuizNextButton}
             onClick={onNext}
           >
-            {isLastQuestion ? "See Results →" : "Next Question →"}
+            {isLastQuestion ? "Xem Kết Quả Bài Làm →" : "Câu Tiếp Theo →"}
           </button>
         </div>
       )}
@@ -165,29 +161,163 @@ function getSummaryHeadline({
 
   const accuracy = correctCount / totalQuestions;
 
-  if (accuracy === 1) return "🏆 Perfect run — every word locked in!";
-  if (accuracy >= 0.7) return "💪 Strong round — a few more reps to lock it in.";
+  if (accuracy === 1) return "🏆 Xuất sắc! Bạn đã trả lời đúng 100% tất cả các từ vựng!";
+  if (accuracy >= 0.7) return "💪 Kết quả rất tốt! Luyện tập thêm để ghi nhớ sâu hơn.";
 
-  return "📚 Good training round — replay to build these up.";
+  return "📚 Lần rèn luyện tốt! Hãy làm lại bài để ôn kỹ các từ chưa thuộc.";
 }
 
 function VocabQuizSummaryView({
   answeredResults,
   totalQuestions,
+  lessonId,
   onRetry,
   onClose,
 }: {
   answeredResults: AnsweredQuestionResult[];
   totalQuestions: number;
+  lessonId?: string;
   onRetry: () => void;
   onClose: () => void;
 }) {
   const correctCount = answeredResults.filter(
     (result) => result.wasCorrect,
   ).length;
-  const missedResults = answeredResults.filter((result) => !result.wasCorrect);
   const accuracyPercent =
     totalQuestions === 0 ? 0 : Math.round((correctCount / totalQuestions) * 100);
+
+  // Extract all unique entries featured in this quiz
+  const distinctQuizEntries = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        entryId: string;
+        prompt: string;
+        meaning: string;
+        lessonId?: string;
+        sourceType: string;
+      }
+    >();
+    answeredResults.forEach((res) => {
+      res.question.poolItems.forEach((item) => {
+        if (!map.has(item.entryId)) {
+          map.set(item.entryId, {
+            entryId: item.entryId,
+            prompt: item.prompt,
+            meaning: res.question.options[res.question.correctOptionIndex],
+            lessonId: item.lessonId,
+            sourceType: item.sourceType,
+          });
+        }
+      });
+    });
+    return Array.from(map.values());
+  }, [answeredResults]);
+
+  // Read currently saved entry IDs directly from LocalStorage
+  const [savedEntryIdSet, setSavedEntryIdSet] = useState<Set<string>>(() => {
+    const saved = listSavedLexiconItems().map((item) => item.entryId);
+    let manuals: string[] = [];
+    if (typeof window !== "undefined" && window.localStorage) {
+      try {
+        const raw = window.localStorage.getItem("ielts-water:manual-selections");
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            manuals = parsed.map((m: { id: string }) => m.id);
+          }
+        }
+      } catch (err) {
+        console.error("Error reading manual selections:", err);
+      }
+    }
+    return new Set([...saved, ...manuals]);
+  });
+
+  // State for checkboxes (all checked by default)
+  const [selectedEntryIds, setSelectedEntryIds] = useState<Set<string>>(() => {
+    return new Set(distinctQuizEntries.map((e) => e.entryId));
+  });
+
+  const [savedSuccessMessage, setSavedSuccessMessage] = useState<string | null>(
+    null,
+  );
+
+  const toggleSelectEntry = (entryId: string) => {
+    setSelectedEntryIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(entryId)) next.delete(entryId);
+      else next.add(entryId);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    if (selectedEntryIds.size === distinctQuizEntries.length) {
+      setSelectedEntryIds(new Set());
+    } else {
+      setSelectedEntryIds(new Set(distinctQuizEntries.map((e) => e.entryId)));
+    }
+  };
+
+  const handleSaveSelectedWords = () => {
+    if (selectedEntryIds.size === 0) return;
+
+    let newlySavedCount = 0;
+
+    selectedEntryIds.forEach((entryId) => {
+      const entry = distinctQuizEntries.find((e) => e.entryId === entryId);
+      const targetLessonId = entry?.lessonId ?? lessonId ?? "general";
+
+      if (!savedEntryIdSet.has(entryId)) {
+        newlySavedCount += 1;
+      }
+
+      if (entry?.sourceType === "manual") {
+        addManualLexiconSelection({
+          lessonId: targetLessonId,
+          passageNumber: 1,
+          paragraphId: "p1",
+          selectedText: entry.prompt,
+          contextSentence: entry.prompt,
+          note: entry.meaning,
+        });
+      } else {
+        upsertSavedLexiconItem({
+          entryId,
+          lessonId: targetLessonId,
+        });
+
+        saveLexiconEntry({
+          entryId,
+          lessonId: targetLessonId,
+          savedFromPackIds: [],
+          status: "new",
+          difficulty: 3,
+        });
+      }
+    });
+
+    // Update local saved set so UI immediately reflects newly saved items
+    setSavedEntryIdSet((prev) => {
+      const next = new Set(prev);
+      selectedEntryIds.forEach((id) => next.add(id));
+      return next;
+    });
+
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("ielts-water:storage-updated"));
+      window.dispatchEvent(new Event("storage"));
+    }
+
+    setSavedSuccessMessage(
+      `✓ Đã lưu ${selectedEntryIds.size} từ vựng (${newlySavedCount} từ mới) vào Sổ từ vựng cá nhân!`,
+    );
+  };
+
+  const newWordsCount = distinctQuizEntries.filter(
+    (e) => !savedEntryIdSet.has(e.entryId),
+  ).length;
 
   return (
     <div className={styles.vocabQuizSummaryView}>
@@ -198,43 +328,93 @@ function VocabQuizSummaryView({
       <p className={styles.vocabQuizScore}>
         {correctCount} / {totalQuestions}
         <span className={styles.vocabQuizScorePercent}>
-          {accuracyPercent}%
+          ({accuracyPercent}% chính xác)
         </span>
       </p>
 
-      {missedResults.length > 0 ? (
-        <div className={styles.vocabQuizMissedList}>
-          <p className={styles.lexiconSourceBarLabel}>
-            Words to review again
-          </p>
+      {/* Feature requested by user: Save words to Vault with checkboxes */}
+      <div className="mt-2 rounded-2xl border border-cyan-200 bg-cyan-50/50 p-4">
+        <div className="flex items-center justify-between gap-2 mb-3 pb-2 border-b border-cyan-100">
+          <div>
+            <p className="text-xs font-black uppercase tracking-wider text-cyan-800">
+              Lưu từ vựng vào Sổ từ vựng cá nhân
+            </p>
+            <p className="text-xs text-slate-600">
+              {newWordsCount > 0
+                ? `Có ${newWordsCount} từ vựng mới chưa có trong Kho`
+                : "Tất cả các từ vựng này đã có trong Kho từ vựng của bạn"}
+            </p>
+          </div>
 
-          {missedResults.map((result) => {
-            const primaryItem = result.question.poolItems[0];
-            const answerLabel = isManualSourceQuestion(result.question)
-              ? "meaning / note"
-              : "meaning";
+          <button
+            type="button"
+            onClick={toggleSelectAll}
+            className="text-xs font-bold text-cyan-700 hover:text-cyan-900 bg-cyan-100 hover:bg-cyan-200 px-3 py-1.5 rounded-full transition-colors"
+          >
+            {selectedEntryIds.size === distinctQuizEntries.length
+              ? "Bỏ chọn tất cả"
+              : "Chọn tất cả"}
+          </button>
+        </div>
+
+        <div className="max-h-56 overflow-y-auto pr-1 grid gap-1.5 mb-3">
+          {distinctQuizEntries.map((entry) => {
+            const isChecked = selectedEntryIds.has(entry.entryId);
+            const isAlreadySaved = savedEntryIdSet.has(entry.entryId);
 
             return (
-              <div
-                key={primaryItem.itemKey}
-                className={styles.vocabQuizMissedItem}
+              <label
+                key={entry.entryId}
+                className={`flex items-center justify-between gap-3 p-2.5 rounded-xl border text-xs cursor-pointer transition-all ${
+                  isChecked
+                    ? "bg-white border-cyan-400 shadow-sm text-slate-900 font-bold"
+                    : "bg-white/60 border-slate-200 text-slate-500 opacity-70 hover:opacity-100"
+                }`}
               >
-                <span className={styles.vocabQuizMissedPrompt}>
-                  {primaryItem.prompt}
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <input
+                    type="checkbox"
+                    checked={isChecked}
+                    onChange={() => toggleSelectEntry(entry.entryId)}
+                    className="w-4 h-4 rounded text-cyan-600 focus:ring-cyan-500 cursor-pointer"
+                  />
+                  <span className="truncate text-sm font-extrabold text-slate-900">
+                    {entry.prompt}
+                  </span>
+                  {isAlreadySaved ? (
+                    <span className="text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-bold">
+                      ✓ Đã có trong Kho
+                    </span>
+                  ) : (
+                    <span className="text-[10px] bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full font-bold">
+                      ✨ Từ mới
+                    </span>
+                  )}
+                </div>
+                <span className="truncate text-slate-600 font-medium text-right">
+                  {entry.meaning}
                 </span>
-                <span className={styles.vocabQuizMissedAnswer}>
-                  {answerLabel}:{" "}
-                  {result.question.options[result.question.correctOptionIndex]}
-                </span>
-              </div>
+              </label>
             );
           })}
         </div>
-      ) : (
-        <p className={styles.lexiconEmptyState}>
-          Perfect run — every word correct!
-        </p>
-      )}
+
+        {savedSuccessMessage ? (
+          <div className="p-3 rounded-xl bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs font-bold flex items-center justify-between">
+            <span>{savedSuccessMessage}</span>
+            <span className="text-emerald-700 text-sm">✓</span>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={handleSaveSelectedWords}
+            disabled={selectedEntryIds.size === 0}
+            className="w-full py-2.5 px-4 rounded-xl bg-cyan-700 hover:bg-cyan-800 disabled:bg-slate-300 text-white text-xs font-black uppercase tracking-wider shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2"
+          >
+            <span>📥 Lưu {selectedEntryIds.size} từ đã chọn vào Sổ từ vựng</span>
+          </button>
+        )}
+      </div>
 
       <div className={styles.vocabQuizSummaryActions}>
         <button
@@ -242,14 +422,14 @@ function VocabQuizSummaryView({
           className={styles.vocabBattleCta}
           onClick={onRetry}
         >
-          ⚔ Retry Quiz
+          ⚔ Làm lại trắc nghiệm
         </button>
         <button
           type="button"
           className={styles.modalTextAction}
           onClick={onClose}
         >
-          Close
+          Đóng
         </button>
       </div>
     </div>
@@ -258,22 +438,17 @@ function VocabQuizSummaryView({
 
 export function VocabQuizModal({
   isOpen,
-  quizTitle,
+  quizTitle = "Trắc nghiệm từ vựng",
   scopeLabel,
   poolItems,
   onClose,
   onSessionComplete,
 }: {
   isOpen: boolean;
-  quizTitle: string;
+  quizTitle?: string;
   scopeLabel: string;
   poolItems: VocabQuizPoolItem[];
   onClose: () => void;
-  /** Fires once, exactly when a session reaches its summary screen — lets
-   * a caller (e.g. a floating entry point elsewhere on the page) react to
-   * "a quiz just got completed" without this component knowing anything
-   * about who's listening or why. Purely a notification hook; doesn't
-   * change quiz data, scoring, or storage. */
   onSessionComplete?: () => void;
 }) {
   const [session, setSession] = useState<VocabQuizSession | null>(null);
@@ -292,10 +467,6 @@ export function VocabQuizModal({
     setAnsweredResults([]);
   }
 
-  // Derived values are computed unconditionally (before the `if (!isOpen)`
-  // early return below) so the keyboard-shortcut effect — which needs
-  // them — can be declared alongside the other hooks without breaking the
-  // Rules of Hooks by being called conditionally.
   const gate = canStartVocabQuiz(poolItems);
   const totalQuestions = session?.questions.length ?? 0;
   const isSummary = currentIndex >= totalQuestions;
@@ -303,9 +474,6 @@ export function VocabQuizModal({
   const hasAnsweredCurrent = selectedOptionIndex !== null;
 
   function handleSelectOption(optionIndex: number) {
-    // Guards both re-recording (a second click/keypress on an already
-    // answered question) and re-selecting — this function's body runs at
-    // most once per question.
     if (selectedOptionIndex !== null || !currentQuestion) return;
 
     const wasCorrect = optionIndex === currentQuestion.correctOptionIndex;
@@ -320,10 +488,6 @@ export function VocabQuizModal({
       },
     ]);
 
-    // A question can represent more than one underlying saved item (see
-    // buildVocabQuizSession's dedupe grouping) — every one of them was
-    // effectively just answered, so every one gets its own log entry and
-    // stat update, not just the first.
     for (const poolItem of currentQuestion.poolItems) {
       recordQuizAnswer({
         lessonId: poolItem.lessonId,
@@ -346,10 +510,6 @@ export function VocabQuizModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, poolItems]);
 
-  // Escape always closes. 1-4 select an option (only before answering);
-  // Enter/Space advance to the next question (only after answering) — kept
-  // in one listener since all three are "global keydown while this modal
-  // is open."
   useEffect(() => {
     if (!isOpen) return;
 
@@ -359,8 +519,6 @@ export function VocabQuizModal({
         return;
       }
 
-      // Space never scrolls the page while this modal is open, regardless
-      // of whether it goes on to advance the quiz below.
       if (event.key === " ") {
         event.preventDefault();
       }
@@ -390,16 +548,6 @@ export function VocabQuizModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, gate.canStart, isSummary, currentQuestion, hasAnsweredCurrent]);
 
-  // onSessionComplete must never be called from render (setCurrentIndex's
-  // updater above is a render-phase computation, and calling a parent's
-  // setState from inside it triggers React's "Cannot update a component
-  // while rendering a different component" error) — so it's reported here
-  // instead, from an effect, the moment the quiz settles into summary.
-  // hasReportedSessionCompleteRef guards against firing more than once per
-  // session: the effect also re-runs whenever isSummary flips back to
-  // false (Retry Quiz's startNewSession resets currentIndex) or isOpen
-  // goes false (close), resetting the guard so the *next* completion — of
-  // a retried or freshly reopened session — can report again.
   const hasReportedSessionCompleteRef = useRef(false);
 
   useEffect(() => {
@@ -431,7 +579,9 @@ export function VocabQuizModal({
       >
         <div className={styles.modalHeader}>
           <div>
-            <p className={styles.detailKicker}>{quizTitle}</p>
+            <p className={styles.detailKicker}>
+              {quizTitle === "Vocabulary Battle" ? "TRẮC NGHIỆM TỪ VỰNG" : quizTitle}
+            </p>
             <h3 className={styles.modalTitle}>{scopeLabel}</h3>
           </div>
 
@@ -440,7 +590,7 @@ export function VocabQuizModal({
             className={styles.detailCloseButton}
             onClick={onClose}
           >
-            Close
+            Đóng
           </button>
         </div>
 
@@ -454,7 +604,7 @@ export function VocabQuizModal({
               className={styles.modalTextAction}
               onClick={onClose}
             >
-              Close
+              Đóng
             </button>
           </div>
         ) : isSummary ? (

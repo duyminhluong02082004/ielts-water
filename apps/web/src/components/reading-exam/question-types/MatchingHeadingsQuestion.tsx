@@ -71,7 +71,7 @@ export function MatchingHeadingsQuestion({
       </div>
 
       <div className={styles.headingList}>
-        <p className={styles.headingListTitle}>List of Headings</p>
+        <p className={styles.headingListTitle}>Danh sách Tiêu đề (List of Headings)</p>
 
         {headings.map((heading, index) => (
           <p key={heading.value} className={styles.headingOptionLine}>
@@ -103,7 +103,9 @@ export function MatchingHeadingsQuestion({
               ))}
             </select>
 
-            <span className={styles.examQuestionText}>{item.paragraph}</span>
+            <span className={styles.examQuestionText}>
+              {item.paragraph.replace(/^Paragraph\s+(\d+)/i, "Đoạn $1")}
+            </span>
           </div>
         ))}
       </div>

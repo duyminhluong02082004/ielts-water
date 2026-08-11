@@ -1,11 +1,13 @@
 import type {
   LexiconEntry,
+  LexiconStatFlags,
   ResolvedReadingStudyScope,
   StudyPackLevel,
   UserVocabPack,
   UserVocabPackSource,
   UserVocabPackStats,
 } from "../../types/readingStudy.types";
+import { deriveLexiconStatFlags } from "../../storage/vocabPack.storage";
 
 export type VocabPackPreview = {
   packLevel: StudyPackLevel;
@@ -337,6 +339,14 @@ export function buildVocabPackPreviewFromStudyScope({
   });
 }
 
+function deriveEntryMeta(entries: LexiconEntry[]): Record<string, LexiconStatFlags> {
+  const meta: Record<string, LexiconStatFlags> = {};
+  for (const entry of entries) {
+    meta[entry.id] = deriveLexiconStatFlags(entry);
+  }
+  return meta;
+}
+
 export function createUserVocabPackFromPreview({
   lessonId,
   sourceAttemptId,
@@ -366,6 +376,7 @@ export function createUserVocabPackFromPreview({
     packLevel: preview.packLevel,
 
     entryIds: preview.entryIds,
+    entryMeta: deriveEntryMeta(preview.entries),
 
     createdAt: now,
     updatedAt: now,
@@ -407,6 +418,7 @@ export function buildUserVocabPack({
     packLevel,
 
     entryIds: preview.entryIds,
+    entryMeta: deriveEntryMeta(preview.entries),
 
     createdAt: now,
     updatedAt: now,

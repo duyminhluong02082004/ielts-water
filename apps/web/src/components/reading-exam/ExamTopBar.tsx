@@ -30,12 +30,12 @@ function getModeLabel({
   submitted: boolean;
   attemptMode: ExamTopBarMode;
 }) {
-  if (submitted) return "Review Mode";
+  if (submitted) return "Chế độ Xem lại";
 
-  if (attemptMode === "STUDY") return "Study Mode";
-  if (attemptMode === "PRACTICE") return "Practice Mode";
+  if (attemptMode === "STUDY") return "Chế độ Đọc sâu";
+  if (attemptMode === "PRACTICE") return "Chế độ Luyện tập";
 
-  return "Timed Test";
+  return "Chế độ Thi tính giờ";
 }
 
 export function ExamTopBar({
@@ -58,17 +58,19 @@ export function ExamTopBar({
     <header className={styles.topbar}>
       <div className={styles.topbarInner}>
         <div>
-          <p className={styles.kicker}>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "4px" }}>
             <button
               type="button"
               className={styles.topbarBrandButton}
               onClick={onGoHome}
-              title="Go to IELTS Water home"
+              title="Quay lại danh sách bài học"
+              style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}
             >
-              IELTS Water
-            </button>{" "}
-            · {modeLabel}
-          </p>
+              ← Quay lại danh sách
+            </button>
+            <span style={{ color: "#94a3b8" }}>·</span>
+            <span className={styles.kicker}>IELTS Water · {modeLabel}</span>
+          </div>
 
           <h1 className={styles.title}>{title}</h1>
 
@@ -87,7 +89,7 @@ export function ExamTopBar({
                     : styles.timer
                 }
               >
-                {submitted ? "Reviewing" : timerText}
+                {submitted ? "Đang xem lại" : timerText}
               </div>
 
               {!submitted &&
@@ -99,8 +101,8 @@ export function ExamTopBar({
                     onChange={(event) =>
                       onTimerDurationChange(Number(event.target.value))
                     }
-                    aria-label="Choose timer duration"
-                    title="Choose timer duration"
+                    aria-label="Chọn thời gian làm bài"
+                    title="Chọn thời gian làm bài"
                   >
                     {timerOptions.map((option) => (
                       <option key={option.seconds} value={option.seconds}>
@@ -121,7 +123,7 @@ export function ExamTopBar({
               onClick={onSubmit}
               disabled={submitted}
             >
-              {submitted ? "Submitted" : "Submit"}
+              {submitted ? "Đã nộp bài" : "Nộp bài"}
             </button>
 
             <button
@@ -129,7 +131,7 @@ export function ExamTopBar({
               className={`${styles.button} ${styles.reset}`}
               onClick={onReset}
             >
-              Reset
+              Làm lại
             </button>
           </div>
         )}

@@ -1,7 +1,7 @@
 import type { ManualLexiconSelection } from "../../types/readingStudy.types";
 
 const MANUAL_LEXICON_SELECTIONS_STORAGE_KEY =
-  "ielts-water:reading-study:manual-lexicon-selections";
+  "ielts-water:manual-selections";
 
 function canUseLocalStorage() {
   return typeof window !== "undefined" && Boolean(window.localStorage);
@@ -32,6 +32,7 @@ function writeManualLexiconSelections(selections: ManualLexiconSelection[]) {
     MANUAL_LEXICON_SELECTIONS_STORAGE_KEY,
     JSON.stringify(selections),
   );
+  window.dispatchEvent(new CustomEvent("ielts-water:storage-updated"));
 }
 
 function createManualLexiconSelectionId() {

@@ -50,7 +50,7 @@ export function HomeHero() {
           </p>
 
           <div className={styles.vocabBox}>
-            <p className={styles.vocabKicker}>Vocabulary Card</p>
+            <p className={styles.vocabKicker}>Thẻ từ vựng</p>
             <h4 className={styles.vocabTitle}>flightless</h4>
             <p className={styles.vocabText}>
               Không biết bay. Trong bài này, từ này giúp giải thích vì sao
@@ -61,17 +61,17 @@ export function HomeHero() {
           <div className={styles.statsGrid}>
             <div className={styles.statBox}>
               <p className={styles.statNumber}>13</p>
-              <p className={styles.statLabel}>Questions</p>
+              <p className={styles.statLabel}>Câu hỏi</p>
             </div>
 
             <div className={styles.statBox}>
               <p className={styles.statNumber}>42</p>
-              <p className={styles.statLabel}>Cards</p>
+              <p className={styles.statLabel}>Thẻ từ</p>
             </div>
 
             <div className={styles.statBox}>
               <p className={styles.statNumber}>10</p>
-              <p className={styles.statLabel}>Summaries</p>
+              <p className={styles.statLabel}>Tóm tắt</p>
             </div>
           </div>
         </div>

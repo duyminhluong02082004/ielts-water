@@ -41,11 +41,11 @@ export function QuestionPanel({
   return (
     <section className={styles.panel}>
       <div className={styles.panelHeader}>
-        <h2 className={styles.panelTitle}>Questions</h2>
+        <h2 className={styles.panelTitle}>Câu hỏi IELTS</h2>
         <p className={styles.panelHint}>
           {submitted
-            ? "Review Mode is active. Your submitted answers are locked."
-            : "Exam Mode keeps the interface simple, similar to computer-based IELTS."}
+            ? "Chế độ Xem lại đang bật. Đáp án đã nộp của bạn đã được khóa."
+            : "Giao diện tối giản chuẩn thi IELTS trên máy tính."}
         </p>
       </div>
 

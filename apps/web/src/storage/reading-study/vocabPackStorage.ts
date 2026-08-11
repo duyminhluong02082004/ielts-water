@@ -3,10 +3,18 @@ import type {
   UserVocabPack,
   VocabReviewResult,
 } from "../../types/readingStudy.types";
+import {
+  getAllVocabPacks,
+  getVocabPackById,
+  deleteVocabPack as removeVocabPackFromStorage,
+} from "../vocabPack.storage";
+import {
+  getSavedLexicon,
+  deleteSavedLexicon as removeSavedLexiconFromStorage,
+} from "../savedLexicon.storage";
 
-const VOCAB_PACKS_STORAGE_KEY = "ielts-water:reading-study:vocab-packs";
-const SAVED_LEXICON_ITEMS_STORAGE_KEY =
-  "ielts-water:reading-study:saved-lexicon-items";
+const VOCAB_PACKS_STORAGE_KEY = "ielts-water:vocab-packs";
+const SAVED_LEXICON_ITEMS_STORAGE_KEY = "ielts-water:saved-lexicon";
 const LEXICON_PROMPT_DISMISSED_LESSONS_KEY =
   "ielts-water:reading-study:lexicon-prompt-dismissed-lessons";
 
@@ -34,6 +42,7 @@ function writeStorageArray<T>(key: string, items: T[]) {
   if (!canUseLocalStorage()) return;
 
   window.localStorage.setItem(key, JSON.stringify(items));
+  window.dispatchEvent(new CustomEvent("ielts-water:storage-updated"));
 }
 
 function sortPacksByNewestFirst(packs: UserVocabPack[]) {

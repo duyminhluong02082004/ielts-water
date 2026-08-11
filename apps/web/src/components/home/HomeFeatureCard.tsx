@@ -24,7 +24,7 @@ export function HomeFeatureCard({
       <p className={styles.cardLabel}>{label}</p>
       <h3 className={styles.cardTitle}>{title}</h3>
       <p className={styles.cardDescription}>{description}</p>
-      <p className={styles.cardAction}>Open →</p>
+      <p className={styles.cardAction}>Mở xem →</p>
     </a>
   );
 }

@@ -89,7 +89,7 @@ export function StudyVocabularyDock({
             role="menuitem"
             onClick={() => handleMenuAction(onOpenVocabulary)}
           >
-            Open Vocabulary
+            Mở Kho Từ Vựng
           </button>
 
           {canSaveVocabulary ? (
@@ -99,7 +99,7 @@ export function StudyVocabularyDock({
               role="menuitem"
               onClick={() => handleMenuAction(onSaveVocabulary)}
             >
-              Save vocabulary
+              Lưu Từ Vựng ({pendingCount})
             </button>
           ) : null}
         </div>

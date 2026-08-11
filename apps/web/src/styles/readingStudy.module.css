@@ -97,13 +97,13 @@
   min-height: 100vh;
   overflow-x: hidden;
   background: linear-gradient(180deg, #eef2ff 0%, #f8fafc 34%, #ffffff 100%);
-  padding: 24px min(28px, 5vw) 44px;
+  padding: 16px min(28px, 5vw) 44px;
 }
 
 .pageContainer {
   width: 100%;
   max-width: 1320px;
-  margin: 0 auto;
+  margin: 24px auto 0;
   display: grid;
   gap: 18px;
 }
@@ -577,7 +577,11 @@
 
 @media (max-width: 980px) {
   .pageShell {
-    padding: 18px min(20px, 4vw) 34px;
+    padding: 12px min(20px, 4vw) 34px;
+  }
+
+  .pageContainer {
+    margin-top: 18px;
   }
 
   .studyBar {
@@ -610,7 +614,7 @@
 
 @media (max-width: 640px) {
   .pageShell {
-    padding: 14px 12px 30px;
+    padding: 10px 12px 30px;
   }
 
   .pageContainer {
@@ -756,7 +760,7 @@
   padding: 6px 10px;
   font-size: calc(12px * var(--study-font-scale, 1));
   font-weight: 750;
-  font-family: "Times New Roman", Georgia, serif;
+  font-family: inherit;
 }
 
 .voiceActionRow {

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import styles from "../../styles/readingExam.module.css";
 import { NoteDrawer } from "./NoteDrawer";
 import type { AttemptAnnotation } from "../../types/learning.types";
+import { addManualLexiconSelection } from "../../storage/reading-study/manualLexiconStorage";
 
 type ToolbarPosition = {
   top: number;
@@ -245,6 +246,19 @@ export function SelectionToolbar({
     if (disabled) return;
     if (!selectionMeta) return;
     if (!selectionMeta.selectedText.trim()) return;
+
+    if (type === "NOTE" && noteText) {
+      addManualLexiconSelection({
+        lessonId,
+        passageNumber: 1,
+        paragraphId: selectionMeta.paragraphId,
+        selectedText: selectionMeta.selectedText.trim(),
+        contextSentence: selectionMeta.selectedText.trim(),
+        note: noteText,
+        startOffset: selectionMeta.startOffset,
+        endOffset: selectionMeta.endOffset,
+      });
+    }
 
     onCreateAnnotation({
       id: `annotation-${Date.now()}-${Math.random().toString(16).slice(2)}`,

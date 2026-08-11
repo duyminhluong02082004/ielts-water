@@ -356,7 +356,7 @@ function LexiconEntryCard({
               }`}
               onClick={() => onToggleSave(entry)}
             >
-              {isSaved ? "Saved ✓" : "Save"}
+              {isSaved ? "Đã lưu ✓" : "Lưu từ"}
             </button>
           )}
         </div>
@@ -370,15 +370,15 @@ function LexiconEntryCard({
               : styles.lexiconHighlightBadgeOff
           }`}
         >
-          {highlighted ? "Highlighted in passage" : "Lexicon-only"}
+          {highlighted ? "Nổi bật trong bài" : "Từ mở rộng"}
         </span>
 
         {showSavedStatusBadge && !isSaved ? (
-          <span className={styles.notSavedBadge}>Not saved</span>
+          <span className={styles.notSavedBadge}>Chưa lưu</span>
         ) : null}
 
         {entry.isAnswerCritical ? (
-          <span className={styles.answerCriticalBadge}>answer-critical</span>
+          <span className={styles.answerCriticalBadge}>Từ khóa ăn điểm</span>
         ) : null}
       </div>
 
@@ -394,19 +394,19 @@ function LexiconEntryCard({
       ) : null}
 
       <div className={styles.detailGrid}>
-        <Field label="Vietnamese">{entry.meaningVi}</Field>
-        <Field label="Simple English">{entry.simpleMeaningEn}</Field>
-        <Field label="Collocations">
+        <Field label="Giải nghĩa Tiếng Việt">{entry.meaningVi}</Field>
+        <Field label="Định nghĩa Tiếng Anh đơn giản">{entry.simpleMeaningEn}</Field>
+        <Field label="Cụm từ hay đi kèm (Collocations)">
           <ChipList items={entry.collocations.slice(0, 4)} />
         </Field>
-        <Field label="Synonyms">
+        <Field label="Từ đồng nghĩa (Synonyms)">
           <ChipList items={entry.synonyms.slice(0, 4)} />
         </Field>
       </div>
 
       {entry.exampleBank.length > 0 ? (
         <div className={styles.exampleBank}>
-          <strong>Example</strong>
+          <strong>Ví dụ minh họa</strong>
           <div className={styles.exampleItem}>
             <p>{entry.exampleBank[0].en}</p>
             <p>{entry.exampleBank[0].vi}</p>
@@ -495,8 +495,8 @@ function ManualSelectionCard({
         <div className={styles.lexiconCardTitleBlock}>
           <h3 className={styles.detailTitle}>{selection.selectedText}</h3>
           <p className={styles.detailMeta}>
-            Manual selection{paragraphLabel ? ` · ${paragraphLabel}` : ""}
-            {passageNumber ? ` · Passage ${passageNumber}` : ""}
+            Từ bôi đen{paragraphLabel ? ` · ${paragraphLabel}` : ""}
+            {passageNumber ? ` · Bài đọc ${passageNumber}` : ""}
           </p>
         </div>
 
@@ -509,7 +509,7 @@ function ManualSelectionCard({
               className={styles.lexiconRemoveButton}
               onClick={() => onToggleSave(selection)}
             >
-              Remove
+              Bỏ lưu
             </button>
           ) : (
             <button
@@ -517,7 +517,7 @@ function ManualSelectionCard({
               className={styles.lexiconSaveButton}
               onClick={() => onToggleSave(selection)}
             >
-              Save
+              Lưu từ
             </button>
           )}
         </div>
@@ -527,18 +527,18 @@ function ManualSelectionCard({
         <span
           className={`${styles.lexiconHighlightBadge} ${styles.manualSelectionBadge}`}
         >
-          Manual Selection
+          Từ bôi đen
         </span>
 
         {!isSaved ? (
-          <span className={styles.notSavedBadge}>Not saved</span>
+          <span className={styles.notSavedBadge}>Chưa lưu</span>
         ) : null}
       </div>
 
       <div className={styles.detailGrid}>
-        <Field label="Context sentence">{selection.contextSentence}</Field>
+        <Field label="Ngữ cảnh câu">{selection.contextSentence}</Field>
         {!isEditingNote ? (
-          <Field label="Note">{selection.note || "No note yet"}</Field>
+          <Field label="Ghi chú / Nghĩa">{selection.note || "Chưa có ghi chú"}</Field>
         ) : null}
       </div>
 
@@ -550,7 +550,7 @@ function ManualSelectionCard({
             value={draftNote}
             onChange={(event) => setDraftNote(event.target.value)}
             onKeyDown={handleNoteEditKeyDown}
-            aria-label="Edit note or meaning"
+            aria-label="Sửa ghi chú hoặc nghĩa"
             autoFocus
           />
 
@@ -560,7 +560,7 @@ function ManualSelectionCard({
             onClick={handleSaveNoteClick}
             disabled={!draftNote.trim()}
           >
-            Save note
+            Lưu ghi chú
           </button>
 
           <button
@@ -568,7 +568,7 @@ function ManualSelectionCard({
             className={styles.manualSelectionCancelNoteButton}
             onClick={() => setIsEditingNote(false)}
           >
-            Cancel
+            Hủy
           </button>
         </div>
       ) : null}
@@ -581,7 +581,7 @@ function ManualSelectionCard({
               className={styles.manualSelectionEditNoteButton}
               onClick={handleStartEditingNote}
             >
-              Edit note
+              Sửa ghi chú
             </button>
           ) : null}
 
@@ -591,7 +591,7 @@ function ManualSelectionCard({
               className={styles.manualSelectionDeleteButton}
               onClick={handleDeleteClick}
             >
-              Delete
+              Xóa
             </button>
           ) : null}
         </div>
@@ -861,15 +861,15 @@ export function LexiconOverviewModal({
       buildLessonLexiconQuizPool({
         lessonId,
         lessonTitle,
-        authoredEntries: myLexiconAuthoredEntries,
-        manualSelections: savedManualSelections,
+        authoredEntries: entries,
+        manualSelections: manualSelections,
         sessionEntryIds,
       }),
     [
       lessonId,
       lessonTitle,
-      myLexiconAuthoredEntries,
-      savedManualSelections,
+      entries,
+      manualSelections,
       sessionEntryIds,
     ],
   );
@@ -1138,14 +1138,13 @@ export function LexiconOverviewModal({
       >
         <div className={styles.modalHeader}>
           <div>
-            <p className={styles.detailKicker}>Lexicon · {lessonTitle}</p>
+            <p className={styles.detailKicker}>KHO TỪ VỰNG · {lessonTitle}</p>
             <h3 className={styles.modalTitle}>
-              {totalCount} word{totalCount === 1 ? "" : "s"} & phrases from
-              this reading
+              {totalCount} từ &amp; cụm từ trong bài đọc này
             </h3>
             <p className={styles.detailMeta}>
-              {highlightedCount} highlighted in passage · {lexiconOnlyCount}{" "}
-              lexicon-only · {myLexiconCount} saved
+              {highlightedCount} từ nổi bật trong bài · {lexiconOnlyCount}{" "}
+              từ mở rộng · {myLexiconCount} từ đã lưu
             </p>
           </div>
 
@@ -1154,7 +1153,7 @@ export function LexiconOverviewModal({
             className={styles.detailCloseButton}
             onClick={onClose}
           >
-            Close
+            Đóng
           </button>
         </div>
 
@@ -1166,7 +1165,7 @@ export function LexiconOverviewModal({
             }`}
             onClick={() => setActiveTab("teacher")}
           >
-            Teacher Lexicon ({entries.length})
+            Từ vựng Bài học ({entries.length})
           </button>
           <button
             type="button"
@@ -1175,7 +1174,7 @@ export function LexiconOverviewModal({
             }`}
             onClick={() => setActiveTab("lookedUp")}
           >
-            Looked-up Words ({sessionEntryIds.size})
+            Từ đã tra cứu ({sessionEntryIds.size})
           </button>
           <button
             type="button"
@@ -1184,7 +1183,7 @@ export function LexiconOverviewModal({
             }`}
             onClick={() => setActiveTab("manual")}
           >
-            Manual Selections ({manualSelections.length})
+            Từ tự bôi đen ({manualSelections.length})
           </button>
 
           <span className={styles.lexiconTabDivider} aria-hidden="true" />
@@ -1196,15 +1195,13 @@ export function LexiconOverviewModal({
             }`}
             onClick={() => setActiveTab("my")}
           >
-            My Lexicon ({myLexiconCount})
+            Sổ từ vựng của tôi ({myLexiconCount})
           </button>
         </div>
 
         {activeTab === "teacher" ? (
           <LexiconSourceBar
-            contextLabel={`Teacher Lexicon · ${entries.length} prepared ${
-              entries.length === 1 ? "entry" : "entries"
-            } · ${highlightedCount} highlighted`}
+            contextLabel={`Từ vựng Bài học · ${entries.length} từ biên soạn · ${highlightedCount} từ nổi bật`}
             action={
               unsavedTeacherPackEntryIds.length > 0 ? (
                 <button
@@ -1212,7 +1209,7 @@ export function LexiconOverviewModal({
                   className={styles.lexiconSourceBarCta}
                   onClick={handleAddTeacherPack}
                 >
-                  Add Teacher Pack
+                  Lưu gói từ vựng bài học
                 </button>
               ) : null
             }
@@ -1221,7 +1218,7 @@ export function LexiconOverviewModal({
 
         {activeTab === "lookedUp" ? (
           <LexiconSourceBar
-            contextLabel={`Looked-up Words · ${sessionEntryIds.size} opened while reading`}
+            contextLabel={`Từ đã tra cứu · ${sessionEntryIds.size} từ đã xem trong khi đọc`}
             action={
               unsavedLookedUpEntries.length > 0 ? (
                 <button
@@ -1229,8 +1226,7 @@ export function LexiconOverviewModal({
                   className={styles.lexiconSourceBarCta}
                   onClick={handleSaveUnsavedLookedUpWords}
                 >
-                  Save {unsavedLookedUpEntries.length} word
-                  {unsavedLookedUpEntries.length === 1 ? "" : "s"}
+                  Lưu {unsavedLookedUpEntries.length} từ đã tra
                 </button>
               ) : null
             }
@@ -1239,7 +1235,7 @@ export function LexiconOverviewModal({
 
         {activeTab === "manual" ? (
           <LexiconSourceBar
-            contextLabel={`Manual Selections · ${manualSelections.length} selected while reading`}
+            contextLabel={`Từ tự bôi đen · ${manualSelections.length} cụm từ tự bôi đen`}
             action={
               unsavedManualSelections.length > 0 ? (
                 <button
@@ -1247,8 +1243,7 @@ export function LexiconOverviewModal({
                   className={styles.lexiconSourceBarCta}
                   onClick={handleSaveAllUnsavedManualSelections}
                 >
-                  Save {unsavedManualSelections.length} selection
-                  {unsavedManualSelections.length === 1 ? "" : "s"}
+                  Lưu {unsavedManualSelections.length} cụm từ
                 </button>
               ) : null
             }
@@ -1257,7 +1252,7 @@ export function LexiconOverviewModal({
 
         {activeTab === "my" ? (
           <LexiconSourceBar
-            contextLabel={`My Lexicon · ${myLexiconCount} saved for this reading`}
+            contextLabel={`Sổ từ vựng của tôi · ${myLexiconCount} từ đã lưu cho bài này`}
             action={
               <div className={styles.vocabQuizEntryActions}>
                 <button
@@ -1266,13 +1261,11 @@ export function LexiconOverviewModal({
                   disabled={!lessonQuizGate.canStart}
                   onClick={() => setIsQuizOpen(true)}
                 >
-                  ⚔ Battle Vocabulary
+                  ⚔ Trắc nghiệm từ vựng
                 </button>
                 <p className={styles.vocabQuizEntryReason}>
                   {lessonQuizGate.canStart
-                    ? `${lessonQuizPool.length} saved word${
-                        lessonQuizPool.length === 1 ? "" : "s"
-                      } ready`
+                    ? `${lessonQuizPool.length} từ vựng đã sẵn sàng`
                     : getLessonQuizDisabledReason(lessonQuizGate.reasonCode)}
                 </p>
               </div>
@@ -1287,8 +1280,8 @@ export function LexiconOverviewModal({
             onChange={(event) => setSearchQuery(event.target.value)}
             placeholder={
               activeTab === "manual"
-                ? "Search selected text, context, note..."
-                : "Search word, meaning, collocation..."
+                ? "Tìm cụm từ bôi đen, ngữ cảnh, ghi chú..."
+                : "Tìm từ vựng, giải nghĩa, cụm từ..."
             }
             className={styles.lexiconSearchInput}
           />
@@ -1297,9 +1290,9 @@ export function LexiconOverviewModal({
             value={paragraphFilter}
             onChange={(event) => setParagraphFilter(event.target.value)}
             className={styles.lexiconFilterSelect}
-            aria-label="Filter by paragraph"
+            aria-label="Lọc theo đoạn"
           >
-            <option value="all">All paragraphs</option>
+            <option value="all">Tất cả các đoạn</option>
             {paragraphOptions.map((paragraph) => (
               <option key={paragraph.id} value={paragraph.id}>
                 {paragraph.label}
@@ -1313,12 +1306,12 @@ export function LexiconOverviewModal({
                 value={levelFilter}
                 onChange={(event) => setLevelFilter(event.target.value)}
                 className={styles.lexiconFilterSelect}
-                aria-label="Filter by CEFR level"
+                aria-label="Lọc theo trình độ"
               >
-                <option value="all">All levels</option>
+                <option value="all">Tất cả trình độ</option>
                 {CEFR_LEVEL_OPTIONS.map((level) => (
                   <option key={level} value={level}>
-                    {level}
+                    Trình độ {level}
                   </option>
                 ))}
               </select>
@@ -1327,9 +1320,9 @@ export function LexiconOverviewModal({
                 value={typeFilter}
                 onChange={(event) => setTypeFilter(event.target.value)}
                 className={styles.lexiconFilterSelect}
-                aria-label="Filter by type"
+                aria-label="Lọc theo loại từ"
               >
-                <option value="all">All types</option>
+                <option value="all">Tất cả loại từ</option>
                 {typeOptions.map((type) => (
                   <option key={type} value={type}>
                     {type}
@@ -1343,10 +1336,10 @@ export function LexiconOverviewModal({
                   setSortMode(event.target.value as SortMode)
                 }
                 className={styles.lexiconFilterSelect}
-                aria-label="Sort order"
+                aria-label="Thứ tự sắp xếp"
               >
-                <option value="passage">Passage order</option>
-                <option value="az">A-Z</option>
+                <option value="passage">Thứ tự bài đọc</option>
+                <option value="az">Sắp xếp A-Z</option>
               </select>
             </>
           ) : null}
@@ -1358,11 +1351,11 @@ export function LexiconOverviewModal({
                 setSavedStatusFilter(event.target.value as SavedStatusFilter)
               }
               className={styles.lexiconFilterSelect}
-              aria-label="Filter by saved status"
+              aria-label="Lọc theo trạng thái lưu"
             >
-              <option value="all">All</option>
-              <option value="unsaved">Unsaved</option>
-              <option value="saved">Saved</option>
+              <option value="all">Tất cả</option>
+              <option value="unsaved">Chưa lưu</option>
+              <option value="saved">Đã lưu</option>
             </select>
           ) : null}
 
@@ -1375,12 +1368,12 @@ export function LexiconOverviewModal({
                 )
               }
               className={styles.lexiconFilterSelect}
-              aria-label="Filter by source"
+              aria-label="Lọc theo nguồn"
             >
-              <option value="all">All sources</option>
-              <option value="teacher">Teacher Lexicon</option>
-              <option value="lookedUp">Looked-up Words</option>
-              <option value="manual">Manual Selections</option>
+              <option value="all">Tất cả nguồn</option>
+              <option value="teacher">Từ vựng Bài học</option>
+              <option value="lookedUp">Từ đã tra cứu</option>
+              <option value="manual">Từ tự bôi đen</option>
             </select>
           ) : null}
         </div>
@@ -1390,8 +1383,8 @@ export function LexiconOverviewModal({
             visibleManualSelections.length === 0 ? (
               <p className={styles.lexiconEmptyState}>
                 {manualSelections.length === 0
-                  ? "No manual selections yet. Select a word or phrase in the passage to add one."
-                  : "No manual selections match these filters."}
+                  ? "Chưa có cụm từ bôi đen nào. Hãy bôi đen một từ hoặc cụm từ bất kỳ trong bài đọc để tự động thêm vào đây."
+                  : "Không tìm thấy cụm từ bôi đen nào phù hợp với bộ lọc."}
               </p>
             ) : (
               <div className={styles.lexiconGrid}>
@@ -1416,39 +1409,38 @@ export function LexiconOverviewModal({
               myLexiconCount === 0 ? (
                 <div className={styles.myLexiconEmptyState}>
                   <p className={styles.lexiconEmptyState}>
-                    Your My Lexicon is empty.
+                    Sổ từ vựng của bạn hiện đang trống.
                     <br />
-                    Review vocabulary sources and save the words you want to
-                    study.
+                    Hãy duyệt qua các nguồn từ vựng bên dưới và lưu các từ bạn muốn ôn tập.
                   </p>
 
                   <div className={styles.myLexiconSourceCardGrid}>
                     <MyLexiconSourceCard
-                      title="Teacher Lexicon"
+                      title="Từ vựng Bài học"
                       count={entries.length}
-                      description="Prepared vocabulary for this lesson."
-                      buttonLabel="Review Teacher Lexicon"
+                      description="Danh sách từ vựng biên soạn cho bài học này."
+                      buttonLabel="Xem Từ vựng Bài học"
                       onReview={() => setActiveTab("teacher")}
                     />
                     <MyLexiconSourceCard
-                      title="Looked-up Words"
+                      title="Từ đã tra cứu"
                       count={sessionEntryIds.size}
-                      description="Words you opened while reading."
-                      buttonLabel="Review Looked-up Words"
+                      description="Các từ bạn đã mở xem trong khi đọc bài."
+                      buttonLabel="Xem Từ đã tra cứu"
                       onReview={() => setActiveTab("lookedUp")}
                     />
                     <MyLexiconSourceCard
-                      title="Manual Selections"
+                      title="Từ tự bôi đen"
                       count={manualSelections.length}
-                      description="Words or phrases you selected yourself."
-                      buttonLabel="Review Manual Selections"
+                      description="Các từ hoặc cụm từ bạn tự tay chọn."
+                      buttonLabel="Xem Từ tự bôi đen"
                       onReview={() => setActiveTab("manual")}
                     />
                   </div>
                 </div>
               ) : (
                 <p className={styles.lexiconEmptyState}>
-                  No saved words match these filters.
+                  Không có từ vựng đã lưu nào phù hợp với bộ lọc.
                 </p>
               )
             ) : (
@@ -1490,8 +1482,8 @@ export function LexiconOverviewModal({
             visibleLookedUpEntries.length === 0 ? (
               <p className={styles.lexiconEmptyState}>
                 {lookedUpEntries.length === 0
-                  ? "Words you click while reading will appear here for quick review."
-                  : "No looked-up words match these filters."}
+                  ? "Các từ bạn nhấp xem khi đọc bài sẽ xuất hiện tại đây để bạn ôn lại nhanh chóng."
+                  : "Không tìm thấy từ đã tra cứu nào phù hợp với bộ lọc."}
               </p>
             ) : (
               <div className={styles.lexiconGrid}>
@@ -1516,7 +1508,7 @@ export function LexiconOverviewModal({
             )
           ) : visibleTeacherEntries.length === 0 ? (
             <p className={styles.lexiconEmptyState}>
-              No lexicon entries match these filters.
+              Không tìm thấy từ vựng nào phù hợp với bộ lọc.
             </p>
           ) : (
             <div className={styles.lexiconGrid}>

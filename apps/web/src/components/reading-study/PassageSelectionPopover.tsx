@@ -5,26 +5,18 @@ import { useEffect, useRef, useState } from "react";
 
 import styles from "../../styles/readingStudy.module.css";
 
+import { lookupOrTranslateEnglishText } from "../../lib/translation/dictionaryTranslator";
+
 export type PendingManualSelection = {
-  /** Unique per captured selection — used as the popover's React key so
-   * its internal text/note state always resets for a fresh selection. */
   key: string;
-  /** Anchored (viewport-fixed) position — ignored when isDocked is true. */
   top: number;
   left: number;
-  /** Narrow/mobile viewport: render as a compact, bottom-centered dock
-   * instead of anchored near the selection, so it can never overflow or
-   * hide the note field on a small screen. */
   isDocked: boolean;
   selectedText: string;
   contextSentence: string;
   passageNumber: number;
   paragraphId: string;
   sentenceId?: string;
-  /** Character offsets of selectedText within the paragraph's raw text,
-   * captured alongside the selection — passed straight through to
-   * onAdd unedited, never re-derived from the (possibly hand-edited)
-   * selectedText input. */
   startOffset: number;
   endOffset: number;
 };
@@ -40,19 +32,6 @@ type PassageSelectionPopoverProps = {
   onCancel: () => void;
 };
 
-/**
- * Small floating popover that appears near a raw text selection in the
- * Study Mode passage. Deliberately does not auto-translate or suggest a
- * meaning — the learner types their own note, nothing is fetched. A note
- * is required: a bare highlighted span with no meaning attached isn't yet
- * a useful vocabulary item, so Save stays disabled until one is typed —
- * and saving writes straight to My Lexicon, not just a holding pool.
- *
- * Clicking outside the popover autosaves with the current draft when it's
- * valid (matches common note-taking blur-to-save UX), and just discards
- * when the note is empty. Escape and the Cancel button always discard,
- * even if a note was typed — they're the explicit "don't save" paths.
- */
 export function PassageSelectionPopover({
   pending,
   onAdd,
@@ -60,23 +39,52 @@ export function PassageSelectionPopover({
 }: PassageSelectionPopoverProps) {
   const [selectedText, setSelectedText] = useState(pending.selectedText);
   const [note, setNote] = useState("");
+  const [isTranslating, setIsTranslating] = useState(false);
   const noteInputRef = useRef<HTMLInputElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
-  // Mirrors the live draft on every render so the outside-click listener
-  // below (registered once, not re-subscribed per keystroke) always reads
-  // the current values rather than a stale closure.
   const draftRef = useRef({ selectedText, note });
   draftRef.current = { selectedText, note };
 
-  // Focus goes to the note/meaning field, not the selected-text field —
-  // the learner most likely wants to type the meaning right away, and the
-  // selected text is usually already correct. Remounts per selection
-  // (parent keys this component on pending.key), so a plain mount-time
-  // focus is enough — no need to re-focus on every prop change.
+  // Focus note input
   useEffect(() => {
     noteInputRef.current?.focus();
   }, []);
+
+  // Automatic translation lookup when popover opens
+  useEffect(() => {
+    let isSubscribed = true;
+    if (!selectedText.trim()) return;
+
+    setIsTranslating(true);
+    lookupOrTranslateEnglishText(selectedText)
+      .then((translation) => {
+        if (!isSubscribed) return;
+        if (translation && !draftRef.current.note.trim()) {
+          setNote(translation);
+        }
+      })
+      .finally(() => {
+        if (isSubscribed) setIsTranslating(false);
+      });
+
+    return () => {
+      isSubscribed = false;
+    };
+  }, [selectedText]);
+
+  const handleManualTranslateClick = async () => {
+    if (!selectedText.trim()) return;
+    setIsTranslating(true);
+    try {
+      const translation = await lookupOrTranslateEnglishText(selectedText);
+      if (translation) {
+        setNote(translation);
+      }
+    } finally {
+      setIsTranslating(false);
+    }
+  };
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -84,14 +92,9 @@ export function PassageSelectionPopover({
     }
 
     window.addEventListener("keydown", handleKeyDown);
-
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onCancel]);
 
-  // Clicking outside the popover autosaves the current draft when valid,
-  // otherwise discards — the popover's own live state decides this, since
-  // it's the only place that has it (the parent only ever sees the
-  // originally-captured selection, not this in-progress edit).
   useEffect(() => {
     function handlePointerDown(event: MouseEvent) {
       if (rootRef.current?.contains(event.target as Node)) return;
@@ -112,15 +115,11 @@ export function PassageSelectionPopover({
     }
 
     document.addEventListener("mousedown", handlePointerDown);
-
     return () => document.removeEventListener("mousedown", handlePointerDown);
   }, [onAdd, onCancel, pending.startOffset, pending.endOffset]);
 
   const canSave = Boolean(selectedText.trim()) && Boolean(note.trim());
 
-  // Single source of truth for the save guard — both the button's
-  // disabled state and the Enter-key path route through this, so a note
-  // is required no matter which path triggers the save.
   function handleSaveClick() {
     if (!canSave) return;
 
@@ -151,9 +150,19 @@ export function PassageSelectionPopover({
       onClick={(event) => event.stopPropagation()}
       onMouseUp={(event) => event.stopPropagation()}
       role="dialog"
-      aria-label="Save to My Lexicon"
+      aria-label="Lưu vào Sổ từ vựng"
     >
-      <p className={styles.selectionPopoverKicker}>Save to My Lexicon</p>
+      <div className="flex items-center justify-between mb-2">
+        <p className={styles.selectionPopoverKicker}>Lưu vào Sổ từ vựng</p>
+        <button
+          type="button"
+          onClick={handleManualTranslateClick}
+          className="text-xs font-bold text-cyan-700 hover:text-cyan-900 underline flex items-center gap-1"
+          title="Tự động tra từ điển / dịch sang Tiếng Việt"
+        >
+          {isTranslating ? "⏳ Đang dịch..." : "✨ Tự động dịch nghĩa"}
+        </button>
+      </div>
 
       <input
         type="text"
@@ -161,10 +170,10 @@ export function PassageSelectionPopover({
         value={selectedText}
         onChange={(event) => setSelectedText(event.target.value)}
         onKeyDown={handleEnterSubmits}
-        aria-label="Selected text"
+        aria-label="Cụm từ đã bôi đen"
       />
 
-      <p className={styles.selectionPopoverContextLabel}>Context sentence</p>
+      <p className={styles.selectionPopoverContextLabel}>Ngữ cảnh câu</p>
       <p className={styles.selectionPopoverContextText}>
         {pending.contextSentence}
       </p>
@@ -176,8 +185,8 @@ export function PassageSelectionPopover({
         value={note}
         onChange={(event) => setNote(event.target.value)}
         onKeyDown={handleEnterSubmits}
-        placeholder="Note or meaning..."
-        aria-label="Note or meaning (required)"
+        placeholder={isTranslating ? "⏳ Đang tự động dịch nghĩa..." : "Ghi chú hoặc nghĩa tiếng Việt..."}
+        aria-label="Ghi chú hoặc nghĩa từ (bắt buộc)"
       />
 
       <div className={styles.selectionPopoverActionRow}>
@@ -186,7 +195,7 @@ export function PassageSelectionPopover({
           className={styles.selectionPopoverCancelButton}
           onClick={onCancel}
         >
-          Cancel
+          Hủy
         </button>
 
         <button
@@ -195,7 +204,7 @@ export function PassageSelectionPopover({
           onClick={handleSaveClick}
           disabled={!canSave}
         >
-          Save to My Lexicon
+          Lưu vào Sổ từ vựng
         </button>
       </div>
     </div>

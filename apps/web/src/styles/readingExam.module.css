@@ -152,7 +152,7 @@
 }
 
 .paragraphText {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: inherit;
   color: #1e293b;
   font-size: 18px;
   line-height: 1.85;
@@ -1384,7 +1384,7 @@
   color: white;
   padding: 5px 9px;
   font-size: 12px;
-  font-family: Arial, sans-serif;
+  font-family: inherit;
   font-weight: 800;
   white-space: nowrap;
   pointer-events: none;
@@ -5369,7 +5369,7 @@ input:disabled {
   border-radius: 999px;
   background: #16a34a;
   color: #ffffff;
-  font-family: Inter, system-ui, sans-serif;
+  font-family: inherit;
   font-size: 10px;
   font-weight: 950;
   letter-spacing: 0.06em;

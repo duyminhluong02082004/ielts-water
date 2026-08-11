@@ -256,6 +256,13 @@ export type UserVocabPackStats = {
   technicalOnlyCount: number;
 };
 
+export type LexiconStatFlags = {
+  isAnswerCritical: boolean;
+  isTransfer: boolean;
+  isMistakeLinked: boolean;
+  isTechnicalOnly: boolean;
+};
+
 export type UserVocabPack = {
   id: string;
 
@@ -267,6 +274,7 @@ export type UserVocabPack = {
   packLevel: StudyPackLevel;
 
   entryIds: string[];
+  entryMeta: Record<string, LexiconStatFlags>;
 
   createdAt: string;
   updatedAt: string;

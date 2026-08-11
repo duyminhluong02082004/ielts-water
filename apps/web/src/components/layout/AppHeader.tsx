@@ -2,10 +2,10 @@ import Link from "next/link";
 import styles from "../../styles/site.module.css";
 
 const navItems = [
-  { label: "Reading", href: "/reading" },
-  { label: "Listening", href: "/listening" },
-  { label: "Vault", href: "/vault" },
-  { label: "Progress", href: "/dashboard" },
+  { label: "Reading (Đọc)", href: "/reading" },
+  { label: "Listening (Nghe)", href: "/listening" },
+  { label: "Kho Từ Vựng", href: "/vault" },
+  { label: "Tiến Độ Học", href: "/dashboard" },
 ];
 
 export function AppHeader() {
@@ -18,7 +18,7 @@ export function AppHeader() {
           <div>
             <p className={styles.brandKicker}>IELTS Water</p>
             <h1 className={styles.brandTitle}>
-              Teacher-powered IELTS Platform
+              Hệ sinh thái Học IELTS Nâng cao
             </h1>
           </div>
         </Link>
@@ -31,7 +31,7 @@ export function AppHeader() {
           ))}
 
           <Link className={styles.signIn} href="/login">
-            Sign in
+            Đăng nhập
           </Link>
         </div>
       </nav>

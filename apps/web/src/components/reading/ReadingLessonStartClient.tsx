@@ -405,6 +405,13 @@ function getScopeValue(): string {
     <section className="mx-auto grid max-w-[1680px] gap-5 px-5 py-6 xl:grid-cols-[320px_1fr_450px]">
       <aside className="xl:sticky xl:top-6 xl:self-start">
         <section className="rounded-[2rem] border border-slate-200 bg-white p-5 shadow-sm">
+          <Link
+            href="/reading"
+            className="mb-3 inline-flex items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-2 text-xs font-black text-slate-700 transition hover:bg-slate-200"
+          >
+            ← Quay lại danh sách bài đọc
+          </Link>
+
           <p className="text-xs font-black uppercase tracking-[0.2em] text-cyan-700">
             Reading
           </p>
@@ -551,11 +558,11 @@ function getScopeValue(): string {
             <div className="flex flex-col gap-3 border-b border-slate-200 pb-5 md:flex-row md:items-end md:justify-between">
               <div>
                 <p className="text-xs font-black uppercase tracking-[0.18em] text-slate-400">
-                  Choose scope
+                  PHẠM VI HỌC
                 </p>
 
                 <h2 className="mt-2 text-2xl font-black text-slate-950">
-                  What do you want to practise?
+                  Bạn muốn luyện tập phần nào?
                 </h2>
               </div>
 
@@ -570,9 +577,9 @@ function getScopeValue(): string {
                   }`}
                 >
                   {allQuestionsSelected
-                    ? "Full lesson selected ✓"
-                    : "Select full lesson"}
-                  <span className="ml-1 opacity-80">· {questionCount}Q</span>
+                    ? "Đã chọn toàn bộ bài ✓"
+                    : "Chọn toàn bộ bài"}
+                  <span className="ml-1 opacity-80">· {questionCount} câu</span>
                 </button>
 
                 <button
@@ -580,7 +587,7 @@ function getScopeValue(): string {
                   onClick={handleClearSelection}
                   className="rounded-2xl bg-slate-100 px-4 py-3 text-sm font-black text-slate-600 ring-1 ring-slate-200 hover:bg-slate-200"
                 >
-                  Clear custom scope
+                  Đặt lại phạm vi
                 </button>
               </div>
             </div>
@@ -732,14 +739,13 @@ function getScopeValue(): string {
         <section className="overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-xl">
           <div className="bg-slate-950 p-5 text-white">
             <p className="text-xs font-black uppercase tracking-[0.18em] text-cyan-300">
-              Start panel
+              BẢNG BẮT ĐẦU
             </p>
 
-            <h2 className="mt-2 text-2xl font-black">Ready to begin</h2>
+            <h2 className="mt-2 text-2xl font-black">Sẵn sàng làm bài</h2>
 
             <p className="mt-2 text-xs font-semibold leading-5 text-slate-300">
-              Choose scope, mode and time. Practice is recommended for selected
-              ranges.
+              Chọn phạm vi, chế độ và thời gian. Khuyên dùng Chế độ Luyện tập cho các phạm vi đã chọn.
             </p>
           </div>
 
@@ -747,16 +753,16 @@ function getScopeValue(): string {
             {practiceDraft ? (
               <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-4">
                 <p className="text-xs font-black uppercase tracking-[0.16em] text-emerald-700">
-                  Unfinished Practice attempt
+                  Bài Luyện tập chưa hoàn thành
                 </p>
 
                 <p className="mt-2 text-sm font-black text-slate-950">
-                  {practiceDraft.scopeConfig?.scopeLabel ?? "Full lesson"}
+                  {practiceDraft.scopeConfig?.scopeLabel ?? "Toàn bộ bài học"}
                 </p>
 
                 <p className="mt-1 text-xs font-semibold leading-5 text-slate-600">
-                  {countDraftAnsweredQuestions(practiceDraft)} answered ·
-                  saved {formatDraftSavedAt(practiceDraft.savedAt)}
+                  Đã làm {countDraftAnsweredQuestions(practiceDraft)} câu ·
+                  đã lưu lúc {formatDraftSavedAt(practiceDraft.savedAt)}
                 </p>
 
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -764,7 +770,7 @@ function getScopeValue(): string {
                     href={getDraftContinueHref(practiceDraft)}
                     className="rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-black text-white hover:bg-emerald-700"
                   >
-                    Continue previous Practice →
+                    Tiếp tục bài Luyện tập →
                   </Link>
 
                   <button
@@ -772,19 +778,19 @@ function getScopeValue(): string {
                     onClick={handleDiscardPracticeDraft}
                     className="rounded-2xl border border-slate-300 bg-white px-4 py-3 text-xs font-black text-slate-600 hover:bg-slate-50"
                   >
-                    Discard
+                    Xóa bản nháp
                   </button>
                 </div>
 
                 <p className="mt-3 text-xs font-semibold leading-5 text-emerald-900/70">
-                  Starting a new Practice attempt below is still available.
+                  Bạn vẫn có thể bắt đầu bài Luyện tập mới ở bên dưới.
                 </p>
               </div>
             ) : null}
 
             <div className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
               <p className="text-xs font-black uppercase tracking-[0.16em] text-slate-400">
-                Current selection
+                Phạm vi đã chọn
               </p>
 
               <p className="mt-2 text-base font-black text-slate-950">
@@ -792,9 +798,8 @@ function getScopeValue(): string {
               </p>
 
               <p className="mt-1 text-xs font-semibold leading-5 text-slate-500">
-                {effectiveSelectedQuestionCount} question
-                {effectiveSelectedQuestionCount === 1 ? "" : "s"}{" "}
-                {hasSelection ? "selected" : "included by default"}
+                {effectiveSelectedQuestionCount} câu hỏi{" "}
+                {hasSelection ? "đã chọn" : "mặc định (toàn bộ)"}
               </p>
             </div>
 
@@ -806,7 +811,7 @@ function getScopeValue(): string {
 
             <div>
               <p className="text-xs font-black uppercase tracking-[0.16em] text-slate-400">
-                Mode
+                Chế độ học
               </p>
 
               <div
@@ -823,7 +828,7 @@ function getScopeValue(): string {
                       : "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200"
                   }`}
                 >
-                  Study
+                  Đọc sâu
                 </button>
 
                 <button
@@ -835,7 +840,7 @@ function getScopeValue(): string {
                       : "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
                   }`}
                 >
-                  Practice
+                  Luyện tập
                 </button>
 
                 {canUseTimedTest ? (
@@ -850,14 +855,14 @@ function getScopeValue(): string {
                           : "bg-cyan-50 text-cyan-700 ring-1 ring-cyan-200"
                     }`}
                   >
-                    Timed Test
+                    Thi tính giờ
                   </button>
                 ) : null}
               </div>
 
               {!canUseTimedTest ? (
                 <p className="mt-2 text-xs font-semibold leading-5 text-slate-500">
-                  Timed Test appears for full IELTS-style Reading tests only.
+                  Chế độ Thi tính giờ chỉ dành cho đề thi IELTS đầy đủ (3 bài đọc, ~40 câu hỏi, 60 phút).
                 </p>
               ) : null}
             </div>
@@ -906,7 +911,7 @@ function getScopeValue(): string {
 
                   <label className="col-span-3 rounded-2xl bg-emerald-50 p-3 ring-1 ring-emerald-200">
                     <span className="text-xs font-black uppercase tracking-[0.14em] text-emerald-800">
-                        Custom time
+                        TỰ CHỌN THỜI GIAN
                     </span>
 
                     <div className="mt-2 flex items-center gap-2">
@@ -918,20 +923,20 @@ function getScopeValue(): string {
                         onChange={(event) =>
                             handleCustomMinutesChange(event.target.value)
                         }
-                        placeholder="Type minutes"
+                        placeholder="Nhập số phút"
                         className="min-w-0 flex-1 rounded-xl border border-emerald-300 bg-white px-3 py-2 text-sm font-black text-slate-950 outline-none placeholder:text-slate-500 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
                         />
 
                         <span className="rounded-full bg-white px-3 py-1 text-xs font-black text-emerald-700 ring-1 ring-emerald-200">
-                        10–180
+                        10–180 phút
                         </span>
                     </div>
-                    </label>
+                  </label>
                 </div>
               </div>
             ) : null}
 
-                        <Link
+            <Link
               href={getStartHref(selectedMode)}
               className={`flex items-center justify-center rounded-2xl px-5 py-4 text-sm font-black text-white shadow-sm transition ${
                 selectedMode === "study"
@@ -941,18 +946,17 @@ function getScopeValue(): string {
                     : "bg-cyan-600 hover:bg-cyan-700"
               }`}
             >
-              Start{" "}
+              Bắt đầu{" "}
               {selectedMode === "study"
-                ? "Study"
+                ? "Đọc sâu"
                 : selectedMode === "practice"
-                  ? "Practice"
-                  : "Timed Test"}{" "}
+                  ? "Luyện tập"
+                  : "Thi tính giờ"}{" "}
               →
             </Link>
 
             <p className="text-xs font-semibold leading-5 text-slate-500">
-              Practice supports flexible time and selected ranges. Timed Test is
-              reserved for full IELTS-style tests.
+              Chế độ Luyện tập hỗ trợ tùy chỉnh thời gian và phạm vi câu hỏi. Chế độ Thi tính giờ dành riêng cho bài thi IELTS đầy đủ.
             </p>
           </div>
         </section>

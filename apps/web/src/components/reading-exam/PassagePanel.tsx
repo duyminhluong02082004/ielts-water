@@ -881,11 +881,11 @@ export function PassagePanel({
   return (
     <section className={styles.panel}>
       <div className={styles.panelHeader}>
-        <h2 className={styles.panelTitle}>Reading Passage</h2>
+        <h2 className={styles.panelTitle}>Bài đọc IELTS</h2>
         <p className={styles.panelHint}>
           {readOnly
-            ? "Review your submitted attempt. Saved highlights, notes and evidence can be shown here."
-            : "Select any word, phrase or sentence to highlight or take notes."}
+            ? "Xem lại bài làm đã nộp. Các ghi chú, điểm đánh dấu và câu bằng chứng được hiển thị tại đây."
+            : "Bôi đen từ hoặc câu bất kỳ để tạo ghi chú hoặc đánh dấu."}
         </p>
       </div>
 
@@ -994,7 +994,7 @@ export function PassagePanel({
               }`}
             >
               <p className={styles.paragraphLabel}>
-                Paragraph {index + 1} · {paragraph.titleEn}{" "}
+                Đoạn {index + 1} · {paragraph.titleEn}{" "}
                 <span>({paragraph.titleVi})</span>
                 {isAssistModeActive && gistHint ? (
                   // Same intentional not-disabled-by-afford pattern as the

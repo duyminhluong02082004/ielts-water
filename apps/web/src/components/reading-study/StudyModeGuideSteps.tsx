@@ -2,24 +2,24 @@ import styles from "../../styles/readingStudy.module.css";
 
 const GUIDE_STEPS = [
   {
-    title: "Skim the map",
-    description: "See what each paragraph is doing.",
+    title: "Đọc lướt sơ đồ đoạn",
+    description: "Nắm rõ vai trò và ý chính của từng đoạn văn.",
   },
   {
-    title: "Read the passage",
-    description: "Move through the text naturally.",
+    title: "Đọc hiểu bài đọc",
+    description: "Đọc tự nhiên bài đọc ở cột bên trái.",
   },
   {
-    title: "Click highlighted words",
-    description: "Open contextual vocabulary support when stuck.",
+    title: "Tra từ vựng nổi bật",
+    description: "Nhấp vào từ nổi bật để xem giải nghĩa theo ngữ cảnh.",
   },
   {
-    title: "Break down dense sentences",
-    description: "Use sentence support only when meaning breaks down.",
+    title: "Phân tích câu phức",
+    description: "Nhấp vào câu khó để xem dịch nghĩa & ngữ pháp.",
   },
   {
-    title: "Practise when ready",
-    description: "Move to Practice after the passage feels understandable.",
+    title: "Luyện tập khi sẵn sàng",
+    description: "Chuyển sang làm bài sau khi đã nắm vững bài đọc.",
   },
 ];
 
@@ -28,12 +28,12 @@ export function StudyModeGuideSteps() {
     <section className={styles.guideCard}>
       <div className={styles.guideHeader}>
         <div>
-          <p className={styles.guideKicker}>How to study this passage</p>
+          <p className={styles.guideKicker}>HƯỚNG DẪN ĐỌC SÂU BÀI ĐỌC</p>
 
-          <h2 className={styles.guideTitle}>Study first, practise after</h2>
+          <h2 className={styles.guideTitle}>Học sâu trước, làm bài tập sau</h2>
 
           <p className={styles.guideDescription}>
-            Read on the left. Whatever you click is explained on the right.
+            Đọc bài ở bên trái. Bất kỳ từ hoặc câu nào bạn nhấp vào sẽ được giải thích ở cột bên phải.
           </p>
         </div>
       </div>

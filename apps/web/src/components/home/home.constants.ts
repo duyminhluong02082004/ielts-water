@@ -1,7 +1,7 @@
 export const skillCards = [
   {
     title: "Reading Lab",
-    label: "Exam + Study Mode",
+    label: "Chế độ Thi & Đọc sâu",
     href: "/reading",
     description:
       "Làm bài Reading có timer, submit, review đáp án, sau đó học lại bằng explanation, evidence và vocabulary cards.",
@@ -10,7 +10,7 @@ export const skillCards = [
   },
   {
     title: "Listening Room",
-    label: "Audio + Transcript",
+    label: "Phòng Luyện Nghe",
     href: "/listening",
     description:
       "Luyện nghe với transcript đồng bộ, highlight theo câu và lưu từ/cụm quan trọng vào Vault.",
@@ -19,7 +19,7 @@ export const skillCards = [
   },
   {
     title: "Vocabulary Vault",
-    label: "Mobile Review",
+    label: "Ôn Tập Từ Vựng",
     href: "/vault",
     description:
       "Ôn lại từ vựng đã lưu theo bài học, chủ đề, level và trạng thái đã nhớ/chưa nhớ.",
@@ -28,7 +28,7 @@ export const skillCards = [
   },
   {
     title: "Progress Dashboard",
-    label: "Learning Analytics",
+    label: "Phân Tích Tiến Độ",
     href: "/dashboard",
     description:
       "Theo dõi điểm số, bài đã làm, từ đã lưu, dạng câu hay sai và gợi ý hướng luyện tập tiếp theo.",
