@@ -270,6 +270,7 @@ export const urbanNoiseQuestionGroups: ReadingQuestionGroup[] = [
     questionType: "SUMMARY_COMPLETION",
     rendererType: "TEXT_INPUT",
     instruction: "Complete the summary below. Choose ONE WORD ONLY from the passage for each answer.",
+    answerLimit: { maxWords: 1 },
     questionIds: [9, 10, 11],
     targetId: "noise-q9-11",
     shouldHighlightSingleQuestion: true,

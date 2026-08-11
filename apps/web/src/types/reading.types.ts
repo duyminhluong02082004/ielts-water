@@ -116,6 +116,23 @@ export type AnswerRule = {
   meaning: string;
 };
 
+// Structured word-limit metadata for completion-style groups (SHORT_ANSWER,
+// SENTENCE_COMPLETION, SUMMARY_COMPLETION, etc.) — the IELTS "NO MORE THAN
+// N WORD(S)" / "N WORD(S) ONLY" convention. Deliberately just the number:
+// the actual instruction sentence stays hand-authored per group (real IELTS
+// instruction wording varies — "ONE WORD ONLY" vs "NO MORE THAN ONE WORD",
+// different lead-in verbs per completion type), so this exists purely so
+// validateReadingLesson can automatically cross-check that every stored
+// correctAnswer in the group actually fits the limit its own instruction
+// claims, and so future teacher/AI authoring has a real field to fill in
+// instead of only free-text prose.
+export type ReadingAnswerLimit = {
+  maxWords: number;
+  // The "...AND/OR A NUMBER" IELTS variant. Informational only — not
+  // currently enforced by validateReadingLesson (a number isn't a "word").
+  allowNumber?: boolean;
+};
+
 export type ReadingQuestionGroup = {
   id: string;
   title: string;
@@ -124,6 +141,7 @@ export type ReadingQuestionGroup = {
   rendererType: RendererType;
   instruction: string;
   answerRule?: AnswerRule[];
+  answerLimit?: ReadingAnswerLimit;
   questionIds: number[];
   targetId: string;
   shouldHighlightSingleQuestion: boolean;

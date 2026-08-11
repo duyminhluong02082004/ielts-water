@@ -1,19 +1,13 @@
-import type { AttemptAnnotation } from "../../types/learning.types";
+import type { AttemptAnnotation, PracticeAssistUsage } from "../../types/learning.types";
 import type { ReadingScopeConfig } from "../../types/reading.types";
 
-export type ReadingAttemptMode = "EXAM" | "PRACTICE" | "STUDY";
+// Re-exported, not redefined — types/learning.types.ts is the canonical
+// home (shared with the submitted LearningAttempt record; see its doc
+// comment there for why). Every existing import of PracticeAssistUsage
+// from this module keeps working unchanged.
+export type { PracticeAssistUsage };
 
-// Practice Assist Credits: how many hint points a pre-submit Practice
-// attempt started with, how many have been spent, and which specific
-// hints were already revealed (so reopening one never re-charges).
-// `budget` is stored (not just `pointsSpent`) so a resumed attempt keeps
-// the exact budget it started with, even if the formula constants used
-// to compute it change later.
-export type PracticeAssistUsage = {
-  budget: number;
-  pointsSpent: number;
-  revealedHintIds: string[];
-};
+export type ReadingAttemptMode = "EXAM" | "PRACTICE" | "STUDY";
 
 export type ReadingAttemptDraft = {
   lessonId: string;

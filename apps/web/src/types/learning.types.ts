@@ -9,6 +9,26 @@ export type LearningMode = "EXAM" | "PRACTICE" | "REVIEW" | "STUDY";
 
 export type AttemptStatus = "IN_PROGRESS" | "SUBMITTED" | "ABANDONED";
 
+// Practice Assist Credits: how many hint points a Practice attempt started
+// with, how many have been spent, and which specific hints were revealed
+// (namespaced ids like "paragraph-gist:...", "sentence-help:...",
+// "teacher-lexicon:..." — kept raw, not pre-categorized, so later analytics
+// can derive hint-type/count without this batch guessing that shape now).
+// Canonical home for this type — apps/web/src/storage/reading-exam/
+// attemptDraftStorage.ts re-exports it rather than redefining it, since a
+// live in-progress draft (ReadingAttemptDraft) and a completed attempt
+// (LearningAttempt, below) both need the exact same shape and this file is
+// the one both already depend on (attemptDraftStorage.ts already imports
+// AttemptAnnotation from here). Deliberately NOT defined in
+// lib/reading-exam/practiceAssistEconomy.ts or the storage layer — either
+// would make this generic, skill-agnostic attempt-history type reach into a
+// reading-exam-specific implementation module.
+export type PracticeAssistUsage = {
+  budget: number;
+  pointsSpent: number;
+  revealedHintIds: string[];
+};
+
 export type AttemptResponseType =
   | "SELECT"
   | "TEXT"
@@ -37,6 +57,15 @@ export type LearningAttempt = {
 
   responses: AttemptResponse[];
   annotations: AttemptAnnotation[];
+
+  // Practice Assist Credits history, captured at submit time — present
+  // only for PRACTICE-mode attempts made after this field existed. Absent
+  // (not a fake zero-valued record) for EXAM/REVIEW/STUDY attempts, since
+  // those never had a Practice Assist system to have used, and absent for
+  // any attempt submitted before this field was added. Every reader must
+  // treat this as optional; see AttemptHistoryPanel/the Review page, which
+  // do not read it at all yet — no analytics UI reads this in this batch.
+  assistUsage?: PracticeAssistUsage;
 };
 
 export type AttemptResponse = {

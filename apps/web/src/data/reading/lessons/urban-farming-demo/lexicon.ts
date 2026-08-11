@@ -176,7 +176,13 @@ export const urbanFarmingLexicon: LexiconEntry[] = [
         vi: "Vườn cộng đồng giúp cư dân thành phố bận rộn kết nối lại với thiên nhiên.",
       },
     ],
-    occurrences: [{ passageNumber: 1, paragraphId: "urban-p1" }],
+    occurrences: [
+      {
+        passageNumber: 1,
+        paragraphId: "urban-p1",
+        quote: "reconnect residents with nature",
+      },
+    ],
     source: "PASSAGE_TEXT",
     learningPriority: "core",
     transferValue: "medium",

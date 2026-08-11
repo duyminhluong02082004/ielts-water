@@ -20,6 +20,40 @@ type MatchingHeadingsQuestionProps = {
   onAnswerChange: (questionId: number, value: string) => void;
 };
 
+// Conventional lowercase IELTS-style Roman numerals (i, ii, iii, iv, ...) —
+// a pure DISPLAY label derived from a heading's position in the list.
+// heading.value (the semantic answer used for scoring/correctAnswer) is
+// never touched by this; it stays the full heading text.
+function toRomanNumeral(value: number): string {
+  const numerals: [number, string][] = [
+    [1000, "m"],
+    [900, "cm"],
+    [500, "d"],
+    [400, "cd"],
+    [100, "c"],
+    [90, "xc"],
+    [50, "l"],
+    [40, "xl"],
+    [10, "x"],
+    [9, "ix"],
+    [5, "v"],
+    [4, "iv"],
+    [1, "i"],
+  ];
+
+  let remaining = value;
+  let result = "";
+
+  for (const [amount, symbol] of numerals) {
+    while (remaining >= amount) {
+      result += symbol;
+      remaining -= amount;
+    }
+  }
+
+  return result;
+}
+
 export function MatchingHeadingsQuestion({
   title,
   instruction,
@@ -39,9 +73,9 @@ export function MatchingHeadingsQuestion({
       <div className={styles.headingList}>
         <p className={styles.headingListTitle}>List of Headings</p>
 
-        {headings.map((heading) => (
+        {headings.map((heading, index) => (
           <p key={heading.value} className={styles.headingOptionLine}>
-            <b>{heading.value}</b> {heading.label}
+            <b>{toRomanNumeral(index + 1)}</b> {heading.label}
           </p>
         ))}
       </div>
@@ -62,9 +96,9 @@ export function MatchingHeadingsQuestion({
               onChange={(event) => onAnswerChange(item.id, event.target.value)}
             >
               <option value=""></option>
-              {headings.map((heading) => (
+              {headings.map((heading, index) => (
                 <option key={heading.value} value={heading.value}>
-                  {heading.value}
+                  {toRomanNumeral(index + 1)}
                 </option>
               ))}
             </select>

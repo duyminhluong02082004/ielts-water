@@ -58,6 +58,12 @@ export type LexiconOccurrence = {
   passageNumber: number;
   paragraphId: string;
   sentenceId?: string;
+  // Optional verbatim passage surface used to locate this occurrence when
+  // the canonical lexicon term (LexiconEntry.text) differs from the exact
+  // passage wording at this location (e.g. a different word order, or an
+  // inserted word). Undefined means the term itself is the surface to
+  // search for. Never changes what the learner is taught — only where a
+  // consumer should look for it in the paragraph text.
   quote?: string;
 };
 

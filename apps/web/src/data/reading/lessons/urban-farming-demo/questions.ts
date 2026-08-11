@@ -212,7 +212,9 @@ export const urbanFarmingQuestionGroups: ReadingQuestionGroup[] = [
     title: "Questions 7–10",
     questionType: "SENTENCE_COMPLETION",
     rendererType: "TEXT_INPUT",
-    instruction: "Complete the sentences using words from the passage.",
+    instruction:
+      "Complete the sentences below. Choose NO MORE THAN ONE WORD from the passage for each answer.",
+    answerLimit: { maxWords: 1 },
     questionIds: [7, 8, 9, 10],
     targetId: "urban-q7-10",
     shouldHighlightSingleQuestion: true,
@@ -223,7 +225,9 @@ export const urbanFarmingQuestionGroups: ReadingQuestionGroup[] = [
     title: "Questions 11–13",
     questionType: "SHORT_ANSWER",
     rendererType: "TEXT_INPUT",
-    instruction: "Answer the questions using words from the passage.",
+    instruction:
+      "Answer the questions below. Choose NO MORE THAN THREE WORDS from the passage for each answer.",
+    answerLimit: { maxWords: 3 },
     questionIds: [11, 12, 13],
     targetId: "urban-q11-13",
     shouldHighlightSingleQuestion: true,

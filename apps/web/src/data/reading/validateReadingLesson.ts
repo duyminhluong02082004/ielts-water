@@ -332,6 +332,29 @@ if (
     if (group.questionType === "TABLE_COMPLETION" && !group.table) {
       errors.push(`Group ${group.id} is TABLE_COMPLETION but has no table.`);
     }
+
+    // Automatic validation for the structured word-limit metadata (see
+    // ReadingAnswerLimit's doc comment): every correctAnswer this group's
+    // questions actually store must fit the word count the group's own
+    // answerLimit declares, so an author changing an answer can't silently
+    // drift out of sync with the instruction shown to learners.
+    if (group.answerLimit) {
+      const { maxWords } = group.answerLimit;
+
+      group.questionIds.forEach((questionId) => {
+        const question = lesson.questions.find((q) => q.id === questionId);
+
+        if (!question || !question.correctAnswer.trim()) return;
+
+        const wordCount = question.correctAnswer.trim().split(/\s+/).length;
+
+        if (wordCount > maxWords) {
+          errors.push(
+            `Group ${group.id}'s answerLimit allows at most ${maxWords} word(s), but question ${question.questionNumber}'s correctAnswer "${question.correctAnswer}" has ${wordCount}.`,
+          );
+        }
+      });
+    }
   });
 
   return {
