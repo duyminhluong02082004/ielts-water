@@ -27,7 +27,6 @@ import {
   getParagraphGistHintId,
   getPointsRemaining,
   getSentenceHelpHintId,
-  getSentenceHelpReadiness,
   getTeacherLexiconHintId,
   getTeacherLexiconStaticCandidates,
   hasRevealedHint,
@@ -37,6 +36,7 @@ import {
   TEACHER_LEXICON_HINT_COST,
   type TeacherLexiconHint,
 } from "../../lib/reading-exam/practiceAssistEconomy";
+import { getSentenceHelpReadiness } from "../../lib/reading/sentenceHelpReadiness";
 import { getScopeParamFromScopeConfig } from "../../lib/reading-exam/readingExamUrl";
 import {
   addAnnotationWithOverlapResolution,
@@ -102,6 +102,7 @@ import {
   getReadingBandEstimate,
   getReadingReviewSummary,
 } from "../../lib/reading-exam/scoring";
+import { resolveSentenceBreakdownTarget } from "../../lib/reading/sentenceBreakdownIntegrity";
 import { areReadingAnswersEquivalent } from "../../lib/reading/answerScoring";
 // type QuestionNavigatorItem = {
 //   id: number;
@@ -994,8 +995,9 @@ const activeStudyAssistSentenceBreakdowns = useMemo(() => {
 // ready just because the scoped subset happens to pass. See
 // getSentenceHelpReadiness's doc comment for the exact per-paragraph
 // checks; this is a coverage-completeness gate, separate from and
-// complementary to the per-sentence match-safety check already inside
-// PassagePanel's getRangesForParagraph.
+// complementary to PassagePanel's own render-time character-offset lookup
+// (computeSentenceRows), which locates already-resolved sentence text
+// rather than deciding sentence identity itself.
 const fullLessonStudyData = useMemo(() => getReadingStudyData(lesson), [lesson]);
 
 const sentenceHelpReadiness = useMemo(
@@ -1010,9 +1012,10 @@ const sentenceHelpReadiness = useMemo(
 
 // Practice Assist Credits: Sentence Help hints, Practice pre-submit only.
 // Gated on sentenceHelpReadiness.isReady — an incompletely-covered lesson
-// (Urban Noise: 9/21) shows zero Sentence Help anywhere, not even its
-// individually-safe entries, so coverage gaps can never leak which
-// sentences matter. Content selection per sentence: if a risky
+// shows zero Sentence Help anywhere, not even its individually-safe
+// entries, so coverage gaps can never leak which sentences matter (see
+// getSentenceHelpReadiness's own doc comment for the all-or-nothing
+// policy this enforces). Content selection per sentence: if a risky
 // answer-recall question is mapped to it (in the current scope), use
 // practiceHelpEn/Vi — and if that safe content isn't authored, suppress
 // the hint entirely rather than falling back to simpleEnglish/vietnamese
@@ -1026,6 +1029,10 @@ const activeSentenceHelpHints = useMemo((): SentenceHelpHint[] | undefined => {
   ) {
     return undefined;
   }
+
+  const paragraphTextById = new Map(
+    lesson.paragraphs.map((paragraph) => [paragraph.id, paragraph.text]),
+  );
 
   return activeStudyAssistSentenceBreakdowns.reduce<SentenceHelpHint[]>(
     (hints, breakdown) => {
@@ -1049,13 +1056,35 @@ const activeSentenceHelpHints = useMemo((): SentenceHelpHint[] | undefined => {
         contentVi = breakdown.vietnamese;
       }
 
+      // PassagePanel must search for the CANONICALLY RESOLVED real
+      // sentence text, never the raw authored breakdown.original — the
+      // two can differ in case/whitespace even when sentenceHelpReadiness
+      // already treats them as the same real sentence (its identity check
+      // is case-insensitive and whitespace-collapsed). Resolving here
+      // means PassagePanel only ever has to locate already-known-correct
+      // passage text, never re-decide sentence identity itself. Should
+      // always resolve given the lesson-wide readiness gate above; skip
+      // (fail closed) rather than guess if it somehow doesn't.
+      const paragraphText = paragraphTextById.get(breakdown.paragraphId);
+
+      const resolution = paragraphText
+        ? resolveSentenceBreakdownTarget({
+            paragraphText,
+            breakdownOriginal: breakdown.original,
+          })
+        : null;
+
+      if (!resolution || resolution.status !== "matched") {
+        return hints;
+      }
+
       const hintId = getSentenceHelpHintId(breakdown.id);
       const isRevealed = hasRevealedHint(assistUsage, hintId);
 
       hints.push({
         id: hintId,
         paragraphId: breakdown.paragraphId,
-        text: breakdown.original,
+        text: resolution.sentenceText,
         contentEn,
         contentVi,
         cost: SENTENCE_HELP_COST,
@@ -1084,6 +1113,7 @@ const activeSentenceHelpHints = useMemo((): SentenceHelpHint[] | undefined => {
   activeStudyAssistSentenceBreakdowns,
   activeQuestions,
   expandedSentenceHelpIds,
+  lesson.paragraphs,
 ]);
 
 function handleSelectSentenceHelp(hintId: string) {
