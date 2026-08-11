@@ -64,7 +64,7 @@ export const urbanNoiseLexicon: LexiconEntry[] = [
         vi: "Việc phơi nhiễm tiếng ồn lớn kéo dài có thể gây tổn hại thính giác theo thời gian.",
       },
     ],
-    occurrences: [{ passageNumber: 1, paragraphId: "noise-p1" }],
+    occurrences: [{ passageNumber: 1, paragraphId: "noise-p2" }],
     source: "PASSAGE_TEXT",
     learningPriority: "essential",
     transferValue: "high",
@@ -159,7 +159,9 @@ export const urbanNoiseLexicon: LexiconEntry[] = [
         vi: "Cả tập thể dục và căng thẳng đều có thể gây ra nhịp tim tăng cao.",
       },
     ],
-    occurrences: [{ passageNumber: 1, paragraphId: "noise-p2" }],
+    occurrences: [
+      { passageNumber: 1, paragraphId: "noise-p2", quote: "heart rate" },
+    ],
     source: "PASSAGE_TEXT",
     learningPriority: "core",
     transferValue: "medium",
@@ -248,7 +250,13 @@ export const urbanNoiseLexicon: LexiconEntry[] = [
         vi: "Ánh sáng mạnh vào ban đêm có thể làm gián đoạn giấc ngủ.",
       },
     ],
-    occurrences: [{ passageNumber: 1, paragraphId: "noise-p2" }],
+    occurrences: [
+      {
+        passageNumber: 1,
+        paragraphId: "noise-p2",
+        quote: "disturb the natural rhythm of sleep",
+      },
+    ],
     source: "PASSAGE_TEXT",
     learningPriority: "core",
     transferValue: "high",
@@ -361,7 +369,20 @@ export const urbanNoiseLexicon: LexiconEntry[] = [
         vi: "Sự quen dần giải thích tại sao con người ngừng để ý tiếng đồng hồ tích tắc sau một thời gian.",
       },
     ],
-    occurrences: [{ passageNumber: 1, paragraphId: "noise-p4" }],
+    occurrences: [
+      {
+        passageNumber: 1,
+        paragraphId: "noise-p4",
+        // "habituation" occurs twice in noise-p4 ("...known as habituation,
+        // is real..." and "...before habituation set in."). This anchor
+        // begins exactly at the word itself (so the future point marker
+        // sits immediately beside it, not before "known" or well past
+        // "real") and extends only to the following comma — the shortest
+        // substring that uniquely resolves to the first, concept-defining
+        // occurrence rather than the second, later reference.
+        quote: "habituation,",
+      },
+    ],
     source: "PASSAGE_TEXT",
     learningPriority: "essential",
     transferValue: "high",
@@ -410,7 +431,13 @@ export const urbanNoiseLexicon: LexiconEntry[] = [
         vi: "Nghiên cứu cho thấy sự thích nghi của chúng ta với tiếng ồn thành phố chỉ là một phần.",
       },
     ],
-    occurrences: [{ passageNumber: 1, paragraphId: "noise-p4" }],
+    occurrences: [
+      {
+        passageNumber: 1,
+        paragraphId: "noise-p4",
+        quote: "adaptation is only partial",
+      },
+    ],
     source: "PASSAGE_TEXT",
     learningPriority: "essential",
     transferValue: "high",
@@ -546,7 +573,13 @@ export const urbanNoiseLexicon: LexiconEntry[] = [
         vi: "Ô nhiễm không khí được công nhận rộng rãi là một vấn đề sức khỏe cộng đồng.",
       },
     ],
-    occurrences: [{ passageNumber: 1, paragraphId: "noise-p5" }],
+    occurrences: [
+      {
+        passageNumber: 1,
+        paragraphId: "noise-p5",
+        quote: "long-term public health",
+      },
+    ],
     source: "PASSAGE_TEXT",
     learningPriority: "essential",
     transferValue: "high",

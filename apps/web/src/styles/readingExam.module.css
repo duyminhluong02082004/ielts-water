@@ -257,55 +257,51 @@
   color: #a7f3d0 !important;
 }
 
-/* Practice Assist Credits: Sentence Help marker (icon-only boundary point —
-   no full-span background/underline, see Phase 3 Assist Mode redesign),
-   fallback row, strip */
-.sentenceHintMarker {
-  appearance: none;
-  font: inherit;
-  display: inline-flex;
-  align-items: center;
-  margin: 0 2px;
-  border: 1px solid #fbbf24;
-  border-radius: 999px;
-  background: #fffbeb;
-  color: #92400e;
-  padding: 1px 7px;
-  font-size: 10px;
-  font-weight: 900;
-  line-height: 1.6;
-  cursor: pointer;
-  vertical-align: middle;
+/* Guided Reading (Assist Mode on + reliable sentence segmentation): each
+   sentence renders as its own row, with Sentence Help's trigger — a
+   compact icon only, no repeated cost number, see the toolbar Hint Cost
+   guide for pricing — at the row's start. Assist Mode off, or a paragraph
+   whose segmentation can't be verified, renders as one continuous block
+   instead (.paragraphText alone, no .paragraphTextRows) — unaffected by
+   any of this. */
+.paragraphTextRows {
+  display: block;
 }
 
-.sentenceHintMarker:hover {
-  background: #fef3c7;
-}
-
-.sentenceHintFallbackRow {
+.sentenceRow {
   display: flex;
-  flex-wrap: wrap;
+  align-items: baseline;
   gap: 8px;
-  margin: 0 0 12px;
+  margin: 0 0 8px;
 }
 
-.sentenceHintFallbackButton {
+.sentenceRow:last-child {
+  margin-bottom: 0;
+}
+
+.sentenceRowTrigger {
   appearance: none;
   font: inherit;
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
   border: 1px solid #fbbf24;
   border-radius: 999px;
   background: #fffbeb;
   color: #92400e;
-  padding: 4px 10px;
-  font-size: 11px;
-  font-weight: 900;
+  font-size: 12px;
   cursor: pointer;
 }
 
-.sentenceHintFallbackButton:hover {
+.sentenceRowTrigger:hover {
   background: #fef3c7;
+}
+
+.sentenceRowText {
+  flex: 1;
 }
 
 .sentenceHintStripList {
@@ -408,13 +404,7 @@
   color: #b45309 !important;
 }
 
-.readingExamDark .sentenceHintMarker {
-  background: rgba(217, 119, 6, 0.24);
-  border-color: rgba(251, 191, 36, 0.4);
-  color: #fde68a;
-}
-
-.readingExamDark .sentenceHintFallbackButton {
+.readingExamDark .sentenceRowTrigger {
   background: rgba(217, 119, 6, 0.24);
   border-color: rgba(251, 191, 36, 0.4);
   color: #fde68a;
@@ -449,6 +439,167 @@
 
 .readingExamDark .hintConfirmInsufficient {
   color: #fbbf24 !important;
+}
+
+/* Practice Assist Credits: Teacher Lexicon — the authored vocabulary span
+   itself is the hint affordance (no separate pill, no inserted width).
+   Batch 4.1: moved from teal to a reserved PURPLE family, deliberately
+   chosen after re-inspecting the full existing palette:
+     - learner highlights: yellow (~45°), green (~142°), sky-blue (~199°),
+       pink/rose (~330°) — all above (savedHighlightYellow/Green/Blue/Pink)
+     - learner note outline: violet (~262°, rgba(124,58,237,...) below)
+     - Sentence Help: amber (~38°). Paragraph Gist: indigo/green (buttons).
+   Purple (~271-280°) sits in the one remaining gap — far enough from
+   note-violet (262°) and learner-pink (330°) to stay visually distinct
+   from both, and nowhere near any learner highlight hue. Two states, same
+   family, different intensity:
+     - locked: subtle wash + dashed underline
+     - unlocked: visibly stronger wash + solid underline + soft ring
+   Not a <button> — a <mark> with role="button" — so native text selection
+   through/around the span keeps working (see PassagePanel's isGenuineClick
+   click-vs-drag guard); still fully keyboard operable (tabIndex, Enter/
+   Space, visible focus outline). Deliberately NOT data-annotation-ui —
+   unlike the old point marker this span carries real passage text, so it
+   must stay part of the plain-text walk SelectionToolbar uses for
+   selection offsets. Shares .hintConfirmPrompt / .hintConfirmButton /
+   .hintCancelButton / .hintConfirmInsufficient above for its Unlock/Cancel
+   prompt — one consistent purchase affordance across all three hint
+   types, not a separate economy UI. */
+.teacherLexiconTerm {
+  border-radius: 4px;
+  padding: 0 1px;
+  cursor: pointer;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.teacherLexiconTerm:focus-visible {
+  outline: 2px solid #7e22ce;
+  outline-offset: 2px;
+}
+
+.teacherLexiconTermLocked {
+  background: rgba(168, 85, 247, 0.14) !important;
+  color: inherit !important;
+  border-bottom: 1px dashed rgba(126, 34, 206, 0.55);
+}
+
+.teacherLexiconTermUnlocked {
+  background: rgba(168, 85, 247, 0.32) !important;
+  color: inherit !important;
+  border-bottom: 2px solid rgba(107, 33, 168, 0.9);
+  box-shadow: 0 0 0 1px rgba(168, 85, 247, 0.22);
+}
+
+/* Fallback: reserved for a genuine Teacher-Lexicon-vs-Teacher-Lexicon
+   authoring collision (two entries whose anchor spans overlap each
+   other — e.g. "reconnect residents with nature" / "residents"). A
+   learner highlight/note overlap no longer triggers this at all (see
+   computeLexiconDecorations / computeAnnotationDecorations in
+   PassagePanel.tsx — the two pools are independent). Same locked/unlocked
+   coloring as the inline span, no repeated cost number. */
+.teacherLexiconFallbackRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.teacherLexiconFallbackButton {
+  appearance: none;
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  border: none;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.teacherLexiconStripList {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.teacherLexiconStrip {
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid #d8b4fe;
+  background: #faf5ff;
+}
+
+.teacherLexiconStripTerm {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 950;
+  color: #581c87;
+}
+
+.teacherLexiconStripLabel {
+  margin: 6px 0 2px;
+  font-size: 11px;
+  font-weight: 950;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #7e22ce;
+}
+
+.teacherLexiconStripLabel:first-of-type {
+  margin-top: 0;
+}
+
+.teacherLexiconStripEn,
+.teacherLexiconStripVi {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #6b21a8;
+}
+
+.readingExamDark .teacherLexiconTerm:focus-visible {
+  outline-color: #d8b4fe;
+}
+
+.readingExamDark .teacherLexiconTermLocked {
+  background: rgba(192, 132, 252, 0.18) !important;
+  border-bottom-color: rgba(216, 180, 254, 0.55);
+}
+
+.readingExamDark .teacherLexiconTermUnlocked {
+  background: rgba(192, 132, 252, 0.36) !important;
+  border-bottom-color: rgba(233, 213, 255, 0.92);
+  box-shadow: 0 0 0 1px rgba(192, 132, 252, 0.28);
+}
+
+.readingExamDark .teacherLexiconFallbackButton.teacherLexiconTermLocked {
+  background: rgba(192, 132, 252, 0.22) !important;
+  color: #f3e8ff !important;
+}
+
+.readingExamDark .teacherLexiconFallbackButton.teacherLexiconTermUnlocked {
+  background: rgba(192, 132, 252, 0.38) !important;
+  color: #faf5ff !important;
+}
+
+.readingExamDark .teacherLexiconStrip {
+  background: rgba(168, 85, 247, 0.14);
+  border-color: rgba(192, 132, 252, 0.3);
+}
+
+.readingExamDark .teacherLexiconStripTerm {
+  color: #faf5ff;
+}
+
+.readingExamDark .teacherLexiconStripLabel {
+  color: #d8b4fe;
+}
+
+.readingExamDark .teacherLexiconStripEn,
+.readingExamDark .teacherLexiconStripVi {
+  color: #e9d5ff;
 }
 
 .questionGroup {
@@ -3596,6 +3747,67 @@ input:disabled {
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+/* Practice pre-submit only: explains the PRICE SYSTEM (does not replace
+   the remaining-credits display in practiceAssistPoints). Sits in the
+   examUtilityBar's own space-between gap, between the "Exam tools" label
+   and the Dark/A-/A+/rail action group — no absolute positioning, so it
+   naturally reflows with everything else. Two renders exist simultaneously
+   (.hintCostGuideCompact hidden by default); a narrow-viewport media query
+   swaps which one is visible rather than doing it in JS. */
+.hintCostGuide {
+  display: flex;
+  align-items: center;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.hintCostGuideFull {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hintCostGuideFullLabel {
+  color: #0e7490;
+  font-weight: 950;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 10px;
+}
+
+.hintCostGuideItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hintCostGuideCompact {
+  display: none;
+}
+
+@media (max-width: 520px) {
+  .hintCostGuideFull {
+    display: none;
+  }
+
+  .hintCostGuideCompact {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: default;
+  }
+}
+
+.readingExamDark .hintCostGuide {
+  color: #94a3b8;
+}
+
+.readingExamDark .hintCostGuideFullLabel {
+  color: #67e8f9;
 }
 
 .iconToolButton {

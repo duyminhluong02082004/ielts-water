@@ -28,10 +28,14 @@ import {
   getPointsRemaining,
   getSentenceHelpHintId,
   getSentenceHelpReadiness,
+  getTeacherLexiconHintId,
+  getTeacherLexiconStaticCandidates,
   hasRevealedHint,
   PARAGRAPH_GIST_COST,
   SENTENCE_HELP_COST,
   spendPoints,
+  TEACHER_LEXICON_HINT_COST,
+  type TeacherLexiconHint,
 } from "../../lib/reading-exam/practiceAssistEconomy";
 import { getScopeParamFromScopeConfig } from "../../lib/reading-exam/readingExamUrl";
 import {
@@ -456,6 +460,14 @@ const [expandedSentenceHelpIds, setExpandedSentenceHelpIds] = useState<
   Set<string>
 >(() => new Set());
 
+// Same local-only pattern again, for Teacher Lexicon. The setter isn't
+// wired to any interaction yet (Batch 4 adds the marker click handler
+// that toggles it) — kept as real state now, not a hardcoded false, so
+// the hint model below doesn't need retrofitting once that handler exists.
+const [expandedTeacherLexiconIds, setExpandedTeacherLexiconIds] = useState<
+  Set<string>
+>(() => new Set());
+
 // Practice Assist Credits (Assist Mode redesign): pure visibility toggle,
 // never charged and never touches assistUsage. Off by default so Practice
 // always opens on a completely clean passage. Local-only, reset (like
@@ -547,6 +559,7 @@ useEffect(() => {
   );
   setExpandedGistIds(new Set());
   setExpandedSentenceHelpIds(new Set());
+  setExpandedTeacherLexiconIds(new Set());
   setIsAssistModeActive(false);
   setPendingHintId(null);
 
@@ -1121,6 +1134,156 @@ function handleConfirmSentenceHelp(hintId: string) {
   setPendingHintId(null);
 }
 
+// Practice Assist Credits: Teacher Lexicon hints, Practice pre-submit only.
+// Unlike Sentence Help/Paragraph Gist, there is deliberately NO
+// answer/evidence safety filtering here — see the Phase 4 semantic reset:
+// a Teacher Lexicon hint may reveal, contain, or paraphrase an answer,
+// because the learner explicitly chose to unlock it and spent a credit.
+// Eligibility is therefore a purely static, full-lesson data/location
+// computation. Deliberately sourced from fullLessonStudyData.lexicon (the
+// complete, unfiltered per-lesson lexicon — same source Sentence Help's
+// readiness check already uses), NOT resolvedStudyAssist.visibleLexiconEntries
+// — that Study-scope resolver exists for a different purpose (Study Mode's
+// passage/question-relatedness scoping) and would silently narrow which
+// entries are even considered, which is exactly the answer-adjacent
+// filtering this feature must not inherit.
+const teacherLexiconStaticEligibility = useMemo(
+  () =>
+    getTeacherLexiconStaticCandidates({
+      lexiconEntries: fullLessonStudyData.lexicon,
+      paragraphs: lesson.paragraphs,
+    }),
+  [fullLessonStudyData, lesson.paragraphs],
+);
+
+// UI relevance only, not answer protection: don't offer a hint for a
+// paragraph that isn't actually being rendered right now. Filters against
+// activePassageParagraphs's own ids — the exact array already passed to
+// <PassagePanel paragraphs={activePassageParagraphs} .../> below — rather
+// than reasoning separately about passage-number cardinality
+// (hasMultiplePassagesInScope only describes whether the SCOPE spans
+// multiple passages; a multi-passage lesson with a scope narrowed to one
+// passage has hasMultiplePassagesInScope === false but must still exclude
+// every other passage's candidates, since teacherLexiconStaticEligibility
+// is sourced from the full, unscoped lesson). Paragraph-id membership is
+// correct regardless of scope shape, with no question-id involvement.
+const activePassageParagraphIds = useMemo(
+  () => new Set(activePassageParagraphs.map((paragraph) => paragraph.id)),
+  [activePassageParagraphs],
+);
+
+const activePassageTeacherLexiconCandidates = useMemo(
+  () =>
+    teacherLexiconStaticEligibility.candidates.filter((candidate) =>
+      activePassageParagraphIds.has(candidate.paragraphId),
+    ),
+  [teacherLexiconStaticEligibility, activePassageParagraphIds],
+);
+
+// Practice Assist Credits: entryId -> full LexiconEntry, for resolving the
+// minimal Practice payload below. Built once from the same full-lesson
+// source teacherLexiconStaticEligibility uses, not a Study-scoped list.
+const teacherLexiconEntryById = useMemo(
+  () => new Map(fullLessonStudyData.lexicon.map((entry) => [entry.id, entry])),
+  [fullLessonStudyData],
+);
+
+// Practice Assist Credits: Teacher Lexicon hint model. Resolves ONLY
+// text/simpleMeaningEn/meaningVi from the full lexicon entry — every
+// Study-only field (collocations, synonyms, exampleBank, usageNote,
+// source, level, priority, isAnswerCritical, etc.) is left behind here and
+// never reaches PassagePanel. A candidate whose entry can't be resolved
+// (should never happen — getTeacherLexiconStaticCandidates only produces a
+// candidate for an entry it already validated) is skipped rather than
+// crashing the passage.
+const activeTeacherLexiconHints = useMemo((): TeacherLexiconHint[] | undefined => {
+  if (attemptMode !== "PRACTICE" || submitted || !assistUsage) {
+    return undefined;
+  }
+
+  return activePassageTeacherLexiconCandidates.flatMap((candidate) => {
+    const entry = teacherLexiconEntryById.get(candidate.entryId);
+
+    if (!entry) return [];
+
+    const hintId = getTeacherLexiconHintId(candidate.entryId);
+    const isRevealed = hasRevealedHint(assistUsage, hintId);
+
+    return [
+      {
+        id: hintId,
+        entryId: candidate.entryId,
+        paragraphId: candidate.paragraphId,
+        anchorText: candidate.anchorText,
+        spans: candidate.spans,
+        text: entry.text,
+        simpleMeaningEn: entry.simpleMeaningEn,
+        meaningVi: entry.meaningVi,
+        cost: TEACHER_LEXICON_HINT_COST,
+        isRevealed,
+        isExpanded: isRevealed && expandedTeacherLexiconIds.has(hintId),
+        canAfford: canAffordHint(assistUsage, TEACHER_LEXICON_HINT_COST),
+      },
+    ];
+  });
+}, [
+  attemptMode,
+  submitted,
+  assistUsage,
+  activePassageTeacherLexiconCandidates,
+  teacherLexiconEntryById,
+  expandedTeacherLexiconIds,
+]);
+
+// Practice Assist Credits: selecting a marker never charges by itself —
+// same shared pendingHintId pattern as Gist/Sentence Help above.
+function handleSelectTeacherLexiconHint(hintId: string) {
+  const hint = activeTeacherLexiconHints?.find(
+    (candidate) => candidate.id === hintId,
+  );
+
+  if (!hint) return;
+
+  if (hint.isRevealed) {
+    setPendingHintId(null);
+    setExpandedTeacherLexiconIds((previous) => {
+      const next = new Set(previous);
+
+      if (next.has(hintId)) {
+        next.delete(hintId);
+      } else {
+        next.add(hintId);
+      }
+
+      return next;
+    });
+
+    return;
+  }
+
+  setPendingHintId((previous) => (previous === hintId ? null : hintId));
+}
+
+function handleConfirmTeacherLexiconHint(hintId: string) {
+  setAssistUsage((previous) => {
+    if (!previous || !canAffordHint(previous, TEACHER_LEXICON_HINT_COST)) {
+      return previous;
+    }
+
+    return spendPoints(previous, hintId, TEACHER_LEXICON_HINT_COST);
+  });
+
+  setExpandedTeacherLexiconIds((previous) => {
+    if (previous.has(hintId)) return previous;
+
+    const next = new Set(previous);
+    next.add(hintId);
+    return next;
+  });
+
+  setPendingHintId(null);
+}
+
 function handleCancelPendingHint() {
   setPendingHintId(null);
 }
@@ -1134,13 +1297,15 @@ function handleToggleAssistMode() {
 // from data already computed for other purposes, not a lesson-ID check.
 const hasAnyHintLocations =
   (activeParagraphGistHints?.length ?? 0) > 0 ||
-  (activeSentenceHelpHints?.length ?? 0) > 0;
+  (activeSentenceHelpHints?.length ?? 0) > 0 ||
+  (activeTeacherLexiconHints?.length ?? 0) > 0;
 
 // Compact rail count shown while Assist Mode is off (or at 0 credits) —
 // the intentional substitute for passage-visible feedback in that state.
 const unlockedHintCount =
   (activeParagraphGistHints?.filter((hint) => hint.isRevealed).length ?? 0) +
-  (activeSentenceHelpHints?.filter((hint) => hint.isRevealed).length ?? 0);
+  (activeSentenceHelpHints?.filter((hint) => hint.isRevealed).length ?? 0) +
+  (activeTeacherLexiconHints?.filter((hint) => hint.isRevealed).length ?? 0);
 
 function hasDraftProgress() {
   const hasAnswers = Object.values(answers).some(
@@ -1149,7 +1314,11 @@ function hasDraftProgress() {
 
   const hasAnnotations = annotations.length > 0;
 
-  return hasAnswers || hasAnnotations;
+  // Using a hint is attempt progress too — spending credits before
+  // answering anything is still real progress a Reset would discard.
+  const hasUsedAssist = (assistUsage?.revealedHintIds.length ?? 0) > 0;
+
+  return hasAnswers || hasAnnotations || hasUsedAssist;
 }
 
 const saveCurrentDraftNow = useCallback(() => {
@@ -1305,6 +1474,7 @@ function handleContinueDraft() {
 
   setExpandedGistIds(new Set());
   setExpandedSentenceHelpIds(new Set());
+  setExpandedTeacherLexiconIds(new Set());
   setIsAssistModeActive(false);
   setPendingHintId(null);
 
@@ -1384,6 +1554,7 @@ function handleStartFreshFromDraft() {
   );
   setExpandedGistIds(new Set());
   setExpandedSentenceHelpIds(new Set());
+  setExpandedTeacherLexiconIds(new Set());
   setIsAssistModeActive(false);
   setPendingHintId(null);
   setTimerTick(Date.now());
@@ -1485,6 +1656,15 @@ function createSubmittedAttempt(): LearningAttempt {
     ...(bandEstimate !== undefined ? { bandEstimate } : {}),
     responses,
     annotations,
+    // Practice Assist Credits history (Batch 5): the raw, final in-memory
+    // assistUsage for THIS attempt, captured now, synchronously, before the
+    // draft is cleared below in handleSubmit — never re-derived from the
+    // (about-to-be-deleted) saved draft. Only for Practice: assistUsage is
+    // already null for every other mode (see its useState initializer),
+    // and the attemptMode check here keeps that explicit rather than
+    // relying on that incidentally. No transformation — the same
+    // {budget, pointsSpent, revealedHintIds} shape a live draft carries.
+    ...(attemptMode === "PRACTICE" && assistUsage ? { assistUsage } : {}),
   };
 }
 
@@ -1718,6 +1898,28 @@ function handleReset() {
   setAnnotationToolbarPosition(null);
   setEditingAnnotationId(null);
   setEditingNoteValue("");
+
+  // Reset / Start Over begins a genuinely fresh Practice attempt, so every
+  // attempt-scoped Assist Credits entitlement must go back to zero too —
+  // regardless of whether any question was ever answered (using a hint is
+  // itself attempt progress). Same reset shape already used for a route
+  // change and for "start fresh from draft" below, so reload/resume
+  // (which restores pendingDraft.assistUsage instead) is unaffected.
+  setAssistUsage(
+    attemptMode === "PRACTICE"
+      ? createInitialAssistUsage(
+          computeAssistBudget({
+            scopeConfig,
+            questionCount: activeQuestions.length,
+          }),
+        )
+      : null,
+  );
+  setExpandedGistIds(new Set());
+  setExpandedSentenceHelpIds(new Set());
+  setExpandedTeacherLexiconIds(new Set());
+  setIsAssistModeActive(false);
+  setPendingHintId(null);
 
   attemptStartedAtRef.current = new Date().toISOString();
   setTimerTick(Date.now());
@@ -2223,6 +2425,29 @@ const layoutStyle = {
           {submitted ? "Review tools" : "Exam tools"}
         </div>
 
+        {attemptMode === "PRACTICE" && !submitted && assistUsage ? (
+          <div
+            className={styles.hintCostGuide}
+            title={`Hint costs — Paragraph Gist ${PARAGRAPH_GIST_COST}, Vocabulary ${TEACHER_LEXICON_HINT_COST}, Sentence Help ${SENTENCE_HELP_COST} credit(s)`}
+          >
+            <span className={styles.hintCostGuideFull}>
+              <span className={styles.hintCostGuideFullLabel}>
+                Hint costs
+              </span>
+              <span className={styles.hintCostGuideItem}>
+                💡 Gist {PARAGRAPH_GIST_COST}
+              </span>
+              <span className={styles.hintCostGuideItem}>
+                Aa Vocabulary {TEACHER_LEXICON_HINT_COST}
+              </span>
+              <span className={styles.hintCostGuideItem}>
+                💬 Sentence {SENTENCE_HELP_COST}
+              </span>
+            </span>
+            <span className={styles.hintCostGuideCompact}>Hint costs ⓘ</span>
+          </div>
+        ) : null}
+
         <div className={styles.examUtilityActions}>
           <button
             type="button"
@@ -2381,6 +2606,9 @@ const layoutStyle = {
   sentenceHelpHints={activeSentenceHelpHints}
   onSelectSentenceHelp={handleSelectSentenceHelp}
   onConfirmSentenceHelp={handleConfirmSentenceHelp}
+  teacherLexiconHints={activeTeacherLexiconHints}
+  onSelectTeacherLexiconHint={handleSelectTeacherLexiconHint}
+  onConfirmTeacherLexiconHint={handleConfirmTeacherLexiconHint}
   onCancelPendingHint={handleCancelPendingHint}
 />
 
