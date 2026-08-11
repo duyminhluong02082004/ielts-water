@@ -13,6 +13,10 @@ import type {
   SentenceBreakdownV2,
 } from "../../types/readingStudy.types";
 
+import {
+  resolveSentenceBreakdownTarget,
+  splitParagraphSentences,
+} from "../../lib/reading/sentenceBreakdownIntegrity";
 import { resolveReadingScopeFromSearchParams } from "../../lib/reading-exam/readingScopeConfig";
 import {
   createReadingExamUrl,
@@ -830,17 +834,6 @@ function renderPassageTextWithHotspotsAndNotes({
   return nodes;
 }
 
-function splitParagraphSentences(text: string) {
-  return text
-    .split(/(?<=[.!?])\s+/)
-    .map((sentence) => sentence.trim())
-    .filter(Boolean);
-}
-
-function normalizeSentenceForMatch(text: string) {
-  return text.replace(/\s+/g, " ").trim();
-}
-
 // --- Manual Selection: DOM selection -> passage-text offsets -----------
 
 /** Walks up from a selection endpoint to the paragraph container it lives
@@ -1113,12 +1106,33 @@ function createSentenceChoices({
 }): SentenceChoice[] {
   const sentences = splitParagraphSentences(paragraphText);
 
+  // Resolve every breakdown through the shared canonical resolver before
+  // attaching anything — never substring matching, never fuzzy. A
+  // breakdown whose original matches more than one real sentence
+  // (ambiguous) attaches to none of them, same as an unmatched one. A
+  // sentence hit by more than one breakdown (a duplicate target) ALSO
+  // attaches none — picking one of two conflicting records, even
+  // deterministically, would let authoring order decide what the learner
+  // sees. The real sentence still gets a SentenceChoice (breakdown:
+  // undefined, "Breakdown not ready yet") until the conflict is fixed.
+  const matchesBySentenceIndex = new Map<number, SentenceBreakdownV2[]>();
+
+  for (const breakdown of breakdowns) {
+    const resolution = resolveSentenceBreakdownTarget({
+      paragraphText,
+      breakdownOriginal: breakdown.original,
+    });
+
+    if (resolution.status !== "matched") continue;
+
+    const matches = matchesBySentenceIndex.get(resolution.sentenceIndex) ?? [];
+    matches.push(breakdown);
+    matchesBySentenceIndex.set(resolution.sentenceIndex, matches);
+  }
+
   return sentences.map((sentence, index) => {
-    const matchedBreakdown = breakdowns.find(
-      (breakdown) =>
-        normalizeSentenceForMatch(breakdown.original) ===
-        normalizeSentenceForMatch(sentence),
-    );
+    const matches = matchesBySentenceIndex.get(index);
+    const matchedBreakdown = matches?.length === 1 ? matches[0] : undefined;
 
     const roleLabel = inferSentenceRoleLabel({
       isFirstInParagraph: index === 0,

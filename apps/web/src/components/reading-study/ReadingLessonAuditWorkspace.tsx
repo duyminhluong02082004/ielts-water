@@ -163,6 +163,15 @@ function getIssuesForPassage({
   });
 
   return issues.filter((issue) => {
+    // Lesson-scoped issues (e.g. sentence breakdown coverage) are true of
+    // every passage in the lesson, not any one of them — without this they
+    // silently vanished from every passage-filtered view and never
+    // affected a passage tile's severity icon, even though the top-level
+    // "all issues" summary already counted them correctly.
+    if (issue.locationType === "lesson") {
+      return true;
+    }
+
     if (
       issue.locationType === "passage" &&
       issue.locationLabel === `Passage ${passageNumber}`

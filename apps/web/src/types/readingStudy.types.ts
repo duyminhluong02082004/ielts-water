@@ -173,9 +173,10 @@ export type PassageMapItemV2 = {
 
   // Practice Assist Credits (Sentence Help readiness gate). Ground-truth
   // count of sentences this paragraph is expected to have breakdowns for —
-  // see getSentenceHelpReadiness in practiceAssistEconomy.ts. Optional: a
-  // paragraph that never declares this is simply never readiness-checked
-  // (treated as not ready), which is correct for Kakapo/full-test demo.
+  // see getSentenceHelpReadiness in lib/reading/sentenceHelpReadiness.ts.
+  // Optional: a paragraph that never declares this is simply never
+  // readiness-checked (treated as not ready), which is correct for
+  // Kakapo/full-test demo.
   totalSentenceCount?: number;
 
   spoilerLevel: SpoilerLevel;
