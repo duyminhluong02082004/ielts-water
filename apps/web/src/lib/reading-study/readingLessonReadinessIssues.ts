@@ -2,6 +2,7 @@ import type {
   LessonReadinessArea,
   ReadingLessonReadiness,
 } from "./readingLessonReadiness";
+import type { AnswerLimitDiagnosticCode } from "../reading/answerLimitIntegrity";
 
 export type ReadingLessonReadinessIssueSeverity =
   | "blocker"
@@ -12,7 +13,8 @@ export type ReadingLessonReadinessIssueLocationType =
   | "lesson"
   | "passage"
   | "question"
-  | "lexiconEntry";
+  | "lexiconEntry"
+  | "questionGroup";
 
 export type ReadingLessonReadinessIssue = {
   id: string;
@@ -77,6 +79,30 @@ function getPassageLocationLabel(passageNumber: number) {
 
 function getLexiconLocationLabel(entryId: string) {
   return `Vocab · ${entryId}`;
+}
+
+function getQuestionGroupLocationLabel(groupId: string) {
+  return `Group ${groupId}`;
+}
+
+// Title/fixLabel text per AnswerLimitDiagnostic code — the only per-code
+// mapping this file owns; WHETHER a diagnostic exists, and what its
+// description/groupId/questionId are, comes straight from the shared
+// engine's own AnswerLimitDiagnostic, never recomputed here.
+function getAnswerLimitIssueTitle(code: AnswerLimitDiagnosticCode) {
+  if (code === "REQUIRED_LIMIT_MISSING") return "Answer limit required";
+  if (code === "INVALID_LIMIT_CONFIG") return "Answer limit configuration invalid";
+  if (code === "ANSWER_EXCEEDS_WORD_ALLOWANCE") return "Answer exceeds word limit";
+  if (code === "ANSWER_EXCEEDS_NUMBER_ALLOWANCE") return "Answer exceeds number limit";
+
+  return "Answer must be number-only";
+}
+
+function getAnswerLimitIssueFixLabel(code: AnswerLimitDiagnosticCode) {
+  if (code === "REQUIRED_LIMIT_MISSING") return "Set answer limit";
+  if (code === "INVALID_LIMIT_CONFIG") return "Fix answer limit";
+
+  return "Fix answer or limit";
 }
 
 function sortIssuesByAttentionPriority(
@@ -390,6 +416,50 @@ export function buildReadingLessonReadinessIssues(
       }),
     });
   }
+
+  // Answer-limit integrity — one issue per AnswerLimitDiagnostic, a direct
+  // 1:1 mapping (never fan-out, never re-derived from readiness.missing).
+  // Group-level diagnostics (a required/invalid answerLimit on the group
+  // itself) use the new "questionGroup" locationType; per-question
+  // diagnostics (an actual correctAnswer violating an otherwise-valid
+  // limit) use the existing "question" locationType, exactly like the
+  // missing-answer-key issues above.
+  readiness.answerLimitDiagnostics.forEach((diagnostic) => {
+    const isGroupLevel =
+      diagnostic.code === "REQUIRED_LIMIT_MISSING" ||
+      diagnostic.code === "INVALID_LIMIT_CONFIG";
+
+    const locationType = isGroupLevel ? "questionGroup" : "question";
+    const locationValue = isGroupLevel
+      ? diagnostic.groupId
+      : (diagnostic.questionNumber ?? diagnostic.questionId ?? diagnostic.groupId);
+    const locationLabel = isGroupLevel
+      ? getQuestionGroupLocationLabel(diagnostic.groupId)
+      : getQuestionLocationLabel(
+          diagnostic.questionNumber ?? diagnostic.questionId ?? 0,
+        );
+
+    issues.push({
+      id: createIssueId({
+        severity: "blocker",
+        area: "exam",
+        locationType,
+        locationValue,
+        problem: diagnostic.code.toLowerCase(),
+      }),
+      severity: "blocker",
+      area: "exam",
+      locationType,
+      locationLabel,
+      title: getAnswerLimitIssueTitle(diagnostic.code),
+      description: diagnostic.message,
+      suggestedDataKey: isGroupLevel
+        ? "questionGroups[].answerLimit"
+        : "questions[].correctAnswer",
+      fixLabel: getAnswerLimitIssueFixLabel(diagnostic.code),
+      anchorId: createAnchorId({ area: "exam", locationType, locationValue }),
+    });
+  });
 
   return issues.sort(sortIssuesByAttentionPriority);
 }

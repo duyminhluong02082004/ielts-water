@@ -2,6 +2,7 @@ import type {
   ReadingQuestion,
   ReadingQuestionGroup,
 } from "../../types/reading.types";
+import { formatAnswerLimitClause } from "../../lib/reading/answerLimitIntegrity";
 import styles from "../../styles/readingExam.module.css";
 import { MatchingHeadingsQuestion } from "./question-types/MatchingHeadingsQuestion";
 import { MatchingInformationQuestion } from "./question-types/MatchingInformationQuestion";
@@ -213,11 +214,15 @@ function getFallbackTakeaway(question: ReadingQuestion) {
   }
 
   function renderGroupHeader() {
+    const instructionText = group.answerLimit
+      ? `${group.instruction} ${formatAnswerLimitClause(group.answerLimit)}`
+      : group.instruction;
+
     return (
       <>
         <div className={styles.examSectionHeader}>
           <h3>{group.title}</h3>
-          <p>{group.instruction}</p>
+          <p>{instructionText}</p>
         </div>
 
         {group.answerRule && (
