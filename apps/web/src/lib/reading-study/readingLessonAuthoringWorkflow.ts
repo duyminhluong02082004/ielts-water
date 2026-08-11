@@ -4,6 +4,7 @@ import {
   type ReadingLessonReadinessAction,
 } from "./readingLessonReadiness";
 
+import type { AnswerLimitDiagnostic } from "../reading/answerLimitIntegrity";
 import type { ReadingLessonWithStudyData } from "./readingStudyResolver";
 
 export type ReadingLessonPublishLevel =
@@ -59,6 +60,32 @@ function getCurrentBestPublishLevel(
   );
 }
 
+function summarizeAnswerLimitBlockers(
+  diagnostics: AnswerLimitDiagnostic[],
+): string | null {
+  if (diagnostics.length === 0) return null;
+
+  const hasMissingOrInvalidConfig = diagnostics.some(
+    (diagnostic) =>
+      diagnostic.code === "REQUIRED_LIMIT_MISSING" ||
+      diagnostic.code === "INVALID_LIMIT_CONFIG",
+  );
+  const hasAnswerViolation = diagnostics.some(
+    (diagnostic) =>
+      diagnostic.code === "ANSWER_EXCEEDS_WORD_ALLOWANCE" ||
+      diagnostic.code === "ANSWER_EXCEEDS_NUMBER_ALLOWANCE" ||
+      diagnostic.code === "NUMBER_ONLY_CONTAINS_WORD",
+  );
+
+  if (hasMissingOrInvalidConfig && hasAnswerViolation) {
+    return "Answer limit required or violated.";
+  }
+  if (hasMissingOrInvalidConfig) {
+    return "Answer limit required.";
+  }
+  return "One or more answers violate the configured answer limit.";
+}
+
 function createPublishOptions(
   readiness: ReadingLessonReadiness,
 ): ReadingLessonPublishOption[] {
@@ -79,9 +106,26 @@ function createPublishOptions(
         "Learners can answer questions and receive scores. This requires passage text, question groups, questions, and answer keys.",
       blockedBy: readiness.examReady
         ? []
-        : [
-            "Missing passage text, question groups, questions, or answer keys.",
-          ],
+        : (() => {
+            const reasons: string[] = [];
+            if (readiness.missing.questionIdsWithoutAnswer.length > 0) {
+              reasons.push(
+                `${readiness.missing.questionIdsWithoutAnswer.length} question(s) missing an answer key.`,
+              );
+            }
+            const answerLimitReason = summarizeAnswerLimitBlockers(
+              readiness.answerLimitDiagnostics,
+            );
+            if (answerLimitReason) {
+              reasons.push(answerLimitReason);
+            }
+            if (reasons.length === 0) {
+              reasons.push(
+                "Missing passage text, question groups, questions, or answer keys.",
+              );
+            }
+            return reasons;
+          })(),
     },
     {
       level: "review",
@@ -92,6 +136,7 @@ function createPublishOptions(
       blockedBy: readiness.reviewReady
         ? []
         : [
+            ...(!readiness.examReady ? ["Core lesson is incomplete."] : []),
             ...(
               readiness.missing.questionIdsWithoutEvidence.length > 0
                 ? [

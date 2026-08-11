@@ -366,7 +366,7 @@ export function ReadingLessonReadinessPanel({
                   </span>
                 </div>
 
-                {!option.enabled && option.blockedBy[0] ? (
+                {!option.enabled && option.blockedBy.length > 0 ? (
                   <p
                     style={{
                       margin: "6px 0 0",
@@ -376,7 +376,7 @@ export function ReadingLessonReadinessPanel({
                       lineHeight: 1.45,
                     }}
                   >
-                    {option.blockedBy[0]}
+                    Blocked by: {option.blockedBy.join(" · ")}
                   </p>
                 ) : null}
               </article>

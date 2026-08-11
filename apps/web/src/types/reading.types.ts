@@ -116,22 +116,27 @@ export type AnswerRule = {
   meaning: string;
 };
 
-// Structured word-limit metadata for completion-style groups (SHORT_ANSWER,
-// SENTENCE_COMPLETION, SUMMARY_COMPLETION, etc.) — the IELTS "NO MORE THAN
-// N WORD(S)" / "N WORD(S) ONLY" convention. Deliberately just the number:
-// the actual instruction sentence stays hand-authored per group (real IELTS
-// instruction wording varies — "ONE WORD ONLY" vs "NO MORE THAN ONE WORD",
-// different lead-in verbs per completion type), so this exists purely so
-// validateReadingLesson can automatically cross-check that every stored
-// correctAnswer in the group actually fits the limit its own instruction
-// claims, and so future teacher/AI authoring has a real field to fill in
-// instead of only free-text prose.
-export type ReadingAnswerLimit = {
-  maxWords: number;
-  // The "...AND/OR A NUMBER" IELTS variant. Informational only — not
-  // currently enforced by validateReadingLesson (a number isn't a "word").
-  allowNumber?: boolean;
-};
+// Structured word/number-limit metadata for completion-style groups
+// (SHORT_ANSWER, SENTENCE_COMPLETION, SUMMARY_COMPLETION, etc.) — the IELTS
+// "NO MORE THAN N WORD(S)" / "N WORD(S) ONLY" / "...AND/OR A NUMBER" / "A
+// NUMBER" conventions. A discriminated union (not `{maxWords, allowNumber}`
+// booleans) so an impossible state — e.g. a NUMBER_ONLY constraint that also
+// carries a maxWords — is unrepresentable rather than merely undocumented.
+// The actual instruction SENTENCE stays hand-authored per group as a
+// lead-in only (real IELTS lead-in verbs vary by completion type — "Complete
+// the sentences below.", "Answer the questions below."); the fixed IELTS
+// constraint clause itself is generated FROM this structured value (see
+// lib/reading/answerLimitIntegrity.ts's formatAnswerLimitClause, added in a
+// later batch), so the two can never drift apart the way hand-typed prose
+// could. This type is also the input to that module's diagnostics engine,
+// which both validateReadingLesson and the Study Mode readiness pipeline
+// consume — see that module's doc comment for why answer-limit integrity
+// logic lives in exactly one place rather than being reimplemented per
+// consumer.
+export type ReadingAnswerLimit =
+  | { mode: "WORDS_ONLY"; maxWords: number }
+  | { mode: "WORDS_AND_OR_NUMBER"; maxWords: number; maxNumbers: number }
+  | { mode: "NUMBER_ONLY"; maxNumbers: number };
 
 export type ReadingQuestionGroup = {
   id: string;

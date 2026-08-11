@@ -9,6 +9,11 @@ import {
   type ReadingLessonWithStudyData,
 } from "./readingStudyResolver";
 
+import {
+  diagnoseLessonAnswerLimits,
+  type AnswerLimitDiagnostic,
+} from "../reading/answerLimitIntegrity";
+
 export type LessonReadinessStatus = "ready" | "partial" | "missing";
 
 export type LessonReadinessArea =
@@ -69,6 +74,15 @@ export type ReadingLessonReadiness = {
 
   items: LessonReadinessItem[];
   missing: ReadingLessonReadinessMissing;
+  // Answer-limit integrity diagnostics — the SAME AnswerLimitDiagnostic[]
+  // validateReadingLesson maps into its own `errors`, produced by the one
+  // shared engine (lib/reading/answerLimitIntegrity.ts's
+  // diagnoseLessonAnswerLimits). Stored raw, not re-derived into separate
+  // "missing"-style ID arrays, so there is exactly one representation of
+  // answer-limit validity to keep in sync — buildReadingLessonReadinessIssues
+  // maps these directly into teacher-facing issues, and examReady below
+  // treats any error-severity entry as a blocker.
+  answerLimitDiagnostics: AnswerLimitDiagnostic[];
   warnings: string[];
   nextActions: ReadingLessonReadinessAction[];};
 
@@ -406,6 +420,14 @@ export function auditReadingLessonReadiness(
     .filter((question) => !questionHasLearningMetadata(question))
     .map(getQuestionLabel);
 
+  // Answer-limit integrity — the same shared engine validateReadingLesson
+  // uses (lib/reading/answerLimitIntegrity.ts). No word/number counting,
+  // required-type membership, or config validation is reimplemented here.
+  const answerLimitDiagnostics = diagnoseLessonAnswerLimits(lesson);
+  const hasAnswerLimitBlockers = answerLimitDiagnostics.some(
+    (diagnostic) => diagnostic.severity === "error",
+  );
+
   const mapPassageNumbers = Array.from(
     new Set(studyData.passageMaps.map((item) => item.passageNumber)),
   );
@@ -455,7 +477,8 @@ export function auditReadingLessonReadiness(
     lesson.paragraphs.length > 0 &&
     lesson.questions.length > 0 &&
     lesson.questionGroups.length > 0 &&
-    questionIdsWithoutAnswer.length === 0;
+    questionIdsWithoutAnswer.length === 0 &&
+    !hasAnswerLimitBlockers;
 
   const reviewReady =
     examReady &&
@@ -656,6 +679,8 @@ export function auditReadingLessonReadiness(
 
       questionIdsWithoutLearningMetadata,
     },
+
+    answerLimitDiagnostics,
 
     warnings,
   };

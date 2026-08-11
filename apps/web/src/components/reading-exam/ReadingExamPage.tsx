@@ -65,6 +65,7 @@ import { QuestionPanel } from "./QuestionPanel";
 import { SelectionToolbar } from "./SelectionToolbar";
 import type {
   QuestionNavigatorItem,
+  ReadingQuestionType,
   ReadingScopeConfig,
 } from "../../types/reading.types";
 import { ScoreRevealOverlay } from "./ScoreRevealOverlay";
@@ -211,7 +212,11 @@ function isStudyAssistAnswerCorrect({
 // text (that's correctAnswer's job, checked separately by the validator).
 function isSentenceRiskyInScope(
   breakdownOriginal: string,
-  activeQuestions: { questionType: string; evidence: string; evidenceText?: string }[],
+  activeQuestions: {
+    questionType: ReadingQuestionType;
+    evidence: string;
+    evidenceText?: string;
+  }[],
 ) {
   const normalizedOriginal = normalizeForOverlapCheck(breakdownOriginal);
 

@@ -2,6 +2,18 @@ import type {
   ReadingQuestion,
   ReadingQuestionGroup,
 } from "../../types/reading.types";
+import {
+  ANSWER_RECALL_QUESTION_TYPES,
+  diagnoseLessonAnswerLimits,
+} from "../../lib/reading/answerLimitIntegrity";
+
+// Re-exported (not redefined) — lib/reading/answerLimitIntegrity.ts is now
+// the canonical home, since the Study Mode Teacher Readiness pipeline needs
+// the same membership and neither validation system should own the other's
+// dependency. components/reading-exam/ReadingExamPage.tsx already imports
+// this from this module for its own Sentence Help leak-anchoring; that
+// import keeps working unchanged.
+export { ANSWER_RECALL_QUESTION_TYPES };
 
 type ReadingLessonLike = {
   title: string;
@@ -46,22 +58,6 @@ function getSentenceBreakdowns(
     ? (sentenceBreakdowns as SentenceBreakdownLike[])
     : [];
 }
-
-// Question types whose correctAnswer is a literal word/phrase lifted
-// straight from the passage ("answer recall"), as opposed to a judgment
-// (TFNG) or a letter/option choice (MCQ, Matching types) — only this
-// family can have its answer verbatim-leaked by a faithful sentence
-// translation, which is what the Sentence Help safety check below guards
-// against.
-export const ANSWER_RECALL_QUESTION_TYPES = new Set([
-  "SENTENCE_COMPLETION",
-  "NOTE_COMPLETION",
-  "SUMMARY_COMPLETION",
-  "TABLE_COMPLETION",
-  "FLOW_CHART_COMPLETION",
-  "DIAGRAM_LABELING",
-  "SHORT_ANSWER",
-]);
 
 function escapeRegExp(text: string) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -332,29 +328,17 @@ if (
     if (group.questionType === "TABLE_COMPLETION" && !group.table) {
       errors.push(`Group ${group.id} is TABLE_COMPLETION but has no table.`);
     }
+  });
 
-    // Automatic validation for the structured word-limit metadata (see
-    // ReadingAnswerLimit's doc comment): every correctAnswer this group's
-    // questions actually store must fit the word count the group's own
-    // answerLimit declares, so an author changing an answer can't silently
-    // drift out of sync with the instruction shown to learners.
-    if (group.answerLimit) {
-      const { maxWords } = group.answerLimit;
-
-      group.questionIds.forEach((questionId) => {
-        const question = lesson.questions.find((q) => q.id === questionId);
-
-        if (!question || !question.correctAnswer.trim()) return;
-
-        const wordCount = question.correctAnswer.trim().split(/\s+/).length;
-
-        if (wordCount > maxWords) {
-          errors.push(
-            `Group ${group.id}'s answerLimit allows at most ${maxWords} word(s), but question ${question.questionNumber}'s correctAnswer "${question.correctAnswer}" has ${wordCount}.`,
-          );
-        }
-      });
-    }
+  // Answer-limit integrity — required-type membership, word/number
+  // counting, configuration sanity, and the answer-vs-limit comparison all
+  // live in lib/reading/answerLimitIntegrity.ts (the same engine the Study
+  // Mode Teacher Readiness pipeline consumes), not here, so the two systems
+  // can never compute conflicting answers to "is this group's answerLimit
+  // valid." Every diagnostic today is blocker-level, so each maps directly
+  // onto this validator's `errors`, not `warnings`.
+  diagnoseLessonAnswerLimits(lesson).forEach((diagnostic) => {
+    errors.push(diagnostic.message);
   });
 
   return {
