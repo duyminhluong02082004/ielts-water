@@ -28,6 +28,7 @@ import {
   getReadingAccuracyPercent,
   isFullReadingBandEligible,
 } from "../../../../../lib/reading-exam/scoring";
+import { buildHistoricalAnswerResultsByQuestionId } from "../../../../../lib/reading/answerHistoricalResolution";
 import Link from "next/link";
 
 type QuestionNavigatorItem = {
@@ -268,6 +269,22 @@ const navigatorPassageGroups = useMemo<QuestionNavigatorPassageGroup[]>(() => {
 const correctAnswers = useMemo(() => {
   return getCorrectAnswers(activeQuestions);
 }, [activeQuestions]);
+
+// Historical Attempt Review: per-question correctness/answer-key resolved
+// from the persisted attempt (response.isCorrect / correctAnswerSnapshot),
+// not recomputed against the live lesson data above — see
+// lib/reading/answerHistoricalResolution.ts for why. Passed to
+// ReviewSummaryBar / QuestionPanel / QuestionNavigator, which fall back to
+// their existing live-comparison behavior whenever a question id has no
+// entry here (e.g. attempt is still null while loading).
+const historicalResults = useMemo(() => {
+  if (!attempt) return {};
+
+  return buildHistoricalAnswerResultsByQuestionId({
+    responses: attempt.responses,
+    liveCorrectAnswerById: correctAnswers,
+  });
+}, [attempt, correctAnswers]);
 
   const score = attempt?.score ?? 0;
   // const maxScore = attempt?.maxScore ?? lesson?.questions.length ?? 0;
@@ -803,6 +820,7 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
                 answers={answers}
                 onJumpToQuestion={handleJumpToQuestionFromSummary}
                 onClose={() => setIsReviewSummaryVisible(false)}
+                historicalResults={historicalResults}
               />
             </div>
           )}
@@ -881,6 +899,7 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
             onAnswerChange={() => {}}
             onToggleEvidence={handleToggleEvidence}
             onJumpToQuestionFromSummary={handleJumpToQuestionFromSummary}
+            historicalResults={historicalResults}
           />
         </div>
       </section>
@@ -895,6 +914,7 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
   activeQuestionId={activeQuestionId}
   correctAnswers={correctAnswers}
   onJumpToQuestion={handleNavigatorJump}
+  historicalResults={historicalResults}
 />
     </main>
   );

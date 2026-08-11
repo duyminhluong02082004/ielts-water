@@ -1,4 +1,6 @@
 import styles from "../../styles/readingExam.module.css";
+import { areReadingAnswersEquivalent } from "../../lib/reading/answerScoring";
+import type { ReadingHistoricalAnswerResult } from "../../lib/reading/answerHistoricalResolution";
 
 type QuestionNavigatorItem = {
   id: number;
@@ -25,6 +27,10 @@ type QuestionNavigatorProps = {
   onShowReviewSummary?: () => void;
   onShowAttemptHistory?: () => void;
   attemptStatusLabel?: string;
+
+  // Historical Attempt Review only — see QuestionGroupRenderer's prop of
+  // the same name. Undefined in every live context.
+  historicalResults?: Record<number, ReadingHistoricalAnswerResult>;
 };
 
 function getAnsweredCount(
@@ -70,6 +76,7 @@ export function QuestionNavigator({
   onShowReviewSummary,
   onShowAttemptHistory,
   attemptStatusLabel,
+  historicalResults,
 }: QuestionNavigatorProps) {
   const shouldShowPassageTabs = passageGroups.length > 1;
 
@@ -166,13 +173,15 @@ export function QuestionNavigator({
             const answer = answers[item.id];
             const hasAnswered = Boolean(answer && answer.trim());
             const hasCorrectAnswer = Boolean(correctAnswers[item.id]);
+            const historical = historicalResults?.[item.id];
 
             const isCorrect =
               submitted &&
               hasCorrectAnswer &&
               hasAnswered &&
-              answer.trim().toLowerCase() ===
-                correctAnswers[item.id].trim().toLowerCase();
+              (historical
+                ? historical.isCorrect
+                : areReadingAnswersEquivalent(answer, correctAnswers[item.id]));
 
             const isWrong =
               submitted && hasCorrectAnswer && hasAnswered && !isCorrect;

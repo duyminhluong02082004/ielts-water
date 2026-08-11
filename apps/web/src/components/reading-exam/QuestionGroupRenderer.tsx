@@ -3,6 +3,8 @@ import type {
   ReadingQuestionGroup,
 } from "../../types/reading.types";
 import { formatAnswerLimitClause } from "../../lib/reading/answerLimitIntegrity";
+import { areReadingAnswersEquivalent } from "../../lib/reading/answerScoring";
+import type { ReadingHistoricalAnswerResult } from "../../lib/reading/answerHistoricalResolution";
 import styles from "../../styles/readingExam.module.css";
 import { MatchingHeadingsQuestion } from "./question-types/MatchingHeadingsQuestion";
 import { MatchingInformationQuestion } from "./question-types/MatchingInformationQuestion";
@@ -25,6 +27,12 @@ activeEvidence: {
 onToggleEvidence: (evidence: string, questionId?: number) => void;
   onAnswerChange: (questionId: number, value: string) => void;
 
+  // Historical Attempt Review only — when supplied, per-question
+  // correctness/answer-key display comes from the persisted attempt's
+  // stored result instead of a live comparison against question.correctAnswer.
+  // Undefined in every live (in-progress or just-submitted) context, where
+  // existing live-scoring behavior is unchanged.
+  historicalResults?: Record<number, ReadingHistoricalAnswerResult>;
 };
 
 type LearningReviewData = {
@@ -68,10 +76,29 @@ export function QuestionGroupRenderer({
   activeEvidence,
   onAnswerChange,
   onToggleEvidence,
+  historicalResults,
 }: QuestionGroupRendererProps) {
   const groupQuestions = group.questionIds
     .map((questionId) => questions.find((question) => question.id === questionId))
     .filter(Boolean) as ReadingQuestion[];
+
+  // Single per-question resolution point for both correctness and the
+  // displayed answer key — historical result wins when supplied (see
+  // lib/reading/answerHistoricalResolution.ts for why), otherwise falls
+  // back to the existing live comparison unchanged from Batch 2.
+  function resolveQuestionAnswerResult(
+    question: ReadingQuestion,
+    userAnswer: string,
+  ): ReadingHistoricalAnswerResult {
+    const historical = historicalResults?.[question.id];
+
+    if (historical) return historical;
+
+    return {
+      isCorrect: areReadingAnswersEquivalent(userAnswer, question.correctAnswer),
+      correctAnswerDisplay: question.correctAnswer,
+    };
+  }
 
   function getGroupOptions() {
     return group.options ?? [];
@@ -391,8 +418,10 @@ function renderReviewBox(question: ReadingQuestion, userAnswer: string) {
   const trimmedAnswer = userAnswer.trim();
   const isUnanswered = !trimmedAnswer;
 
-  const isCorrect =
-    trimmedAnswer.toLowerCase() === question.correctAnswer.trim().toLowerCase();
+  const { isCorrect, correctAnswerDisplay } = resolveQuestionAnswerResult(
+    question,
+    userAnswer,
+  );
 
   const statusLabel = isUnanswered ? "Blank" : isCorrect ? "Correct" : "Wrong";
   const statusSymbol = isUnanswered ? "–" : isCorrect ? "✓" : "×";
@@ -422,7 +451,7 @@ function renderReviewBox(question: ReadingQuestion, userAnswer: string) {
 
           <span>
             <b>Correct</b>
-            <em>{question.correctAnswer}</em>
+            <em>{correctAnswerDisplay}</em>
           </span>
         </div>
       </div>
@@ -640,9 +669,7 @@ onClick={() => {
     baseClass = styles.questionCard,
   ) {
     const userAnswer = answers[question.id] ?? "";
-    const isCorrect =
-      userAnswer.trim().toLowerCase() ===
-      question.correctAnswer.trim().toLowerCase();
+    const { isCorrect } = resolveQuestionAnswerResult(question, userAnswer);
 
     let cardClass = baseClass;
 

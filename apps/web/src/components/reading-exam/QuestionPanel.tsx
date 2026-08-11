@@ -2,6 +2,7 @@ import type {
   ReadingQuestion,
   ReadingQuestionGroup,
 } from "../../types/reading.types";
+import type { ReadingHistoricalAnswerResult } from "../../lib/reading/answerHistoricalResolution";
 import styles from "../../styles/readingExam.module.css";
 import { QuestionGroupRenderer } from "./QuestionGroupRenderer";
 
@@ -20,6 +21,10 @@ onToggleEvidence: (evidence: string, questionId?: number) => void;
 
   onAnswerChange: (questionId: number, value: string) => void;
   onJumpToQuestionFromSummary: (questionId: number) => void;
+
+  // Historical Attempt Review only — see QuestionGroupRenderer's prop of
+  // the same name. Undefined in every live context.
+  historicalResults?: Record<number, ReadingHistoricalAnswerResult>;
 };
 
 export function QuestionPanel({
@@ -31,6 +36,7 @@ export function QuestionPanel({
   activeEvidence,
   onAnswerChange,
   onToggleEvidence,
+  historicalResults,
 }: QuestionPanelProps) {
   return (
     <section className={styles.panel}>
@@ -55,6 +61,7 @@ export function QuestionPanel({
             activeEvidence={activeEvidence}
             onAnswerChange={onAnswerChange}
             onToggleEvidence={onToggleEvidence}
+            historicalResults={historicalResults}
           />
         ))}
       </div>

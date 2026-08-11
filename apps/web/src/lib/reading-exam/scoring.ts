@@ -1,5 +1,6 @@
 import type { AttemptResponse, AttemptResponseType } from "../../types/learning.types";
 import type { ReadingQuestion } from "../../types/reading.types";
+import { areReadingAnswersEquivalent } from "../reading/answerScoring";
 
 export type ReadingReviewSummary = {
   total: number;
@@ -17,17 +18,11 @@ export type ReadingReviewSummary = {
   >;
 };
 
-export function normalizeAnswer(value: string) {
-  return value.trim().toLowerCase();
-}
-
 export function isReadingAnswerCorrect(
   userAnswer: string | undefined,
   correctAnswer: string,
 ) {
-  if (!userAnswer) return false;
-
-  return normalizeAnswer(userAnswer) === normalizeAnswer(correctAnswer);
+  return areReadingAnswersEquivalent(userAnswer, correctAnswer);
 }
 
 export function isFullReadingBandEligible(total: number) {
