@@ -102,6 +102,7 @@ import {
   getReadingBandEstimate,
   getReadingReviewSummary,
 } from "../../lib/reading-exam/scoring";
+import { areReadingAnswersEquivalent } from "../../lib/reading/answerScoring";
 // type QuestionNavigatorItem = {
 //   id: number;
 //   targetId: string;
@@ -187,10 +188,6 @@ function getParagraphPassageNumber(
   return index + 1;
 }
 
-function normalizeStudyAssistAnswer(value?: string) {
-  return (value ?? "").trim().toLowerCase();
-}
-
 function isStudyAssistAnswerCorrect({
   userAnswer,
   correctAnswer,
@@ -198,10 +195,7 @@ function isStudyAssistAnswerCorrect({
   userAnswer?: string;
   correctAnswer: string;
 }) {
-  return (
-    normalizeStudyAssistAnswer(userAnswer) ===
-    normalizeStudyAssistAnswer(correctAnswer)
-  );
+  return areReadingAnswersEquivalent(userAnswer, correctAnswer);
 }
 
 // Practice Assist Credits (Sentence Help): true when at least one in-scope

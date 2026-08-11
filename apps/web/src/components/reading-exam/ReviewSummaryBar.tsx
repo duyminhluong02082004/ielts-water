@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { ReadingQuestion } from "../../types/reading.types";
+import type { ReadingHistoricalAnswerResult } from "../../lib/reading/answerHistoricalResolution";
 import styles from "../../styles/readingExam.module.css";
 import { getReviewSummary, isAnswerCorrect } from "./review.utils";
 
@@ -8,6 +9,10 @@ type ReviewSummaryBarProps = {
   answers: Record<number, string>;
   onJumpToQuestion: (questionId: number) => void;
   onClose?: () => void;
+
+  // Historical Attempt Review only — see QuestionGroupRenderer's prop of
+  // the same name. Undefined in every live context.
+  historicalResults?: Record<number, ReadingHistoricalAnswerResult>;
 };
 
 type QuestionStatus = "correct" | "wrong" | "unanswered";
@@ -23,6 +28,7 @@ function formatQuestionType(type: string) {
 function getQuestionStatus(
   question: ReadingQuestion,
   answers: Record<number, string>,
+  historicalResults?: Record<number, ReadingHistoricalAnswerResult>,
 ): QuestionStatus {
   const answer = answers[question.id];
 
@@ -30,7 +36,12 @@ function getQuestionStatus(
     return "unanswered";
   }
 
-  if (isAnswerCorrect(answer, question.correctAnswer)) {
+  const historical = historicalResults?.[question.id];
+  const isCorrect = historical
+    ? historical.isCorrect
+    : isAnswerCorrect(answer, question.correctAnswer);
+
+  if (isCorrect) {
     return "correct";
   }
 
@@ -83,8 +94,9 @@ export function ReviewSummaryBar({
   answers,
   onJumpToQuestion,
   onClose,
+  historicalResults,
 }: ReviewSummaryBarProps) {
-  const summary = getReviewSummary(questions, answers);
+  const summary = getReviewSummary(questions, answers, historicalResults);
   const [openTypes, setOpenTypes] = useState<Record<string, boolean>>({});
 
   const overallPercent = getAccuracyPercent(summary.correct, summary.total);
@@ -196,7 +208,11 @@ export function ReviewSummaryBar({
               {isOpen && (
                 <div className={styles.reviewQuestionChips}>
                   {questionsOfType.map((question) => {
-                    const status = getQuestionStatus(question, answers);
+                    const status = getQuestionStatus(
+                      question,
+                      answers,
+                      historicalResults,
+                    );
 
                     return (
                       <button
