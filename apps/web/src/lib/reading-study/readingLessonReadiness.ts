@@ -13,6 +13,14 @@ import {
   diagnoseLessonAnswerLimits,
   type AnswerLimitDiagnostic,
 } from "../reading/answerLimitIntegrity";
+import {
+  diagnoseLessonSentenceBreakdownCoverage,
+  type SentenceBreakdownLessonCoverageDiagnostic,
+} from "../reading/sentenceBreakdownIntegrity";
+import {
+  getSentenceHelpReadiness,
+  type SentenceHelpReadiness,
+} from "../reading/sentenceHelpReadiness";
 
 export type LessonReadinessStatus = "ready" | "partial" | "missing";
 
@@ -83,6 +91,23 @@ export type ReadingLessonReadiness = {
   // maps these directly into teacher-facing issues, and examReady below
   // treats any error-severity entry as a blocker.
   answerLimitDiagnostics: AnswerLimitDiagnostic[];
+  // Sentence breakdown coverage/integrity — the SAME diagnostic object
+  // produced by the one shared engine (lib/reading/sentenceBreakdownIntegrity.ts's
+  // diagnoseLessonSentenceBreakdownCoverage). Stored raw, not re-derived
+  // into separate missingSentenceIds/orphanBreakdownIds/duplicate... arrays,
+  // so there is exactly one representation of coverage/integrity to keep in
+  // sync — buildReadingLessonReadinessIssues maps this directly into
+  // teacher-facing issues. Teacher visibility only: no readiness boolean
+  // below reads this field.
+  sentenceBreakdownCoverage: SentenceBreakdownLessonCoverageDiagnostic;
+  // Practice Sentence Help's own all-or-nothing readiness result, straight
+  // from getSentenceHelpReadiness (lib/reading/sentenceHelpReadiness.ts)
+  // — never reconstructed here. Exists so teacher-facing issues can explain
+  // *why* Sentence Help is unavailable without recomputing its six checks a
+  // second time. Sentence Help's product policy (all-or-nothing per lesson)
+  // is untouched; this is visibility into an existing computed result, not
+  // a new gate.
+  sentenceHelpReadiness: SentenceHelpReadiness;
   warnings: string[];
   nextActions: ReadingLessonReadinessAction[];};
 
@@ -428,6 +453,45 @@ export function auditReadingLessonReadiness(
     (diagnostic) => diagnostic.severity === "error",
   );
 
+  // Sentence breakdown coverage/integrity — same shared engine
+  // ReadingStudyPage's sentence chooser and Sentence Help's readiness gate
+  // both already use (lib/reading/sentenceBreakdownIntegrity.ts). Real
+  // sentence splitting and breakdown-target resolution are never
+  // reimplemented here.
+  const totalSentenceCountByParagraphId = new Map(
+    studyData.passageMaps
+      .filter(
+        (item): item is typeof item & { totalSentenceCount: number } =>
+          typeof item.totalSentenceCount === "number",
+      )
+      .map((item) => [item.paragraphId, item.totalSentenceCount]),
+  );
+
+  const sentenceBreakdownCoverage = diagnoseLessonSentenceBreakdownCoverage({
+    lessonId: lesson.testId,
+    paragraphs: lesson.paragraphs.map((paragraph) => ({
+      id: paragraph.id,
+      text: paragraph.text,
+      declaredSentenceCount: totalSentenceCountByParagraphId.get(
+        paragraph.id,
+      ),
+    })),
+    breakdowns: studyData.sentenceBreakdowns.map((breakdown) => ({
+      id: breakdown.id,
+      paragraphId: breakdown.paragraphId,
+      original: breakdown.original,
+    })),
+  });
+
+  // Practice Sentence Help's own readiness result — reused as-is, never
+  // reconstructed, so a teacher-facing "why is Sentence Help unavailable"
+  // explanation can never drift from the actual gate Practice enforces.
+  const sentenceHelpReadiness = getSentenceHelpReadiness({
+    passageMaps: studyData.passageMaps,
+    sentenceBreakdowns: studyData.sentenceBreakdowns,
+    paragraphs: lesson.paragraphs,
+  });
+
   const mapPassageNumbers = Array.from(
     new Set(studyData.passageMaps.map((item) => item.passageNumber)),
   );
@@ -681,6 +745,8 @@ export function auditReadingLessonReadiness(
     },
 
     answerLimitDiagnostics,
+    sentenceBreakdownCoverage,
+    sentenceHelpReadiness,
 
     warnings,
   };

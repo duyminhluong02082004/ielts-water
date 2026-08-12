@@ -461,5 +461,252 @@ export function buildReadingLessonReadinessIssues(
     });
   });
 
+  // Sentence breakdown coverage/integrity — teacher VISIBILITY only. None
+  // of this reads or influences studyReady/examReady/any publish gate;
+  // readiness.sentenceBreakdownCoverage and readiness.sentenceHelpReadiness
+  // are both computed once, upstream, by the shared engines
+  // (lib/reading/sentenceBreakdownIntegrity.ts,
+  // lib/reading/sentenceHelpReadiness.ts's getSentenceHelpReadiness) —
+  // never recomputed or re-derived here, only shaped into issues.
+  //
+  // Aggregated lesson-wide, never per-sentence: a Kakapo-style 11/27 lesson
+  // must produce ONE coverage item, not 16 missing-sentence cards. The
+  // existing zero-coverage "Missing sentence breakdowns" issue above
+  // (readiness.missing.passageNumbersWithoutBreakdown) already owns the
+  // "this passage has no breakdown data at all" case — the aggregate
+  // coverage item below only fires for PARTIAL coverage (some real
+  // sentences covered, not all), so the two can never both fire for the
+  // same "nothing authored yet" situation.
+  {
+    const coverage = readiness.sentenceBreakdownCoverage;
+    const sentenceHelp = readiness.sentenceHelpReadiness;
+
+    const orphanBreakdownIds = coverage.paragraphs.flatMap(
+      (paragraph) => paragraph.unmatchedBreakdownIds,
+    );
+
+    const duplicateTargets = coverage.paragraphs.flatMap(
+      (paragraph) => paragraph.duplicateTargets,
+    );
+
+    const ambiguousBreakdownIds = coverage.paragraphs.flatMap((paragraph) =>
+      paragraph.ambiguousBreakdowns.map((item) => item.breakdownId),
+    );
+
+    const mismatchedParagraphIds = coverage.paragraphs
+      .filter((paragraph) => paragraph.declaredSentenceCountMismatch)
+      .map((paragraph) => paragraph.paragraphId);
+
+    // "Meaningful authoring underway": at least one breakdown record is
+    // doing SOMETHING in this lesson — resolving validly, or existing but
+    // broken (orphan/duplicate/ambiguous). A lesson with zero breakdown
+    // records anywhere has none of these, so this stays false and the
+    // existing zero-coverage issue remains the only signal — exactly the
+    // full-reading-test-demo case.
+    const hasAnyBreakdownActivity =
+      coverage.coveredSentenceCount > 0 ||
+      orphanBreakdownIds.length > 0 ||
+      duplicateTargets.length > 0 ||
+      ambiguousBreakdownIds.length > 0;
+
+    const isPartialCoverage =
+      coverage.realSentenceCount > 0 &&
+      coverage.coveredSentenceCount > 0 &&
+      coverage.coveredSentenceCount < coverage.realSentenceCount;
+
+    if (isPartialCoverage) {
+      const remaining = coverage.realSentenceCount - coverage.coveredSentenceCount;
+
+      // Partial coverage always implies Sentence Help isn't ready (full,
+      // unambiguous coverage is one of its own requirements) — so this
+      // note is never speculative. Folded into THIS item rather than a
+      // second near-identical one, per the product decision that the two
+      // facts should read as one coordinated message.
+      const sentenceHelpNote = sentenceHelp.isReady
+        ? ""
+        : " Practice Sentence Help hints are currently unavailable because sentence coverage is incomplete.";
+
+      issues.push({
+        id: createIssueId({
+          severity: "suggestion",
+          area: "study",
+          locationType: "lesson",
+          locationValue: readiness.lessonId,
+          problem: "partial-sentence-breakdown-coverage",
+        }),
+        severity: "suggestion",
+        area: "study",
+        locationType: "lesson",
+        locationLabel: "Whole lesson",
+        title: "Sentence breakdown coverage",
+        description: `${coverage.coveredSentenceCount}/${coverage.realSentenceCount} sentences have authored breakdowns · ${remaining} remaining.${sentenceHelpNote}`,
+        suggestedDataKey: "study.sentenceBreakdowns",
+        fixLabel: "Add breakdowns",
+        anchorId: createAnchorId({
+          area: "study",
+          locationType: "lesson",
+          locationValue: readiness.lessonId,
+        }),
+      });
+    }
+
+    // Standalone Sentence Help status — only when it isn't already folded
+    // into the partial-coverage item above, and only when there is
+    // meaningful breakdown activity to explain (never merely because the
+    // lesson has zero breakdown data at all; the existing zero-coverage
+    // issue already covers that case on its own).
+    if (!sentenceHelp.isReady && hasAnyBreakdownActivity && !isPartialCoverage) {
+      issues.push({
+        id: createIssueId({
+          severity: "suggestion",
+          area: "study",
+          locationType: "lesson",
+          locationValue: readiness.lessonId,
+          problem: "sentence-help-unavailable",
+        }),
+        severity: "suggestion",
+        area: "study",
+        locationType: "lesson",
+        locationLabel: "Whole lesson",
+        title: "Practice Sentence Help hints unavailable",
+        description: `Practice Sentence Help needs every paragraph to have declared, complete, unambiguous sentence coverage. ${
+          sentenceHelp.reason ?? "One or more paragraphs are not yet ready."
+        }`,
+        suggestedDataKey:
+          "study.sentenceBreakdowns / study.passageMaps[].totalSentenceCount",
+        fixLabel: "Review sentence data",
+        anchorId: createAnchorId({
+          area: "study",
+          locationType: "lesson",
+          locationValue: readiness.lessonId,
+        }),
+      });
+    }
+
+    // Integrity conditions — genuinely different from coverage/availability
+    // above: these mean authored data doesn't cleanly resolve, not merely
+    // that enrichment is incomplete. Each category aggregates to exactly
+    // one lesson-wide warning, never one card per breakdown/sentence.
+    if (orphanBreakdownIds.length > 0) {
+      issues.push({
+        id: createIssueId({
+          severity: "warning",
+          area: "study",
+          locationType: "lesson",
+          locationValue: readiness.lessonId,
+          problem: "unmatched-sentence-breakdowns",
+        }),
+        severity: "warning",
+        area: "study",
+        locationType: "lesson",
+        locationLabel: "Whole lesson",
+        title: `${orphanBreakdownIds.length} sentence breakdown${
+          orphanBreakdownIds.length === 1 ? "" : "s"
+        } do not match a current passage sentence`,
+        description: `Breakdown(s) ${orphanBreakdownIds.join(
+          ", ",
+        )} do not match any current sentence in their paragraph. The passage may have been edited, or the breakdown text may need correction.`,
+        suggestedDataKey: "study.sentenceBreakdowns[].original",
+        fixLabel: "Review breakdowns",
+        anchorId: createAnchorId({
+          area: "study",
+          locationType: "lesson",
+          locationValue: readiness.lessonId,
+        }),
+      });
+    }
+
+    if (duplicateTargets.length > 0) {
+      const duplicateBreakdownIds = duplicateTargets.flatMap(
+        (target) => target.breakdownIds,
+      );
+
+      issues.push({
+        id: createIssueId({
+          severity: "warning",
+          area: "study",
+          locationType: "lesson",
+          locationValue: readiness.lessonId,
+          problem: "duplicate-sentence-breakdown-targets",
+        }),
+        severity: "warning",
+        area: "study",
+        locationType: "lesson",
+        locationLabel: "Whole lesson",
+        title: `${duplicateTargets.length} sentence${
+          duplicateTargets.length === 1 ? "" : "s"
+        } targeted by more than one breakdown`,
+        description: `More than one breakdown resolves to the same sentence (${duplicateBreakdownIds.join(
+          ", ",
+        )}). Remove or correct the duplicate so the sentence has exactly one breakdown.`,
+        suggestedDataKey: "study.sentenceBreakdowns",
+        fixLabel: "Resolve duplicate",
+        anchorId: createAnchorId({
+          area: "study",
+          locationType: "lesson",
+          locationValue: readiness.lessonId,
+        }),
+      });
+    }
+
+    if (ambiguousBreakdownIds.length > 0) {
+      issues.push({
+        id: createIssueId({
+          severity: "warning",
+          area: "study",
+          locationType: "lesson",
+          locationValue: readiness.lessonId,
+          problem: "ambiguous-sentence-breakdown-targets",
+        }),
+        severity: "warning",
+        area: "study",
+        locationType: "lesson",
+        locationLabel: "Whole lesson",
+        title: `${ambiguousBreakdownIds.length} sentence breakdown${
+          ambiguousBreakdownIds.length === 1 ? "" : "s"
+        } match more than one sentence`,
+        description: `Breakdown(s) ${ambiguousBreakdownIds.join(
+          ", ",
+        )} match more than one identical sentence in their paragraph, so the system cannot tell which one was intended.`,
+        suggestedDataKey: "study.sentenceBreakdowns[].original",
+        fixLabel: "Disambiguate",
+        anchorId: createAnchorId({
+          area: "study",
+          locationType: "lesson",
+          locationValue: readiness.lessonId,
+        }),
+      });
+    }
+
+    if (mismatchedParagraphIds.length > 0) {
+      issues.push({
+        id: createIssueId({
+          severity: "warning",
+          area: "study",
+          locationType: "lesson",
+          locationValue: readiness.lessonId,
+          problem: "sentence-count-mismatch",
+        }),
+        severity: "warning",
+        area: "study",
+        locationType: "lesson",
+        locationLabel: "Whole lesson",
+        title: `${mismatchedParagraphIds.length} paragraph${
+          mismatchedParagraphIds.length === 1 ? "" : "s"
+        } have a declared sentence count that does not match the passage text`,
+        description: `Paragraph(s) ${mismatchedParagraphIds.join(
+          ", ",
+        )}: the declared totalSentenceCount does not match the real number of sentences in the passage text.`,
+        suggestedDataKey: "study.passageMaps[].totalSentenceCount",
+        fixLabel: "Fix sentence count",
+        anchorId: createAnchorId({
+          area: "study",
+          locationType: "lesson",
+          locationValue: readiness.lessonId,
+        }),
+      });
+    }
+  }
+
   return issues.sort(sortIssuesByAttentionPriority);
 }
