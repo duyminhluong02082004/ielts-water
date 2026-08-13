@@ -2,10 +2,12 @@ import { AppFooter } from "../layout/AppFooter";
 import { AppHeader } from "../layout/AppHeader";
 import { ReadingFilterBar } from "./ReadingFilterBar";
 import { ReadingTestCard } from "./ReadingTestCard";
-import { readingTests } from "./reading.constants";
+import { getReadingListingCards } from "./readingListingMetadata";
 import { ReadingDraftPanel } from "./ReadingDraftPanel";
 
 export function ReadingListPage() {
+  const readingCards = getReadingListingCards();
+
   return (
     <main className="min-h-screen bg-slate-50 text-slate-950">
       <AppHeader />
@@ -31,8 +33,8 @@ export function ReadingListPage() {
         <ReadingFilterBar />
 
         <div className="mt-8 grid gap-5 lg:grid-cols-2">
-          {readingTests.map((test) => (
-            <ReadingTestCard key={test.id} {...test} />
+          {readingCards.map((card) => (
+            <ReadingTestCard key={card.id} {...card} />
           ))}
         </div>
       </section>

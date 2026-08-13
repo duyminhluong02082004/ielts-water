@@ -4,7 +4,9 @@ type ReadingTestCardProps = {
   source: string;
   level: string;
   topic: string;
-  questionTypes: string[];
+  questionTypePreview: string[];
+  typeCount: number;
+  moreTypeCount: number;
   passages: number;
   questions: number;
   estimatedTime: number;
@@ -18,7 +20,9 @@ export function ReadingTestCard({
   source,
   level,
   topic,
-  questionTypes,
+  questionTypePreview,
+  typeCount,
+  moreTypeCount,
   passages,
   questions,
   estimatedTime,
@@ -74,9 +78,7 @@ export function ReadingTestCard({
         </div>
 
         <div className="rounded-2xl bg-slate-50 p-3 text-center">
-          <p className="text-xl font-black text-slate-950">
-            {questionTypes.length}
-          </p>
+          <p className="text-xl font-black text-slate-950">{typeCount}</p>
           <p className="text-xs font-bold text-slate-500">Types</p>
         </div>
       </div>
@@ -86,7 +88,7 @@ export function ReadingTestCard({
           Question types
         </p>
         <div className="mt-2 flex flex-wrap gap-2">
-          {questionTypes.map((type) => (
+          {questionTypePreview.map((type) => (
             <span
               key={type}
               className="rounded-full border border-slate-200 px-3 py-1 text-xs font-bold text-slate-600"
@@ -94,6 +96,11 @@ export function ReadingTestCard({
               {type}
             </span>
           ))}
+          {moreTypeCount > 0 && (
+            <span className="rounded-full border border-dashed border-slate-300 px-3 py-1 text-xs font-bold text-slate-400">
+              +{moreTypeCount} more
+            </span>
+          )}
         </div>
       </div>
 
