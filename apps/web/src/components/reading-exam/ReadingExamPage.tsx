@@ -6,6 +6,10 @@ import {
   getRemainingSeconds,
   isTimerExpired,
 } from "../../lib/reading-exam/timerUtils";
+import {
+  classifyReadingDraftResume,
+  type ReadingDraftResumeResolution,
+} from "../../lib/reading-exam/draftResumeResolution";
 
 import {
   clearReadingAttemptDraft,
@@ -519,6 +523,51 @@ const [pendingDraft, setPendingDraft] = useState<ReadingDraftSnapshot | null>(
   null,
 );
 
+// Classified once, at the moment a draft is discovered — not recomputed
+// on every timer tick — so the resume prompt's wording (Continue vs.
+// "your timed attempt expired" vs. "unsupported saved attempt") can't
+// flip out from under the learner while they're reading it. Deliberately
+// a function of the draft + "now" only, never of the current route/URL,
+// so an ambiguous legacy draft can never be resolved by guessing from
+// wherever the learner happened to navigate in from.
+const pendingDraftResolution = useMemo<ReadingDraftResumeResolution | null>(
+  () => (pendingDraft ? classifyReadingDraftResume(pendingDraft, Date.now()) : null),
+  [pendingDraft],
+);
+
+// Synchronous, ref-based submission guard. `submitted` (React state) is
+// not enough on its own: two calls to handleSubmit landing in the same
+// event-loop turn (e.g. a manual click racing the auto-submit effect)
+// would both read the same stale `submitted === false` closure before
+// either state update commits. This ref is checked-and-set as the very
+// first synchronous step, so the second call always sees it already
+// locked, regardless of render timing.
+const submissionLockRef = useRef(false);
+
+// Set by handleFinalizeExpiredDraft once the draft's answers/annotations/
+// timer have been restored into state; the effect below fires the actual
+// submission on the next render, once those setters have committed (see
+// the comment on handleFinalizeExpiredDraft for why this can't just call
+// handleSubmit inline).
+const [isFinalizingExpiredDraft, setIsFinalizingExpiredDraft] =
+  useState(false);
+
+useEffect(() => {
+  if (!isFinalizingExpiredDraft) return;
+
+  // Deferred the same way the ordinary auto-submit effect below defers
+  // its own handleSubmit call — avoids calling setState synchronously
+  // within the effect body.
+  const timeoutId = window.setTimeout(() => {
+    setIsFinalizingExpiredDraft(false);
+    handleSubmit({ skipConfirm: true });
+  }, 0);
+
+  return () => {
+    window.clearTimeout(timeoutId);
+  };
+}, [isFinalizingExpiredDraft]);
+
 const lastRouteSignatureRef = useRef(routeSignature);
 
 useEffect(() => {
@@ -542,6 +591,7 @@ useEffect(() => {
   setAnswers({});
   setAnnotations([]);
   setSubmitted(false);
+  submissionLockRef.current = false;
   setIsScoreRevealOpen(false);
   setIsAttemptHistoryVisible(false);
   setIsReviewSummaryVisible(false);
@@ -617,9 +667,6 @@ useEffect(() => {
       timerConfig.mode === "CUSTOM_PRACTICE"
         ? getCurrentRemainingSeconds()
         : undefined,
-      timerDurationSeconds,
-      timerMode: timerConfig.mode,
-      autoSubmitOnExpire: timerConfig.autoSubmitOnExpire,
       lastActiveQuestionId: activeQuestionId,
       assistUsage: assistUsage ?? undefined,
       savedAt: new Date().toISOString(),
@@ -647,7 +694,6 @@ useEffect(() => {
   shouldUseTimer,
   submitted,
   timerConfig,
-  timerDurationSeconds,
 ]);
 
 
@@ -1379,9 +1425,6 @@ const saveCurrentDraftNow = useCallback(() => {
     timerConfig.mode === "CUSTOM_PRACTICE"
       ? getCurrentRemainingSeconds()
       : undefined,
-  timerDurationSeconds,
-  timerMode: timerConfig.mode,
-  autoSubmitOnExpire: timerConfig.autoSubmitOnExpire,
   lastActiveQuestionId: activeQuestionId,
   assistUsage: assistUsage ?? undefined,
   savedAt: new Date().toISOString(),
@@ -1402,7 +1445,6 @@ const saveCurrentDraftNow = useCallback(() => {
   pendingDraft,
   submitted,
   timerConfig,
-  timerDurationSeconds,
 ]);
 
 useEffect(() => {
@@ -1436,63 +1478,38 @@ useEffect(() => {
 
 
 
-function handleContinueDraft() {
-  if (!pendingDraft) return;
-
-  if (pendingDraft.answers) {
-    setAnswers(pendingDraft.answers);
+// Shared by handleContinueDraft and handleFinalizeExpiredDraft — every
+// piece of restoring a draft's answer-side state that has nothing to do
+// with which timer-resume branch applies. Kept as one function so the two
+// callers can never silently drift apart on what "restore this draft"
+// means.
+function restoreDraftAnswerState(draft: ReadingDraftSnapshot) {
+  if (draft.answers) {
+    setAnswers(draft.answers);
   }
 
-  if (pendingDraft.annotations) {
-    setAnnotations(pendingDraft.annotations);
+  if (draft.annotations) {
+    setAnnotations(draft.annotations);
   }
 
-  if (pendingDraft.scopeConfig) {
+  if (draft.scopeConfig) {
     hasRestoredDraftScopeRef.current = true;
-    setActiveScopeConfig(pendingDraft.scopeConfig);
+    setActiveScopeConfig(draft.scopeConfig);
   }
 
-  if (pendingDraft.timerConfig?.mode === "CUSTOM_PRACTICE") {
-    const remainingSeconds =
-      typeof pendingDraft.remainingSecondsAtSave === "number"
-        ? Math.max(0, pendingDraft.remainingSecondsAtSave)
-        : pendingDraft.timerConfig.durationSeconds;
-
-    const resumedStartedAt = new Date(
-      Date.now() -
-        Math.max(
-          0,
-          pendingDraft.timerConfig.durationSeconds - remainingSeconds,
-        ) *
-          1000,
-    ).toISOString();
-
-    attemptStartedAtRef.current = resumedStartedAt;
-    setTimerConfig(pendingDraft.timerConfig);
-  } else {
-    if (pendingDraft.startedAt) {
-      attemptStartedAtRef.current = pendingDraft.startedAt;
-    }
-
-    if (pendingDraft.timerConfig) {
-      setTimerConfig(pendingDraft.timerConfig);
-    }
-  }
-
-  const restoredAttemptMode =
-    pendingDraft.attemptMode ?? DEFAULT_READING_ATTEMPT_MODE;
+  const restoredAttemptMode = draft.attemptMode ?? DEFAULT_READING_ATTEMPT_MODE;
 
   setAttemptMode(restoredAttemptMode);
 
-  if (pendingDraft.assistUsage) {
-    setAssistUsage(pendingDraft.assistUsage);
+  if (draft.assistUsage) {
+    setAssistUsage(draft.assistUsage);
   } else if (restoredAttemptMode === "PRACTICE") {
     // Draft saved before Practice Assist Credits existed — compute a
     // fresh budget for the restored scope rather than leaving it unset.
     setAssistUsage(
       createInitialAssistUsage(
         computeAssistBudget({
-          scopeConfig: pendingDraft.scopeConfig ?? scopeConfig,
+          scopeConfig: draft.scopeConfig ?? scopeConfig,
           questionCount: activeQuestions.length,
         }),
       ),
@@ -1507,21 +1524,90 @@ function handleContinueDraft() {
   setIsAssistModeActive(false);
   setPendingHintId(null);
 
-  if (typeof pendingDraft.lastActiveQuestionId === "number") {
+  if (typeof draft.lastActiveQuestionId === "number") {
     const restoredQuestion = activeQuestions.find(
-      (question) => question.id === pendingDraft.lastActiveQuestionId,
+      (question) => question.id === draft.lastActiveQuestionId,
     );
 
     if (restoredQuestion?.passageNumber) {
       setRequestedPassageNumber(restoredQuestion.passageNumber);
     }
 
-    setActiveQuestionId(pendingDraft.lastActiveQuestionId);
+    setActiveQuestionId(draft.lastActiveQuestionId);
+  }
+}
+
+// Resumes a draft as a normal, still-answerable attempt. Only valid for
+// the resolutions that mean exactly that — Practice (always resumable,
+// pause model) and a Strict Exam draft that was NOT yet expired at
+// discovery time, plus Untimed/Study. An expired Strict Exam or an
+// unsupported legacy draft must never reach this function: they have
+// their own explicit actions (handleFinalizeExpiredDraft /
+// handleStartFreshFromDraft) precisely so this function is never the
+// thing that decides what an already-abandoned expired attempt means.
+function handleContinueDraft() {
+  if (!pendingDraft || !pendingDraftResolution) return;
+
+  if (
+    pendingDraftResolution.kind === "unsupported" ||
+    pendingDraftResolution.kind === "strict-exam-expired"
+  ) {
+    return;
+  }
+
+  restoreDraftAnswerState(pendingDraft);
+
+  if (pendingDraftResolution.kind === "practice") {
+    // Practice pauses while away: reconstruct a synthetic start time so
+    // the restored countdown continues from the saved remaining seconds,
+    // never from how long the learner was actually absent.
+    const { timerConfig, remainingSeconds } = pendingDraftResolution;
+
+    const resumedStartedAt = new Date(
+      Date.now() -
+        Math.max(0, timerConfig.durationSeconds - remainingSeconds) * 1000,
+    ).toISOString();
+
+    attemptStartedAtRef.current = resumedStartedAt;
+    setTimerConfig(timerConfig);
+  } else {
+    // strict-exam-active or untimed: keep the real original start time —
+    // an active Strict Exam keeps counting on true wall-clock time.
+    attemptStartedAtRef.current = pendingDraft.startedAt;
+    setTimerConfig(pendingDraftResolution.timerConfig);
   }
 
   setTimerTick(Date.now());
   setPendingDraft(null);
   hasLoadedDraftRef.current = true;
+}
+
+// The learner chose "Finalize attempt / View result" on an expired
+// Strict Exam draft. This submits the SAVED answers exactly as they were
+// when the attempt expired — it must not resume the draft as an active,
+// still-answerable attempt (that would let the learner keep working on a
+// timed test whose time is already up). Restoring state here and then
+// flagging isFinalizingExpiredDraft (rather than calling handleSubmit
+// directly) is deliberate: handleSubmit reads answers/annotations/etc.
+// from component state, and those setters above have not committed yet
+// within this same synchronous call — the effect below runs on the next
+// render, after they have.
+function handleFinalizeExpiredDraft() {
+  if (!pendingDraft || pendingDraftResolution?.kind !== "strict-exam-expired") {
+    return;
+  }
+
+  const { timerConfig, startedAt } = pendingDraftResolution;
+
+  restoreDraftAnswerState(pendingDraft);
+
+  attemptStartedAtRef.current = startedAt;
+  setTimerConfig(timerConfig);
+
+  setTimerTick(Date.now());
+  setPendingDraft(null);
+  hasLoadedDraftRef.current = true;
+  setIsFinalizingExpiredDraft(true);
 }
 
 function handleStartFreshFromDraft() {
@@ -1555,6 +1641,7 @@ function handleStartFreshFromDraft() {
   setAnswers({});
   setAnnotations([]);
   setSubmitted(false);
+  submissionLockRef.current = false;
   setRequestedPassageNumber(null);
   setActiveQuestionId(freshFirstQuestionId);
   clearTeacherEvidence();
@@ -1813,7 +1900,7 @@ function handleCloseEditNote() {
 }
 
 function handleSubmit(options?: { skipConfirm?: boolean }) {
-  if (submitted) return;
+  if (submitted || submissionLockRef.current) return;
 
   if (!options?.skipConfirm) {
     const confirmed = window.confirm(
@@ -1822,6 +1909,15 @@ function handleSubmit(options?: { skipConfirm?: boolean }) {
 
     if (!confirmed) return;
   }
+
+  // Set synchronously, before any of the (also synchronous) side effects
+  // below, so a second handleSubmit call arriving before this render
+  // commits — manual click racing the auto-submit effect, or the effect
+  // re-firing — sees the lock immediately rather than the still-stale
+  // `submitted === false` from its own closure. A cancelled confirm
+  // above never reaches this line, so declining to submit never locks
+  // anything out.
+  submissionLockRef.current = true;
 
   saveCurrentDraftNow();
   clearTeacherEvidence();
@@ -1917,6 +2013,7 @@ function handleReset() {
 
   setAnswers({});
   setSubmitted(false);
+  submissionLockRef.current = false;
   setActiveQuestionId(null);
   clearTeacherEvidence();
   setActiveEvidence(null);
@@ -2402,49 +2499,121 @@ const layoutStyle = {
 
 
 
-      {pendingDraft && (
+      {pendingDraft && pendingDraftResolution && (
   <div className={styles.restoreDraftOverlay} role="dialog" aria-modal="true">
     <section className={styles.restoreDraftCard}>
-      <p className={styles.restoreDraftKicker}>Bài làm dở</p>
+      {pendingDraftResolution.kind === "unsupported" ? (
+        <>
+          <p className={styles.restoreDraftKicker}>Bài làm dở</p>
 
-      <h2 className={styles.restoreDraftTitle}>
-        Bạn đang có một bài Reading làm dở
-      </h2>
+          <h2 className={styles.restoreDraftTitle}>
+            Không thể khôi phục bài làm dở này
+          </h2>
 
-      <p className={styles.restoreDraftText}>
-        Hệ thống tìm thấy bản lưu tạm của bài này. Bạn muốn tiếp tục bài đang
-        làm hay bắt đầu lại từ đầu?
-      </p>
+          <p className={styles.restoreDraftText}>
+            Bản lưu tạm này ở một định dạng cũ mà hệ thống hiện tại không thể
+            khôi phục lại đồng hồ một cách an toàn. Bạn có thể bắt đầu một
+            bài làm mới.
+          </p>
 
-      {pendingDraftSavedAtText && (
-        <p className={styles.restoreDraftMeta}>
-          Lưu lần cuối: <strong>{pendingDraftSavedAtText}</strong>
-        </p>
+          {pendingDraftSavedAtText && (
+            <p className={styles.restoreDraftMeta}>
+              Lưu lần cuối: <strong>{pendingDraftSavedAtText}</strong>
+            </p>
+          )}
+
+          <div className={styles.restoreDraftActions}>
+            <button
+              type="button"
+              className={styles.primaryButton}
+              onClick={handleStartFreshFromDraft}
+            >
+              Bắt đầu bài mới
+            </button>
+          </div>
+        </>
+      ) : pendingDraftResolution.kind === "strict-exam-expired" ? (
+        <>
+          <p className={styles.restoreDraftKicker}>Bài thi đã hết giờ</p>
+
+          <h2 className={styles.restoreDraftTitle}>
+            Thời gian làm bài đã kết thúc trong lúc bạn vắng mặt
+          </h2>
+
+          <p className={styles.restoreDraftText}>
+            Đây là bài thi có tính giờ và đồng hồ đã về 0 trong lúc bạn không
+            ở trang này. Bạn có thể nộp các câu trả lời đã lưu để xem kết
+            quả, hoặc bắt đầu một bài làm mới.
+          </p>
+
+          {pendingDraftSavedAtText && (
+            <p className={styles.restoreDraftMeta}>
+              Lưu lần cuối: <strong>{pendingDraftSavedAtText}</strong>
+            </p>
+          )}
+
+          <div className={styles.restoreDraftActions}>
+            <button
+              type="button"
+              className={`${styles.button} ${styles.secondaryButton}`}
+              onClick={handleStartFreshFromDraft}
+            >
+              Bắt đầu lại
+            </button>
+
+            <button
+              type="button"
+              className={styles.primaryButton}
+              onClick={handleFinalizeExpiredDraft}
+            >
+              Nộp bài &amp; xem kết quả
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className={styles.restoreDraftKicker}>Bài làm dở</p>
+
+          <h2 className={styles.restoreDraftTitle}>
+            Bạn đang có một bài Reading làm dở
+          </h2>
+
+          <p className={styles.restoreDraftText}>
+            Hệ thống tìm thấy bản lưu tạm của bài này. Bạn muốn tiếp tục bài
+            đang làm hay bắt đầu lại từ đầu?
+          </p>
+
+          {pendingDraftSavedAtText && (
+            <p className={styles.restoreDraftMeta}>
+              Lưu lần cuối: <strong>{pendingDraftSavedAtText}</strong>
+            </p>
+          )}
+
+          {pendingDraft.scopeConfig?.scopeLabel && (
+            <p className={styles.restoreDraftMeta}>
+              Phạm vi: <strong>{pendingDraft.scopeConfig.scopeLabel}</strong>
+            </p>
+          )}
+
+          <div className={styles.restoreDraftActions}>
+            <button
+              type="button"
+              className={`${styles.button} ${styles.secondaryButton}`}
+              onClick={handleStartFreshFromDraft}
+            >
+              Bắt đầu lại
+            </button>
+
+            <button
+              type="button"
+              className={styles.primaryButton}
+              onClick={handleContinueDraft}
+            >
+              Tiếp tục bài đang làm
+            </button>
+          </div>
+        </>
       )}
-
-      {pendingDraft.scopeConfig?.scopeLabel && (
-        <p className={styles.restoreDraftMeta}>
-          Phạm vi: <strong>{pendingDraft.scopeConfig.scopeLabel}</strong>
-        </p>
-      )}
-
-      <div className={styles.restoreDraftActions}>
-        <button
-          type="button"
-          className={`${styles.button} ${styles.secondaryButton}`}
-          onClick={handleStartFreshFromDraft}
-        >
-          Bắt đầu lại
-        </button>
-
-        <button
-          type="button"
-          className={styles.primaryButton}
-          onClick={handleContinueDraft}
-        >
-          Tiếp tục bài đang làm
-        </button>
-      </div>
     </section>
   </div>
 )}
