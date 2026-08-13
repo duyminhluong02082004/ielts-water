@@ -133,6 +133,27 @@ export function getLessonQuestionCount(lesson: ReadingLesson) {
   return lesson.questions.length;
 }
 
+// Distinct questionType values, in first-appearance (reading) order — the
+// single source of truth for "how many/which question types does this
+// lesson actually have." Reused by getLessonScopeOptions below and by the
+// Reading listing card (readingListingMetadata.ts), so the two never
+// disagree on what counts as a lesson's type list.
+export function getLessonDistinctQuestionTypes(
+  lesson: ReadingLesson,
+): ReadingQuestionType[] {
+  const seen = new Set<ReadingQuestionType>();
+  const orderedTypes: ReadingQuestionType[] = [];
+
+  for (const question of lesson.questions) {
+    if (!seen.has(question.questionType)) {
+      seen.add(question.questionType);
+      orderedTypes.push(question.questionType);
+    }
+  }
+
+  return orderedTypes;
+}
+
 export function getLessonPassageCount(lesson: ReadingLesson) {
   const questionPassageNumbers = lesson.questions
     .map((question) => {
@@ -422,9 +443,7 @@ export function getLessonScopeOptions(lesson: ReadingLesson) {
     });
   }
 
-  const questionTypes = [
-    ...new Set(lesson.questions.map((question) => question.questionType)),
-  ];
+  const questionTypes = getLessonDistinctQuestionTypes(lesson);
 
   for (const questionType of questionTypes) {
     const typeQuestionIds = lesson.questions

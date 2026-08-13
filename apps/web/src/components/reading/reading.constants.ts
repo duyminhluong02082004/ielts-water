@@ -1,13 +1,33 @@
-export const readingTests = [
+// Presentation-only listing metadata. Deliberately does NOT include
+// passages/questions/questionTypes for any id that has a registered
+// ReadingLesson in reading-lessons.ts — those facts are derived at render
+// time from the real lesson data (see readingListingMetadata.ts) so they
+// can never drift out of sync the way they previously did for Kakapo.
+//
+// The placeholder* fields below exist only for "Coming soon" ids that have
+// no lesson data yet to derive from; they are ignored by
+// readingListingMetadata.ts for any id present in reading-lessons.ts.
+export type ReadingListingSourceEntry = {
+  id: string;
+  title: string;
+  source: string;
+  level: string;
+  topic: string;
+  estimatedTime: number;
+  status: string;
+  description: string;
+  placeholderPassages?: number;
+  placeholderQuestions?: number;
+  placeholderQuestionTypes?: string[];
+};
+
+export const readingTests: ReadingListingSourceEntry[] = [
   {
     id: "kakapo-demo",
     title: "The Kākāpō",
     source: "IELTS Reading Lesson 1",
     level: "Band 5.5 - 6.5",
     topic: "Animals & Conservation",
-    questionTypes: ["TRUE/FALSE/NOT GIVEN", "Note Completion"],
-    passages: 1,
-    questions: 39,
     estimatedTime: 30,
     status: "Available",
     description:
@@ -19,14 +39,6 @@ export const readingTests = [
     source: "Teacher-created Demo",
     level: "Band 6.0 - 7.0",
     topic: "Cities & Environment",
-    questionTypes: [
-      "Matching Headings",
-      "TRUE/FALSE/NOT GIVEN",
-      "Sentence Completion",
-      "Short Answer",
-    ],
-    passages: 1,
-    questions: 13,
     estimatedTime: 30,
     status: "Available",
     description:
@@ -38,14 +50,6 @@ export const readingTests = [
     source: "Teacher-created Demo",
     level: "Band 6.5 - 7.5",
     topic: "Psychology & Cities",
-    questionTypes: [
-      "Matching Headings",
-      "TRUE/FALSE/NOT GIVEN",
-      "Summary Completion",
-      "Multiple Choice",
-    ],
-    passages: 1,
-    questions: 13,
     estimatedTime: 35,
     status: "Available",
     description:
@@ -57,16 +61,6 @@ export const readingTests = [
     source: "Teacher-created Full Test Demo",
     level: "Band 6.0 - 7.5",
     topic: "Mixed Topics",
-    questionTypes: [
-      "Matching Headings",
-      "TRUE/FALSE/NOT GIVEN",
-      "Matching Information",
-      "Summary Completion",
-      "Multiple Choice",
-      "YES/NO/NOT GIVEN",
-    ],
-    passages: 3,
-    questions: 40,
     estimatedTime: 60,
     status: "Available",
     description:
@@ -78,13 +72,13 @@ export const readingTests = [
     source: "Teacher-created Demo",
     level: "Band 6.5 - 7.5",
     topic: "Technology & Education",
-    questionTypes: ["Matching Information", "Multiple Choice"],
-    passages: 1,
-    questions: 14,
     estimatedTime: 20,
     status: "Coming soon",
     description:
       "A Study Mode demo focused on academic vocabulary, argument structure and AI-related reading traps.",
+    placeholderPassages: 1,
+    placeholderQuestions: 14,
+    placeholderQuestionTypes: ["Matching Information", "Multiple Choice"],
   },
   {
     id: "urban-green-spaces",
@@ -92,13 +86,13 @@ export const readingTests = [
     source: "Teacher-created Demo",
     level: "Band 6.0 - 7.0",
     topic: "Cities & Environment",
-    questionTypes: ["Matching Headings", "Summary Completion"],
-    passages: 1,
-    questions: 13,
     estimatedTime: 20,
     status: "Coming soon",
     description:
       "A practice lesson for students who struggle with paragraph purpose, paraphrase and environmental vocabulary.",
+    placeholderPassages: 1,
+    placeholderQuestions: 13,
+    placeholderQuestionTypes: ["Matching Headings", "Summary Completion"],
   },
 ];
 
