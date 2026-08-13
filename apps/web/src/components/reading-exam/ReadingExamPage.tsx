@@ -544,11 +544,30 @@ const pendingDraftResolution = useMemo<ReadingDraftResumeResolution | null>(
 // locked, regardless of render timing.
 const submissionLockRef = useRef(false);
 
+// handleSubmit is a plain function declaration, not useCallback'd — it
+// closes over most of this component's state (answers, annotations,
+// scopeConfig, timerConfig, ...) on purpose, the same way saveCurrentDraftNow
+// does, so wrapping it would just move that same huge dependency list here.
+// Kept as a ref instead: synced to the latest handleSubmit after every
+// render (below), so the effect that reads it never needs handleSubmit in
+// its own dependency array — it only depends on isFinalizingExpiredDraft,
+// which is the only thing that should ever re-trigger it.
+const handleSubmitRef = useRef(handleSubmit);
+
+useEffect(() => {
+  handleSubmitRef.current = handleSubmit;
+});
+
 // Set by handleFinalizeExpiredDraft once the draft's answers/annotations/
 // timer have been restored into state; the effect below fires the actual
 // submission on the next render, once those setters have committed (see
 // the comment on handleFinalizeExpiredDraft for why this can't just call
-// handleSubmit inline).
+// handleSubmit inline). Reading handleSubmitRef.current here (rather than
+// closing over handleSubmit directly) still gets that same fresh,
+// post-restoration closure — the ref-sync effect above runs on every
+// render, including the one right after restoreDraftAnswerState's setters
+// commit, and this effect's own setTimeout callback only executes a full
+// macrotask later, after that sync has already happened.
 const [isFinalizingExpiredDraft, setIsFinalizingExpiredDraft] =
   useState(false);
 
@@ -560,7 +579,7 @@ useEffect(() => {
   // within the effect body.
   const timeoutId = window.setTimeout(() => {
     setIsFinalizingExpiredDraft(false);
-    handleSubmit({ skipConfirm: true });
+    handleSubmitRef.current({ skipConfirm: true });
   }, 0);
 
   return () => {
