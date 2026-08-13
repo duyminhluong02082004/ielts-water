@@ -1068,9 +1068,9 @@ const kakapoSentenceBreakdowns: SentenceBreakdownV2[] = [
     vietnamese:
       "Kākāpō còn được gọi là vẹt cú. Đây là một loài chim lớn sống trong rừng và có khuôn mặt nhạt màu giống cú.",
     practiceHelpEn:
-      "This sentence adds three details in a row: an alternative name, then two descriptive phrases separated by commas. Notice how the final phrase, starting with 'with', describes just one specific feature.",
+      "This sentence packs in three things about the kākāpō: an alternative name, then two more descriptions separated by commas — one about its size and habitat, another about its appearance. Treat each comma-separated part as a separate piece of information.",
     practiceHelpVi:
-      "Câu này bổ sung ba chi tiết liên tiếp: một tên gọi khác, sau đó là hai cụm mô tả được ngăn cách bằng dấu phẩy. Chú ý cụm cuối, bắt đầu bằng 'with', mô tả một đặc điểm cụ thể.",
+      "Câu này gói gọn ba thông tin về kākāpō: một tên gọi khác, sau đó là hai mô tả nữa được ngăn cách bằng dấu phẩy — một về kích thước và môi trường sống, một về ngoại hình. Hãy xem mỗi phần được ngăn cách bằng dấu phẩy là một thông tin riêng biệt.",
     chunks: [
       {
         text: "The kākāpō, also known as the owl parrot,",
@@ -1144,9 +1144,9 @@ const kakapoSentenceBreakdowns: SentenceBreakdownV2[] = [
     vietnamese:
       "Kākāpō là loài vẹt duy nhất trên thế giới không biết bay. Nó cũng có thể là một trong những loài chim sống lâu nhất, đôi khi sống tới 100 năm.",
     practiceHelpEn:
-      "This sentence makes two separate claims joined by 'and' — one about flight, one about lifespan. For the second claim, read all the way to the end, since the specific detail comes after 'up to'.",
+      "This sentence makes two separate claims joined by 'and' — one about the kākāpō's ability to fly, the other about how long it may live. Treat them as two independent pieces of information rather than one continuous idea.",
     practiceHelpVi:
-      "Câu này đưa ra hai luận điểm riêng biệt nối bằng 'and' — một về khả năng bay, một về tuổi thọ. Với luận điểm thứ hai, hãy đọc đến hết câu, vì chi tiết cụ thể nằm sau 'up to'.",
+      "Câu này đưa ra hai luận điểm riêng biệt nối bằng 'and' — một về khả năng bay của kākāpō, một về việc nó có thể sống được bao lâu. Hãy xem đây là hai thông tin độc lập thay vì một ý liên tục.",
     chunks: [
       {
         text: "It is the world's only flightless parrot",
@@ -1296,9 +1296,9 @@ const kakapoSentenceBreakdowns: SentenceBreakdownV2[] = [
     vietnamese:
       "Kākāpō cái phải rời tổ trong thời gian dài để tìm thức ăn. Điều này khiến trứng và chim non thường bị bỏ lại một mình và gặp nguy hiểm nghiêm trọng từ những kẻ săn mồi.",
     practiceHelpEn:
-      "This sentence has two parts joined by 'which': first what the female does and why, then the resulting risk to the nest. The reason for leaving appears right after 'searching for'.",
+      "This sentence has two parts joined by 'which': first an action the female takes and her reason for it, then a consequence for the eggs and chicks left behind. Identify the action, then its reason, before moving to what that leads to.",
     practiceHelpVi:
-      "Câu này có hai phần nối bằng 'which': trước tiên là việc chim cái làm và lý do, sau đó là rủi ro xảy ra cho tổ. Lý do rời tổ nằm ngay sau 'searching for'.",
+      "Câu này có hai phần nối bằng 'which': trước tiên là một hành động của chim cái và lý do của hành động đó, sau đó là hậu quả đối với trứng và chim non bị bỏ lại. Hãy xác định hành động, rồi đến lý do, trước khi chuyển sang hậu quả mà điều đó dẫn tới.",
     chunks: [
       {
         text: "The female kākāpō has to spend long periods away from the nest",
