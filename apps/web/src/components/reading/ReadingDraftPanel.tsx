@@ -7,7 +7,7 @@ import {
   listReadingAttemptDrafts,
   type ReadingAttemptDraft,
 } from "../../storage/reading-exam/attemptDraftStorage";
-import { readingTests } from "./reading.constants";
+import { getReadingLessonById } from "../../data/reading/reading-lessons";
 import {
   createReadingExamUrl,
   getExamModeParamFromAttemptMode,
@@ -137,9 +137,7 @@ export function ReadingDraftPanel() {
 
   const draftCards = useMemo(() => {
     return drafts.map((draft) => {
-      const matchingTest = readingTests.find(
-        (test) => test.id === draft.lessonId,
-      );
+      const matchingLesson = getReadingLessonById(draft.lessonId)?.lesson;
 
       const modeLabel =
   draft.attemptMode === "STUDY"
@@ -152,9 +150,9 @@ export function ReadingDraftPanel() {
 
 return {
   draft,
-  title: matchingTest?.title ?? draft.lessonId,
-  source: matchingTest?.source ?? "Reading draft",
-  topic: matchingTest?.topic ?? "In progress",
+  title: matchingLesson?.title ?? draft.lessonId,
+  source: matchingLesson?.source ?? "Reading draft",
+  topic: matchingLesson?.topic ?? "In progress",
   modeLabel,
   scopeLabel: draft.scopeConfig?.scopeLabel ?? "Full lesson",
   continueHref: getDraftContinueHref(draft),
