@@ -9,6 +9,27 @@ export type { PracticeAssistUsage };
 
 export type ReadingAttemptMode = "EXAM" | "PRACTICE" | "STUDY";
 
+export type ReadingDraftTimerMode = "STRICT_EXAM" | "CUSTOM_PRACTICE" | "UNTIMED";
+
+// The one canonical shape of a draft's timer. Every current save writes
+// this; every current resume read trusts it first (see
+// lib/reading-exam/draftResumeResolution.ts). Kept here, not re-declared
+// per-consumer, so there is exactly one definition of what a "timer
+// config" is.
+export type ReadingDraftTimerConfig = {
+  mode: ReadingDraftTimerMode;
+  durationSeconds: number;
+  autoSubmitOnExpire: boolean;
+};
+
+// Bumped only if the shape saved below changes in a way that future reads
+// need to distinguish. Not currently branched on by the resume-resolution
+// normalizer — that reads field presence/validity directly, which is
+// robust even for drafts saved before this field existed at all (those
+// simply have no `schemaVersion`, which the normalizer already has to
+// tolerate regardless of what number would have been written).
+export const READING_ATTEMPT_DRAFT_SCHEMA_VERSION = 2;
+
 export type ReadingAttemptDraft = {
   lessonId: string;
   scopeConfig?: ReadingScopeConfig;
@@ -16,14 +37,17 @@ export type ReadingAttemptDraft = {
   answers: Record<number, string>;
   annotations: AttemptAnnotation[];
   startedAt: string;
-  timerConfig?: {
-    mode: "STRICT_EXAM" | "CUSTOM_PRACTICE" | "UNTIMED";
-    durationSeconds: number;
-    autoSubmitOnExpire: boolean;
-  };
+  schemaVersion?: number;
+  timerConfig?: ReadingDraftTimerConfig;
   remainingSecondsAtSave?: number;
+  // Legacy, write-only-until-now flattened timer fields. A draft saved by
+  // the current code never has these anymore (see saveReadingAttemptDraft
+  // call sites) — they are kept optional here only so drafts saved by
+  // older code (before `timerConfig` was introduced) still type-check and
+  // can be migrated by normalizeDraftTimerConfig(). Never write these
+  // again; never read them anywhere except that one normalizer.
   timerDurationSeconds?: number;
-  timerMode?: "STRICT_EXAM" | "CUSTOM_PRACTICE" | "UNTIMED";
+  timerMode?: ReadingDraftTimerMode;
   autoSubmitOnExpire?: boolean;
   lastActiveQuestionId?: number | null;
   assistUsage?: PracticeAssistUsage;
@@ -113,6 +137,7 @@ export function saveReadingAttemptDraft(draft: ReadingAttemptDraft) {
     key,
     JSON.stringify({
       ...draft,
+      schemaVersion: READING_ATTEMPT_DRAFT_SCHEMA_VERSION,
       savedAt: new Date().toISOString(),
     }),
   );
