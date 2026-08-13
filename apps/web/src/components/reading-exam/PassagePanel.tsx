@@ -2,12 +2,12 @@ import { useEffect } from "react";
 import type React from "react";
 import type { AttemptAnnotation } from "../../types/learning.types";
 import type { TeacherLexiconHint } from "../../lib/reading-exam/practiceAssistEconomy";
+import { formatParagraphLabel } from "../../lib/reading/paragraphLabel";
 import styles from "../../styles/readingExam.module.css";
 
 type Paragraph = {
   id: string;
-  titleEn: string;
-  titleVi: string;
+  label: string;
   text: string;
 };
 
@@ -900,7 +900,7 @@ export function PassagePanel({
           onClearSelectedAnnotation?.();
         }}
       >
-        {paragraphs.map((paragraph, index) => {
+        {paragraphs.map((paragraph) => {
           const hasActiveEvidence = paragraphContainsEvidence(
             paragraph.text,
             activeEvidence,
@@ -994,8 +994,7 @@ export function PassagePanel({
               }`}
             >
               <p className={styles.paragraphLabel}>
-                Paragraph {index + 1} · {paragraph.titleEn}{" "}
-                <span>({paragraph.titleVi})</span>
+                {formatParagraphLabel(paragraph.label)}
                 {isAssistModeActive && gistHint ? (
                   // Same intentional not-disabled-by-afford pattern as the
                   // other hint affordances — the Unlock button in the
@@ -1043,12 +1042,12 @@ export function PassagePanel({
                   {pendingHintId === gistHint.id ? (
                     <div className={styles.hintConfirmPrompt}>
                       <p className={styles.hintConfirmPromptText}>
-                        {/* Reuses the exact same visible identity as the
-                            paragraph header above (Paragraph {index + 1})
+                        {/* Reuses the exact same canonical label as the
+                            paragraph header above (via formatParagraphLabel)
                             rather than recomputing any numbering/lettering
                             of its own, so this can never drift from what
                             the learner is already looking at. */}
-                        Unlock Paragraph {index + 1} Gist ·{" "}
+                        Unlock {formatParagraphLabel(paragraph.label)} Gist ·{" "}
                         {getCreditLabel(gistHint.cost)}
                       </p>
                       <div className={styles.hintConfirmActions}>
