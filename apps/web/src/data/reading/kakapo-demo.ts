@@ -851,6 +851,10 @@ const kakapoPassageMaps: PassageMapItemV2[] = [
       "Introduces the kākāpō as a unique, critically endangered, flightless parrot native to New Zealand.",
     mainIdeaVi:
       "Giới thiệu kākāpō là một loài vẹt độc đáo, không biết bay và đang cực kỳ nguy cấp, đặc hữu của New Zealand.",
+    practiceGistEn:
+      "This paragraph introduces the kākāpō and gives a general physical description.",
+    practiceGistVi:
+      "Đoạn này giới thiệu kākāpō và mô tả khái quát về ngoại hình của nó.",
     writerMove:
       "The writer opens with a striking identity statement to establish why the species matters before describing it in detail.",
     writerMoveVi:
@@ -878,6 +882,10 @@ const kakapoPassageMaps: PassageMapItemV2[] = [
       "Describes the kākāpō's solitary, ground-based lifestyle and entirely plant-based diet.",
     mainIdeaVi:
       "Mô tả lối sống đơn độc, chủ yếu trên mặt đất và chế độ ăn hoàn toàn từ thực vật của kākāpō.",
+    practiceGistEn:
+      "This paragraph describes how the kākāpō lives day to day.",
+    practiceGistVi:
+      "Đoạn này mô tả cách kākāpō sinh hoạt hàng ngày.",
     writerMove:
       "The writer uses concrete behavioural details (climbing, leaping, gliding) to make the bird's unusual movement vivid.",
     writerMoveVi:
@@ -902,6 +910,10 @@ const kakapoPassageMaps: PassageMapItemV2[] = [
       "Explains the kākāpō's irregular breeding pattern and why unattended nests are easy targets for predators.",
     mainIdeaVi:
       "Giải thích kiểu sinh sản không đều đặn của kākāpō và lý do tổ không được trông coi dễ bị kẻ săn mồi tấn công.",
+    practiceGistEn:
+      "This paragraph explains how kākāpō breed and why their eggs and chicks are often at risk.",
+    practiceGistVi:
+      "Đoạn này giải thích cách kākāpō sinh sản và vì sao trứng, chim non của chúng thường gặp nguy hiểm.",
     writerMove:
       "The writer links breeding biology directly to vulnerability, foreshadowing the conservation threats discussed later.",
     writerMoveVi:
@@ -926,6 +938,10 @@ const kakapoPassageMaps: PassageMapItemV2[] = [
       "Traces how introduced predators caused a catastrophic decline in kākāpō numbers after human settlement.",
     mainIdeaVi:
       "Trình bày cách các loài săn mồi du nhập gây ra sự suy giảm nghiêm trọng số lượng kākāpō sau khi con người đến định cư.",
+    practiceGistEn:
+      "This paragraph explains why the kākāpō population declined so sharply after people arrived in New Zealand.",
+    practiceGistVi:
+      "Đoạn này giải thích vì sao số lượng kākāpō suy giảm mạnh sau khi con người đến New Zealand.",
     writerMove:
       "The writer moves chronologically, contrasting the pre-human environment with the arrival of predators to explain cause and effect.",
     writerMoveVi:
@@ -950,6 +966,10 @@ const kakapoPassageMaps: PassageMapItemV2[] = [
       "Outlines the Kākāpō Recovery Programme's key strategies: predator-free islands, individual tracking and supplementary feeding.",
     mainIdeaVi:
       "Trình bày các chiến lược chính của Chương trình Phục hồi Kākāpō: đảo không có kẻ săn mồi, theo dõi từng cá thể và cho ăn bổ sung.",
+    practiceGistEn:
+      "This paragraph describes the conservation programme created to help the kākāpō population recover.",
+    practiceGistVi:
+      "Đoạn này mô tả chương trình bảo tồn được lập ra để giúp số lượng kākāpō phục hồi.",
     writerMove:
       "The writer lists concrete, specific interventions to demonstrate the scale and precision of the recovery effort.",
     writerMoveVi:
@@ -974,6 +994,10 @@ const kakapoPassageMaps: PassageMapItemV2[] = [
       "Summarises the population's recovery, the ongoing risk from low genetic diversity, and cautious optimism for the future.",
     mainIdeaVi:
       "Tóm tắt sự phục hồi số lượng, rủi ro liên tục từ sự đa dạng di truyền thấp, và sự lạc quan thận trọng về tương lai.",
+    practiceGistEn:
+      "This paragraph looks at the kākāpō's current population status and the risks that remain.",
+    practiceGistVi:
+      "Đoạn này nói về tình trạng hiện tại của quần thể kākāpō và những rủi ro còn tồn tại.",
     writerMove:
       "The writer balances a positive statistic with a cautionary explanation, reflecting the passage's overall measured tone.",
     writerMoveVi:
