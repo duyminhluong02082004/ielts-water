@@ -3,8 +3,8 @@ import type { ReadingParagraph } from "../../../../types/reading.types";
 export const urbanFarmingParagraphs: ReadingParagraph[] = [
   {
     id: "urban-p1",
-    titleEn: "A new use for city space",
-    titleVi: "Một cách sử dụng mới cho không gian đô thị",
+    titleEn: "Paragraph 1",
+    titleVi: "Đoạn 1",
     text:
       "Urban farming has become increasingly popular in many large cities. Supporters argue that growing food on rooftops, balconies and unused land can reduce transport emissions and reconnect residents with nature.",
     quickMapVi:
@@ -12,8 +12,8 @@ export const urbanFarmingParagraphs: ReadingParagraph[] = [
   },
   {
     id: "urban-p2",
-    titleEn: "Practical limits",
-    titleVi: "Những giới hạn thực tế",
+    titleEn: "Paragraph 2",
+    titleVi: "Đoạn 2",
     text:
       "However, urban farming cannot replace conventional agriculture. City plots are usually small, soil quality can be poor, and high property prices make large-scale food production difficult.",
     quickMapVi:
@@ -21,8 +21,8 @@ export const urbanFarmingParagraphs: ReadingParagraph[] = [
   },
   {
     id: "urban-p3",
-    titleEn: "Educational value",
-    titleVi: "Giá trị giáo dục",
+    titleEn: "Paragraph 3",
+    titleVi: "Đoạn 3",
     text:
       "Despite these limitations, schools and community groups often use urban farms as educational spaces. Students can learn where food comes from and why sustainable consumption matters.",
     quickMapVi:
