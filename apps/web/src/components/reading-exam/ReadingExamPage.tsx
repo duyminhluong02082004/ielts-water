@@ -2845,6 +2845,7 @@ const layoutStyle = {
       attempts={submittedAttempts}
       latestAttemptId={submittedAttempts[0]?.id}
       onClose={() => setIsAttemptHistoryVisible(false)}
+      openFromLiveAttempt
     />
   )}
 

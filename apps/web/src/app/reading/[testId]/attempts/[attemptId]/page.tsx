@@ -7,7 +7,7 @@ import {
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
 } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { ExamTopBar } from "../../../../../components/reading-exam/ExamTopBar";
 import { getReadingLessonById } from "../../../../../data/reading/reading-lessons";
 import { PassagePanel } from "../../../../../components/reading-exam/PassagePanel";
@@ -29,6 +29,7 @@ import {
   isFullReadingBandEligible,
 } from "../../../../../lib/reading-exam/scoring";
 import { buildHistoricalAnswerResultsByQuestionId } from "../../../../../lib/reading/answerHistoricalResolution";
+import { resolveAttemptReviewReturnTarget } from "../../../../../lib/reading-exam/attemptReviewReturnTarget";
 import Link from "next/link";
 
 type QuestionNavigatorItem = {
@@ -129,9 +130,23 @@ function getParagraphPassageNumber(
 export default function AttemptReviewPage() {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const testId = getParamValue(params.testId);
   const attemptId = getParamValue(params.attemptId);
 
+  // Explicit, validated return context — never trusted as raw browser
+  // history. resolveAttemptReviewReturnTarget only ever hands back a
+  // same-lesson start/attempts path, falling back to this lesson's start
+  // page for anything missing, malformed, or pointing outside that
+  // allowlist (including any /exam route).
+  const returnTarget = useMemo(
+    () =>
+      resolveAttemptReviewReturnTarget({
+        testId,
+        candidate: searchParams.get("returnTo"),
+      }),
+    [testId, searchParams],
+  );
 
   const readingLessonBundle = useMemo(() => {
     if (!testId) return null;
@@ -581,6 +596,14 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
 
       <div className={styles.attemptReviewActionBar}>
         <div className={styles.attemptReviewActionLeft}>
+          <Link
+            href={returnTarget}
+            className={styles.reviewToolToggleButton}
+            title="Back"
+          >
+            ← Back
+          </Link>
+
           <Link
             href={`/reading/${testId}/start`}
             className={styles.reviewToolToggleButton}
