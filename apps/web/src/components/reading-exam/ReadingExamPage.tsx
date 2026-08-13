@@ -158,8 +158,8 @@ function getQuestionPassageNumber(question: { passageNumber?: number }) {
 function getParagraphPassageNumber(
   paragraph: {
     id: string;
-    titleEn: string;
-    titleVi: string;
+    titleEn?: string;
+    titleVi?: string;
     passageNumber?: number;
   },
   index: number,

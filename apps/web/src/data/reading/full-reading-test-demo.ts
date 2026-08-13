@@ -318,8 +318,7 @@ export const fullReadingTestDemo = {
     {
       id: "full-p1",
       passageNumber: 1,
-      titleEn: "Passage 1",
-      titleVi: "Bài đọc 1",
+      label: "1",
       text:
         "This is a short demo passage used to test the full IELTS Reading setup page. It represents Passage 1 in a three-passage reading test.",
       quickMapVi: "Đây là Passage 1 dùng để test giao diện full test.",
@@ -327,8 +326,7 @@ export const fullReadingTestDemo = {
     {
       id: "full-p2",
       passageNumber: 2,
-      titleEn: "Passage 2",
-      titleVi: "Bài đọc 2",
+      label: "1",
       text:
         "This is a short demo passage used to test passage selection and question grouping. It represents Passage 2 in a full reading test.",
       quickMapVi: "Đây là Passage 2 dùng để test chọn passage.",
@@ -336,8 +334,7 @@ export const fullReadingTestDemo = {
     {
       id: "full-p3",
       passageNumber: 3,
-      titleEn: "Passage 3",
-      titleVi: "Bài đọc 3",
+      label: "1",
       text:
         "This is a short demo passage used to test the Timed Test option. It represents Passage 3 and completes the 40-question full test structure.",
       quickMapVi: "Đây là Passage 3 dùng để test Timed Test.",

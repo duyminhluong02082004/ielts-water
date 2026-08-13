@@ -212,8 +212,24 @@ export type ReadingLessonMediaLinks = {
 export type ReadingParagraph = {
   id: string;
   passageNumber?: number;
-  titleEn: string;
-  titleVi: string;
+  // The paragraph's authored display label within its passage — "1", "2",
+  // or "A", "B", etc. This is the ONLY thing exam-facing UI (PassagePanel,
+  // Study Mode's main view/pickers) should render as the paragraph's
+  // visible identity; pass it through formatParagraphLabel (see
+  // lib/reading/paragraphLabel.ts) rather than deriving a label from array
+  // position, id parsing, or title parsing.
+  label: string;
+  // Optional legacy/supplementary title fields. No current exam-facing or
+  // Study-main-view renderer reads these anymore (see the audit behind the
+  // paragraph-label architecture) — they exist only so older data/callers
+  // that still reference them (e.g. the passageNumber inference fallback
+  // in ReadingExamPage.tsx) keep compiling without every lesson having to
+  // author a value. Never store the neutral label itself in here (e.g.
+  // titleEn: "Paragraph 1") — that recreates the duplicate-identity bug
+  // this architecture removed. Rich, Study-only descriptive titles belong
+  // in PassageMapItemV2.titleEn/titleVi instead.
+  titleEn?: string;
+  titleVi?: string;
   text: string;
   quickMapVi?: string;
 };

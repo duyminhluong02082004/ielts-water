@@ -17,6 +17,7 @@ import {
   resolveSentenceBreakdownTarget,
   splitParagraphSentences,
 } from "../../lib/reading/sentenceBreakdownIntegrity";
+import { formatParagraphLabel } from "../../lib/reading/paragraphLabel";
 import { resolveReadingScopeFromSearchParams } from "../../lib/reading-exam/readingScopeConfig";
 import {
   createReadingExamUrl,
@@ -139,9 +140,11 @@ function getParagraphPassageNumber(paragraph: { passageNumber?: number }) {
   return paragraph.passageNumber ?? 1;
 }
 
-function createParagraphLabelLookup(paragraphs: { id: string }[]) {
-  return paragraphs.reduce<Record<string, string>>((lookup, paragraph, index) => {
-    lookup[paragraph.id] = `Paragraph ${index + 1}`;
+function createParagraphLabelLookup(
+  paragraphs: { id: string; label: string }[],
+) {
+  return paragraphs.reduce<Record<string, string>>((lookup, paragraph) => {
+    lookup[paragraph.id] = formatParagraphLabel(paragraph.label);
 
     return lookup;
   }, {});
@@ -1501,7 +1504,7 @@ function renderBreakdownParagraphPicker({
   getParagraphLabel,
   onOpenParagraph,
 }: {
-  paragraphs: { id: string; titleEn: string; text: string }[];
+  paragraphs: { id: string; text: string }[];
   breakdowns: SentenceBreakdownV2[];
   getParagraphLabel: (paragraphId: string) => string;
   onOpenParagraph: (paragraphId: string) => void;
@@ -1535,8 +1538,6 @@ function renderBreakdownParagraphPicker({
             <p className={styles.detailKicker}>
               {getParagraphLabel(paragraph.id)}
             </p>
-
-            <h3 className={styles.detailTitle}>{paragraph.titleEn}</h3>
 
             <p className={styles.detailMeta}>
               {totalSentences} sentence{totalSentences === 1 ? "" : "s"} ·{" "}
@@ -3050,16 +3051,6 @@ const getActiveParagraphLabel = (paragraphId: string) =>
                         <p className={styles.paragraphLabel}>
                           {getActiveParagraphLabel(paragraph.id)}
                         </p>
-
-                        <h3 className={styles.paragraphTitleEn}>
-                          {paragraph.titleEn}
-                        </h3>
-
-                        {paragraph.titleVi ? (
-                          <p className={styles.paragraphTitleVi}>
-                            {paragraph.titleVi}
-                          </p>
-                        ) : null}
                       </div>
 
                       <button
