@@ -1031,6 +1031,10 @@ const kakapoSentenceBreakdowns: SentenceBreakdownV2[] = [
       "The kākāpō is a parrot from New Zealand. It is active at night, cannot fly, and is in serious danger of extinction.",
     vietnamese:
       "Kākāpō là một loài vẹt của New Zealand. Nó hoạt động về đêm, không biết bay và đang có nguy cơ tuyệt chủng nghiêm trọng.",
+    practiceHelpEn:
+      "This sentence links three separate facts about the kākāpō using 'that' and 'and' — read each of the three parts in turn rather than as one continuous description.",
+    practiceHelpVi:
+      "Câu này nối ba thông tin riêng biệt về kākāpō bằng 'that' và 'and' — hãy đọc từng phần một thay vì xem đây là một mô tả liên tục.",
     chunks: [
       {
         text: "The kākāpō is a nocturnal, flightless parrot",
@@ -1063,6 +1067,10 @@ const kakapoSentenceBreakdowns: SentenceBreakdownV2[] = [
       "The kākāpō is also called the owl parrot. It is a large bird that lives in the forest and has a pale, owl-like face.",
     vietnamese:
       "Kākāpō còn được gọi là vẹt cú. Đây là một loài chim lớn sống trong rừng và có khuôn mặt nhạt màu giống cú.",
+    practiceHelpEn:
+      "This sentence adds three details in a row: an alternative name, then two descriptive phrases separated by commas. Notice how the final phrase, starting with 'with', describes just one specific feature.",
+    practiceHelpVi:
+      "Câu này bổ sung ba chi tiết liên tiếp: một tên gọi khác, sau đó là hai cụm mô tả được ngăn cách bằng dấu phẩy. Chú ý cụm cuối, bắt đầu bằng 'with', mô tả một đặc điểm cụ thể.",
     chunks: [
       {
         text: "The kākāpō, also known as the owl parrot,",
@@ -1095,6 +1103,10 @@ const kakapoSentenceBreakdowns: SentenceBreakdownV2[] = [
       "It can grow up to 64 cm long. It is mostly yellow-green, with forward-facing eyes, a large grey beak, large blue feet, and short wings and tail.",
     vietnamese:
       "Nó có thể dài tới 64 cm. Nó chủ yếu có màu vàng xanh, mắt hướng về phía trước, mỏ xám lớn, chân xanh lớn, cùng cánh và đuôi tương đối ngắn.",
+    practiceHelpEn:
+      "This sentence is a list of six physical features joined by commas and 'and' — read it feature by feature, matching each noun (feathers, eyes, beak, feet, wings and tail) to the adjective right before it.",
+    practiceHelpVi:
+      "Câu này là một danh sách sáu đặc điểm ngoại hình, nối bằng dấu phẩy và 'and' — hãy đọc từng đặc điểm một, khớp mỗi danh từ (lông, mắt, mỏ, chân, cánh và đuôi) với tính từ đứng ngay trước nó.",
     chunks: [
       {
         text: "Up to 64 cm in length,",
@@ -1131,6 +1143,10 @@ const kakapoSentenceBreakdowns: SentenceBreakdownV2[] = [
       "The kākāpō is the only parrot in the world that cannot fly. It may also be one of the longest-living birds, sometimes living up to 100 years.",
     vietnamese:
       "Kākāpō là loài vẹt duy nhất trên thế giới không biết bay. Nó cũng có thể là một trong những loài chim sống lâu nhất, đôi khi sống tới 100 năm.",
+    practiceHelpEn:
+      "This sentence makes two separate claims joined by 'and' — one about flight, one about lifespan. For the second claim, read all the way to the end, since the specific detail comes after 'up to'.",
+    practiceHelpVi:
+      "Câu này đưa ra hai luận điểm riêng biệt nối bằng 'and' — một về khả năng bay, một về tuổi thọ. Với luận điểm thứ hai, hãy đọc đến hết câu, vì chi tiết cụ thể nằm sau 'up to'.",
     chunks: [
       {
         text: "It is the world's only flightless parrot",
@@ -1279,6 +1295,10 @@ const kakapoSentenceBreakdowns: SentenceBreakdownV2[] = [
       "Female kākāpō must leave the nest for long periods to find food. This means the eggs and chicks are often left alone and are in serious danger from predators.",
     vietnamese:
       "Kākāpō cái phải rời tổ trong thời gian dài để tìm thức ăn. Điều này khiến trứng và chim non thường bị bỏ lại một mình và gặp nguy hiểm nghiêm trọng từ những kẻ săn mồi.",
+    practiceHelpEn:
+      "This sentence has two parts joined by 'which': first what the female does and why, then the resulting risk to the nest. The reason for leaving appears right after 'searching for'.",
+    practiceHelpVi:
+      "Câu này có hai phần nối bằng 'which': trước tiên là việc chim cái làm và lý do, sau đó là rủi ro xảy ra cho tổ. Lý do rời tổ nằm ngay sau 'searching for'.",
     chunks: [
       {
         text: "The female kākāpō has to spend long periods away from the nest",
