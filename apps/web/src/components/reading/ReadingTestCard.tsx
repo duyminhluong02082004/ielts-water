@@ -1,8 +1,11 @@
+import type { ReadingListingAvailability } from "./readingListingMetadata";
+import type { ReadingListingLearnerState } from "../../lib/reading/learnerLessonState";
+
 type ReadingTestCardProps = {
   id: string;
   title: string;
   source: string;
-  level: string;
+  difficulty?: string;
   topic: string;
   questionTypePreview: string[];
   typeCount: number;
@@ -10,15 +13,27 @@ type ReadingTestCardProps = {
   passages: number;
   questions: number;
   estimatedTime: number;
-  status: string;
+  availability: ReadingListingAvailability;
   description: string;
+  // Undefined while learner state hasn't resolved yet (client-only read)
+  // or for Coming Soon cards, which never have one.
+  learnerState?: ReadingListingLearnerState;
+};
+
+const LEARNER_STATE_BADGE: Record<
+  ReadingListingLearnerState,
+  { label: string; className: string }
+> = {
+  unseen: { label: "Unseen", className: "bg-slate-100 text-slate-500" },
+  inProgress: { label: "In progress", className: "bg-amber-100 text-amber-700" },
+  completed: { label: "Completed", className: "bg-emerald-100 text-emerald-700" },
 };
 
 export function ReadingTestCard({
   id,
   title,
   source,
-  level,
+  difficulty,
   topic,
   questionTypePreview,
   typeCount,
@@ -26,10 +41,17 @@ export function ReadingTestCard({
   passages,
   questions,
   estimatedTime,
-  status,
+  availability,
   description,
+  learnerState,
 }: ReadingTestCardProps) {
-  const isAvailable = status === "Available";
+  const isAvailable = availability === "available";
+
+  const badge = !isAvailable
+    ? { label: "Coming soon", className: "bg-slate-100 text-slate-500" }
+    : learnerState
+      ? LEARNER_STATE_BADGE[learnerState]
+      : LEARNER_STATE_BADGE.unseen;
 
   return (
     <article className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-xl">
@@ -42,22 +64,20 @@ export function ReadingTestCard({
         </div>
 
         <span
-          className={`rounded-full px-3 py-1 text-xs font-black ${
-            isAvailable
-              ? "bg-emerald-100 text-emerald-700"
-              : "bg-slate-100 text-slate-500"
-          }`}
+          className={`rounded-full px-3 py-1 text-xs font-black ${badge.className}`}
         >
-          {status}
+          {badge.label}
         </span>
       </div>
 
       <p className="mt-4 text-sm leading-6 text-slate-600">{description}</p>
 
       <div className="mt-5 flex flex-wrap gap-2">
-        <span className="rounded-full bg-cyan-50 px-3 py-1 text-xs font-bold text-cyan-700">
-          {level}
-        </span>
+        {difficulty && (
+          <span className="rounded-full bg-cyan-50 px-3 py-1 text-xs font-bold text-cyan-700">
+            {difficulty}
+          </span>
+        )}
         <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700">
           {topic}
         </span>
