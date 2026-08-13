@@ -870,6 +870,7 @@ const kakapoPassageMaps: PassageMapItemV2[] = [
     beginnerTip:
       "Look for the first sentence of a paragraph — it usually states the main idea.",
     beginnerTipVi: "Hãy chú ý câu đầu tiên của đoạn văn — nó thường nêu ý chính.",
+    totalSentenceCount: 4,
     spoilerLevel: "SAFE_BEFORE_ATTEMPT",
   },
   {
@@ -898,6 +899,7 @@ const kakapoPassageMaps: PassageMapItemV2[] = [
       "Having covered daily life, the passage turns to the more vulnerable topic of breeding.",
     transitionToNextVi:
       "Sau khi đề cập đến đời sống hàng ngày, đoạn văn chuyển sang chủ đề sinh sản dễ tổn thương hơn.",
+    totalSentenceCount: 4,
     spoilerLevel: "SAFE_BEFORE_ATTEMPT",
   },
   {
@@ -926,6 +928,7 @@ const kakapoPassageMaps: PassageMapItemV2[] = [
       "The passage then steps back in time to explain how this vulnerability turned into a historical crisis.",
     transitionToNextVi:
       "Đoạn văn sau đó quay ngược thời gian để giải thích sự tổn thương này đã trở thành khủng hoảng lịch sử như thế nào.",
+    totalSentenceCount: 4,
     spoilerLevel: "SAFE_BEFORE_ATTEMPT",
   },
   {
@@ -954,6 +957,7 @@ const kakapoPassageMaps: PassageMapItemV2[] = [
       "Having established the crisis, the passage moves on to describe the conservation response.",
     transitionToNextVi:
       "Sau khi trình bày cuộc khủng hoảng, đoạn văn chuyển sang mô tả phản ứng bảo tồn.",
+    totalSentenceCount: 6,
     spoilerLevel: "SAFE_BEFORE_ATTEMPT",
   },
   {
@@ -982,6 +986,7 @@ const kakapoPassageMaps: PassageMapItemV2[] = [
       "The passage closes by evaluating how effective these efforts have been so far.",
     transitionToNextVi:
       "Đoạn văn kết thúc bằng việc đánh giá hiệu quả của những nỗ lực này cho đến nay.",
+    totalSentenceCount: 4,
     spoilerLevel: "SAFE_BEFORE_ATTEMPT",
   },
   {
@@ -1010,6 +1015,7 @@ const kakapoPassageMaps: PassageMapItemV2[] = [
       "The final paragraph often signals the writer's overall stance — look for words like 'however' or 'nevertheless'.",
     beginnerTipVi:
       "Đoạn cuối thường thể hiện quan điểm tổng thể của người viết — hãy chú ý các từ như 'tuy nhiên' hoặc 'dù vậy'.",
+    totalSentenceCount: 5,
     spoilerLevel: "SAFE_BEFORE_ATTEMPT",
   },
 ];
@@ -1025,6 +1031,10 @@ const kakapoSentenceBreakdowns: SentenceBreakdownV2[] = [
       "The kākāpō is a parrot from New Zealand. It is active at night, cannot fly, and is in serious danger of extinction.",
     vietnamese:
       "Kākāpō là một loài vẹt của New Zealand. Nó hoạt động về đêm, không biết bay và đang có nguy cơ tuyệt chủng nghiêm trọng.",
+    practiceHelpEn:
+      "This sentence links three separate facts about the kākāpō using 'that' and 'and' — read each of the three parts in turn rather than as one continuous description.",
+    practiceHelpVi:
+      "Câu này nối ba thông tin riêng biệt về kākāpō bằng 'that' và 'and' — hãy đọc từng phần một thay vì xem đây là một mô tả liên tục.",
     chunks: [
       {
         text: "The kākāpō is a nocturnal, flightless parrot",
@@ -1057,6 +1067,10 @@ const kakapoSentenceBreakdowns: SentenceBreakdownV2[] = [
       "The kākāpō is also called the owl parrot. It is a large bird that lives in the forest and has a pale, owl-like face.",
     vietnamese:
       "Kākāpō còn được gọi là vẹt cú. Đây là một loài chim lớn sống trong rừng và có khuôn mặt nhạt màu giống cú.",
+    practiceHelpEn:
+      "This sentence packs in three things about the kākāpō: an alternative name, then two more descriptions separated by commas — one about its size and habitat, another about its appearance. Treat each comma-separated part as a separate piece of information.",
+    practiceHelpVi:
+      "Câu này gói gọn ba thông tin về kākāpō: một tên gọi khác, sau đó là hai mô tả nữa được ngăn cách bằng dấu phẩy — một về kích thước và môi trường sống, một về ngoại hình. Hãy xem mỗi phần được ngăn cách bằng dấu phẩy là một thông tin riêng biệt.",
     chunks: [
       {
         text: "The kākāpō, also known as the owl parrot,",
@@ -1089,6 +1103,10 @@ const kakapoSentenceBreakdowns: SentenceBreakdownV2[] = [
       "It can grow up to 64 cm long. It is mostly yellow-green, with forward-facing eyes, a large grey beak, large blue feet, and short wings and tail.",
     vietnamese:
       "Nó có thể dài tới 64 cm. Nó chủ yếu có màu vàng xanh, mắt hướng về phía trước, mỏ xám lớn, chân xanh lớn, cùng cánh và đuôi tương đối ngắn.",
+    practiceHelpEn:
+      "This sentence is a list of six physical features joined by commas and 'and' — read it feature by feature, matching each noun (feathers, eyes, beak, feet, wings and tail) to the adjective right before it.",
+    practiceHelpVi:
+      "Câu này là một danh sách sáu đặc điểm ngoại hình, nối bằng dấu phẩy và 'and' — hãy đọc từng đặc điểm một, khớp mỗi danh từ (lông, mắt, mỏ, chân, cánh và đuôi) với tính từ đứng ngay trước nó.",
     chunks: [
       {
         text: "Up to 64 cm in length,",
@@ -1125,6 +1143,10 @@ const kakapoSentenceBreakdowns: SentenceBreakdownV2[] = [
       "The kākāpō is the only parrot in the world that cannot fly. It may also be one of the longest-living birds, sometimes living up to 100 years.",
     vietnamese:
       "Kākāpō là loài vẹt duy nhất trên thế giới không biết bay. Nó cũng có thể là một trong những loài chim sống lâu nhất, đôi khi sống tới 100 năm.",
+    practiceHelpEn:
+      "This sentence makes two separate claims joined by 'and' — one about the kākāpō's ability to fly, the other about how long it may live. Treat them as two independent pieces of information rather than one continuous idea.",
+    practiceHelpVi:
+      "Câu này đưa ra hai luận điểm riêng biệt nối bằng 'and' — một về khả năng bay của kākāpō, một về việc nó có thể sống được bao lâu. Hãy xem đây là hai thông tin độc lập thay vì một ý liên tục.",
     chunks: [
       {
         text: "It is the world's only flightless parrot",
@@ -1175,6 +1197,95 @@ const kakapoSentenceBreakdowns: SentenceBreakdownV2[] = [
     spoilerLevel: "SAFE_BEFORE_ATTEMPT",
   },
   {
+    id: "sb-p2-2",
+    passageNumber: 1,
+    paragraphId: "p2",
+    original: "They forage on the ground and climb high into trees.",
+    simpleEnglish:
+      "They look for food on the ground and go up high into trees.",
+    vietnamese: "Chúng kiếm ăn trên mặt đất và trèo lên cao trên cây.",
+    practiceHelpEn:
+      "This sentence names two different places the birds move through, joined by 'and' — read each half separately to see where each action happens.",
+    practiceHelpVi:
+      "Câu này nêu hai nơi khác nhau mà loài chim di chuyển qua, nối bằng 'and' — hãy đọc từng nửa câu riêng để biết hành động nào diễn ra ở đâu.",
+    chunks: [
+      { text: "They forage on the ground", meaningVi: "Chúng kiếm ăn trên mặt đất" },
+      { text: "and climb high into trees", meaningVi: "và trèo lên cao trên cây" },
+    ],
+    grammarSkeleton: "Subject + verb phrase 1, and + verb phrase 2.",
+    readingFunction:
+      "This sentence names the two main places kākāpō move through in a typical day.",
+    readingFunctionVi:
+      "Câu này nêu hai nơi chính mà kākāpō di chuyển qua trong một ngày điển hình.",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "sb-p2-3",
+    passageNumber: 1,
+    paragraphId: "p2",
+    original:
+      "They often leap from trees and flap their wings, but at best manage a controlled descent to the ground.",
+    simpleEnglish:
+      "They often jump from trees and flap their wings, but they can only glide down to the ground in a controlled way, not truly fly.",
+    vietnamese:
+      "Chúng thường nhảy khỏi cây và vỗ cánh, nhưng chỉ có thể lượn xuống đất một cách có kiểm soát, chứ không thực sự bay được.",
+    practiceHelpEn:
+      "Notice the contrast word 'but' — it signals a limit on what flapping their wings can achieve; read the second half to see exactly what kind of movement results.",
+    practiceHelpVi:
+      "Chú ý từ tương phản 'but' — nó cho thấy giới hạn của việc vỗ cánh; hãy đọc nửa sau để biết chính xác kiểu chuyển động nào là kết quả.",
+    chunks: [
+      {
+        text: "They often leap from trees and flap their wings,",
+        meaningVi: "Chúng thường nhảy khỏi cây và vỗ cánh,",
+      },
+      {
+        text: "but at best manage a controlled descent",
+        meaningVi: "nhưng tốt nhất chỉ có thể hạ xuống một cách có kiểm soát",
+      },
+      { text: "to the ground", meaningVi: "xuống mặt đất" },
+    ],
+    grammarSkeleton:
+      "Subject + verb phrase 1, and + verb phrase 2, but + at best + verb phrase 3.",
+    readingFunction:
+      "This sentence uses 'but' to limit the previous claim about climbing, clarifying what their movement cannot achieve.",
+    readingFunctionVi:
+      "Câu này dùng 'but' để giới hạn lại ý vừa nêu về việc leo trèo, làm rõ điều mà chuyển động của chúng không thể đạt được.",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "sb-p2-4",
+    passageNumber: 1,
+    paragraphId: "p2",
+    original:
+      "They are entirely vegetarian, with their diet including the leaves, roots and bark of trees as well as bulbs, and fern fronds.",
+    simpleEnglish:
+      "They eat only plants. Their food includes tree leaves, roots and bark, as well as bulbs and fern fronds.",
+    vietnamese:
+      "Chúng chỉ ăn thực vật. Thức ăn của chúng gồm lá, rễ và vỏ cây, cùng với củ và lá dương xỉ non.",
+    practiceHelpEn:
+      "After 'diet including', the sentence lists several plant parts joined by commas and 'as well as' — read through the whole list in order rather than stopping at the first item.",
+    practiceHelpVi:
+      "Sau 'diet including', câu liệt kê nhiều bộ phận thực vật khác nhau, nối bằng dấu phẩy và 'as well as' — hãy đọc hết cả danh sách theo thứ tự thay vì chỉ dừng ở mục đầu tiên.",
+    chunks: [
+      { text: "They are entirely vegetarian,", meaningVi: "Chúng hoàn toàn ăn thực vật," },
+      {
+        text: "with their diet including the leaves, roots and bark of trees",
+        meaningVi: "với chế độ ăn gồm lá, rễ và vỏ cây",
+      },
+      {
+        text: "as well as bulbs, and fern fronds",
+        meaningVi: "cũng như củ và lá dương xỉ non",
+      },
+    ],
+    grammarSkeleton:
+      "Subject + is + adjective, + with + noun phrase (list joined by 'and'/'as well as').",
+    readingFunction:
+      "This closing sentence of the paragraph specifies exactly what kākāpō eat, in list form.",
+    readingFunctionVi:
+      "Câu cuối của đoạn nêu cụ thể kākāpō ăn gì, dưới dạng danh sách.",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
     id: "sb-p3-1",
     passageNumber: 1,
     paragraphId: "p3",
@@ -1184,6 +1295,10 @@ const kakapoSentenceBreakdowns: SentenceBreakdownV2[] = [
       "Female kākāpō must leave the nest for long periods to find food. This means the eggs and chicks are often left alone and are in serious danger from predators.",
     vietnamese:
       "Kākāpō cái phải rời tổ trong thời gian dài để tìm thức ăn. Điều này khiến trứng và chim non thường bị bỏ lại một mình và gặp nguy hiểm nghiêm trọng từ những kẻ săn mồi.",
+    practiceHelpEn:
+      "This sentence has two parts joined by 'which': first an action the female takes and her reason for it, then a consequence for the eggs and chicks left behind. Identify the action, then its reason, before moving to what that leads to.",
+    practiceHelpVi:
+      "Câu này có hai phần nối bằng 'which': trước tiên là một hành động của chim cái và lý do của hành động đó, sau đó là hậu quả đối với trứng và chim non bị bỏ lại. Hãy xác định hành động, rồi đến lý do, trước khi chuyển sang hậu quả mà điều đó dẫn tới.",
     chunks: [
       {
         text: "The female kākāpō has to spend long periods away from the nest",
@@ -1203,6 +1318,91 @@ const kakapoSentenceBreakdowns: SentenceBreakdownV2[] = [
     readingFunctionVi:
       "Câu này giải thích tại sao tổ của kākāpō đặc biệt dễ bị tổn thương, hỗ trợ ý chính của đoạn văn.",
     isEvidenceSentence: true,
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "sb-p3-2",
+    passageNumber: 1,
+    paragraphId: "p3",
+    original:
+      "Kākāpō breed in summer and autumn, but only in years when food is plentiful.",
+    simpleEnglish:
+      "Kākāpō breed in summer and autumn, but this only happens in years when there is plenty of food.",
+    vietnamese:
+      "Kākāpō sinh sản vào mùa hè và mùa thu, nhưng điều này chỉ xảy ra vào những năm có nhiều thức ăn.",
+    chunks: [
+      { text: "Kākāpō breed in summer and autumn,", meaningVi: "Kākāpō sinh sản vào mùa hè và mùa thu," },
+      {
+        text: "but only in years when food is plentiful",
+        meaningVi: "nhưng chỉ vào những năm có nhiều thức ăn",
+      },
+    ],
+    grammarSkeleton:
+      "Subject + verb + time adverbial, but + only + adverbial clause (when...).",
+    readingFunction:
+      "This opening sentence introduces breeding timing and immediately narrows it with a condition.",
+    readingFunctionVi:
+      "Câu mở đầu giới thiệu thời điểm sinh sản và ngay lập tức thu hẹp lại bằng một điều kiện.",
+    isEvidenceSentence: true,
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "sb-p3-3",
+    passageNumber: 1,
+    paragraphId: "p3",
+    original:
+      "Males play no part in incubation or chick-rearing - females alone incubate eggs and feed the chicks.",
+    simpleEnglish:
+      "Males do not help with incubating eggs or raising chicks at all — only females incubate the eggs and feed the chicks.",
+    vietnamese:
+      "Con đực không hề tham gia vào việc ấp trứng hay nuôi chim non — chỉ có con cái mới ấp trứng và cho chim non ăn.",
+    chunks: [
+      {
+        text: "Males play no part in incubation or chick-rearing",
+        meaningVi: "Con đực không tham gia vào việc ấp trứng hay nuôi chim non",
+      },
+      {
+        text: "- females alone incubate eggs and feed the chicks",
+        meaningVi: "- chỉ con cái mới ấp trứng và cho chim non ăn",
+      },
+    ],
+    grammarSkeleton:
+      "Subject + verb + negative object, dash + contrasting subject + alone + verb phrase.",
+    readingFunction:
+      "This sentence contrasts male and female roles, using a dash to add the corrective second half.",
+    readingFunctionVi:
+      "Câu này đối chiếu vai trò của con đực và con cái, dùng dấu gạch ngang để bổ sung nửa câu điều chỉnh lại.",
+    isEvidenceSentence: true,
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "sb-p3-4",
+    passageNumber: 1,
+    paragraphId: "p3",
+    original:
+      "The 1-4 eggs are laid in soil, which is repeatedly turned over before and during incubation.",
+    simpleEnglish:
+      "The 1 to 4 eggs are laid in soil, and this soil is turned over again and again, both before and during incubation.",
+    vietnamese:
+      "1 đến 4 quả trứng được đẻ trong đất, và lớp đất này được lật đi lật lại nhiều lần, cả trước và trong khi ấp trứng.",
+    practiceHelpEn:
+      "This sentence has two parts joined by 'which': first the eggs' location, then what happens to that material afterward. Notice how 'laid in' introduces the location before the relative clause continues the idea.",
+    practiceHelpVi:
+      "Câu này có hai phần nối bằng 'which': trước tiên là vị trí đặt trứng, sau đó là điều xảy ra với nơi đó. Chú ý cách 'laid in' giới thiệu vị trí trước khi mệnh đề quan hệ tiếp tục ý.",
+    chunks: [
+      { text: "The 1-4 eggs are laid in soil,", meaningVi: "1 đến 4 quả trứng được đẻ trong đất," },
+      {
+        text: "which is repeatedly turned over",
+        meaningVi: "lớp đất này được lật đi lật lại nhiều lần",
+      },
+      { text: "before and during incubation", meaningVi: "cả trước và trong khi ấp trứng" },
+    ],
+    grammarSkeleton:
+      "Subject + passive verb + location, + non-defining relative clause (which...).",
+    readingFunction:
+      "This sentence adds a physical detail about the nest that the relative clause then elaborates on.",
+    readingFunctionVi:
+      "Câu này bổ sung một chi tiết vật lý về tổ, được mệnh đề quan hệ triển khai thêm.",
     spoilerLevel: "SAFE_BEFORE_ATTEMPT",
   },
   {
@@ -1262,6 +1462,116 @@ const kakapoSentenceBreakdowns: SentenceBreakdownV2[] = [
     spoilerLevel: "SAFE_BEFORE_ATTEMPT",
   },
   {
+    id: "sb-p4-3",
+    passageNumber: 1,
+    paragraphId: "p4",
+    original:
+      "Before humans arrived in New Zealand, the kākāpō had no natural land predators and could safely nest on the ground.",
+    simpleEnglish:
+      "Before people came to New Zealand, kākāpō had no natural predators on land, so they could safely build nests on the ground.",
+    vietnamese:
+      "Trước khi con người đến New Zealand, kākāpō không có kẻ săn mồi tự nhiên nào trên cạn, nên chúng có thể làm tổ an toàn trên mặt đất.",
+    chunks: [
+      { text: "Before humans arrived in New Zealand,", meaningVi: "Trước khi con người đến New Zealand," },
+      {
+        text: "the kākāpō had no natural land predators",
+        meaningVi: "kākāpō không có kẻ săn mồi tự nhiên nào trên cạn",
+      },
+      { text: "and could safely nest on the ground", meaningVi: "và có thể làm tổ an toàn trên mặt đất" },
+    ],
+    grammarSkeleton:
+      "Time adverbial clause (Before...) + subject + verb phrase 1, and + verb phrase 2.",
+    readingFunction:
+      "This opening sentence establishes the safe baseline situation before the paragraph introduces the change that disrupted it.",
+    readingFunctionVi:
+      "Câu mở đầu thiết lập tình trạng an toàn ban đầu trước khi đoạn văn giới thiệu sự thay đổi làm xáo trộn nó.",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "sb-p4-4",
+    passageNumber: 1,
+    paragraphId: "p4",
+    original:
+      "European settlers later introduced stoats, cats and other mammalian predators, which hunted kākāpō and their eggs with devastating speed.",
+    simpleEnglish:
+      "Later, European settlers brought stoats, cats and other mammal predators, which hunted kākāpō and their eggs very quickly and destructively.",
+    vietnamese:
+      "Sau đó, những người định cư châu Âu mang theo chồn ecmin, mèo và các loài thú săn mồi khác, chúng săn bắt kākāpō và trứng của chúng với tốc độ tàn phá nhanh chóng.",
+    chunks: [
+      {
+        text: "European settlers later introduced stoats, cats and other mammalian predators,",
+        meaningVi: "Người định cư châu Âu sau đó mang theo chồn ecmin, mèo và các loài thú săn mồi khác,",
+      },
+      {
+        text: "which hunted kākāpō and their eggs",
+        meaningVi: "chúng săn bắt kākāpō và trứng của chúng",
+      },
+      { text: "with devastating speed", meaningVi: "với tốc độ tàn phá nhanh chóng" },
+    ],
+    grammarSkeleton:
+      "Subject + verb + object list, + non-defining relative clause (which...) + adverbial.",
+    readingFunction:
+      "This sentence adds a second wave of introduced predators, building on the first wave named in the previous sentence.",
+    readingFunctionVi:
+      "Câu này bổ sung làn sóng thứ hai của các loài săn mồi du nhập, tiếp nối làn sóng đầu tiên đã nêu ở câu trước.",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "sb-p4-5",
+    passageNumber: 1,
+    paragraphId: "p4",
+    original:
+      "Widespread forest clearance for farming further destroyed the kākāpō's natural habitat, while these introduced species competed with the birds for food.",
+    simpleEnglish:
+      "Large-scale forest clearing for farming also destroyed the kākāpō's natural habitat, while the introduced animals competed with the birds for food.",
+    vietnamese:
+      "Việc phá rừng trên diện rộng để làm nông nghiệp cũng phá hủy môi trường sống tự nhiên của kākāpō, trong khi các loài du nhập cạnh tranh thức ăn với loài chim này.",
+    chunks: [
+      {
+        text: "Widespread forest clearance for farming further destroyed the kākāpō's natural habitat,",
+        meaningVi: "Việc phá rừng trên diện rộng để làm nông nghiệp cũng phá hủy môi trường sống tự nhiên của kākāpō,",
+      },
+      {
+        text: "while these introduced species competed with the birds for food",
+        meaningVi: "trong khi các loài du nhập cạnh tranh thức ăn với loài chim này",
+      },
+    ],
+    grammarSkeleton: "Subject + verb + object, while + subject + verb + prepositional phrase.",
+    readingFunction:
+      "This sentence adds two more compounding pressures — habitat loss and food competition — using 'while' to show them happening at the same time.",
+    readingFunctionVi:
+      "Câu này bổ sung thêm hai áp lực cộng dồn — mất môi trường sống và cạnh tranh thức ăn — dùng 'while' để cho thấy chúng diễn ra cùng lúc.",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "sb-p4-6",
+    passageNumber: 1,
+    paragraphId: "p4",
+    original:
+      "Because the species is flightless, ground-nesting and slow to reproduce, it had almost no defence against these new threats.",
+    simpleEnglish:
+      "Because kākāpō cannot fly, nest on the ground, and reproduce slowly, they had almost no way to defend themselves against these new threats.",
+    vietnamese:
+      "Vì loài này không biết bay, làm tổ trên mặt đất và sinh sản chậm, chúng gần như không có cách nào tự vệ trước những mối đe dọa mới này.",
+    chunks: [
+      {
+        text: "Because the species is flightless, ground-nesting and slow to reproduce,",
+        meaningVi: "Vì loài này không biết bay, làm tổ trên mặt đất và sinh sản chậm,",
+      },
+      {
+        text: "it had almost no defence against these new threats",
+        meaningVi: "chúng gần như không có cách nào tự vệ trước những mối đe dọa mới này",
+      },
+    ],
+    grammarSkeleton:
+      "Adverbial clause (Because... + three-item list) + subject + verb + object.",
+    readingFunction:
+      "This sentence sums up why the earlier-listed traits made the species so vulnerable, just before the paragraph states the numerical result.",
+    readingFunctionVi:
+      "Câu này tóm tắt lý do các đặc điểm đã nêu khiến loài này dễ tổn thương, ngay trước khi đoạn văn nêu kết quả bằng số liệu.",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
     id: "sb-p5-1",
     passageNumber: 1,
     paragraphId: "p5",
@@ -1286,6 +1596,96 @@ const kakapoSentenceBreakdowns: SentenceBreakdownV2[] = [
     readingFunctionVi:
       "Câu này giới thiệu chương trình bảo tồn là trọng tâm của đoạn văn.",
     isEvidenceSentence: true,
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "sb-p5-2",
+    passageNumber: 1,
+    paragraphId: "p5",
+    original:
+      "Conservationists relocated every known surviving bird to predator-free offshore islands, including Whenua Hou and Anchor Island, where introduced predators have been eliminated.",
+    simpleEnglish:
+      "Conservationists moved every surviving bird to offshore islands with no predators, including Whenua Hou and Anchor Island, where introduced predators have been removed.",
+    vietnamese:
+      "Các nhà bảo tồn đã di chuyển tất cả các cá thể còn sống sót đến các đảo ngoài khơi không có kẻ săn mồi, bao gồm Whenua Hou và Anchor Island, nơi các loài săn mồi du nhập đã bị loại bỏ.",
+    chunks: [
+      {
+        text: "Conservationists relocated every known surviving bird to predator-free offshore islands,",
+        meaningVi: "Các nhà bảo tồn đã di chuyển tất cả cá thể còn sống sót đến các đảo ngoài khơi không có kẻ săn mồi,",
+      },
+      { text: "including Whenua Hou and Anchor Island,", meaningVi: "bao gồm Whenua Hou và Anchor Island," },
+      {
+        text: "where introduced predators have been eliminated",
+        meaningVi: "nơi các loài săn mồi du nhập đã bị loại bỏ",
+      },
+    ],
+    grammarSkeleton:
+      "Subject + verb + object + prepositional phrase, including + examples, + relative clause (where...).",
+    readingFunction:
+      "This sentence describes the first key strategy of the recovery programme: relocation to safe islands.",
+    readingFunctionVi:
+      "Câu này mô tả chiến lược đầu tiên của chương trình phục hồi: di dời đến các đảo an toàn.",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "sb-p5-3",
+    passageNumber: 1,
+    paragraphId: "p5",
+    original:
+      "Each kākāpō is individually named and fitted with a small radio transmitter so that rangers can monitor its health, movements and breeding activity around the clock.",
+    simpleEnglish:
+      "Every kākāpō has its own name and wears a small radio transmitter, so rangers can watch its health, movements and breeding activity all the time.",
+    vietnamese:
+      "Mỗi con kākāpō đều có tên riêng và được gắn một máy phát sóng radio nhỏ, để các kiểm lâm viên có thể theo dõi sức khỏe, sự di chuyển và hoạt động sinh sản của nó suốt ngày đêm.",
+    chunks: [
+      {
+        text: "Each kākāpō is individually named and fitted with a small radio transmitter",
+        meaningVi: "Mỗi con kākāpō đều có tên riêng và được gắn một máy phát sóng radio nhỏ",
+      },
+      {
+        text: "so that rangers can monitor its health, movements and breeding activity",
+        meaningVi: "để các kiểm lâm viên có thể theo dõi sức khỏe, sự di chuyển và hoạt động sinh sản của nó",
+      },
+      { text: "around the clock", meaningVi: "suốt ngày đêm" },
+    ],
+    grammarSkeleton:
+      "Subject + passive verb 1 + and + passive verb 2, so that + subject + can + verb + object list.",
+    readingFunction:
+      "This sentence describes the second key strategy: individual tracking, and explains its purpose with 'so that'.",
+    readingFunctionVi:
+      "Câu này mô tả chiến lược thứ hai: theo dõi từng cá thể, và giải thích mục đích bằng 'so that'.",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "sb-p5-4",
+    passageNumber: 1,
+    paragraphId: "p5",
+    original:
+      "During breeding seasons, supplementary feeding stations are used to raise female body condition, which has been shown to significantly increase the number of eggs laid and chicks successfully raised.",
+    simpleEnglish:
+      "During breeding seasons, extra feeding stations help improve the females' body condition, and this has been shown to clearly increase how many eggs are laid and chicks are successfully raised.",
+    vietnamese:
+      "Trong mùa sinh sản, các trạm cho ăn bổ sung được sử dụng để cải thiện thể trạng của chim cái, và điều này đã được chứng minh làm tăng đáng kể số lượng trứng được đẻ và chim non được nuôi thành công.",
+    chunks: [
+      {
+        text: "During breeding seasons, supplementary feeding stations are used to raise female body condition,",
+        meaningVi: "Trong mùa sinh sản, các trạm cho ăn bổ sung được sử dụng để cải thiện thể trạng của chim cái,",
+      },
+      {
+        text: "which has been shown to significantly increase",
+        meaningVi: "điều này đã được chứng minh làm tăng đáng kể",
+      },
+      {
+        text: "the number of eggs laid and chicks successfully raised",
+        meaningVi: "số lượng trứng được đẻ và chim non được nuôi thành công",
+      },
+    ],
+    grammarSkeleton:
+      "Time adverbial + subject + passive verb + purpose infinitive, + non-defining relative clause (which...) + object.",
+    readingFunction:
+      "This closing sentence describes the third strategy — supplementary feeding — and states its measured effect.",
+    readingFunctionVi:
+      "Câu cuối đoạn mô tả chiến lược thứ ba — cho ăn bổ sung — và nêu hiệu quả đã được đo lường.",
     spoilerLevel: "SAFE_BEFORE_ATTEMPT",
   },
   {
@@ -1351,6 +1751,91 @@ const kakapoSentenceBreakdowns: SentenceBreakdownV2[] = [
       "This sentence explains the genetic risk that underlies the paragraph's cautious tone about the species' future.",
     readingFunctionVi:
       "Câu này giải thích rủi ro di truyền làm nền cho giọng điệu thận trọng của đoạn văn về tương lai loài chim.",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "sb-p6-3",
+    passageNumber: 1,
+    paragraphId: "p6",
+    original:
+      "The species nevertheless remains critically endangered, and its long-term survival is far from guaranteed.",
+    simpleEnglish:
+      "Even so, the species is still critically endangered, and there is no guarantee it will survive in the long term.",
+    vietnamese:
+      "Tuy nhiên, loài này vẫn đang cực kỳ nguy cấp, và sự sống còn lâu dài của nó vẫn chưa được đảm bảo.",
+    chunks: [
+      {
+        text: "The species nevertheless remains critically endangered,",
+        meaningVi: "Tuy nhiên, loài này vẫn đang cực kỳ nguy cấp,",
+      },
+      {
+        text: "and its long-term survival is far from guaranteed",
+        meaningVi: "và sự sống còn lâu dài của nó vẫn chưa được đảm bảo",
+      },
+    ],
+    grammarSkeleton:
+      "Subject + adverb (nevertheless) + verb + complement, and + subject + is + far from + adjective.",
+    readingFunction:
+      "This sentence uses 'nevertheless' to qualify the positive recovery just described, keeping the tone cautious.",
+    readingFunctionVi:
+      "Câu này dùng 'nevertheless' để giới hạn lại ý tích cực vừa nêu, giữ giọng điệu thận trọng.",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "sb-p6-4",
+    passageNumber: 1,
+    paragraphId: "p6",
+    original:
+      "Conservationists remain cautiously optimistic, however, pointing to a series of record-breaking breeding seasons as evidence that the Kākāpō Recovery Programme is gradually pulling the species back from the brink of extinction.",
+    simpleEnglish:
+      "However, conservationists are still carefully hopeful, pointing to several record-breaking breeding seasons as proof that the Kākāpō Recovery Programme is slowly bringing the species back from the edge of extinction.",
+    vietnamese:
+      "Tuy nhiên, các nhà bảo tồn vẫn thận trọng lạc quan, viện dẫn hàng loạt mùa sinh sản phá kỷ lục như bằng chứng cho thấy Chương trình Phục hồi Kākāpō đang dần đưa loài này thoát khỏi bờ vực tuyệt chủng.",
+    chunks: [
+      {
+        text: "Conservationists remain cautiously optimistic, however,",
+        meaningVi: "Tuy nhiên, các nhà bảo tồn vẫn thận trọng lạc quan,",
+      },
+      {
+        text: "pointing to a series of record-breaking breeding seasons as evidence",
+        meaningVi: "viện dẫn hàng loạt mùa sinh sản phá kỷ lục như bằng chứng",
+      },
+      {
+        text: "that the Kākāpō Recovery Programme is gradually pulling the species back from the brink of extinction",
+        meaningVi: "rằng Chương trình Phục hồi Kākāpō đang dần đưa loài này thoát khỏi bờ vực tuyệt chủng",
+      },
+    ],
+    grammarSkeleton:
+      "Subject + verb + complement, however, + present participle clause (pointing to...) + as evidence + that-clause.",
+    readingFunction:
+      "This sentence balances the previous caution with evidence-based optimism, closing the paragraph's measured tone.",
+    readingFunctionVi:
+      "Câu này cân bằng lại sự thận trọng vừa nêu bằng sự lạc quan có bằng chứng, khép lại giọng điệu cân nhắc của đoạn văn.",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "sb-p6-5",
+    passageNumber: 1,
+    paragraphId: "p6",
+    original:
+      "This cautious optimism is tempered by the fact that any single disease outbreak could still threaten the species.",
+    simpleEnglish:
+      "However, this careful optimism is limited by the fact that even one disease outbreak could still threaten the species.",
+    vietnamese:
+      "Tuy nhiên, sự lạc quan thận trọng này bị hạn chế bởi thực tế rằng chỉ một đợt bùng phát dịch bệnh cũng có thể đe dọa loài này.",
+    chunks: [
+      { text: "This cautious optimism is tempered", meaningVi: "Sự lạc quan thận trọng này bị hạn chế lại" },
+      {
+        text: "by the fact that any single disease outbreak",
+        meaningVi: "bởi thực tế rằng chỉ một đợt bùng phát dịch bệnh",
+      },
+      { text: "could still threaten the species", meaningVi: "vẫn có thể đe dọa loài này" },
+    ],
+    grammarSkeleton: "Subject + passive verb (is tempered) + by + the fact that + noun clause.",
+    readingFunction:
+      "This final sentence closes the passage by naming the one remaining risk that could undo the recovery.",
+    readingFunctionVi:
+      "Câu cuối cùng khép lại bài đọc bằng cách nêu rủi ro còn lại có thể đảo ngược sự phục hồi.",
     spoilerLevel: "SAFE_BEFORE_ATTEMPT",
   },
 ];
