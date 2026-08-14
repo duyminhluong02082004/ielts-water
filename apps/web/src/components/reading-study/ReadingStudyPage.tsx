@@ -2143,6 +2143,35 @@ export function ReadingStudyPage({
     [lesson, searchParamsLike],
   );
 
+  // "Study this paragraph" deep link (Task 08, Review → Study). MVP
+  // precision is paragraphId only — validated against this lesson's own
+  // paragraphs, so a malformed/unknown id (a stale link, a typo, another
+  // lesson's id) is silently ignored rather than crashing or scrolling
+  // somewhere wrong. Runs once per incoming paragraph param; deliberately
+  // does not fight the learner's own subsequent navigation (no repeat-focus
+  // on unrelated re-renders).
+  const requestedStudyParagraphId = getSearchParamValue(
+    searchParams,
+    "paragraph",
+  );
+
+  useEffect(() => {
+    if (!requestedStudyParagraphId) return;
+
+    const isKnownParagraph = lesson.paragraphs.some(
+      (paragraph) => paragraph.id === requestedStudyParagraphId,
+    );
+
+    if (!isKnownParagraph) return;
+
+    const timeoutId = window.setTimeout(() => {
+      focusStudyParagraph(requestedStudyParagraphId);
+    }, 120);
+
+    return () => window.clearTimeout(timeoutId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestedStudyParagraphId, lesson.testId]);
+
   const studyScope = useMemo(
     () =>
       resolveReadingStudyScope({

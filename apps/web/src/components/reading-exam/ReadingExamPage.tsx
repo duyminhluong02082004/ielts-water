@@ -67,6 +67,7 @@ import {
 } from "./QuestionNavigator";
 import { QuestionPanel } from "./QuestionPanel";
 import { SelectionToolbar } from "./SelectionToolbar";
+import { ReviewVocabularySelection } from "./ReviewVocabularySelection";
 import type {
   QuestionNavigatorItem,
   ReadingQuestionType,
@@ -1744,6 +1745,38 @@ function handlePauseAndStudy() {
   );
 }
 
+// Post-submit "Study this lesson" / "Study this paragraph": unlike Pause &
+// Study above, there's no in-progress attempt to save (the attempt is
+// already submitted and frozen) — this is pure navigation, using a normal
+// push (never replace) so browser Back naturally returns to this review
+// screen rather than skipping over it.
+function getStudyHref(paragraphId?: string) {
+  const scopeParam = getScopeParamFromScopeConfig(scopeConfig);
+  const params = new URLSearchParams();
+
+  if (scopeParam !== "full") {
+    params.set("scope", scopeParam);
+  }
+
+  if (paragraphId) {
+    params.set("paragraph", paragraphId);
+  }
+
+  const queryString = params.toString();
+
+  return queryString
+    ? `/reading/${lesson.testId}/study?${queryString}`
+    : `/reading/${lesson.testId}/study`;
+}
+
+function handleStudyThisLesson() {
+  router.push(getStudyHref());
+}
+
+function handleStudyParagraph(paragraphId: string) {
+  router.push(getStudyHref(paragraphId));
+}
+
   function handleAnswerChange(questionId: number, value: string) {
   if (submitted) return;
 
@@ -2735,6 +2768,17 @@ const layoutStyle = {
               <button
                 type="button"
                 className={`${styles.reviewToolToggleButton} ${styles.iconToolButton}`}
+                onClick={handleStudyThisLesson}
+                title="Open this lesson in Study Mode"
+                aria-label="Study this lesson"
+              >
+                📘
+                <span>Study this lesson</span>
+              </button>
+
+              <button
+                type="button"
+                className={`${styles.reviewToolToggleButton} ${styles.iconToolButton}`}
                 onClick={handleToggleAttemptHistory}
                 title={
                   isAttemptHistoryVisible
@@ -2889,6 +2933,7 @@ const layoutStyle = {
         answerCriticalLexiconEntries={
           resolvedStudyAssist.answerCriticalLexiconEntries
         }
+        onStudyParagraph={handleStudyParagraph}
       />
 
 <SelectionToolbar
@@ -2904,6 +2949,14 @@ const layoutStyle = {
     );
   }}
 />
+
+{submitted && (
+  <ReviewVocabularySelection
+    lessonId={lesson.testId}
+    rootId="exam-reading-root"
+    paragraphs={activePassageParagraphs}
+  />
+)}
 
 
 {selectedAnnotation && annotationToolbarPosition && (
