@@ -67,6 +67,7 @@ import {
 } from "./QuestionNavigator";
 import { QuestionPanel } from "./QuestionPanel";
 import { SelectionToolbar } from "./SelectionToolbar";
+import { ReviewVocabularySelection } from "./ReviewVocabularySelection";
 import type {
   QuestionNavigatorItem,
   ReadingQuestionType,
@@ -1744,6 +1745,71 @@ function handlePauseAndStudy() {
   );
 }
 
+function getStudyHref(paragraphId?: string) {
+  const scopeParam = getScopeParamFromScopeConfig(scopeConfig);
+  const params = new URLSearchParams();
+
+  if (scopeParam !== "full") {
+    params.set("scope", scopeParam);
+  }
+
+  if (paragraphId) {
+    params.set("paragraph", paragraphId);
+  }
+
+  const queryString = params.toString();
+
+  return queryString
+    ? `/reading/${lesson.testId}/study?${queryString}`
+    : `/reading/${lesson.testId}/study`;
+}
+
+// Post-submit "Study this lesson" / "Study this paragraph". Unlike Pause &
+// Study, submitted is a plain, ephemeral useState(false) — not derived
+// from the URL or from checking whether a matching submitted attempt
+// already exists — so a remount of THIS SAME /exam URL (confirmed via
+// browser Back, and confirmed to persist across a hard reload too) renders
+// as a brand-new, fully re-answerable attempt: "Submit" re-enabled, inputs
+// enabled, and — since the draft was cleared on submit but the mount-time
+// autosave effect doesn't know that — a fresh empty draft gets recreated
+// the moment the page remounts. Resubmitting from there would create a
+// second LearningAttempt for what the learner experiences as "the same"
+// attempt. AttemptHistoryPanel already hit this exact problem for its own
+// links out of this route (see its openFromLiveAttempt/"a single
+// replace is the only mechanism proven to reliably remove /exam from
+// history" comment, Task 06) — same fix applies here: a single
+// router.replace() when leaving the already-submitted view removes /exam
+// from history outright, so Back skips straight to whatever safely
+// preceded it (this lesson's start page) instead of landing back on a
+// route this component can't safely resume into.
+//
+// isStudyAssistUnlocked also allows opening this same Assist drawer
+// pre-submit during Practice (a separate, pre-existing bypass — see the
+// Task 08 audit's "Pause & Study economy bypass" note, intentionally out
+// of scope here). Reached that way, /exam still represents a genuinely
+// resumable in-progress attempt, so route like Pause & Study instead:
+// save the draft first, then push (no history-removal concern — Back
+// landing on an in-progress, resumable attempt is fine).
+function handleStudyThisLesson() {
+  if (!submitted) {
+    saveCurrentDraftNow();
+    router.push(getStudyHref());
+    return;
+  }
+
+  router.replace(getStudyHref());
+}
+
+function handleStudyParagraph(paragraphId: string) {
+  if (!submitted) {
+    saveCurrentDraftNow();
+    router.push(getStudyHref(paragraphId));
+    return;
+  }
+
+  router.replace(getStudyHref(paragraphId));
+}
+
   function handleAnswerChange(questionId: number, value: string) {
   if (submitted) return;
 
@@ -2735,6 +2801,17 @@ const layoutStyle = {
               <button
                 type="button"
                 className={`${styles.reviewToolToggleButton} ${styles.iconToolButton}`}
+                onClick={handleStudyThisLesson}
+                title="Open this lesson in Study Mode"
+                aria-label="Study this lesson"
+              >
+                📘
+                <span>Study this lesson</span>
+              </button>
+
+              <button
+                type="button"
+                className={`${styles.reviewToolToggleButton} ${styles.iconToolButton}`}
                 onClick={handleToggleAttemptHistory}
                 title={
                   isAttemptHistoryVisible
@@ -2889,6 +2966,7 @@ const layoutStyle = {
         answerCriticalLexiconEntries={
           resolvedStudyAssist.answerCriticalLexiconEntries
         }
+        onStudyParagraph={handleStudyParagraph}
       />
 
 <SelectionToolbar
@@ -2904,6 +2982,14 @@ const layoutStyle = {
     );
   }}
 />
+
+{submitted && (
+  <ReviewVocabularySelection
+    lessonId={lesson.testId}
+    rootId="exam-reading-root"
+    paragraphs={activePassageParagraphs}
+  />
+)}
 
 
 {selectedAnnotation && annotationToolbarPosition && (

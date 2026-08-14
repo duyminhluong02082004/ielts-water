@@ -22,6 +22,7 @@ import {
   getFullReadingScope,
   resolveReadingScopeFromConfig,
 } from "../../../../../lib/reading-exam/readingScopeConfig";
+import { getScopeParamFromScopeConfig } from "../../../../../lib/reading-exam/readingExamUrl";
 import type { LearningAttempt } from "../../../../../types/learning.types";
 import styles from "../../../../../styles/readingExam.module.css";
 import {
@@ -30,6 +31,9 @@ import {
 } from "../../../../../lib/reading-exam/scoring";
 import { buildHistoricalAnswerResultsByQuestionId } from "../../../../../lib/reading/answerHistoricalResolution";
 import { resolveAttemptReviewReturnTarget } from "../../../../../lib/reading-exam/attemptReviewReturnTarget";
+import { resolveReadingStudyScope } from "../../../../../lib/reading-study/readingStudyResolver";
+import { StudyAssistDrawer } from "../../../../../components/reading-exam/StudyAssistDrawer";
+import { ReviewVocabularySelection } from "../../../../../components/reading-exam/ReviewVocabularySelection";
 import Link from "next/link";
 
 type QuestionNavigatorItem = {
@@ -178,6 +182,7 @@ export default function AttemptReviewPage() {
   );
   const [readingFontScale, setReadingFontScale] = useState(1);
   const [showSavedHighlights, setShowSavedHighlights] = useState(true);
+  const [isStudyAssistVisible, setIsStudyAssistVisible] = useState(false);
 
 
   const attemptScopeConfig = attempt?.scopeConfig ?? null;
@@ -300,6 +305,101 @@ const historicalResults = useMemo(() => {
     liveCorrectAnswerById: correctAnswers,
   });
 }, [attempt, correctAnswers]);
+
+  // Post-submit Assist (Task 08): free Gist / Sentence Help / Teacher
+  // Lexicon access for historical Review, reusing the exact same
+  // StudyAssistDrawer content pipeline the in-place post-submit
+  // ReadingExamPage view already uses — not a separate, parallel
+  // implementation. Built from the persisted attempt's own responses
+  // (never live-recomputed) so mistake-linked vocab reflects what the
+  // learner actually got wrong at submission time, consistent with this
+  // page's historical-results-first approach elsewhere.
+  const studyAssistAttempt = useMemo(() => {
+    if (!attempt) return null;
+
+    return {
+      id: attempt.id,
+      responses: attempt.responses.map((response) => ({
+        questionId: response.questionId,
+        isCorrect: response.isCorrect,
+      })),
+    };
+  }, [attempt]);
+
+  const resolvedStudyAssist = useMemo(() => {
+    if (!lesson || !resolvedScope) return null;
+
+    return resolveReadingStudyScope({
+      lesson,
+      scopeConfig: resolvedScope.scopeConfig,
+      attempt: studyAssistAttempt,
+    });
+  }, [lesson, resolvedScope, studyAssistAttempt]);
+
+  const activeStudyAssistPassageMapItems = useMemo(() => {
+    if (!resolvedStudyAssist) return [];
+    if (activeReviewPassageNumber === null) {
+      return resolvedStudyAssist.visiblePassageMaps;
+    }
+
+    return resolvedStudyAssist.visiblePassageMaps.filter(
+      (item) => item.passageNumber === activeReviewPassageNumber,
+    );
+  }, [resolvedStudyAssist, activeReviewPassageNumber]);
+
+  const activeStudyAssistLexiconEntries = useMemo(() => {
+    if (!resolvedStudyAssist) return [];
+    if (activeReviewPassageNumber === null) {
+      return resolvedStudyAssist.visibleLexiconEntries;
+    }
+
+    return resolvedStudyAssist.visibleLexiconEntries.filter((entry) =>
+      entry.occurrences.some(
+        (occurrence) => occurrence.passageNumber === activeReviewPassageNumber,
+      ),
+    );
+  }, [resolvedStudyAssist, activeReviewPassageNumber]);
+
+  const activeStudyAssistSentenceBreakdowns = useMemo(() => {
+    if (!resolvedStudyAssist) return [];
+    if (activeReviewPassageNumber === null) {
+      return resolvedStudyAssist.visibleSentenceBreakdowns;
+    }
+
+    return resolvedStudyAssist.visibleSentenceBreakdowns.filter(
+      (item) => item.passageNumber === activeReviewPassageNumber,
+    );
+  }, [resolvedStudyAssist, activeReviewPassageNumber]);
+
+  // Pure navigation (no draft to save — the attempt is already submitted
+  // and frozen). Always a push, never a replace, so browser Back naturally
+  // returns to this Review screen rather than skipping over it.
+  function getStudyHref(paragraphId?: string) {
+    const scopeParam = getScopeParamFromScopeConfig(resolvedScope?.scopeConfig);
+    const params = new URLSearchParams();
+
+    if (scopeParam !== "full") {
+      params.set("scope", scopeParam);
+    }
+
+    if (paragraphId) {
+      params.set("paragraph", paragraphId);
+    }
+
+    const queryString = params.toString();
+
+    return queryString
+      ? `/reading/${testId}/study?${queryString}`
+      : `/reading/${testId}/study`;
+  }
+
+  function handleStudyParagraph(paragraphId: string) {
+    router.push(getStudyHref(paragraphId));
+  }
+
+  function handleStudyThisLesson() {
+    router.push(getStudyHref());
+  }
 
   const score = attempt?.score ?? 0;
   // const maxScore = attempt?.maxScore ?? lesson?.questions.length ?? 0;
@@ -616,6 +716,28 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
         
 
         <div className={styles.attemptReviewActionButtons}>
+          <button
+            type="button"
+            className={styles.reviewToolToggleButton}
+            onClick={handleStudyThisLesson}
+            title="Open this lesson in Study Mode"
+          >
+            <span aria-hidden>📘</span>
+            <span className={styles.reviewToolButtonText}>
+              Study this lesson
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className={styles.reviewToolToggleButton}
+            onClick={() => setIsStudyAssistVisible(true)}
+            title="Open Study Assist — free Gist, Sentence Help and Teacher Lexicon"
+          >
+            <span aria-hidden>🧠</span>
+            <span className={styles.reviewToolButtonText}>Assist</span>
+          </button>
+
           <button
             type="button"
             className={styles.reviewToolToggleButton}
@@ -939,6 +1061,34 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
   onJumpToQuestion={handleNavigatorJump}
   historicalResults={historicalResults}
 />
+
+      <StudyAssistDrawer
+        lessonId={testId}
+        sourceAttemptId={attempt.id}
+        vocabPackSource="attempt_history"
+        isOpen={isStudyAssistVisible}
+        onClose={() => setIsStudyAssistVisible(false)}
+        submitted
+        attemptMode="EXAM"
+        scopeLabel={scopeLabel}
+        activePassageNumber={activeReviewPassageNumber}
+        passageMapItems={activeStudyAssistPassageMapItems}
+        lexiconEntries={activeStudyAssistLexiconEntries}
+        sentenceBreakdowns={activeStudyAssistSentenceBreakdowns}
+        mistakeLinkedLexiconEntries={
+          resolvedStudyAssist?.mistakeLinkedLexiconEntries ?? []
+        }
+        answerCriticalLexiconEntries={
+          resolvedStudyAssist?.answerCriticalLexiconEntries ?? []
+        }
+        onStudyParagraph={handleStudyParagraph}
+      />
+
+      <ReviewVocabularySelection
+        lessonId={testId}
+        rootId="attempt-review-exam-shell"
+        paragraphs={activeReviewParagraphs}
+      />
     </main>
   );
 }

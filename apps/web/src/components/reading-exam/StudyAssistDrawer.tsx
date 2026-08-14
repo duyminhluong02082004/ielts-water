@@ -6,6 +6,7 @@ import type {
   LexiconEntry,
   PassageMapItemV2,
   SentenceBreakdownV2,
+  UserVocabPackSource,
 } from "../../types/readingStudy.types";
 import {
   buildVocabPackPreview,
@@ -13,7 +14,9 @@ import {
 } from "../../lib/reading-study/vocabPackBuilder";
 import {
   findMatchingUserVocabPack,
+  listSavedLexiconItemsByLesson,
   saveUserVocabPackWithLexiconItems,
+  upsertSavedLexiconItem,
 } from "../../storage/reading-study/vocabPackStorage";
 
 type StudyAssistTab = "gist" | "vocab" | "sentence";
@@ -27,9 +30,16 @@ type StudyAssistDrawerProps = {
 
   scopeLabel: string;
   activePassageNumber: number | null;
-  
+
   lessonId: string;
   sourceAttemptId?: string;
+  // Distinguishes an Essential Pack saved from historical Attempt Review
+  // (attempt_history) from one saved right after submitting in the same
+  // session (post_attempt) or from Study Mode (study_mode) — purely a
+  // provenance label on the saved UserVocabPack, doesn't change what gets
+  // saved or where. Defaults to the existing submitted/Study behavior when
+  // omitted, so current callers are unaffected.
+  vocabPackSource?: UserVocabPackSource;
 
   passageMapItems: PassageMapItemV2[];
   lexiconEntries: LexiconEntry[];
@@ -37,6 +47,11 @@ type StudyAssistDrawerProps = {
 
   mistakeLinkedLexiconEntries: LexiconEntry[];
   answerCriticalLexiconEntries: LexiconEntry[];
+
+  // Optional contextual deep link. When provided, each Paragraph Gist card
+  // offers a "Study this paragraph" action; when omitted, the action is
+  // simply not rendered (e.g. for callers with no Study route to send to).
+  onStudyParagraph?: (paragraphId: string) => void;
 };
 
 function getModeLabel({
@@ -83,6 +98,7 @@ export function StudyAssistDrawer({
   onClose,
   lessonId,
   sourceAttemptId,
+  vocabPackSource,
   submitted,
   attemptMode,
   scopeLabel,
@@ -92,10 +108,31 @@ export function StudyAssistDrawer({
   sentenceBreakdowns,
   mistakeLinkedLexiconEntries,
   answerCriticalLexiconEntries,
+  onStudyParagraph,
 }: StudyAssistDrawerProps) {
     const [activeTab, setActiveTab] = useState<StudyAssistTab>("gist");
   const [savedPackId, setSavedPackId] = useState<string | null>(null);
   const [saveFeedback, setSaveFeedback] = useState("");
+  // Bumped on every individual entry save to force savedEntryIds below to
+  // re-read storage — localStorage writes don't trigger re-renders on
+  // their own. Reading directly from storage (rather than useState-ing the
+  // set) matches the existing matchingSavedPack pattern just below, and is
+  // safe here for the same reason: this whole component only ever mounts
+  // once isOpen is true (a post-hydration user action), so there's no
+  // SSR/hydration mismatch risk from reading localStorage during render.
+  const [savedEntryVersion, setSavedEntryVersion] = useState(0);
+
+  const savedEntryIds = useMemo(() => {
+    return new Set(
+      listSavedLexiconItemsByLesson(lessonId).map((item) => item.entryId),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lessonId, savedEntryVersion]);
+
+  function handleSaveEntry(entryId: string) {
+    upsertSavedLexiconItem({ entryId, lessonId });
+    setSavedEntryVersion((version) => version + 1);
+  }
 
   const essentialPackPreview = useMemo(
     () =>
@@ -157,7 +194,8 @@ export function StudyAssistDrawer({
       lessonId,
       sourceAttemptId,
       title: `${scopeLabel} · Essential Vocabulary`,
-      source: submitted ? "post_attempt" : "study_mode",
+      source:
+        vocabPackSource ?? (submitted ? "post_attempt" : "study_mode"),
       preview: essentialPackPreview,
     });
 
@@ -435,7 +473,7 @@ export function StudyAssistDrawer({
                   {item.writerMoveVi || item.writerMove ? (
                     <p
                       style={{
-                        margin: 0,
+                        margin: "0 0 8px",
                         color: "#64748b",
                         lineHeight: 1.5,
                         fontSize: 13,
@@ -444,6 +482,24 @@ export function StudyAssistDrawer({
                       <strong>Writer move:</strong>{" "}
                       {item.writerMoveVi || item.writerMove}
                     </p>
+                  ) : null}
+
+                  {onStudyParagraph ? (
+                    <button
+                      type="button"
+                      onClick={() => onStudyParagraph(item.paragraphId)}
+                      style={{
+                        border: "none",
+                        background: "none",
+                        color: "#4f46e5",
+                        fontSize: 12,
+                        fontWeight: 850,
+                        cursor: "pointer",
+                        padding: 0,
+                      }}
+                    >
+                      Study this paragraph →
+                    </button>
                   ) : null}
                 </article>
               ))
@@ -656,89 +712,113 @@ export function StudyAssistDrawer({
                 priority, transfer value, and question links.
               </EmptyState>
             ) : (
-              lexiconEntries.slice(0, 24).map((entry) => (
-                <article
-                  key={entry.id}
-                  style={{
-                    borderRadius: 18,
-                    border: "1px solid #e2e8f0",
-                    background: "#ffffff",
-                    padding: 15,
-                  }}
-                >
-                  <div
+              lexiconEntries.slice(0, 24).map((entry) => {
+                const isEntrySaved = savedEntryIds.has(entry.id);
+
+                return (
+                  <article
+                    key={entry.id}
                     style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      gap: 12,
-                      alignItems: "flex-start",
+                      borderRadius: 18,
+                      border: "1px solid #e2e8f0",
+                      background: "#ffffff",
+                      padding: 15,
                     }}
                   >
-                    <div>
-                      <h3
-                        style={{
-                          margin: 0,
-                          color: "#0f172a",
-                          fontSize: 19,
-                        }}
-                      >
-                        {entry.text}
-                      </h3>
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        gap: 12,
+                        alignItems: "flex-start",
+                      }}
+                    >
+                      <div>
+                        <h3
+                          style={{
+                            margin: 0,
+                            color: "#0f172a",
+                            fontSize: 19,
+                          }}
+                        >
+                          {entry.text}
+                        </h3>
 
-                      <p
+                        <p
+                          style={{
+                            margin: "5px 0 0",
+                            color: "#64748b",
+                            fontSize: 12,
+                            fontWeight: 850,
+                          }}
+                        >
+                          {entry.type} · {entry.level ?? "level pending"}
+                        </p>
+                      </div>
+
+                      <span
                         style={{
-                          margin: "5px 0 0",
-                          color: "#64748b",
-                          fontSize: 12,
-                          fontWeight: 850,
+                          borderRadius: 999,
+                          background: entry.isAnswerCritical
+                            ? "#fee2e2"
+                            : "#ede9fe",
+                          color: entry.isAnswerCritical ? "#991b1b" : "#5b21b6",
+                          padding: "4px 8px",
+                          fontSize: 11,
+                          fontWeight: 950,
+                          whiteSpace: "nowrap",
                         }}
                       >
-                        {entry.type} · {entry.level ?? "level pending"}
-                      </p>
+                        {entry.learningPriority}
+                      </span>
                     </div>
 
-                    <span
-                      style={{
-                        borderRadius: 999,
-                        background: entry.isAnswerCritical
-                          ? "#fee2e2"
-                          : "#ede9fe",
-                        color: entry.isAnswerCritical ? "#991b1b" : "#5b21b6",
-                        padding: "4px 8px",
-                        fontSize: 11,
-                        fontWeight: 950,
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {entry.learningPriority}
-                    </span>
-                  </div>
-
-                  <p
-                    style={{
-                      margin: "10px 0 0",
-                      color: "#334155",
-                      lineHeight: 1.55,
-                      fontSize: 14,
-                    }}
-                  >
-                    {entry.meaningVi}
-                  </p>
-
-                  {entry.simpleMeaningEn ? (
                     <p
                       style={{
-                        margin: "6px 0 0",
-                        color: "#64748b",
-                        lineHeight: 1.5,
-                        fontSize: 13,
+                        margin: "10px 0 0",
+                        color: "#334155",
+                        lineHeight: 1.55,
+                        fontSize: 14,
                       }}
                     >
-                      {entry.simpleMeaningEn}
+                      {entry.meaningVi}
                     </p>
-                  ) : null}
-                </article>
-              ))
+
+                    {entry.simpleMeaningEn ? (
+                      <p
+                        style={{
+                          margin: "6px 0 0",
+                          color: "#64748b",
+                          lineHeight: 1.5,
+                          fontSize: 13,
+                        }}
+                      >
+                        {entry.simpleMeaningEn}
+                      </p>
+                    ) : null}
+
+                    <button
+                      type="button"
+                      onClick={() => handleSaveEntry(entry.id)}
+                      disabled={isEntrySaved}
+                      style={{
+                        marginTop: 10,
+                        border: "1px solid #4f46e5",
+                        background: isEntrySaved ? "#e2e8f0" : "#ffffff",
+                        color: isEntrySaved ? "#475569" : "#4f46e5",
+                        borderColor: isEntrySaved ? "#cbd5e1" : "#4f46e5",
+                        borderRadius: 14,
+                        padding: "6px 12px",
+                        fontSize: 12,
+                        fontWeight: 850,
+                        cursor: isEntrySaved ? "not-allowed" : "pointer",
+                      }}
+                    >
+                      {isEntrySaved ? "Saved to My Lexicon ✓" : "Save to My Lexicon"}
+                    </button>
+                  </article>
+                );
+              })
             )}
           </div>
         ) : null}
