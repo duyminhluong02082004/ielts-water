@@ -1745,11 +1745,6 @@ function handlePauseAndStudy() {
   );
 }
 
-// Post-submit "Study this lesson" / "Study this paragraph": unlike Pause &
-// Study above, there's no in-progress attempt to save (the attempt is
-// already submitted and frozen) — this is pure navigation, using a normal
-// push (never replace) so browser Back naturally returns to this review
-// screen rather than skipping over it.
 function getStudyHref(paragraphId?: string) {
   const scopeParam = getScopeParamFromScopeConfig(scopeConfig);
   const params = new URLSearchParams();
@@ -1769,12 +1764,50 @@ function getStudyHref(paragraphId?: string) {
     : `/reading/${lesson.testId}/study`;
 }
 
+// Post-submit "Study this lesson" / "Study this paragraph". Unlike Pause &
+// Study, submitted is a plain, ephemeral useState(false) — not derived
+// from the URL or from checking whether a matching submitted attempt
+// already exists — so a remount of THIS SAME /exam URL (confirmed via
+// browser Back, and confirmed to persist across a hard reload too) renders
+// as a brand-new, fully re-answerable attempt: "Submit" re-enabled, inputs
+// enabled, and — since the draft was cleared on submit but the mount-time
+// autosave effect doesn't know that — a fresh empty draft gets recreated
+// the moment the page remounts. Resubmitting from there would create a
+// second LearningAttempt for what the learner experiences as "the same"
+// attempt. AttemptHistoryPanel already hit this exact problem for its own
+// links out of this route (see its openFromLiveAttempt/"a single
+// replace is the only mechanism proven to reliably remove /exam from
+// history" comment, Task 06) — same fix applies here: a single
+// router.replace() when leaving the already-submitted view removes /exam
+// from history outright, so Back skips straight to whatever safely
+// preceded it (this lesson's start page) instead of landing back on a
+// route this component can't safely resume into.
+//
+// isStudyAssistUnlocked also allows opening this same Assist drawer
+// pre-submit during Practice (a separate, pre-existing bypass — see the
+// Task 08 audit's "Pause & Study economy bypass" note, intentionally out
+// of scope here). Reached that way, /exam still represents a genuinely
+// resumable in-progress attempt, so route like Pause & Study instead:
+// save the draft first, then push (no history-removal concern — Back
+// landing on an in-progress, resumable attempt is fine).
 function handleStudyThisLesson() {
-  router.push(getStudyHref());
+  if (!submitted) {
+    saveCurrentDraftNow();
+    router.push(getStudyHref());
+    return;
+  }
+
+  router.replace(getStudyHref());
 }
 
 function handleStudyParagraph(paragraphId: string) {
-  router.push(getStudyHref(paragraphId));
+  if (!submitted) {
+    saveCurrentDraftNow();
+    router.push(getStudyHref(paragraphId));
+    return;
+  }
+
+  router.replace(getStudyHref(paragraphId));
 }
 
   function handleAnswerChange(questionId: number, value: string) {
