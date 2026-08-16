@@ -1865,7 +1865,16 @@ function createSubmittedAttempt(): LearningAttempt {
     maxScore: total,
     ...(bandEstimate !== undefined ? { bandEstimate } : {}),
     responses,
-    annotations,
+    // Draft-phase annotations carry the "draft-attempt" placeholder (see
+    // SelectionToolbar.createAnnotation's comment — a draft has no real
+    // attempt identity until now). `responses` above already gets the
+    // real attemptId via buildReadingAttemptResponses; annotations must
+    // match that same invariant in the frozen snapshot, so every
+    // annotation is re-stamped with the real, just-minted attemptId here
+    // — a local, one-time relabel at the submit boundary, not a new
+    // attempt-identity system. The draft itself, and any already-submitted
+    // attempt, are untouched.
+    annotations: annotations.map((annotation) => ({ ...annotation, attemptId })),
     // Practice Assist Credits history (Batch 5): the raw, final in-memory
     // assistUsage for THIS attempt, captured now, synchronously, before the
     // draft is cleared below in handleSubmit — never re-derived from the
