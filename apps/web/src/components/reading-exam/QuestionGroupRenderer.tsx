@@ -2,6 +2,7 @@ import type {
   ReadingQuestion,
   ReadingQuestionGroup,
 } from "../../types/reading.types";
+import type { AttemptAnnotation } from "../../types/learning.types";
 import { formatAnswerLimitClause } from "../../lib/reading/answerLimitIntegrity";
 import { areReadingAnswersEquivalent } from "../../lib/reading/answerScoring";
 import type { ReadingHistoricalAnswerResult } from "../../lib/reading/answerHistoricalResolution";
@@ -11,7 +12,21 @@ import { MatchingInformationQuestion } from "./question-types/MatchingInformatio
 import { MultipleChoiceQuestion } from "./question-types/MultipleChoiceQuestion";
 import { MultipleSelectionQuestion } from "./question-types/MultipleSelectionQuestion";
 import { TFNGQuestion } from "./question-types/TFNGQuestion";
+import { QuestionAnnotationText } from "./QuestionAnnotationText";
+import { QuestionTypeGuidanceDisclosure } from "./QuestionTypeGuidanceDisclosure";
 import { useState } from "react";
+
+type QuestionAnnotationSelectionPayload = {
+  annotationId: string;
+  rect: {
+    top: number;
+    left: number;
+    right: number;
+    bottom: number;
+    width: number;
+    height: number;
+  };
+};
 
 type QuestionGroupRendererProps = {
   group: ReadingQuestionGroup;
@@ -26,6 +41,21 @@ activeEvidence: {
 } | null;
 onToggleEvidence: (evidence: string, questionId?: number) => void;
   onAnswerChange: (questionId: number, value: string) => void;
+
+  // Question Annotation (Task 09). `annotations` is the full attempt
+  // annotation list (passage + question); each annotatable region filters
+  // it down to its own matches — see QuestionAnnotationText. Omit
+  // onSelectAnnotation (undefined) to render every question annotation
+  // read-only, with no click handler — this is how immediate/historical
+  // post-submit Review renders them (see section 17 of the Task 09 brief).
+  annotations: AttemptAnnotation[];
+  selectedAnnotationId?: string | null;
+  onSelectAnnotation?: (payload: QuestionAnnotationSelectionPayload) => void;
+
+  // Question-Type Guidance (Task 09, Layer 1). Free, uncosted "How to
+  // answer this" disclosure. False in pre-submit Strict Exam only — see
+  // ReadingExamPage's showQuestionTypeGuidance derivation.
+  showQuestionTypeGuidance: boolean;
 
   // Historical Attempt Review only — when supplied, per-question
   // correctness/answer-key display comes from the persisted attempt's
@@ -76,6 +106,10 @@ export function QuestionGroupRenderer({
   activeEvidence,
   onAnswerChange,
   onToggleEvidence,
+  annotations,
+  selectedAnnotationId = null,
+  onSelectAnnotation,
+  showQuestionTypeGuidance,
   historicalResults,
 }: QuestionGroupRendererProps) {
   const groupQuestions = group.questionIds
@@ -249,8 +283,19 @@ function getFallbackTakeaway(question: ReadingQuestion) {
       <>
         <div className={styles.examSectionHeader}>
           <h3>{group.title}</h3>
-          <p>{instructionText}</p>
+          <QuestionAnnotationText
+            as="p"
+            text={instructionText}
+            region={{ kind: "instruction", groupId: group.id }}
+            annotations={annotations}
+            selectedAnnotationId={selectedAnnotationId}
+            onSelectAnnotation={onSelectAnnotation}
+          />
         </div>
+
+        {showQuestionTypeGuidance && (
+          <QuestionTypeGuidanceDisclosure questionType={group.questionType} />
+        )}
 
         {group.answerRule && (
           <div className={styles.tfngRuleBox}>
@@ -702,7 +747,13 @@ onClick={() => {
             {question.questionNumber}.
           </span>
 
-          <span>{question.questionText.replace("____.", "")}</span>
+          <QuestionAnnotationText
+            text={question.questionText.replace("____.", "")}
+            region={{ kind: "stem", questionId: question.id }}
+            annotations={annotations}
+            selectedAnnotationId={selectedAnnotationId}
+            onSelectAnnotation={onSelectAnnotation}
+          />
 
           <input
             className={styles.inlineTextInput}
@@ -738,11 +789,15 @@ onClick={() => {
             >
               <TFNGQuestion
                 id={question.questionNumber}
+                questionId={question.id}
                 text={question.questionText}
                 value={answers[question.id] ?? ""}
                 options={question.options ?? []}
                 disabled={submitted}
                 onChange={(value) => onAnswerChange(question.id, value)}
+                annotations={annotations}
+                selectedAnnotationId={selectedAnnotationId}
+                onSelectAnnotation={onSelectAnnotation}
                 />
 
               {submitted &&
@@ -784,11 +839,15 @@ onClick={() => {
 >
                 <MultipleChoiceQuestion
   id={question.questionNumber}
+  questionId={question.id}
   text={question.questionText}
   options={question.options ?? []}
   value={userAnswer}
   disabled={submitted}
   onChange={(value) => onAnswerChange(question.id, value)}
+  annotations={annotations}
+  selectedAnnotationId={selectedAnnotationId}
+  onSelectAnnotation={onSelectAnnotation}
 />
 
                 {submitted && renderReviewBox(question, userAnswer)}
@@ -877,12 +936,20 @@ onClick={() => {
         <MatchingHeadingsQuestion
   title={group.title}
   instruction={group.instruction}
+  groupId={group.id}
   headings={getGroupOptions()}
   items={headingItems}
   answers={answers}
   disabled={submitted}
   onAnswerChange={onAnswerChange}
+  annotations={annotations}
+  selectedAnnotationId={selectedAnnotationId}
+  onSelectAnnotation={onSelectAnnotation}
 />
+
+        {showQuestionTypeGuidance && (
+          <QuestionTypeGuidanceDisclosure questionType={group.questionType} />
+        )}
 
         {submitted && (
           <div className={styles.questionList}>
@@ -945,13 +1012,21 @@ onClick={() => {
         <MultipleSelectionQuestion
   title={group.title}
   instruction={group.instruction}
+  groupId={group.id}
   options={getGroupOptions()}
   selectedValues={selectedValues}
   maxChoices={group.questionIds.length}
   questionIds={group.questionIds}
   disabled={submitted}
   onToggle={handleMultipleSelectionToggle}
+  annotations={annotations}
+  selectedAnnotationId={selectedAnnotationId}
+  onSelectAnnotation={onSelectAnnotation}
 />
+
+        {showQuestionTypeGuidance && (
+          <QuestionTypeGuidanceDisclosure questionType={group.questionType} />
+        )}
 
         {submitted && (
           <div className={styles.questionList}>
@@ -997,12 +1072,20 @@ onClick={() => {
         <MatchingInformationQuestion
   title={group.title}
   instruction={group.instruction}
+  groupId={group.id}
   paragraphLetters={paragraphLetters}
   items={matchingInfoItems}
   answers={answers}
   disabled={submitted}
   onAnswerChange={onAnswerChange}
+  annotations={annotations}
+  selectedAnnotationId={selectedAnnotationId}
+  onSelectAnnotation={onSelectAnnotation}
 />
+
+        {showQuestionTypeGuidance && (
+          <QuestionTypeGuidanceDisclosure questionType={group.questionType} />
+        )}
 
         {submitted && (
           <div className={styles.questionList}>
@@ -1095,7 +1178,13 @@ function renderDiagramLabelingGroup() {
                 {question.questionNumber}.
               </span>
 
-              <span>{question.questionText}</span>
+              <QuestionAnnotationText
+                text={question.questionText}
+                region={{ kind: "stem", questionId: question.id }}
+                annotations={annotations}
+                selectedAnnotationId={selectedAnnotationId}
+                onSelectAnnotation={onSelectAnnotation}
+              />
 
               <input
   className={styles.inlineTextInput}

@@ -7363,6 +7363,88 @@ input:disabled {
   color: #0f172a;
 }
 
+/* =========================
+   Task 09 — Question-Type Guidance ("How to answer this")
+   Free, uncosted, generic-by-type disclosure. Sits below a group's header
+   (teal gradient card), so it is styled for the plain page background in
+   both themes rather than for contrast against the gradient.
+   ========================= */
+
+.questionTypeGuidance {
+  margin: -8px 0 20px;
+}
+
+.questionTypeGuidanceTrigger {
+  appearance: none;
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #99d6dc;
+  border-radius: 999px;
+  background: #f0fdfd;
+  color: #0e7490;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.questionTypeGuidanceTrigger:hover {
+  background: #e0f7f7;
+}
+
+.questionTypeGuidancePanel {
+  margin-top: 10px;
+  border: 1px solid #99d6dc;
+  border-radius: 14px;
+  background: #f0fdfd;
+  padding: 14px 16px;
+}
+
+.questionTypeGuidancePanelVi {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #0f172a;
+}
+
+.questionTypeGuidancePanelEn {
+  margin: 6px 0 0 !important;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #0e7490 !important;
+  font-style: italic;
+}
+
+.readingExamDark .questionTypeGuidanceTrigger,
+.attemptReviewDark .questionTypeGuidanceTrigger {
+  background: rgba(45, 212, 191, 0.14);
+  border-color: rgba(45, 212, 191, 0.4);
+  color: #99f6e4;
+}
+
+.readingExamDark .questionTypeGuidanceTrigger:hover,
+.attemptReviewDark .questionTypeGuidanceTrigger:hover {
+  background: rgba(45, 212, 191, 0.22);
+}
+
+.readingExamDark .questionTypeGuidancePanel,
+.attemptReviewDark .questionTypeGuidancePanel {
+  background: rgba(45, 212, 191, 0.1);
+  border-color: rgba(45, 212, 191, 0.32);
+}
+
+.readingExamDark .questionTypeGuidancePanelVi,
+.attemptReviewDark .questionTypeGuidancePanelVi {
+  color: #e5e7eb !important;
+}
+
+.readingExamDark .questionTypeGuidancePanelEn,
+.attemptReviewDark .questionTypeGuidancePanelEn {
+  color: #99f6e4 !important;
+}
+
 .studyModeNotice p:last-child {
   margin: 0;
   color: #475569;

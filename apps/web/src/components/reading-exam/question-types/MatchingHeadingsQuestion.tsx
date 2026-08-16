@@ -1,4 +1,18 @@
 import styles from "../../../styles/readingExam.module.css";
+import type { AttemptAnnotation } from "../../../types/learning.types";
+import { QuestionAnnotationText } from "../QuestionAnnotationText";
+
+type QuestionAnnotationSelectionPayload = {
+  annotationId: string;
+  rect: {
+    top: number;
+    left: number;
+    right: number;
+    bottom: number;
+    width: number;
+    height: number;
+  };
+};
 
 type HeadingOption = {
   value: string;
@@ -13,11 +27,15 @@ type MatchingHeadingItem = {
 type MatchingHeadingsQuestionProps = {
   title: string;
   instruction: string;
+  groupId: string;
   headings: HeadingOption[];
   items: MatchingHeadingItem[];
   answers: Record<number, string>;
   disabled?: boolean;
   onAnswerChange: (questionId: number, value: string) => void;
+  annotations: AttemptAnnotation[];
+  selectedAnnotationId?: string | null;
+  onSelectAnnotation?: (payload: QuestionAnnotationSelectionPayload) => void;
 };
 
 // Conventional lowercase IELTS-style Roman numerals (i, ii, iii, iv, ...) —
@@ -57,17 +75,28 @@ function toRomanNumeral(value: number): string {
 export function MatchingHeadingsQuestion({
   title,
   instruction,
+  groupId,
   headings,
   items,
   answers,
   disabled = false,
   onAnswerChange,
+  annotations,
+  selectedAnnotationId,
+  onSelectAnnotation,
 }: MatchingHeadingsQuestionProps) {
   return (
     <section className={styles.examQuestionBlock}>
       <div className={styles.examSectionHeader}>
         <h3>{title}</h3>
-        <p>{instruction}</p>
+        <QuestionAnnotationText
+          as="p"
+          text={instruction}
+          region={{ kind: "instruction", groupId }}
+          annotations={annotations}
+          selectedAnnotationId={selectedAnnotationId}
+          onSelectAnnotation={onSelectAnnotation}
+        />
       </div>
 
       <div className={styles.headingList}>
@@ -103,7 +132,14 @@ export function MatchingHeadingsQuestion({
               ))}
             </select>
 
-            <span className={styles.examQuestionText}>{item.paragraph}</span>
+            <QuestionAnnotationText
+              className={styles.examQuestionText}
+              text={item.paragraph}
+              region={{ kind: "stem", questionId: item.id }}
+              annotations={annotations}
+              selectedAnnotationId={selectedAnnotationId}
+              onSelectAnnotation={onSelectAnnotation}
+            />
           </div>
         ))}
       </div>

@@ -1044,6 +1044,13 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
             onAnswerChange={() => {}}
             onToggleEvidence={handleToggleEvidence}
             onJumpToQuestionFromSummary={handleJumpToQuestionFromSummary}
+            // Historical Review: question annotations render read-only
+            // (no onSelectAnnotation, matching PassagePanel's own
+            // read-only usage a few lines above) and Question-Type
+            // Guidance is always free here — see the Task 09 mode-policy
+            // matrix.
+            annotations={attempt.annotations}
+            showQuestionTypeGuidance
             historicalResults={historicalResults}
           />
         </div>

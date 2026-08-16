@@ -1,27 +1,61 @@
 import styles from "../../../styles/readingExam.module.css";
+import type { AttemptAnnotation } from "../../../types/learning.types";
+import { isGenuineClick } from "../../../lib/reading-exam/selectionGuards";
+import { QuestionAnnotationText } from "../QuestionAnnotationText";
+
+type QuestionAnnotationSelectionPayload = {
+  annotationId: string;
+  rect: {
+    top: number;
+    left: number;
+    right: number;
+    bottom: number;
+    width: number;
+    height: number;
+  };
+};
 
 type MultipleChoiceQuestionProps = {
   id: number;
+  // The question's real, canonical id (distinct from `id` above, which is
+  // the display questionNumber) — needed to target stem/option annotations
+  // at exactly this question.
+  questionId: number;
   text: string;
   options: string[];
   value: string;
   disabled?: boolean;
   onChange: (value: string) => void;
+  annotations: AttemptAnnotation[];
+  selectedAnnotationId?: string | null;
+  onSelectAnnotation?: (payload: QuestionAnnotationSelectionPayload) => void;
 };
 
 export function MultipleChoiceQuestion({
   id,
+  questionId,
   text,
   options,
   value,
   disabled = false,
   onChange,
+  annotations,
+  selectedAnnotationId,
+  onSelectAnnotation,
 }: MultipleChoiceQuestionProps) {
   return (
     <article id={`question-${id}`} className={styles.questionCard}>
       <div className={styles.questionTop}>
         <div className={styles.questionNumber}>{id}</div>
-        <p className={styles.questionText}>{text}</p>
+        <QuestionAnnotationText
+          as="p"
+          className={styles.questionText}
+          text={text}
+          region={{ kind: "stem", questionId }}
+          annotations={annotations}
+          selectedAnnotationId={selectedAnnotationId}
+          onSelectAnnotation={onSelectAnnotation}
+        />
       </div>
 
       <div className={styles.multipleChoiceList}>
@@ -29,7 +63,21 @@ export function MultipleChoiceQuestion({
           const optionLetter = option.slice(0, 1);
 
           return (
-            <label key={option} className={styles.multipleChoiceOption}>
+            <label
+              key={option}
+              className={styles.multipleChoiceOption}
+              onClick={(event) => {
+                // A drag that selected text (to highlight/note it, or just
+                // to copy it) must never fall through to the label's
+                // native default action of forwarding the click to the
+                // radio it wraps — that would silently answer the
+                // question the learner was only trying to select text in.
+                // A genuine click (no active selection) is unaffected.
+                if (!isGenuineClick()) {
+                  event.preventDefault();
+                }
+              }}
+            >
               <input
                 type="radio"
                 name={`question-${id}`}
@@ -39,7 +87,13 @@ export function MultipleChoiceQuestion({
                 onChange={(event) => onChange(event.target.value)}
               />
 
-              <span>{option}</span>
+              <QuestionAnnotationText
+                text={option}
+                region={{ kind: "option", questionId, optionKey: optionLetter }}
+                annotations={annotations}
+                selectedAnnotationId={selectedAnnotationId}
+                onSelectAnnotation={onSelectAnnotation}
+              />
             </label>
           );
         })}

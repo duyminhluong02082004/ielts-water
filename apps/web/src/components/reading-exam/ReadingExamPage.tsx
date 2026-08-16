@@ -922,6 +922,15 @@ const resolvedStudyAssist = useMemo(
 const isStudyAssistUnlocked =
   submitted || attemptMode === "PRACTICE" || attemptMode === "STUDY";
 
+// Question-Type Guidance (Task 09, Layer 1) mode policy: hidden only in
+// pre-submit Strict Exam, for exam realism — free everywhere else
+// (Practice, Study, and any submitted state, including a submitted EXAM
+// attempt). Deliberately not folded into isStudyAssistUnlocked above —
+// that flag also governs the credit-adjacent Study Assist drawer surface,
+// while Question-Type Guidance is never charged and has its own, simpler
+// policy (see the Task 09 final report's mode-policy matrix).
+const showQuestionTypeGuidance = submitted || attemptMode !== "EXAM";
+
 const studyAssistActivePassageNumber =
   activePassageNumber ?? passageNumbersInScope[0] ?? null;
 
@@ -1925,7 +1934,19 @@ function clearSelectedAnnotation() {
   setAnnotationToolbarPosition(null);
 }
 
+// Submitted-attempt annotation policy (Task 09, overriding the earlier
+// audit's suggestion of a mutable post-submit region): once submitted,
+// annotations are frozen exactly like answers/score/timing. Every handler
+// that would mutate an annotation guards on `submitted` and becomes a
+// true no-op rather than silently succeeding in memory only — this is the
+// fix for the previous immediate-post-submit "phantom edit" behavior,
+// where these same handlers ran with no guard at all and their result was
+// never persisted. See handleSelectAnnotation's call sites below for the
+// other half of the fix: the entry point that would set
+// selectedAnnotationId is itself disabled post-submit, so in practice
+// these guards are defense in depth, not the primary gate.
 function handleDeleteSelectedAnnotation() {
+  if (submitted) return;
   if (!selectedAnnotationId) return;
 
   setAnnotations((current) =>
@@ -1938,6 +1959,7 @@ function handleDeleteSelectedAnnotation() {
 function handleChangeSelectedAnnotationColor(
   color: NonNullable<AttemptAnnotation["color"]>,
 ) {
+  if (submitted) return;
   if (!selectedAnnotationId) return;
 
   setAnnotations((current) =>
@@ -1946,6 +1968,7 @@ function handleChangeSelectedAnnotationColor(
 }
 
 function handleOpenEditSelectedNote() {
+  if (submitted) return;
   if (!selectedAnnotation) return;
 
   setEditingAnnotationId(selectedAnnotation.id);
@@ -1954,6 +1977,7 @@ function handleOpenEditSelectedNote() {
 }
 
 function handleSaveEditedNote() {
+  if (submitted) return;
   if (!editingAnnotationId) return;
 
   const trimmedNote = editingNoteValue.trim();
@@ -1969,6 +1993,7 @@ function handleSaveEditedNote() {
 }
 
 function handleRemoveEditedNote() {
+  if (submitted) return;
   if (!editingAnnotationId) return;
 
   setAnnotations((current) =>
@@ -2010,6 +2035,13 @@ function handleSubmit(options?: { skipConfirm?: boolean }) {
 
   const submittedAttempt = createSubmittedAttempt();
   saveSubmittedAttempt(submittedAttempt);
+
+  // Annotations freeze at submit (Task 09): any in-flight annotation edit
+  // UI must not carry across the submitted boundary, since every edit
+  // handler above now no-ops once `submitted` is true anyway.
+  clearSelectedAnnotation();
+  setEditingAnnotationId(null);
+  setEditingNoteValue("");
 
   setSubmitted(true);
   setIsScoreRevealOpen(true);
@@ -2890,7 +2922,7 @@ const layoutStyle = {
   savedAnnotations={annotations}
   showSavedAnnotations={submitted ? showSavedAnnotations : true}
   selectedAnnotationId={selectedAnnotationId}
-  onSelectAnnotation={handleSelectAnnotation}
+  onSelectAnnotation={submitted ? undefined : handleSelectAnnotation}
   onClearSelectedAnnotation={clearSelectedAnnotation}
   isAssistModeActive={isAssistModeActive}
   pendingHintId={pendingHintId}
@@ -2945,6 +2977,10 @@ const layoutStyle = {
     onAnswerChange={handleAnswerChange}
     onToggleEvidence={handleToggleEvidence}
     onJumpToQuestionFromSummary={handleJumpToQuestionFromSummary}
+    annotations={annotations}
+    selectedAnnotationId={selectedAnnotationId}
+    onSelectAnnotation={submitted ? undefined : handleSelectAnnotation}
+    showQuestionTypeGuidance={showQuestionTypeGuidance}
   />
 </div>
       </section>
@@ -2992,7 +3028,7 @@ const layoutStyle = {
 )}
 
 
-{selectedAnnotation && annotationToolbarPosition && (
+{!submitted && selectedAnnotation && annotationToolbarPosition && (
   <div
     className={styles.annotationEditBubble}
     style={annotationToolbarStyle}
