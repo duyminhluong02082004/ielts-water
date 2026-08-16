@@ -114,6 +114,24 @@ export type QuestionAnnotationTarget =
       startOffset: number;
       endOffset: number;
     }
+  // A group-owned option pool with real learner-readable prose — Multiple
+  // Selection's shared checkbox options, Matching Headings' heading list.
+  // These options belong to the GROUP, not to any single question (one
+  // Multiple Selection option can satisfy any of several questionIds; one
+  // heading can be the answer for any row) — assigning them to whichever
+  // questionId happens to be nearby would misattribute them exactly the
+  // way section 11 of the Task 09 audit warned against for instructions.
+  // Deliberately a separate scope from ANSWER_OPTION below, not a
+  // `questionId?: number` made optional on it, so "this option belongs to
+  // one question" vs. "this option belongs to the whole group" stays a
+  // type-level distinction, not a runtime null-check.
+  | {
+      scope: "GROUP_OPTION";
+      groupId: string;
+      optionKey: string;
+      startOffset: number;
+      endOffset: number;
+    }
   | {
       scope: "QUESTION_STEM";
       questionId: number;

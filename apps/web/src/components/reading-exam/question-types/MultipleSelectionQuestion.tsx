@@ -82,12 +82,12 @@ export function MultipleSelectionQuestion({
             className={styles.checkboxOption}
             onClick={(event) => {
               // Same drag-select-must-not-toggle-the-answer guard as
-              // Multiple Choice — see MultipleChoiceQuestion.tsx. Options
-              // here are not individually annotation-targetable (they are
-              // shared across every question in the group, with no single
-              // owning questionId — see the Task 09 final report), but the
-              // selection-vs-answer conflict this guards against exists
-              // regardless of whether the selected text can be saved.
+              // Multiple Choice — see MultipleChoiceQuestion.tsx. This
+              // option's prose is now annotation-targetable as a
+              // GROUP_OPTION (owned by the group, since one option can
+              // satisfy any of several questionIds — see
+              // QuestionAnnotationTarget's doc comment), so a drag-select
+              // here is an expected, not just theoretical, gesture.
               if (!isGenuineClick()) {
                 event.preventDefault();
               }
@@ -101,7 +101,14 @@ export function MultipleSelectionQuestion({
             />
 
             <span>
-              <b>{option.value}</b> {option.label}
+              <b>{option.value}</b>{" "}
+              <QuestionAnnotationText
+                text={option.label}
+                region={{ kind: "group-option", groupId, optionKey: option.value }}
+                annotations={annotations}
+                selectedAnnotationId={selectedAnnotationId}
+                onSelectAnnotation={onSelectAnnotation}
+              />
             </span>
           </label>
         ))}

@@ -17,6 +17,12 @@ import styles from "../../styles/readingExam.module.css";
 // Task 09 brief explicitly rules out.
 export type QuestionRegionDescriptor =
   | { kind: "instruction"; groupId: string }
+  // A group-owned option with real prose (Multiple Selection's shared
+  // checkbox options, Matching Headings' heading list) — belongs to the
+  // GROUP, not to any one question. See QuestionAnnotationTarget's
+  // GROUP_OPTION doc comment in types/learning.types.ts for why this is a
+  // separate kind rather than an optional questionId on "option" below.
+  | { kind: "group-option"; groupId: string; optionKey: string }
   | { kind: "stem"; questionId: number }
   | { kind: "option"; questionId: number; optionKey: string };
 
@@ -65,6 +71,14 @@ function doesTargetMatchRegion(
 ): boolean {
   if (region.kind === "instruction") {
     return target.scope === "GROUP_INSTRUCTION" && target.groupId === region.groupId;
+  }
+
+  if (region.kind === "group-option") {
+    return (
+      target.scope === "GROUP_OPTION" &&
+      target.groupId === region.groupId &&
+      target.optionKey === region.optionKey
+    );
   }
 
   if (region.kind === "stem") {
@@ -245,6 +259,9 @@ export function QuestionAnnotationText({
 
   if (region.kind === "instruction") {
     regionAttributes["data-question-group-id"] = region.groupId;
+  } else if (region.kind === "group-option") {
+    regionAttributes["data-question-group-id"] = region.groupId;
+    regionAttributes["data-question-option-key"] = region.optionKey;
   } else {
     regionAttributes["data-question-id"] = String(region.questionId);
 

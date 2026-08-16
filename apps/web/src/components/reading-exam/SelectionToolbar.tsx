@@ -29,6 +29,7 @@ type SelectionToolbarProps = {
 type SelectionTarget =
   | { scope: "PASSAGE"; paragraphId: string }
   | { scope: "GROUP_INSTRUCTION"; groupId: string }
+  | { scope: "GROUP_OPTION"; groupId: string; optionKey: string }
   | { scope: "QUESTION_STEM"; questionId: number }
   | { scope: "ANSWER_OPTION"; questionId: number; optionKey: string };
 
@@ -210,6 +211,10 @@ export function SelectionToolbar({
         return { scope: "GROUP_INSTRUCTION", groupId };
       }
 
+      if (regionKind === "group-option" && groupId && optionKey) {
+        return { scope: "GROUP_OPTION", groupId, optionKey };
+      }
+
       if (regionKind === "stem" && questionIdRaw) {
         return { scope: "QUESTION_STEM", questionId: Number(questionIdRaw) };
       }
@@ -344,20 +349,28 @@ export function SelectionToolbar({
             startOffset,
             endOffset,
           }
-        : target.scope === "QUESTION_STEM"
+        : target.scope === "GROUP_OPTION"
           ? {
               scope: target.scope,
-              questionId: target.questionId,
-              startOffset,
-              endOffset,
-            }
-          : {
-              scope: target.scope,
-              questionId: target.questionId,
+              groupId: target.groupId,
               optionKey: target.optionKey,
               startOffset,
               endOffset,
-            };
+            }
+          : target.scope === "QUESTION_STEM"
+            ? {
+                scope: target.scope,
+                questionId: target.questionId,
+                startOffset,
+                endOffset,
+              }
+            : {
+                scope: target.scope,
+                questionId: target.questionId,
+                optionKey: target.optionKey,
+                startOffset,
+                endOffset,
+              };
 
     onCreateAnnotation({
       ...base,

@@ -104,7 +104,14 @@ export function MatchingHeadingsQuestion({
 
         {headings.map((heading, index) => (
           <p key={heading.value} className={styles.headingOptionLine}>
-            <b>{toRomanNumeral(index + 1)}</b> {heading.label}
+            <b>{toRomanNumeral(index + 1)}</b>{" "}
+            <QuestionAnnotationText
+              text={heading.label}
+              region={{ kind: "group-option", groupId, optionKey: heading.value }}
+              annotations={annotations}
+              selectedAnnotationId={selectedAnnotationId}
+              onSelectAnnotation={onSelectAnnotation}
+            />
           </p>
         ))}
       </div>
