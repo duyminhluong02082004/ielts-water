@@ -5,7 +5,7 @@ export function HomeHero() {
     <section className={styles.hero}>
       <div>
         <div className={styles.badge}>
-          MVP Reading + Listening · Nội dung do giáo viên kiểm duyệt
+          IELTS Reading · Nội dung do giáo viên kiểm duyệt
         </div>
 
         <h2 className={styles.heroTitle}>
@@ -13,19 +13,14 @@ export function HomeHero() {
         </h2>
 
         <p className={styles.heroCopy}>
-          IELTS Water giúp học viên luyện Reading và Listening, sau đó học lại
-          bằng lời giải, evidence, paragraph summary, vocabulary cards và
-          Vocabulary Vault. Trọng tâm là nội dung được giáo viên kiểm duyệt,
-          không phụ thuộc AI ở MVP.
+          IELTS Water giúp học viên luyện Reading, sau đó học lại bằng lời
+          giải, evidence, paragraph summary và vocabulary cards — không chỉ
+          biết đúng/sai, mà hiểu vì sao.
         </p>
 
         <div className={styles.heroActions}>
           <a href="/reading" className={styles.primaryBtn}>
             Bắt đầu Reading Lab
-          </a>
-
-          <a href="/vault" className={styles.secondaryBtn}>
-            Mở Vocabulary Vault
           </a>
         </div>
       </div>
@@ -56,23 +51,6 @@ export function HomeHero() {
               Không biết bay. Trong bài này, từ này giúp giải thích vì sao
               kākāpō dễ bị săn bắt và cần được bảo tồn.
             </p>
-          </div>
-
-          <div className={styles.statsGrid}>
-            <div className={styles.statBox}>
-              <p className={styles.statNumber}>13</p>
-              <p className={styles.statLabel}>Questions</p>
-            </div>
-
-            <div className={styles.statBox}>
-              <p className={styles.statNumber}>42</p>
-              <p className={styles.statLabel}>Cards</p>
-            </div>
-
-            <div className={styles.statBox}>
-              <p className={styles.statNumber}>10</p>
-              <p className={styles.statLabel}>Summaries</p>
-            </div>
           </div>
         </div>
       </div>

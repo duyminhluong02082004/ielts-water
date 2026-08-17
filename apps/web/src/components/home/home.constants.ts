@@ -1,3 +1,6 @@
+// Only real, live destinations get a full feature card. Do not add an
+// entry here until its route actually resolves — see AppHeader.tsx
+// for the same rule applied to primary navigation.
 export const skillCards = [
   {
     title: "Reading Lab",
@@ -8,40 +11,20 @@ export const skillCards = [
     icon: "📖",
     colorClass: "sky",
   },
-  {
-    title: "Listening Room",
-    label: "Audio + Transcript",
-    href: "/listening",
-    description:
-      "Luyện nghe với transcript đồng bộ, highlight theo câu và lưu từ/cụm quan trọng vào Vault.",
-    icon: "🎧",
-    colorClass: "indigo",
-  },
-  {
-    title: "Vocabulary Vault",
-    label: "Mobile Review",
-    href: "/vault",
-    description:
-      "Ôn lại từ vựng đã lưu theo bài học, chủ đề, level và trạng thái đã nhớ/chưa nhớ.",
-    icon: "💎",
-    colorClass: "emerald",
-  },
-  {
-    title: "Progress Dashboard",
-    label: "Learning Analytics",
-    href: "/dashboard",
-    description:
-      "Theo dõi điểm số, bài đã làm, từ đã lưu, dạng câu hay sai và gợi ý hướng luyện tập tiếp theo.",
-    icon: "📊",
-    colorClass: "amber",
-  },
 ];
 
+// One subtle line, not a roadmap showcase. Vocabulary and Progress are
+// deliberately not named as "skills" alongside Listening/Writing/
+// Speaking — they're personal-learning surfaces, not IELTS skills,
+// and neither is real yet, so neither gets individual promotion here.
+export const comingSoonNote =
+  "Sắp có thêm Listening, Writing, Speaking và các công cụ học tập khác.";
+
 export const learningSteps = [
-  "Chọn bài Reading / Listening",
-  "Làm bài ở Exam Mode",
+  "Chọn bài Reading và phạm vi ôn tập",
+  "Học sâu ở Study Mode nếu cần",
+  "Làm bài ở Practice hoặc Exam Mode",
   "Submit và xem điểm",
   "Review đáp án, evidence và explanation",
-  "Lưu từ/cụm vào Vocabulary Vault",
-  "Theo dõi tiến độ và ôn lại",
+  "Lưu từ vựng quan trọng vào Lexicon của bài học",
 ];

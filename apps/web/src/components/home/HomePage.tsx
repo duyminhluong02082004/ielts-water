@@ -3,7 +3,7 @@ import { ProductShell } from "../layout/ProductShell";
 import { HomeAdaptiveTop } from "./HomeAdaptiveTop";
 import { HomeFeatureCard } from "./HomeFeatureCard";
 import { HomeLearningFlow } from "./HomeLearningFlow";
-import { skillCards } from "./home.constants";
+import { comingSoonNote, skillCards } from "./home.constants";
 
 export function HomePage() {
   return (
@@ -17,6 +17,8 @@ export function HomePage() {
               <HomeFeatureCard key={card.title} {...card} />
             ))}
           </section>
+
+          <p className={styles.comingSoonNote}>{comingSoonNote}</p>
 
           <HomeLearningFlow />
         </section>

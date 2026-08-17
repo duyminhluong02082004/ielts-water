@@ -220,15 +220,11 @@
   margin-top: 30px;
 }
 
-.primaryBtn,
-.secondaryBtn {
+.primaryBtn {
   border-radius: 18px;
   padding: 13px 20px;
   font-weight: 950;
   text-decoration: none;
-}
-
-.primaryBtn {
   background: #0891b2;
   color: white;
   box-shadow: 0 12px 30px rgba(8, 145, 178, 0.18);
@@ -236,16 +232,6 @@
 
 .primaryBtn:hover {
   background: #0e7490;
-}
-
-.secondaryBtn {
-  border: 1px solid #cbd5e1;
-  background: white;
-  color: #1e293b;
-}
-
-.secondaryBtn:hover {
-  background: #f8fafc;
 }
 
 .demoCard {
@@ -291,8 +277,7 @@
 }
 
 .sentenceBox,
-.vocabBox,
-.statBox {
+.vocabBox {
   background: white;
   border-radius: 18px;
   border: 1px solid #cffafe;
@@ -338,34 +323,27 @@
   line-height: 1.7;
 }
 
-.statsGrid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
-  margin-top: 16px;
-}
-
-.statBox {
-  padding: 14px;
-  text-align: center;
-}
-
-.statNumber {
-  color: #0e7490;
-  font-size: 26px;
-  font-weight: 950;
-}
-
-.statLabel {
-  color: #64748b;
-  font-size: 12px;
-  font-weight: 800;
-}
-
+/* auto-fit rather than a fixed column count: with only Reading live
+   today this renders as one full-width card instead of one narrow
+   card next to empty grid tracks, and it reflows correctly on its
+   own as more real feature cards are added later - no breakpoint
+   maintenance needed here (see the removed .cardGrid overrides
+   below in the media queries). */
 .cardGrid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   gap: 16px;
+}
+
+.comingSoonNote {
+  margin-top: 24px;
+  padding: 16px 24px;
+  border-radius: 16px;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
 }
 
 .featureCard {
@@ -564,10 +542,6 @@
     grid-template-columns: 1fr;
   }
 
-  .cardGrid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-
   .flowGrid {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -594,7 +568,6 @@
     font-size: 16px;
   }
 
-  .cardGrid,
   .flowGrid {
     grid-template-columns: 1fr;
   }
@@ -603,9 +576,5 @@
   .footer {
     flex-direction: column;
     align-items: flex-start;
-  }
-
-  .statsGrid {
-    grid-template-columns: 1fr;
   }
 }
