@@ -2,17 +2,13 @@ import Link from "next/link";
 import styles from "../../styles/site.module.css";
 import type { Destination } from "./destinations.constants";
 
-type DestinationStat = {
-  value: string;
-  label: string;
-};
-
 type DestinationCardProps = {
   destination: Destination;
-  // Real, computed numbers only (e.g. lesson/question counts derived
-  // from actual registered lesson data) — never passed for a Coming
-  // Soon destination, and never a placeholder/fabricated figure.
-  stats?: DestinationStat[];
+  // Short, honest capability highlights — only ever shown on a live
+  // destination. Not a metric, not a claim that needs proving, just
+  // what the learner actually gets. Optional: a Coming Soon card
+  // never receives this.
+  highlights?: string[];
 };
 
 // Two genuinely different states, not one card with a disabled prop:
@@ -22,7 +18,7 @@ type DestinationCardProps = {
 // no hover affordance. "Featured" isn't a prop the caller sets — it
 // falls straight out of being live, so the day a second skill ships
 // it gets the same prominent treatment automatically.
-export function DestinationCard({ destination, stats }: DestinationCardProps) {
+export function DestinationCard({ destination, highlights }: DestinationCardProps) {
   const isLive = destination.status === "available" && destination.href;
 
   if (isLive) {
@@ -31,23 +27,19 @@ export function DestinationCard({ destination, stats }: DestinationCardProps) {
         href={destination.href!}
         className={`${styles.destinationCard} ${styles.destinationLive} ${styles.destinationFeatured}`}
       >
-        <div className={styles.destinationMain}>
-          <span className={styles.destinationIcon}>{destination.icon}</span>
-          <span className={styles.destinationLabel}>{destination.label}</span>
-          <p className={styles.destinationDescription}>{destination.description}</p>
-          <span className={styles.destinationAction}>Mở {destination.label} →</span>
-        </div>
+        <span className={styles.destinationIcon}>{destination.icon}</span>
+        <span className={styles.destinationLabel}>{destination.label}</span>
+        <p className={styles.destinationDescription}>{destination.description}</p>
 
-        {stats && stats.length > 0 && (
-          <div className={styles.destinationStats}>
-            {stats.map((stat) => (
-              <div key={stat.label} className={styles.destinationStat}>
-                <span className={styles.destinationStatValue}>{stat.value}</span>
-                <span className={styles.destinationStatLabel}>{stat.label}</span>
-              </div>
+        {highlights && highlights.length > 0 && (
+          <ul className={styles.destinationHighlights}>
+            {highlights.map((highlight) => (
+              <li key={highlight}>{highlight}</li>
             ))}
-          </div>
+          </ul>
         )}
+
+        <span className={styles.destinationAction}>Mở {destination.label} →</span>
       </Link>
     );
   }
