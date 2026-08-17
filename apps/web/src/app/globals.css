@@ -3,6 +3,72 @@
 :root {
   --background: #ffffff;
   --foreground: #171717;
+
+  /* ---------------------------------------------------------------
+     Shared product design tokens (Milestone 1: Initial Product
+     Surface Redesign). Plain, framework-independent CSS custom
+     properties — CSS Modules consume these directly. Tailwind
+     utility screens (Reading discovery, Lesson Start) are untouched
+     by this milestone; they may opt in later via arbitrary values
+     (e.g. bg-[var(--color-brand)]) rather than this system depending
+     on Tailwind in any way.
+
+     Scope is deliberate, not mechanical: only values that already
+     repeat 3+ times across site.module.css with the same visual
+     intent were promoted to a token. One-off values (e.g. per-button
+     padding, the sky/indigo/emerald/amber feature-card icon palette)
+     were left component-local on purpose — see the Milestone 1
+     closure report for the specific calls made.
+     --------------------------------------------------------------- */
+
+  /* Text */
+  --color-text: #0f172a;
+  --color-text-muted: #475569;
+  --color-text-faint: #64748b;
+
+  /* Brand accent */
+  --color-brand: #0891b2;
+  --color-brand-strong: #0e7490;
+  --color-brand-ink: #155e75;
+  --color-brand-soft: #ecfeff;
+  --color-brand-soft-border: #bae6fd;
+
+  /* Surfaces & borders */
+  --surface: #ffffff;
+  --surface-muted: #f8fafc;
+  --color-border: #e2e8f0;
+
+  /* Radius — the real in-use scale, with the 16px/18px cluster
+     (logo mark vs. buttons/cards) merged into one step: the 2px
+     gap between them reads as drift, not an intentional tier. */
+  --radius-sm: 8px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-xl: 32px;
+  --radius-pill: 999px;
+
+  /* Spacing — only the rhythms that already repeat 3+ times
+     (container padding, card padding, grid gaps). One-off values
+     like a button's 9px/13px padding stay component-local rather
+     than being forced onto this scale. */
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-2xl: 40px;
+
+  /* Elevation — the same three ink-tinted shadow values already in
+     use, named once instead of repeated per rule. */
+  --shadow-sm: 0 8px 24px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 10px 30px rgba(15, 23, 42, 0.06);
+  --shadow-lg: 0 18px 40px rgba(15, 23, 42, 0.1);
+  --shadow-brand: 0 12px 30px rgba(8, 145, 178, 0.18);
+
+  /* Type — Be Vietnam Pro is loaded only up to weight 900; the
+     `font-weight: 950` used ~10x in site.module.css today silently
+     clamps in-browser and should read as 900. */
+  --font-weight-heavy: 900;
 }
 
 @theme inline {
@@ -12,17 +78,33 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+/* No prefers-color-scheme flip here on purpose: dark mode was never
+   an intentional, designed feature of the product shell — this rule
+   was an unmodified leftover from the create-next-app scaffold, and
+   nothing in Home/Header/Footer/Reading-discovery was ever designed
+   or tested against it. It surfaced as a real bug once ProductShell
+   made header/footer direct children of <body> (see git history):
+   on an OS/browser set to dark, --background flipped to near-black
+   underneath the still-light header/footer, reading as a broken
+   floating widget rather than an intentional dark theme. Study
+   Mode's own manual dark toggle is unaffected — it's a separate,
+   deliberately-designed theme scoped to its own CSS module, not
+   wired to this variable. */
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-be-vietnam-pro), Arial, Helvetica, sans-serif;
+}
+
+/* Header "Coming Soon" items are real in-page anchors to their own
+   Homepage card (see AppHeader.tsx) - this is what makes that jump
+   read as real navigation instead of the page just snapping. Off for
+   anyone who's told their OS they don't want scrolling motion. */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
 }
 
 

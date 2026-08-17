@@ -1,79 +1,63 @@
+import Link from "next/link";
 import styles from "../../styles/site.module.css";
 
+// Left = product value ("what IELTS Water helps you do"), right =
+// brand manifesto ("what IELTS Water stands for") — two different
+// jobs, deliberately not mixed. The right side previously still had
+// the old Reading/Kākāpō feature-demo fragments left over from an
+// earlier pass; it now contains only the three approved brand
+// slogans, nothing product-literal. Still the same angled/layered
+// composition, still fully static (gradient + backdrop-blur + shadow
+// are finish, not motion).
 export function HomeHero() {
   return (
     <section className={styles.hero}>
       <div>
-        <div className={styles.badge}>
-          MVP Reading + Listening · Nội dung do giáo viên kiểm duyệt
-        </div>
-
         <h2 className={styles.heroTitle}>
-          Làm đề xong, <span>hiểu bài sâu hơn.</span>
+          Học từ chính <span>câu mình làm sai.</span>
         </h2>
 
         <p className={styles.heroCopy}>
-          IELTS Water giúp học viên luyện Reading và Listening, sau đó học lại
-          bằng lời giải, evidence, paragraph summary, vocabulary cards và
-          Vocabulary Vault. Trọng tâm là nội dung được giáo viên kiểm duyệt,
-          không phụ thuộc AI ở MVP.
+          IELTS Water giúp bạn luyện đề theo đúng format thật, hiểu vì sao
+          mình sai, và học lại đúng phần còn yếu — không chỉ chấm đúng/sai.
         </p>
 
         <div className={styles.heroActions}>
-          <a href="/reading" className={styles.primaryBtn}>
-            Bắt đầu Reading Lab
-          </a>
+          <Link href="/reading" className={styles.primaryBtn}>
+            Làm thử Reading →
+          </Link>
 
-          <a href="/vault" className={styles.secondaryBtn}>
-            Mở Vocabulary Vault
-          </a>
+          <span className={styles.secondaryChip}>
+            <span aria-hidden="true">📱</span> App di động
+            <span className={styles.secondaryChipTag}>Sắp ra mắt</span>
+          </span>
         </div>
       </div>
 
-      <div className={styles.demoCard}>
-        <div className={styles.demoInner}>
-          <div className={styles.demoTop}>
-            <div>
-              <p className={styles.demoLabel}>Demo Study Card</p>
-              <h3 className={styles.demoTitle}>Kākāpō Reading Lesson</h3>
-            </div>
-
-            <span className={styles.modePill}>Study Mode</span>
-          </div>
-
-          <p className={styles.sentenceBox}>
-            The kākāpō is a{" "}
-            <span className={styles.highlightPhrase}>
-              nocturnal, flightless parrot
-            </span>{" "}
-            that is critically endangered.
+      <div className={styles.previewStack}>
+        <div className={`${styles.previewFragment} ${styles.previewFragmentPrimary}`}>
+          <p className={styles.sloganKicker}>IELTS WATER</p>
+          <p className={styles.sloganPrimary}>
+            Bứt phá giới hạn,
+            <br />
+            linh hoạt như nước.
           </p>
+        </div>
 
-          <div className={styles.vocabBox}>
-            <p className={styles.vocabKicker}>Vocabulary Card</p>
-            <h4 className={styles.vocabTitle}>flightless</h4>
-            <p className={styles.vocabText}>
-              Không biết bay. Trong bài này, từ này giúp giải thích vì sao
-              kākāpō dễ bị săn bắt và cần được bảo tồn.
-            </p>
-          </div>
+        <div className={`${styles.previewFragment} ${styles.previewFragmentSecondary}`}>
+          <p className={styles.sloganSecondary}>
+            Bạn không cần template.
+            <br />
+            Bạn cần kỹ năng.
+          </p>
+        </div>
 
-          <div className={styles.statsGrid}>
-            <div className={styles.statBox}>
-              <p className={styles.statNumber}>13</p>
-              <p className={styles.statLabel}>Questions</p>
-            </div>
-
-            <div className={styles.statBox}>
-              <p className={styles.statNumber}>42</p>
-              <p className={styles.statLabel}>Cards</p>
-            </div>
-
-            <div className={styles.statBox}>
-              <p className={styles.statNumber}>10</p>
-              <p className={styles.statLabel}>Summaries</p>
-            </div>
-          </div>
+        <div className={`${styles.previewFragment} ${styles.previewFragmentAccent}`}>
+          <p className={styles.sloganAccent}>
+            KỸ NĂNG
+            <br />
+            <span>&gt; HỌC TỦ</span>
+          </p>
         </div>
       </div>
     </section>

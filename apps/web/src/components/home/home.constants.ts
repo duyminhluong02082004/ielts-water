@@ -1,47 +1,17 @@
-export const skillCards = [
+// The product's mental model, not every internal mode — three
+// stages, not six. Study/Practice/Submit/Review live deeper in the
+// product; the Homepage only needs to explain the loop.
+export const journeySteps = [
   {
-    title: "Reading Lab",
-    label: "Exam + Study Mode",
-    href: "/reading",
-    description:
-      "Làm bài Reading có timer, submit, review đáp án, sau đó học lại bằng explanation, evidence và vocabulary cards.",
-    icon: "📖",
-    colorClass: "sky",
+    title: "Luyện",
+    detail: "Làm bài theo đúng mục tiêu và phạm vi bạn chọn.",
   },
   {
-    title: "Listening Room",
-    label: "Audio + Transcript",
-    href: "/listening",
-    description:
-      "Luyện nghe với transcript đồng bộ, highlight theo câu và lưu từ/cụm quan trọng vào Vault.",
-    icon: "🎧",
-    colorClass: "indigo",
+    title: "Hiểu",
+    detail: "Xem lại evidence, lời giải và phần ngôn ngữ còn khó.",
   },
   {
-    title: "Vocabulary Vault",
-    label: "Mobile Review",
-    href: "/vault",
-    description:
-      "Ôn lại từ vựng đã lưu theo bài học, chủ đề, level và trạng thái đã nhớ/chưa nhớ.",
-    icon: "💎",
-    colorClass: "emerald",
+    title: "Học lại",
+    detail: "Giữ lại những gì đáng nhớ để làm tốt hơn ở lần sau.",
   },
-  {
-    title: "Progress Dashboard",
-    label: "Learning Analytics",
-    href: "/dashboard",
-    description:
-      "Theo dõi điểm số, bài đã làm, từ đã lưu, dạng câu hay sai và gợi ý hướng luyện tập tiếp theo.",
-    icon: "📊",
-    colorClass: "amber",
-  },
-];
-
-export const learningSteps = [
-  "Chọn bài Reading / Listening",
-  "Làm bài ở Exam Mode",
-  "Submit và xem điểm",
-  "Review đáp án, evidence và explanation",
-  "Lưu từ/cụm vào Vocabulary Vault",
-  "Theo dõi tiến độ và ôn lại",
 ];

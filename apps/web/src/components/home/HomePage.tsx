@@ -1,29 +1,52 @@
 import styles from "../../styles/site.module.css";
-import { AppHeader } from "../layout/AppHeader";
-import { AppFooter } from "../layout/AppFooter";
+import { ProductShell } from "../layout/ProductShell";
+import { HomeContinueLearningStrip } from "./HomeContinueLearningStrip";
+import { HomeSectionNav } from "./HomeSectionNav";
 import { HomeHero } from "./HomeHero";
-import { HomeFeatureCard } from "./HomeFeatureCard";
-import { HomeLearningFlow } from "./HomeLearningFlow";
-import { skillCards } from "./home.constants";
+import { HomeValueProposition } from "./HomeValueProposition";
+import { HomeSkillsSection } from "./HomeSkillsSection";
+import { HomeLearningToolsSection } from "./HomeLearningToolsSection";
+import { HomeLearningJourney } from "./HomeLearningJourney";
 
+// Four full-bleed bands with alternating surfaces — Hero (tinted) →
+// Value Proposition (plain) → Skills/Tools (muted) → Journey (plain)
+// — each holding an inner max-width container. Continue Learning and
+// the section navigator both render outside the band flow on
+// purpose: both are `position: fixed` (right and left gutters
+// respectively), so they need to sit alongside the bands, not nested
+// inside one of them. HomeValueProposition doesn't get its own
+// section id/nav stop - it's a short bridge between Hero and Skills,
+// not one of the four major destinations the navigator moves between.
 export function HomePage() {
   return (
-    <main className={styles.page}>
-      <AppHeader />
+    <ProductShell>
+      <HomeSectionNav />
 
-      <section className={styles.container}>
-        <HomeHero />
+      <div id="hero" className={styles.bandHero}>
+        <div className={styles.container}>
+          <HomeContinueLearningStrip />
+          <HomeHero />
+        </div>
+      </div>
 
-        <section className={styles.cardGrid}>
-          {skillCards.map((card) => (
-            <HomeFeatureCard key={card.title} {...card} />
-          ))}
-        </section>
+      <div className={styles.bandPillars}>
+        <div className={styles.container}>
+          <HomeValueProposition />
+        </div>
+      </div>
 
-        <HomeLearningFlow />
-      </section>
+      <div className={styles.bandSkills}>
+        <div className={styles.container}>
+          <HomeSkillsSection />
+          <HomeLearningToolsSection />
+        </div>
+      </div>
 
-      <AppFooter />
-    </main>
+      <div className={styles.bandJourney}>
+        <div className={styles.container}>
+          <HomeLearningJourney />
+        </div>
+      </div>
+    </ProductShell>
   );
 }

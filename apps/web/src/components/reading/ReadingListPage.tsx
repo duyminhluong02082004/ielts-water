@@ -2,8 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AppFooter } from "../layout/AppFooter";
-import { AppHeader } from "../layout/AppHeader";
+import { ProductShell } from "../layout/ProductShell";
 import { ReadingFilterBar } from "./ReadingFilterBar";
 import { ReadingTestCard } from "./ReadingTestCard";
 import { getReadingListingCards } from "./readingListingMetadata";
@@ -115,9 +114,8 @@ export function ReadingListPage() {
     query.sort !== "featured";
 
   return (
-    <main className="min-h-screen bg-slate-50 text-slate-950">
-      <AppHeader />
-
+    <ProductShell>
+      <div className="min-h-screen bg-slate-50 text-slate-950">
       <section className="mx-auto max-w-7xl px-5 py-10">
         <div className="mb-8">
           <p className="text-sm font-black uppercase tracking-[0.22em] text-cyan-700">
@@ -198,8 +196,7 @@ export function ReadingListPage() {
           </>
         )}
       </section>
-
-      <AppFooter />
-    </main>
+      </div>
+    </ProductShell>
   );
 }
