@@ -8,16 +8,13 @@ export function AppFooter() {
         <div>
           <p className={styles.footerTitle}>IELTS Water</p>
           <p className={styles.footerCopy}>
-            Reading and Listening learning platform with teacher-verified
-            content.
+            IELTS Reading practice with teacher-verified explanations and
+            evidence.
           </p>
         </div>
 
         <div className={styles.footerLinks}>
           <Link href="/reading">Reading</Link>
-          <Link href="/listening">Listening</Link>
-          <Link href="/vault">Vault</Link>
-          <Link href="/dashboard">Progress</Link>
         </div>
       </div>
     </footer>
