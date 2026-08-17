@@ -1,6 +1,7 @@
 import styles from "../../styles/site.module.css";
 import { ProductShell } from "../layout/ProductShell";
 import { HomeContinueLearningStrip } from "./HomeContinueLearningStrip";
+import { HomeSectionNav } from "./HomeSectionNav";
 import { HomeHero } from "./HomeHero";
 import { HomeValueProposition } from "./HomeValueProposition";
 import { HomeSkillsSection } from "./HomeSkillsSection";
@@ -9,14 +10,19 @@ import { HomeLearningJourney } from "./HomeLearningJourney";
 
 // Four full-bleed bands with alternating surfaces — Hero (tinted) →
 // Value Proposition (plain) → Skills/Tools (muted) → Journey (plain)
-// — each holding an inner max-width container. Continue Learning
-// renders outside the band flow on purpose: its wide-desktop rail is
-// `position: fixed`, so it needs to sit alongside the bands, not
-// nested inside one of them.
+// — each holding an inner max-width container. Continue Learning and
+// the section navigator both render outside the band flow on
+// purpose: both are `position: fixed` (right and left gutters
+// respectively), so they need to sit alongside the bands, not nested
+// inside one of them. HomeValueProposition doesn't get its own
+// section id/nav stop - it's a short bridge between Hero and Skills,
+// not one of the four major destinations the navigator moves between.
 export function HomePage() {
   return (
     <ProductShell>
-      <div className={styles.bandHero}>
+      <HomeSectionNav />
+
+      <div id="hero" className={styles.bandHero}>
         <div className={styles.container}>
           <HomeContinueLearningStrip />
           <HomeHero />

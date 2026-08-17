@@ -74,12 +74,25 @@ export function AppHeader() {
           ))}
         </div>
 
-        {/* Reserved for the future account area (Đăng nhập/Đăng ký,
-            then avatar/notifications once auth exists) - left
-            intentionally empty rather than filled with a fake
-            control. Sized via .headerActions so the row keeps its
-            rhythm today without shifting once that lands. */}
         <div className={styles.headerActions}>
+          {/* Layout placeholder for the future account area — plain
+              text/emoji, not buttons or links: no click handler, no
+              href, nothing that could route anywhere. The muted
+              group styling + trailing tag are what say "not live
+              yet"; this establishes where notifications/Đăng nhập/
+              Đăng ký will sit once auth is real, without pretending
+              they work today. */}
+          <span className={styles.headerAccountArea}>
+            <span className={styles.headerIconSlot} aria-hidden="true">
+              🔔
+            </span>
+            <span className={styles.headerAuthSlot}>Đăng nhập</span>
+            <span className={`${styles.headerAuthSlot} ${styles.headerAuthSlotPrimary}`}>
+              Đăng ký
+            </span>
+            <span className={styles.headerAccountTag}>Sắp ra mắt</span>
+          </span>
+
           <button
             type="button"
             className={styles.menuToggle}
