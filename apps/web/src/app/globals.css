@@ -97,6 +97,16 @@ body {
   font-family: var(--font-be-vietnam-pro), Arial, Helvetica, sans-serif;
 }
 
+/* Header "Coming Soon" items are real in-page anchors to their own
+   Homepage card (see AppHeader.tsx) - this is what makes that jump
+   read as real navigation instead of the page just snapping. Off for
+   anyone who's told their OS they don't want scrolling motion. */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
 
 .teacherRepairFocus {
   outline: 3px solid rgba(79, 70, 229, 0.78);

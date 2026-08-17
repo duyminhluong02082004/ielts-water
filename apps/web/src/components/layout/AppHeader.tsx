@@ -9,10 +9,13 @@ import {
   learningToolDestinations,
 } from "../home/destinations.constants";
 
-// Same config the Homepage sections and footer read from — a live
-// destination shows as a real nav link, a Coming Soon one shows as
-// muted, non-interactive text. Nothing here changes when a
-// destination goes live except that array's status/href.
+// Same config the Homepage sections and footer read from. A live
+// destination is a real route link; a Coming Soon one is a real
+// in-page anchor to its own card on Home (see the matching `id` on
+// each DestinationCard) — not a 404, not a fake button, and not
+// merely decorative either. Its muted styling carries the "not live
+// yet" signal instead of a separate "SẮP RA MẮT" label inserted into
+// the nav as if it were its own destination.
 const allDestinations = [...skillDestinations, ...learningToolDestinations];
 const liveDestinations = allDestinations.filter((d) => d.status === "available");
 const comingSoonDestinations = allDestinations.filter((d) => d.status === "comingSoon");
@@ -46,6 +49,9 @@ export function AppHeader() {
                 href={destination.href!}
                 aria-current={isActive ? "page" : undefined}
               >
+                <span className={styles.navIcon} aria-hidden="true">
+                  {destination.icon}
+                </span>
                 {destination.label}
               </Link>
             );
@@ -53,21 +59,27 @@ export function AppHeader() {
 
           <span className={styles.navDivider} aria-hidden="true" />
 
-          <span className={styles.navComingSoonGroup}>
-            <span className={styles.navComingSoonLabel}>Sắp ra mắt</span>
-            {comingSoonDestinations.map((destination) => (
-              <span key={destination.id} className={styles.navComingSoonItem}>
-                {destination.label}
+          {comingSoonDestinations.map((destination) => (
+            <a
+              key={destination.id}
+              href={`#${destination.id}`}
+              className={styles.navLinkQuiet}
+              title="Sắp ra mắt"
+            >
+              <span className={styles.navIcon} aria-hidden="true">
+                {destination.icon}
               </span>
-            ))}
-          </span>
+              {destination.label}
+            </a>
+          ))}
         </div>
 
+        {/* Reserved for the future account area (Đăng nhập/Đăng ký,
+            then avatar/notifications once auth exists) - left
+            intentionally empty rather than filled with a fake
+            control. Sized via .headerActions so the row keeps its
+            rhythm today without shifting once that lands. */}
         <div className={styles.headerActions}>
-          <Link href="/reading" className={styles.headerCta}>
-            Bắt đầu học
-          </Link>
-
           <button
             type="button"
             className={styles.menuToggle}
@@ -90,6 +102,9 @@ export function AppHeader() {
               className={styles.mobileSheetLive}
               onClick={() => setIsMenuOpen(false)}
             >
+              <span className={styles.navIcon} aria-hidden="true">
+                {destination.icon}
+              </span>
               {destination.label}
             </Link>
           ))}
@@ -98,12 +113,17 @@ export function AppHeader() {
 
           <div className={styles.mobileSheetComingSoon}>
             {comingSoonDestinations.map((destination) => (
-              <span
+              <a
                 key={destination.id}
+                href={`#${destination.id}`}
                 className={styles.mobileSheetComingSoonItem}
+                onClick={() => setIsMenuOpen(false)}
               >
+                <span className={styles.navIcon} aria-hidden="true">
+                  {destination.icon}
+                </span>
                 {destination.label}
-              </span>
+              </a>
             ))}
           </div>
         </div>

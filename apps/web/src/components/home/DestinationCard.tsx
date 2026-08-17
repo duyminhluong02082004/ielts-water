@@ -24,6 +24,7 @@ export function DestinationCard({ destination, highlights }: DestinationCardProp
   if (isLive) {
     return (
       <Link
+        id={destination.id}
         href={destination.href!}
         className={`${styles.destinationCard} ${styles.destinationLive} ${styles.destinationFeatured}`}
       >
@@ -45,7 +46,10 @@ export function DestinationCard({ destination, highlights }: DestinationCardProp
   }
 
   return (
-    <div className={`${styles.destinationCard} ${styles.destinationComingSoon}`}>
+    <div
+      id={destination.id}
+      className={`${styles.destinationCard} ${styles.destinationComingSoon}`}
+    >
       <span className={styles.destinationIcon} aria-hidden="true">
         {destination.icon}
       </span>
