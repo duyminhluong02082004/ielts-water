@@ -7,111 +7,7 @@ import {
   listReadingAttemptDrafts,
   type ReadingAttemptDraft,
 } from "../../storage/reading-exam/attemptDraftStorage";
-import { getReadingLessonById } from "../../data/reading/reading-lessons";
-import {
-  createReadingExamUrl,
-  getExamModeParamFromAttemptMode,
-  getPracticeMinutesFromDraftTimer,
-  getScopeParamFromScopeConfig,
-} from "../../lib/reading-exam/readingExamUrl";
-
-function countAnsweredQuestions(draft: ReadingAttemptDraft) {
-  return Object.values(draft.answers ?? {}).filter(
-    (answer) => typeof answer === "string" && answer.trim(),
-  ).length;
-}
-
-function formatSavedAt(savedAt: string) {
-  const savedDate = new Date(savedAt);
-
-  if (Number.isNaN(savedDate.getTime())) {
-    return "Unknown time";
-  }
-
-  return savedDate.toLocaleString("vi-VN", {
-    dateStyle: "short",
-    timeStyle: "short",
-  });
-}
-
-// function getDraftScopeParam(draft: ReadingAttemptDraft) {
-//   const scopeConfig = draft.scopeConfig;
-
-//   if (!scopeConfig || scopeConfig.scopeKind === "full") {
-//     return "full";
-//   }
-
-//   if (scopeConfig.scopeKind === "passage") {
-//     return `passage:${scopeConfig.passageNumbers[0] ?? 1}`;
-//   }
-
-//   if (scopeConfig.scopeKind === "group") {
-//     const groupId = scopeConfig.groupIds[0];
-
-//     return groupId ? `group:${groupId}` : "full";
-//   }
-
-//   if (scopeConfig.scopeKind === "mixed") {
-//     return `mixed:${scopeConfig.groupIds.join(",")}`;
-//   }
-
-//   if (scopeConfig.scopeKind === "type") {
-//     const firstQuestionType = scopeConfig.scopeId.replace(/^type-/, "").toUpperCase();
-
-//     return `type:${firstQuestionType}`;
-//   }
-
-//   if (scopeConfig.scopeKind === "range") {
-//     const range = scopeConfig.scopeLabel.match(/Questions\s+(\d+)[–-](\d+)/);
-
-//     if (range?.[1] && range?.[2]) {
-//       return `range:${range[1]}-${range[2]}`;
-//     }
-//   }
-
-//   return "full";
-// }
-
-// function getDraftModeParam(draft: ReadingAttemptDraft) {
-//   if (draft.attemptMode === "STUDY") return "study";
-//   if (draft.attemptMode === "EXAM") return "exam";
-
-//   return "practice";
-// }
-
-// function getDraftMinutesParam(draft: ReadingAttemptDraft) {
-//   if (draft.timerConfig?.mode !== "CUSTOM_PRACTICE") return null;
-
-//   const minutes = Math.round(draft.timerConfig.durationSeconds / 60);
-
-//   return Number.isFinite(minutes) && minutes > 0 ? String(minutes) : null;
-// }
-
-// function getDraftContinueHref(draft: ReadingAttemptDraft) {
-//   const params = new URLSearchParams();
-
-//   params.set("mode", getDraftModeParam(draft));
-//   params.set("scope", getDraftScopeParam(draft));
-
-//   const minutes = getDraftMinutesParam(draft);
-
-//   if (minutes) {
-//     params.set("minutes", minutes);
-//   }
-
-//   return `/reading/${draft.lessonId}/exam?${params.toString()}`;
-// }
-
-
-function getDraftContinueHref(draft: ReadingAttemptDraft) {
-  return createReadingExamUrl({
-    lessonId: draft.lessonId,
-    mode: getExamModeParamFromAttemptMode(draft.attemptMode),
-    scope: getScopeParamFromScopeConfig(draft.scopeConfig),
-    minutes: getPracticeMinutesFromDraftTimer(draft.timerConfig),
-  });
-}
-
+import { buildReadingDraftCard } from "../../lib/reading/draftCardViewModel";
 
 export function ReadingDraftPanel() {
   const [drafts, setDrafts] = useState<ReadingAttemptDraft[]>([]);
@@ -135,33 +31,10 @@ export function ReadingDraftPanel() {
   };
 }, []);
 
-  const draftCards = useMemo(() => {
-    return drafts.map((draft) => {
-      const matchingLesson = getReadingLessonById(draft.lessonId)?.lesson;
-
-      const modeLabel =
-  draft.attemptMode === "STUDY"
-    ? "Study Mode"
-    : draft.attemptMode === "PRACTICE"
-      ? "Practice Mode"
-      : draft.attemptMode === "EXAM"
-        ? "Timed Test"
-        : "Reading Mode";
-
-return {
-  draft,
-  title: matchingLesson?.title ?? draft.lessonId,
-  source: matchingLesson?.source ?? "Reading draft",
-  topic: matchingLesson?.topic ?? "In progress",
-  modeLabel,
-  scopeLabel: draft.scopeConfig?.scopeLabel ?? "Full lesson",
-  continueHref: getDraftContinueHref(draft),
-  answeredCount: countAnsweredQuestions(draft),
-  annotationCount: draft.annotations.length,
-  savedAtText: formatSavedAt(draft.savedAt),
-};
-    });
-  }, [drafts]);
+  const draftCards = useMemo(
+    () => drafts.map(buildReadingDraftCard),
+    [drafts],
+  );
 
   function handleDiscardDraft(draft: ReadingAttemptDraft) {
     const confirmed = window.confirm(
