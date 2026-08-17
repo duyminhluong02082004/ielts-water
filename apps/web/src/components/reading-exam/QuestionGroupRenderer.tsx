@@ -1067,6 +1067,24 @@ onClick={() => {
 
     const paragraphLetters = getGroupOptions().map((option) => option.value);
 
+    // Renderer-integrity fix: Matching Information's options are bare
+    // paragraph references ("Paragraph A") — redundant with the letter
+    // itself, so no candidate list renders and its output stays
+    // byte-identical to before this fix. Matching Features and Matching
+    // Sentence Endings share this same renderer, but their options are
+    // real, learner-readable prose (feature group names / candidate
+    // sentence endings) that was previously authored but never displayed
+    // — group.options was reduced to paragraphLetters (just .value) before
+    // reaching the renderer, and .label was silently dropped. This is the
+    // one place that already switches on group.questionType, so it stays
+    // the one place deciding which types get the extra list.
+    const candidateListTitle =
+      group.questionType === "MATCHING_SENTENCE_ENDINGS"
+        ? "Sentence endings"
+        : group.questionType === "MATCHING_FEATURES"
+          ? "Features"
+          : undefined;
+
     return (
       <div id={group.targetId}>
         <MatchingInformationQuestion
@@ -1081,6 +1099,8 @@ onClick={() => {
   annotations={annotations}
   selectedAnnotationId={selectedAnnotationId}
   onSelectAnnotation={onSelectAnnotation}
+  candidateOptions={candidateListTitle ? getGroupOptions() : undefined}
+  candidateListTitle={candidateListTitle}
 />
 
         {showQuestionTypeGuidance && (

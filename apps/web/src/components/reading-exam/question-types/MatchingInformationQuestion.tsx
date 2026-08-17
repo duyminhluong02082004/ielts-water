@@ -19,6 +19,17 @@ type MatchingInformationItem = {
   text: string;
 };
 
+// A shared column-letter option, e.g. { value: "A", label: "Paragraph A" }
+// or { value: "A", label: "are unable to fly." } — same shape as
+// ReadingQuestionGroup.options (QuestionGroupOption). Kept as a local
+// structural type rather than importing that one to avoid this leaf
+// component depending on reading.types.ts for a two-field shape it
+// already receives split apart (paragraphLetters) elsewhere in this file.
+type MatchingOptionWithLabel = {
+  value: string;
+  label: string;
+};
+
 type MatchingInformationQuestionProps = {
   title: string;
   instruction: string;
@@ -31,6 +42,16 @@ type MatchingInformationQuestionProps = {
   annotations: AttemptAnnotation[];
   selectedAnnotationId?: string | null;
   onSelectAnnotation?: (payload: QuestionAnnotationSelectionPayload) => void;
+  // Present only for question types whose column letters stand for real,
+  // learner-readable prose (Matching Features' feature groups, Matching
+  // Sentence Endings' candidate endings) rather than a bare paragraph
+  // reference (Matching Information's "Paragraph A" is redundant with the
+  // letter itself and never sets this). The caller (QuestionGroupRenderer,
+  // which already switches on group.questionType) decides whether to pass
+  // it — this component stays type-agnostic and simply renders whatever
+  // it's given, or nothing at all when omitted.
+  candidateOptions?: MatchingOptionWithLabel[];
+  candidateListTitle?: string;
 };
 
 export function MatchingInformationQuestion({
@@ -45,6 +66,8 @@ export function MatchingInformationQuestion({
   annotations,
   selectedAnnotationId,
   onSelectAnnotation,
+  candidateOptions,
+  candidateListTitle,
 }: MatchingInformationQuestionProps) {
   return (
     <section className={styles.examQuestionBlock}>
@@ -59,6 +82,27 @@ export function MatchingInformationQuestion({
           onSelectAnnotation={onSelectAnnotation}
         />
       </div>
+
+      {candidateOptions && candidateOptions.length > 0 && (
+        <div className={styles.headingList}>
+          <p className={styles.headingListTitle}>
+            {candidateListTitle ?? "Options"}
+          </p>
+
+          {candidateOptions.map((option) => (
+            <p key={option.value} className={styles.headingOptionLine}>
+              <b>{option.value}.</b>{" "}
+              <QuestionAnnotationText
+                text={option.label}
+                region={{ kind: "group-option", groupId, optionKey: option.value }}
+                annotations={annotations}
+                selectedAnnotationId={selectedAnnotationId}
+                onSelectAnnotation={onSelectAnnotation}
+              />
+            </p>
+          ))}
+        </div>
+      )}
 
       <div className={styles.matchingInfoTableWrap}>
         <table className={styles.matchingInfoTable}>
