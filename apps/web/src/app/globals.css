@@ -78,12 +78,18 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+/* No prefers-color-scheme flip here on purpose: dark mode was never
+   an intentional, designed feature of the product shell — this rule
+   was an unmodified leftover from the create-next-app scaffold, and
+   nothing in Home/Header/Footer/Reading-discovery was ever designed
+   or tested against it. It surfaced as a real bug once ProductShell
+   made header/footer direct children of <body> (see git history):
+   on an OS/browser set to dark, --background flipped to near-black
+   underneath the still-light header/footer, reading as a broken
+   floating widget rather than an intentional dark theme. Study
+   Mode's own manual dark toggle is unaffected — it's a separate,
+   deliberately-designed theme scoped to its own CSS module, not
+   wired to this variable. */
 
 body {
   background: var(--background);
