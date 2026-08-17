@@ -12,10 +12,15 @@ export type Destination = {
 };
 
 // One config, one place to flip a destination live: change status to
-// "available" and add href. DestinationCard already renders both
-// states and the Skills/Learning Tools sections just map over these
-// arrays, so shipping Listening (for example) later is a data change
-// here, not a Homepage restructure.
+// "available" and add href. DestinationCard, the header nav, the
+// mobile menu, and the footer all read from these same two arrays —
+// shipping Listening later is a data change here, not a rewrite of
+// four separate places that each hard-coded "4 skills, 1 live."
+//
+// IELTS terminology (Reading/Listening/Writing/Speaking) stays in
+// English — it's the exam's own vocabulary and every learner already
+// knows it that way. Descriptions are Vietnamese and written for what
+// a learner gets, not what the feature does internally.
 export const skillDestinations: Destination[] = [
   {
     id: "reading",
@@ -23,53 +28,50 @@ export const skillDestinations: Destination[] = [
     status: "available",
     href: "/reading",
     description:
-      "Làm bài Reading có timer, submit, review đáp án, sau đó học lại bằng explanation, evidence và vocabulary cards.",
+      "Luyện đúng format IELTS, học lại câu làm mất điểm và hiểu evidence đằng sau mỗi đáp án.",
     icon: "📖",
   },
   {
     id: "listening",
     label: "Listening",
     status: "comingSoon",
-    description:
-      "Luyện nghe với transcript đồng bộ, highlight theo câu và câu hỏi theo chuẩn IELTS.",
+    description: "Nghe hiểu tốt hơn và học lại đúng đoạn mình bỏ lỡ — không chỉ xem đáp án.",
     icon: "🎧",
   },
   {
     id: "writing",
     label: "Writing",
     status: "comingSoon",
-    description:
-      "Luyện Task 1 và Task 2 với phản hồi chi tiết theo tiêu chí chấm điểm IELTS.",
+    description: "Luyện Task 1 và Task 2, viết rõ ràng hơn với định hướng cải thiện cụ thể.",
     icon: "✍️",
   },
   {
     id: "speaking",
     label: "Speaking",
     status: "comingSoon",
-    description:
-      "Luyện nói theo 3 phần thi, kèm gợi ý từ vựng và cấu trúc câu trả lời.",
+    description: "Luyện phản xạ, phát triển câu trả lời và nói tự nhiên hơn.",
     icon: "🗣️",
   },
 ];
 
 // Personal-learning surfaces, not IELTS skills — kept as a separate
 // list so they never get grouped or labelled alongside Reading/
-// Listening/Writing/Speaking.
+// Listening/Writing/Speaking. Labels are Vietnamese, matching the
+// system-language direction (these are product concepts, not exam
+// terminology).
 export const learningToolDestinations: Destination[] = [
   {
     id: "vocabulary",
-    label: "Vocabulary",
+    label: "Từ vựng",
     status: "comingSoon",
-    description:
-      "Từ vựng đã lưu từ mọi bài học, ôn lại theo chủ đề, level và mức độ đã nhớ.",
+    description: "Lưu và ôn lại từ vựng từ mọi bài học ở một nơi duy nhất.",
     icon: "🔤",
   },
   {
     id: "progress",
-    label: "Progress",
+    label: "Tiến độ",
     status: "comingSoon",
-    description:
-      "Theo dõi điểm số, dạng câu hay sai và tiến độ luyện tập theo thời gian.",
+    description: "Theo dõi quá trình luyện tập và những phần còn cần cải thiện.",
     icon: "📈",
   },
 ];
