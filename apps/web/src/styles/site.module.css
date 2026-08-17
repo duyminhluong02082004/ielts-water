@@ -57,7 +57,15 @@
   min-width: 0;
 }
 
+.navIcon {
+  font-size: 14px;
+  line-height: 1;
+}
+
 .navLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   border-radius: var(--radius-pill);
   padding: 9px 14px;
   font-size: 14px;
@@ -85,28 +93,26 @@
   flex-shrink: 0;
 }
 
-.navComingSoonGroup {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  flex-wrap: wrap;
-  min-width: 0;
-}
-
-.navComingSoonLabel {
-  font-size: 10.5px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--color-text-faint);
-  flex-shrink: 0;
-}
-
-.navComingSoonItem {
+/* Coming Soon nav items: real anchors to their own card on Home (see
+   AppHeader.tsx), so the "not live yet" signal comes from this quiet
+   styling and the title="Sắp ra mắt" tooltip - not from a separate
+   "SẮP RA MẮT" label wedged into the nav as if it were its own item. */
+.navLinkQuiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: var(--radius-pill);
+  padding: 9px 12px;
   font-size: 13px;
   font-weight: 700;
   color: var(--color-text-faint);
+  text-decoration: none;
   white-space: nowrap;
+}
+
+.navLinkQuiet:hover {
+  background: var(--surface-muted);
+  color: var(--color-text-muted);
 }
 
 .headerActions {
@@ -114,21 +120,12 @@
   align-items: center;
   gap: 10px;
   flex-shrink: 0;
-}
-
-.headerCta {
-  border-radius: var(--radius-pill);
-  padding: 10px 18px;
-  background: var(--color-brand);
-  color: white;
-  font-size: 14px;
-  font-weight: 800;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.headerCta:hover {
-  background: var(--color-brand-strong);
+  /* Reserved width for the future account area (see AppHeader.tsx) -
+     empty today rather than filled with a placeholder control, but
+     wide enough that adding Đăng nhập/Đăng ký later doesn't shift
+     the whole header's rhythm. */
+  min-width: 44px;
+  justify-content: flex-end;
 }
 
 .menuToggle {
@@ -155,7 +152,9 @@
 }
 
 .mobileSheetLive {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   border-radius: var(--radius-md);
   padding: 14px 16px;
   background: var(--color-brand-soft);
@@ -181,12 +180,20 @@
 }
 
 .mobileSheetComingSoonItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   border-radius: var(--radius-pill);
   padding: 9px 14px;
   background: var(--surface-muted);
   color: var(--color-text-faint);
   font-size: 13px;
   font-weight: 700;
+  text-decoration: none;
+}
+
+.mobileSheetComingSoonItem:hover {
+  background: var(--color-border);
 }
 
 .footerWrap {
@@ -498,25 +505,40 @@
   background: var(--color-brand-strong);
 }
 
-.secondaryBtn {
+/* Deliberately not shaped like a button — a plain informational chip
+   for the future mobile app, so it can't be mistaken for a live
+   control. Becomes a real secondary CTA later just by swapping this
+   markup for a Link once the app exists. */
+.secondaryChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   border-radius: var(--radius-md);
-  padding: 15px 22px;
-  font-size: 15px;
-  font-weight: 800;
-  text-decoration: none;
-  color: var(--color-text);
-  border: 1px solid var(--color-border);
-  background: var(--surface);
+  padding: 13px 20px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-text-faint);
+  border: 1px dashed var(--color-border);
+  background: var(--surface-muted);
 }
 
-.secondaryBtn:hover {
-  background: var(--surface-muted);
+.secondaryChipTag {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  border: 1px solid var(--color-border);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--color-text-faint);
 }
 
 /* ------------------------------------------------------------------
    Product preview stack — three fragments cascading with static
-   offset + rotation only (no motion, no blur). Replaces the old
-   single flat "Demo Study Card."
+   offset + rotation only (no motion). A brand manifesto card, a
+   glass/luminous "product" card, and one small vocabulary touch -
+   not three literal feature-demo boxes.
    ------------------------------------------------------------------ */
 
 .previewStack {
@@ -532,10 +554,36 @@
   padding: var(--space-lg);
 }
 
-.previewFragmentReview {
-  width: 80%;
-  transform: rotate(-2.5deg);
+/* The "kỹ năng > học tủ" brand card — a saturated water gradient with
+   a thin luminous cyan ring, not a white content card. This is the
+   accent motif's one, prominent placement (see HomeHero.tsx). */
+.previewFragmentManifesto {
+  width: 78%;
+  transform: rotate(-3deg);
   z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: linear-gradient(135deg, #0e7490 0%, #0891b2 55%, #22d3ee 100%);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow:
+    0 0 0 1px rgba(34, 211, 238, 0.25),
+    0 25px 60px rgba(8, 145, 178, 0.35);
+}
+
+.manifestoCardText {
+  font-size: 22px;
+  font-weight: var(--font-weight-heavy);
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.manifestoCardAccent {
+  margin-top: 2px;
+  font-size: 32px;
+  font-weight: var(--font-weight-heavy);
+  letter-spacing: -0.01em;
+  color: white;
 }
 
 .previewFragmentQuestion {
@@ -543,16 +591,32 @@
   margin-top: -18px;
   margin-left: 9%;
   z-index: 2;
-  box-shadow: 0 26px 70px rgba(15, 23, 42, 0.16);
+}
+
+/* Glass finish for the one card that still references the product:
+   a translucent, blurred surface with a soft cyan glow instead of a
+   flat white "help box" - the gradient card behind shows through at
+   the overlap on purpose. */
+.previewFragmentGlass {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow:
+    0 0 0 1px rgba(45, 212, 191, 0.18),
+    0 0 40px rgba(34, 211, 238, 0.14),
+    0 26px 70px rgba(8, 145, 178, 0.2);
 }
 
 .previewFragmentVocab {
-  width: 62%;
+  width: 50%;
   margin-top: -20px;
   margin-left: auto;
   margin-right: 4%;
   transform: rotate(2.5deg);
   z-index: 3;
+  box-shadow:
+    0 0 0 1px rgba(34, 211, 238, 0.14),
+    0 20px 50px rgba(8, 145, 178, 0.16);
 }
 
 .demoTop {
@@ -593,25 +657,6 @@
   padding: 4px 8px;
 }
 
-.evidenceKicker {
-  font-size: 11px;
-  font-weight: var(--font-weight-heavy);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--color-brand-strong);
-}
-
-.evidenceText {
-  margin-top: 6px;
-  color: var(--color-text-muted);
-  font-size: 13.5px;
-  line-height: 1.6;
-}
-
-.evidenceText strong {
-  color: var(--color-text);
-}
-
 .vocabKicker {
   font-size: 11px;
   font-weight: var(--font-weight-heavy);
@@ -625,13 +670,6 @@
   font-size: 22px;
   font-weight: var(--font-weight-heavy);
   color: var(--color-text);
-}
-
-.vocabText {
-  margin-top: var(--space-xs);
-  color: var(--color-text-muted);
-  line-height: 1.6;
-  font-size: 13.5px;
 }
 
 /* ------------------------------------------------------------------
@@ -738,6 +776,10 @@
   padding: var(--space-lg);
   text-decoration: none;
   color: inherit;
+  /* Header Coming Soon items anchor-scroll straight to a card's id —
+     without this, the sticky header would cover the top of the card
+     the moment the browser finishes scrolling to it. */
+  scroll-margin-top: 96px;
 }
 
 .destinationLive {
@@ -1036,7 +1078,7 @@
     font-size: 16px;
   }
 
-  .previewFragmentReview,
+  .previewFragmentManifesto,
   .previewFragmentQuestion,
   .previewFragmentVocab {
     width: 100%;
@@ -1046,7 +1088,7 @@
     transform: none;
   }
 
-  .previewFragmentReview {
+  .previewFragmentManifesto {
     margin-bottom: var(--space-md);
   }
 
@@ -1123,11 +1165,11 @@
 .continueRailCta:focus-visible,
 .continueRailDismiss:focus-visible,
 .navLink:focus-visible,
-.headerCta:focus-visible,
+.navLinkQuiet:focus-visible,
 .menuToggle:focus-visible,
 .mobileSheetLive:focus-visible,
+.mobileSheetComingSoonItem:focus-visible,
 .primaryBtn:focus-visible,
-.secondaryBtn:focus-visible,
 .destinationLive:focus-visible {
   outline: 2px solid var(--color-brand);
   outline-offset: 2px;
