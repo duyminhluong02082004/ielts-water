@@ -1,3 +1,4 @@
+import Link from "next/link";
 import styles from "../../styles/site.module.css";
 
 export function HomeHero() {
@@ -19,9 +20,9 @@ export function HomeHero() {
         </p>
 
         <div className={styles.heroActions}>
-          <a href="/reading" className={styles.primaryBtn}>
+          <Link href="/reading" className={styles.primaryBtn}>
             Bắt đầu Reading Lab
-          </a>
+          </Link>
         </div>
       </div>
 

@@ -555,12 +555,20 @@
 }
 
 @media (max-width: 760px) {
-  .nav {
-    display: none;
+  /* Previously `display: none` with no replacement, so mobile had
+     zero navigation at all. With exactly one real nav item today, a
+     hamburger would be empty theater - showing it inline is the
+     simplest thing that actually works. Revisit once a 2nd/3rd item
+     makes a menu worth its own tap target. */
+  .header {
+    flex-wrap: wrap;
+    row-gap: 8px;
+    border-radius: 20px;
   }
 
-  .header {
-    border-radius: 20px;
+  .nav {
+    width: 100%;
+    justify-content: flex-end;
   }
 
   .hero {
@@ -583,5 +591,10 @@
   .footer {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  /* ~44px touch target on mobile without changing the desktop pill. */
+  .navLink {
+    padding: 13px 16px;
   }
 }
