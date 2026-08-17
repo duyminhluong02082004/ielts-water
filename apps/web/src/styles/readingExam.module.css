@@ -7450,3 +7450,120 @@ input:disabled {
   color: #475569;
   line-height: 1.6;
 }
+
+/* =========================
+   Question Language Help (V1) — "Hiểu nghĩa". A compact, inline
+   affordance next to one question stem / answer option / shared group
+   option. Rose family (~350°) — deliberately distinct from every other
+   reserved hue already in use: Sentence Help/hintConfirmButton (amber
+   ~38°), Paragraph Gist (indigo/green), Teacher Lexicon (purple
+   ~271-280°), learner notes (violet ~262°), learner highlights (yellow/
+   green/sky-blue/pink ~330°) — see the Teacher Lexicon color comment
+   above this block for the full reserved-hue list this was checked
+   against.
+   ========================= */
+
+.questionLanguageHelp {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: 8px;
+  vertical-align: middle;
+}
+
+.questionLanguageHelpTrigger {
+  appearance: none;
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #fbcfe0;
+  border-radius: 999px;
+  background: #fff1f5;
+  color: #9d174d;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.questionLanguageHelpTrigger:hover {
+  background: #ffe4ec;
+}
+
+.questionLanguageHelpMeaning {
+  font-size: 0.92em;
+  font-style: italic;
+  color: #9d174d;
+  background: #fff1f5;
+  border: 1px solid #fbcfe0;
+  border-radius: 10px;
+  padding: 2px 10px;
+}
+
+.readingExamDark .questionLanguageHelpTrigger,
+.attemptReviewDark .questionLanguageHelpTrigger {
+  background: rgba(244, 63, 94, 0.16);
+  border-color: rgba(251, 113, 133, 0.4);
+  color: #fecdd3;
+}
+
+.readingExamDark .questionLanguageHelpTrigger:hover,
+.attemptReviewDark .questionLanguageHelpTrigger:hover {
+  background: rgba(244, 63, 94, 0.26);
+}
+
+.readingExamDark .questionLanguageHelpMeaning,
+.attemptReviewDark .questionLanguageHelpMeaning {
+  background: rgba(244, 63, 94, 0.12);
+  border-color: rgba(251, 113, 133, 0.32);
+  color: #fecdd3;
+}
+
+/* Bundle trigger — one per pool (a group's shared option list, or one
+   Multiple Choice question's stem+options), so visually a little more
+   prominent than a single unit's trigger without becoming a competing
+   block-level element. Sits right after the pool's own content (heading
+   list / option list / question card), never inside it. */
+
+.questionLanguageHelpBundle {
+  margin: 8px 0 18px;
+}
+
+.questionLanguageHelpBundleTrigger {
+  appearance: none;
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #fda4af;
+  border-radius: 999px;
+  background: #ffe4e9;
+  color: #9d174d;
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.questionLanguageHelpBundleTrigger:hover {
+  background: #ffccd5;
+}
+
+.questionLanguageHelpBundleTrigger:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  filter: grayscale(0.3);
+}
+
+.readingExamDark .questionLanguageHelpBundleTrigger,
+.attemptReviewDark .questionLanguageHelpBundleTrigger {
+  background: rgba(244, 63, 94, 0.2);
+  border-color: rgba(251, 113, 133, 0.45);
+  color: #fecdd3;
+}
+
+.readingExamDark .questionLanguageHelpBundleTrigger:hover,
+.attemptReviewDark .questionLanguageHelpBundleTrigger:hover {
+  background: rgba(244, 63, 94, 0.3);
+}
