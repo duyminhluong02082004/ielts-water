@@ -1,6 +1,9 @@
 import styles from "../../../styles/readingExam.module.css";
 import type { AttemptAnnotation } from "../../../types/learning.types";
-import { QuestionAnnotationText } from "../QuestionAnnotationText";
+import {
+  QuestionAnnotationText,
+  type QuestionLanguageHelpContext,
+} from "../QuestionAnnotationText";
 
 type QuestionAnnotationSelectionPayload = {
   annotationId: string;
@@ -52,6 +55,7 @@ type MatchingInformationQuestionProps = {
   // it's given, or nothing at all when omitted.
   candidateOptions?: MatchingOptionWithLabel[];
   candidateListTitle?: string;
+  languageHelp?: QuestionLanguageHelpContext;
 };
 
 export function MatchingInformationQuestion({
@@ -68,6 +72,7 @@ export function MatchingInformationQuestion({
   onSelectAnnotation,
   candidateOptions,
   candidateListTitle,
+  languageHelp,
 }: MatchingInformationQuestionProps) {
   return (
     <section className={styles.examQuestionBlock}>
@@ -80,6 +85,7 @@ export function MatchingInformationQuestion({
           annotations={annotations}
           selectedAnnotationId={selectedAnnotationId}
           onSelectAnnotation={onSelectAnnotation}
+          languageHelp={languageHelp}
         />
       </div>
 
@@ -98,6 +104,7 @@ export function MatchingInformationQuestion({
                 annotations={annotations}
                 selectedAnnotationId={selectedAnnotationId}
                 onSelectAnnotation={onSelectAnnotation}
+                languageHelp={languageHelp}
               />
             </p>
           ))}
@@ -127,6 +134,7 @@ export function MatchingInformationQuestion({
                     annotations={annotations}
                     selectedAnnotationId={selectedAnnotationId}
                     onSelectAnnotation={onSelectAnnotation}
+                    languageHelp={languageHelp}
                   />
                 </td>
 
