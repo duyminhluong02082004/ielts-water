@@ -22,7 +22,7 @@ export const PRACTICE_ASSIST_BUDGET_CONFIG = {
   perPassagePoints: 2,
   questionsPerPoint: 4,
   minBudget: 3,
-  maxBudget: 12,
+  maxBudget: 20,
 } as const;
 
 // Below this many points remaining, the Pause & Study link gets a
