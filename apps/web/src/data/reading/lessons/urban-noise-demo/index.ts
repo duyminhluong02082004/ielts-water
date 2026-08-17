@@ -12,6 +12,7 @@ import {
 import { urbanNoiseLexicon } from "./lexicon";
 import { urbanNoisePassageMaps } from "./passageMaps";
 import { urbanNoiseSentenceBreakdowns } from "./sentenceBreakdowns";
+import { urbanNoiseQuestionLanguageHelp } from "./languageHelp";
 
 export const urbanNoiseReadingDemo = {
   testId: "urban-noise-demo",
@@ -31,6 +32,8 @@ export const urbanNoiseReadingDemo = {
   paragraphs: urbanNoiseParagraphs,
   questions: urbanNoiseQuestions,
   questionGroups: urbanNoiseQuestionGroups,
+
+  questionLanguageHelp: urbanNoiseQuestionLanguageHelp,
 
   study: {
     lexicon: urbanNoiseLexicon,

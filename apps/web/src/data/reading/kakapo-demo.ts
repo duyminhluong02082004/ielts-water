@@ -1,4 +1,5 @@
 import type {
+  QuestionLanguageHelpEntry,
   QuestionNavigatorItem,
   ReadingLesson,
 } from "../../types/reading.types";
@@ -1840,6 +1841,371 @@ const kakapoSentenceBreakdowns: SentenceBreakdownV2[] = [
   },
 ];
 
+// Question Language Help (V1) — Vietnamese-only meanings for whole-unit
+// question-side prose. "Preserve meaning, do not add meaning": each
+// entry translates exactly the source questionText/option string its
+// target identifies, faithfully, without pulling in passage context,
+// evidence wording, or anything that would narrow which candidate is
+// correct. Deliberately omitted: SUMMARY_COMPLETION/TABLE_COMPLETION/
+// FLOW_CHART_COMPLETION (shared body prose with no stable per-question
+// target — see the V1 audit's section 36) and DIAGRAM_LABELING (its
+// stems are already 2-word labels like "Face shape" — too trivial to
+// need a translation affordance). Matching Information's own options
+// ("Paragraph A") are excluded for the same reason the matching-renderer
+// fix left them undisplayed as prose — no real content to translate —
+// but its row statements (QUESTION_STEM) are covered below.
+const kakapoQuestionLanguageHelp: QuestionLanguageHelpEntry[] = [
+  // TRUE_FALSE_NOT_GIVEN (questions 1-6)
+  {
+    id: "qlh-kakapo-stem-1",
+    target: { scope: "QUESTION_STEM", questionId: 1 },
+    meaningVi: "Có những loài vẹt khác cũng không có khả năng bay như kākāpō.",
+  },
+  {
+    id: "qlh-kakapo-stem-2",
+    target: { scope: "QUESTION_STEM", questionId: 2 },
+    meaningVi: "Kākāpō trưởng thành sinh sản mỗi năm.",
+  },
+  {
+    id: "qlh-kakapo-stem-3",
+    target: { scope: "QUESTION_STEM", questionId: 3 },
+    meaningVi: "Kākāpō đực trưởng thành mang thức ăn về cho con cái đang ấp trứng.",
+  },
+  {
+    id: "qlh-kakapo-stem-4",
+    target: { scope: "QUESTION_STEM", questionId: 4 },
+    meaningVi: "Kākāpō thường sống thành từng nhóm lớn.",
+  },
+  {
+    id: "qlh-kakapo-stem-5",
+    target: { scope: "QUESTION_STEM", questionId: 5 },
+    meaningVi: "Kākāpō ăn cả thực vật lẫn động vật nhỏ.",
+  },
+  {
+    id: "qlh-kakapo-stem-6",
+    target: { scope: "QUESTION_STEM", questionId: 6 },
+    meaningVi: "Kākāpō cái rời tổ vì chúng cần tìm kiếm thức ăn.",
+  },
+
+  // SENTENCE_COMPLETION (questions 7-8)
+  {
+    id: "qlh-kakapo-stem-7",
+    target: { scope: "QUESTION_STEM", questionId: 7 },
+    meaningVi: "chế độ ăn gồm có lá dương xỉ, nhiều bộ phận của cây và ____.",
+  },
+  {
+    id: "qlh-kakapo-stem-8",
+    target: { scope: "QUESTION_STEM", questionId: 8 },
+    meaningVi: "tổ được tạo trong ____, nơi trứng được đẻ.",
+  },
+
+  // MULTIPLE_CHOICE (question 9) — stem + its own 4 options, one bundle pool
+  {
+    id: "qlh-kakapo-stem-9",
+    target: { scope: "QUESTION_STEM", questionId: 9 },
+    meaningVi: "Bài đọc nói gì về cách kākāpō di chuyển?",
+  },
+  {
+    id: "qlh-kakapo-option-9-a",
+    target: { scope: "ANSWER_OPTION", questionId: 9, optionKey: "A" },
+    meaningVi: "Chúng có thể bay những quãng ngắn khi cần thiết.",
+  },
+  {
+    id: "qlh-kakapo-option-9-b",
+    target: { scope: "ANSWER_OPTION", questionId: 9, optionKey: "B" },
+    meaningVi: "Chúng leo cây và có thể hạ xuống một cách có kiểm soát.",
+  },
+  {
+    id: "qlh-kakapo-option-9-c",
+    target: { scope: "ANSWER_OPTION", questionId: 9, optionKey: "C" },
+    meaningVi: "Chúng chỉ sống trên mặt đất và hiếm khi leo trèo.",
+  },
+  {
+    id: "qlh-kakapo-option-9-d",
+    target: { scope: "ANSWER_OPTION", questionId: 9, optionKey: "D" },
+    meaningVi: "Chúng di cư giữa các khu rừng khác nhau mỗi năm.",
+  },
+
+  // YES_NO_NOT_GIVEN (questions 10-11)
+  {
+    id: "qlh-kakapo-stem-10",
+    target: { scope: "QUESTION_STEM", questionId: 10 },
+    meaningVi:
+      "Tác giả xem kākāpō là một phần quan trọng của di sản thiên nhiên New Zealand.",
+  },
+  {
+    id: "qlh-kakapo-stem-11",
+    target: { scope: "QUESTION_STEM", questionId: 11 },
+    meaningVi: "Tác giả gợi ý rằng kākāpō đực chịu trách nhiệm cho chim non ăn.",
+  },
+
+  // MATCHING_HEADINGS — shared heading pool (group-level GROUP_OPTION)
+  {
+    id: "qlh-kakapo-heading-i",
+    target: {
+      scope: "GROUP_OPTION",
+      groupId: "matching-headings-section",
+      optionKey: "i",
+    },
+    meaningVi: "Hồ sơ về loài và đặc điểm ngoại hình",
+  },
+  {
+    id: "qlh-kakapo-heading-ii",
+    target: {
+      scope: "GROUP_OPTION",
+      groupId: "matching-headings-section",
+      optionKey: "ii",
+    },
+    meaningVi: "Chế độ ăn và thói quen di chuyển",
+  },
+  {
+    id: "qlh-kakapo-heading-iii",
+    target: {
+      scope: "GROUP_OPTION",
+      groupId: "matching-headings-section",
+      optionKey: "iii",
+    },
+    meaningVi: "Tập tính sinh sản và sự dễ tổn thương",
+  },
+  {
+    id: "qlh-kakapo-heading-iv",
+    target: {
+      scope: "GROUP_OPTION",
+      groupId: "matching-headings-section",
+      optionKey: "iv",
+    },
+    meaningVi: "Tác động từ sự xuất hiện của con người",
+  },
+  {
+    id: "qlh-kakapo-heading-v",
+    target: {
+      scope: "GROUP_OPTION",
+      groupId: "matching-headings-section",
+      optionKey: "v",
+    },
+    meaningVi: "Thất bại bảo tồn ban đầu",
+  },
+  {
+    // The audit's own worked example: "Modern recovery efforts" ->
+    // "Những nỗ lực phục hồi trong thời kỳ hiện đại." — preserves meaning,
+    // adds nothing (no mention of kākāpō, funding, or any passage-specific
+    // detail the heading itself doesn't already state).
+    id: "qlh-kakapo-heading-vi",
+    target: {
+      scope: "GROUP_OPTION",
+      groupId: "matching-headings-section",
+      optionKey: "vi",
+    },
+    meaningVi: "Những nỗ lực phục hồi trong thời kỳ hiện đại.",
+  },
+
+  // MULTIPLE_SELECTION — shared option pool (group-level GROUP_OPTION)
+  {
+    id: "qlh-kakapo-ms-a",
+    target: {
+      scope: "GROUP_OPTION",
+      groupId: "multiple-selection-section",
+      optionKey: "A",
+    },
+    meaningVi: "Kākāpō không có khả năng bay.",
+  },
+  {
+    id: "qlh-kakapo-ms-b",
+    target: {
+      scope: "GROUP_OPTION",
+      groupId: "multiple-selection-section",
+      optionKey: "B",
+    },
+    meaningVi: "Kākāpō đực giúp con cái cho chim non ăn.",
+  },
+  {
+    id: "qlh-kakapo-ms-c",
+    target: {
+      scope: "GROUP_OPTION",
+      groupId: "multiple-selection-section",
+      optionKey: "C",
+    },
+    meaningVi: "Kākāpō chỉ sinh sản khi thức ăn dồi dào.",
+  },
+  {
+    id: "qlh-kakapo-ms-d",
+    target: {
+      scope: "GROUP_OPTION",
+      groupId: "multiple-selection-section",
+      optionKey: "D",
+    },
+    meaningVi: "Các loài săn mồi du nhập góp phần khiến số lượng chúng suy giảm.",
+  },
+  {
+    id: "qlh-kakapo-ms-e",
+    target: {
+      scope: "GROUP_OPTION",
+      groupId: "multiple-selection-section",
+      optionKey: "E",
+    },
+    meaningVi: "Kākāpō sống chủ yếu ở các công viên đô thị lớn.",
+  },
+  {
+    id: "qlh-kakapo-ms-f",
+    target: {
+      scope: "GROUP_OPTION",
+      groupId: "multiple-selection-section",
+      optionKey: "F",
+    },
+    meaningVi: "Công tác bảo tồn bao gồm việc quản lý chuyên sâu.",
+  },
+
+  // MATCHING_INFORMATION — row statements only (QUESTION_STEM); its own
+  // "Paragraph A/B/C" options carry no translatable content.
+  {
+    id: "qlh-kakapo-stem-20",
+    target: { scope: "QUESTION_STEM", questionId: 20 },
+    meaningVi: "một nhận định rằng kākāpō có đặc điểm ngoại hình khác thường",
+  },
+  {
+    id: "qlh-kakapo-stem-21",
+    target: { scope: "QUESTION_STEM", questionId: 21 },
+    meaningVi: "thông tin về cách kākāpō di chuyển giữa cây và mặt đất",
+  },
+  {
+    id: "qlh-kakapo-stem-22",
+    target: { scope: "QUESTION_STEM", questionId: 22 },
+    meaningVi: "một lý do khiến trứng và chim non gặp nguy hiểm",
+  },
+
+  // MATCHING_FEATURES — row statements (QUESTION_STEM) + shared feature
+  // pool (GROUP_OPTION), now that the renderer-integrity fix actually
+  // displays the feature labels.
+  {
+    id: "qlh-kakapo-stem-26",
+    target: { scope: "QUESTION_STEM", questionId: 26 },
+    meaningVi: "ấp trứng và cho chim non ăn",
+  },
+  {
+    id: "qlh-kakapo-stem-27",
+    target: { scope: "QUESTION_STEM", questionId: 27 },
+    meaningVi: "không tham gia vào việc ấp trứng hay nuôi chim non",
+  },
+  {
+    id: "qlh-kakapo-stem-28",
+    target: { scope: "QUESTION_STEM", questionId: 28 },
+    meaningVi: "trở nên dễ bị tổn thương khi con cái đi tìm thức ăn",
+  },
+  {
+    id: "qlh-kakapo-feature-a",
+    target: {
+      scope: "GROUP_OPTION",
+      groupId: "matching-features-section",
+      optionKey: "A",
+    },
+    meaningVi: "Kākāpō đực",
+  },
+  {
+    id: "qlh-kakapo-feature-b",
+    target: {
+      scope: "GROUP_OPTION",
+      groupId: "matching-features-section",
+      optionKey: "B",
+    },
+    meaningVi: "Kākāpō cái",
+  },
+  {
+    id: "qlh-kakapo-feature-c",
+    target: {
+      scope: "GROUP_OPTION",
+      groupId: "matching-features-section",
+      optionKey: "C",
+    },
+    meaningVi: "Trứng và chim non",
+  },
+
+  // MATCHING_SENTENCE_ENDINGS — row beginnings (QUESTION_STEM) + shared
+  // ending pool (GROUP_OPTION), now that the renderer-integrity fix
+  // actually displays the ending prose.
+  {
+    id: "qlh-kakapo-stem-29",
+    target: { scope: "QUESTION_STEM", questionId: 29 },
+    meaningVi: "Kākāpō được xem là khác thường vì chúng",
+  },
+  {
+    id: "qlh-kakapo-stem-30",
+    target: { scope: "QUESTION_STEM", questionId: 30 },
+    meaningVi: "Kākāpō chỉ sinh sản vào những năm mà",
+  },
+  {
+    id: "qlh-kakapo-stem-31",
+    target: { scope: "QUESTION_STEM", questionId: 31 },
+    meaningVi: "Trứng và chim non dễ bị tổn thương vì",
+  },
+  {
+    // The audit's own SAFE worked example.
+    id: "qlh-kakapo-ending-a",
+    target: {
+      scope: "GROUP_OPTION",
+      groupId: "matching-sentence-endings-section",
+      optionKey: "A",
+    },
+    meaningVi: "không có khả năng bay.",
+  },
+  {
+    id: "qlh-kakapo-ending-b",
+    target: {
+      scope: "GROUP_OPTION",
+      groupId: "matching-sentence-endings-section",
+      optionKey: "B",
+    },
+    meaningVi: "thức ăn dồi dào.",
+  },
+  {
+    id: "qlh-kakapo-ending-c",
+    target: {
+      scope: "GROUP_OPTION",
+      groupId: "matching-sentence-endings-section",
+      optionKey: "C",
+    },
+    meaningVi: "con cái phải rời tổ để tìm thức ăn.",
+  },
+  {
+    id: "qlh-kakapo-ending-d",
+    target: {
+      scope: "GROUP_OPTION",
+      groupId: "matching-sentence-endings-section",
+      optionKey: "D",
+    },
+    meaningVi: "chúng di cư đến những vùng ấm hơn.",
+  },
+  {
+    id: "qlh-kakapo-ending-e",
+    target: {
+      scope: "GROUP_OPTION",
+      groupId: "matching-sentence-endings-section",
+      optionKey: "E",
+    },
+    meaningVi: "con đực cho chim non ăn.",
+  },
+  {
+    id: "qlh-kakapo-ending-f",
+    target: {
+      scope: "GROUP_OPTION",
+      groupId: "matching-sentence-endings-section",
+      optionKey: "F",
+    },
+    meaningVi: "chúng sống chủ yếu ở công viên đô thị.",
+  },
+
+  // SHORT_ANSWER (questions 32-33)
+  {
+    id: "qlh-kakapo-stem-32",
+    target: { scope: "QUESTION_STEM", questionId: 32 },
+    meaningVi: "Kākāpō là loại chim gì?",
+  },
+  {
+    id: "qlh-kakapo-stem-33",
+    target: { scope: "QUESTION_STEM", questionId: 33 },
+    meaningVi: "Kākāpō cái rời tổ để tìm kiếm điều gì?",
+  },
+];
+
 export const kakapoReadingDemo = {
   testId: "kakapo-demo",
   title: "The Kākāpō",
@@ -2956,6 +3322,8 @@ displayEvidence: "It is the world's only flightless parrot.",
 },
 
   ],
+
+  questionLanguageHelp: kakapoQuestionLanguageHelp,
 
   study: {
     lexicon: kakapoLexicon,

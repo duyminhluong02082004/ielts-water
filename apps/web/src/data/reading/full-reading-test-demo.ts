@@ -442,6 +442,12 @@ export const fullReadingTestDemo = {
 
   passageMap: [],
   sentenceBreakdowns: [],
+  // Question Language Help (V1): intentionally empty. Every question and
+  // option in this lesson is procedurally generated placeholder text
+  // (`Demo question ${questionNumber}`, bare-letter options like
+  // { value: "A", label: "A" }) — there is no real English prose here to
+  // translate. This is a genuine structural exception, not a coverage gap.
+  questionLanguageHelp: [],
   study: {
     lexicon: kakapoPassageOneLexicon,
   },

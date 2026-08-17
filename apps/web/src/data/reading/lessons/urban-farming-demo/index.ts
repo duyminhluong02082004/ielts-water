@@ -12,6 +12,7 @@ import {
 import { urbanFarmingLexicon } from "./lexicon";
 import { urbanFarmingPassageMaps } from "./passageMaps";
 import { urbanFarmingSentenceBreakdowns } from "./sentenceBreakdowns";
+import { urbanFarmingQuestionLanguageHelp } from "./languageHelp";
 
 export const urbanFarmingReadingDemo = {
   testId: "urban-farming-demo",
@@ -31,6 +32,8 @@ export const urbanFarmingReadingDemo = {
   paragraphs: urbanFarmingParagraphs,
   questions: urbanFarmingQuestions,
   questionGroups: urbanFarmingQuestionGroups,
+
+  questionLanguageHelp: urbanFarmingQuestionLanguageHelp,
 
   study: {
     lexicon: urbanFarmingLexicon,
