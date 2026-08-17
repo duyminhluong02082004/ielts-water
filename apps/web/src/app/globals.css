@@ -3,6 +3,72 @@
 :root {
   --background: #ffffff;
   --foreground: #171717;
+
+  /* ---------------------------------------------------------------
+     Shared product design tokens (Milestone 1: Initial Product
+     Surface Redesign). Plain, framework-independent CSS custom
+     properties — CSS Modules consume these directly. Tailwind
+     utility screens (Reading discovery, Lesson Start) are untouched
+     by this milestone; they may opt in later via arbitrary values
+     (e.g. bg-[var(--color-brand)]) rather than this system depending
+     on Tailwind in any way.
+
+     Scope is deliberate, not mechanical: only values that already
+     repeat 3+ times across site.module.css with the same visual
+     intent were promoted to a token. One-off values (e.g. per-button
+     padding, the sky/indigo/emerald/amber feature-card icon palette)
+     were left component-local on purpose — see the Milestone 1
+     closure report for the specific calls made.
+     --------------------------------------------------------------- */
+
+  /* Text */
+  --color-text: #0f172a;
+  --color-text-muted: #475569;
+  --color-text-faint: #64748b;
+
+  /* Brand accent */
+  --color-brand: #0891b2;
+  --color-brand-strong: #0e7490;
+  --color-brand-ink: #155e75;
+  --color-brand-soft: #ecfeff;
+  --color-brand-soft-border: #bae6fd;
+
+  /* Surfaces & borders */
+  --surface: #ffffff;
+  --surface-muted: #f8fafc;
+  --color-border: #e2e8f0;
+
+  /* Radius — the real in-use scale, with the 16px/18px cluster
+     (logo mark vs. buttons/cards) merged into one step: the 2px
+     gap between them reads as drift, not an intentional tier. */
+  --radius-sm: 8px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-xl: 32px;
+  --radius-pill: 999px;
+
+  /* Spacing — only the rhythms that already repeat 3+ times
+     (container padding, card padding, grid gaps). One-off values
+     like a button's 9px/13px padding stay component-local rather
+     than being forced onto this scale. */
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-2xl: 40px;
+
+  /* Elevation — the same three ink-tinted shadow values already in
+     use, named once instead of repeated per rule. */
+  --shadow-sm: 0 8px 24px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 10px 30px rgba(15, 23, 42, 0.06);
+  --shadow-lg: 0 18px 40px rgba(15, 23, 42, 0.1);
+  --shadow-brand: 0 12px 30px rgba(8, 145, 178, 0.18);
+
+  /* Type — Be Vietnam Pro is loaded only up to weight 900; the
+     `font-weight: 950` used ~10x in site.module.css today silently
+     clamps in-browser and should read as 900. */
+  --font-weight-heavy: 900;
 }
 
 @theme inline {
