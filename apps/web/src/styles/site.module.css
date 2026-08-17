@@ -2,8 +2,8 @@
   min-height: 100vh;
   background:
     radial-gradient(circle at top left, rgba(8, 145, 178, 0.12), transparent 28%),
-    linear-gradient(135deg, #f8fafc 0%, #ecfeff 42%, #ffffff 100%);
-  color: #0f172a;
+    linear-gradient(135deg, var(--surface-muted) 0%, var(--color-brand-soft) 42%, var(--surface) 100%);
+  color: var(--color-text);
 }
 
 .container {
@@ -25,12 +25,12 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--color-border);
   background: rgba(255, 255, 255, 0.9);
   backdrop-filter: blur(16px);
-  border-radius: 24px;
+  border-radius: var(--radius-lg);
   padding: 14px 18px;
-  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+  box-shadow: var(--shadow-md);
 }
 
 .brand {
@@ -44,10 +44,10 @@
 .logo {
   width: 44px;
   height: 44px;
-  border-radius: 16px;
+  border-radius: var(--radius-md);
   display: grid;
   place-items: center;
-  background: #0891b2;
+  background: var(--color-brand);
   color: white;
   font-weight: 900;
   font-size: 20px;
@@ -58,13 +58,13 @@
   font-weight: 900;
   letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: #0e7490;
+  color: var(--color-brand-strong);
 }
 
 .brandTitle {
   font-size: 18px;
   font-weight: 900;
-  color: #0f172a;
+  color: var(--color-text);
 }
 
 .nav {
@@ -74,27 +74,17 @@
 }
 
 .navLink {
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 9px 14px;
   font-size: 14px;
   font-weight: 800;
-  color: #475569;
+  color: var(--color-text-muted);
   text-decoration: none;
 }
 
 .navLink:hover {
-  background: #f1f5f9;
-  color: #0f172a;
-}
-
-.signIn {
-  border-radius: 999px;
-  padding: 9px 15px;
-  background: #0f172a;
-  color: white;
-  font-size: 14px;
-  font-weight: 900;
-  text-decoration: none;
+  background: var(--surface-muted);
+  color: var(--color-text);
 }
 
 /* Adaptive top module (Home) — reserves roughly the space either
@@ -166,7 +156,6 @@
 .continueCta:focus-visible,
 .navLink:focus-visible,
 .primaryBtn:focus-visible,
-.secondaryBtn:focus-visible,
 .featureCard:focus-visible {
   outline: 2px solid var(--color-brand);
   outline-offset: 2px;
@@ -175,17 +164,17 @@
 .hero {
   display: grid;
   grid-template-columns: 1.05fr 0.95fr;
-  gap: 40px;
+  gap: var(--space-2xl);
   align-items: center;
   padding: 56px 0;
 }
 
 .badge {
   display: inline-flex;
-  border: 1px solid #bae6fd;
-  background: #ecfeff;
-  color: #155e75;
-  border-radius: 999px;
+  border: 1px solid var(--color-brand-soft-border);
+  background: var(--color-brand-soft);
+  color: var(--color-brand-ink);
+  border-radius: var(--radius-pill);
   padding: 9px 14px;
   font-size: 14px;
   font-weight: 900;
@@ -197,18 +186,18 @@
   font-size: clamp(46px, 6vw, 76px);
   line-height: 1.04;
   letter-spacing: -0.055em;
-  font-weight: 950;
-  color: #0f172a;
+  font-weight: var(--font-weight-heavy);
+  color: var(--color-text);
 }
 
 .heroTitle span {
-  color: #0e7490;
+  color: var(--color-brand-strong);
 }
 
 .heroCopy {
-  margin-top: 24px;
+  margin-top: var(--space-lg);
   max-width: 680px;
-  color: #475569;
+  color: var(--color-text-muted);
   font-size: 18px;
   line-height: 1.75;
 }
@@ -216,35 +205,38 @@
 .heroActions {
   display: flex;
   flex-wrap: wrap;
-  gap: 14px;
+  gap: var(--space-md);
   margin-top: 30px;
 }
 
 .primaryBtn {
-  border-radius: 18px;
+  border-radius: var(--radius-md);
   padding: 13px 20px;
-  font-weight: 950;
+  font-weight: var(--font-weight-heavy);
   text-decoration: none;
-  background: #0891b2;
+  background: var(--color-brand);
   color: white;
-  box-shadow: 0 12px 30px rgba(8, 145, 178, 0.18);
+  box-shadow: var(--shadow-brand);
 }
 
 .primaryBtn:hover {
-  background: #0e7490;
+  background: var(--color-brand-strong);
 }
 
 .demoCard {
-  border: 1px solid #e2e8f0;
-  border-radius: 32px;
-  background: white;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
   padding: 20px;
+  /* Deliberately a bigger, more diffuse elevation than --shadow-lg —
+     this is the hero's one showcase card, meant to sit visibly above
+     the page, not a regular content card. */
   box-shadow: 0 22px 60px rgba(15, 23, 42, 0.1);
 }
 
 .demoInner {
-  border-radius: 24px;
-  background: linear-gradient(135deg, #ecfeff, #e0f2fe);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(135deg, var(--color-brand-soft), #e0f2fe);
   padding: 20px;
 }
 
@@ -257,69 +249,76 @@
 
 .demoLabel {
   font-size: 14px;
-  font-weight: 950;
-  color: #0e7490;
+  font-weight: var(--font-weight-heavy);
+  color: var(--color-brand-strong);
 }
 
 .demoTitle {
   font-size: 26px;
-  font-weight: 950;
-  color: #0f172a;
+  font-weight: var(--font-weight-heavy);
+  color: var(--color-text);
 }
 
 .modePill {
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: #dcfce7;
   color: #15803d;
   padding: 7px 11px;
   font-size: 13px;
-  font-weight: 950;
+  font-weight: var(--font-weight-heavy);
 }
 
 .sentenceBox,
 .vocabBox {
-  background: white;
-  border-radius: 18px;
-  border: 1px solid #cffafe;
+  background: var(--surface);
+  border-radius: var(--radius-md);
+  /* Same starting hex as .highlightPhrase's background below, but a
+     different role (a subtle card border vs. a legibility-critical
+     text highlight) — tokenized here, deliberately left literal
+     there. See the comment on .highlightPhrase. */
+  border: 1px solid var(--color-brand-soft-border);
 }
 
 .sentenceBox {
-  padding: 16px;
+  padding: var(--space-md);
   color: #334155;
   line-height: 1.75;
 }
 
 .highlightPhrase {
+  /* Deliberately not var(--color-brand-soft) — that tint is close to
+     white and would make an inline text highlight barely visible.
+     Kept as its own, more saturated literal on purpose. */
   background: #cffafe;
-  color: #155e75;
-  font-weight: 950;
-  border-radius: 8px;
+  color: var(--color-brand-ink);
+  font-weight: var(--font-weight-heavy);
+  border-radius: var(--radius-sm);
   padding: 4px 8px;
 }
 
 .vocabBox {
-  margin-top: 16px;
-  padding: 16px;
+  margin-top: var(--space-md);
+  padding: var(--space-md);
 }
 
 .vocabKicker {
   font-size: 11px;
-  font-weight: 950;
+  font-weight: var(--font-weight-heavy);
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: #0e7490;
+  color: var(--color-brand-strong);
 }
 
 .vocabTitle {
-  margin-top: 8px;
+  margin-top: var(--space-xs);
   font-size: 26px;
-  font-weight: 950;
-  color: #0f172a;
+  font-weight: var(--font-weight-heavy);
+  color: var(--color-text);
 }
 
 .vocabText {
-  margin-top: 8px;
-  color: #475569;
+  margin-top: var(--space-xs);
+  color: var(--color-text-muted);
   line-height: 1.7;
 }
 
@@ -332,15 +331,15 @@
 .cardGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 16px;
+  gap: var(--space-md);
 }
 
 .comingSoonNote {
-  margin-top: 24px;
-  padding: 16px 24px;
-  border-radius: 16px;
-  background: #f8fafc;
-  color: #64748b;
+  margin-top: var(--space-lg);
+  padding: var(--space-md) var(--space-lg);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+  color: var(--color-text-faint);
   font-size: 14px;
   font-weight: 700;
   text-align: center;
@@ -348,19 +347,19 @@
 
 .featureCard {
   display: block;
-  border: 1px solid #e2e8f0;
-  border-radius: 24px;
-  background: white;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
   padding: 20px;
   text-decoration: none;
   color: inherit;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.04);
+  box-shadow: var(--shadow-sm);
   transition: 0.18s ease;
 }
 
 .featureCard:hover {
   transform: translateY(-4px);
-  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.1);
+  box-shadow: var(--shadow-lg);
 }
 
 .cardIcon {
@@ -368,10 +367,15 @@
   height: 56px;
   display: grid;
   place-items: center;
-  border-radius: 18px;
+  border-radius: var(--radius-md);
   font-size: 30px;
 }
 
+/* A small, deliberately-decorative icon-tint palette for feature
+   cards — kept as literal named variants rather than tokens, since
+   the point is visual variety per card, not one reused brand value.
+   Only .sky is in use today (Reading); the others stay defined and
+   ready for Listening/Vocabulary/Progress once those cards are real. */
 .sky {
   background: #e0f2fe;
   color: #0369a1;
@@ -395,83 +399,83 @@
 .cardLabel {
   margin-top: 20px;
   font-size: 11px;
-  font-weight: 950;
+  font-weight: var(--font-weight-heavy);
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: #0e7490;
+  color: var(--color-brand-strong);
 }
 
 .cardTitle {
-  margin-top: 8px;
+  margin-top: var(--space-xs);
   font-size: 24px;
-  font-weight: 950;
-  color: #0f172a;
+  font-weight: var(--font-weight-heavy);
+  color: var(--color-text);
 }
 
 .cardDescription {
   margin-top: 10px;
-  color: #475569;
+  color: var(--color-text-muted);
   font-size: 14px;
   line-height: 1.65;
 }
 
 .cardAction {
   margin-top: 18px;
-  color: #0e7490;
+  color: var(--color-brand-strong);
   font-size: 14px;
-  font-weight: 950;
+  font-weight: var(--font-weight-heavy);
 }
 
 .flowSection {
-  margin-top: 40px;
-  border: 1px solid #e2e8f0;
-  border-radius: 32px;
-  background: white;
-  padding: 24px;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.04);
+  margin-top: var(--space-2xl);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  padding: var(--space-lg);
+  box-shadow: var(--shadow-sm);
 }
 
 .flowTop {
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  gap: 24px;
+  gap: var(--space-lg);
 }
 
 .flowKicker {
   font-size: 12px;
-  font-weight: 950;
+  font-weight: var(--font-weight-heavy);
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: #0e7490;
+  color: var(--color-brand-strong);
 }
 
 .flowTitle {
-  margin-top: 8px;
+  margin-top: var(--space-xs);
   font-size: 34px;
-  font-weight: 950;
-  color: #0f172a;
+  font-weight: var(--font-weight-heavy);
+  color: var(--color-text);
 }
 
 .flowCopy {
   max-width: 560px;
-  color: #64748b;
+  color: var(--color-text-faint);
   line-height: 1.65;
   font-size: 14px;
 }
 
 .flowGrid {
-  margin-top: 24px;
+  margin-top: var(--space-lg);
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 14px;
+  gap: var(--space-md);
 }
 
 .flowItem {
-  border: 1px solid #e2e8f0;
-  border-radius: 18px;
-  background: #f8fafc;
-  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+  padding: var(--space-md);
 }
 
 .flowNumber {
@@ -479,17 +483,20 @@
   height: 36px;
   display: grid;
   place-items: center;
-  border-radius: 999px;
-  background: #0891b2;
+  border-radius: var(--radius-pill);
+  background: var(--color-brand);
   color: white;
   font-size: 14px;
-  font-weight: 950;
-  margin-bottom: 12px;
+  font-weight: var(--font-weight-heavy);
+  margin-bottom: var(--space-sm);
 }
 
 .flowText {
   color: #1e293b;
-  font-weight: 850;
+  /* Be Vietnam Pro loads only 300–900; 850 isn't a real weight and
+     was silently clamping. Normalized to the nearest weight that
+     actually exists. */
+  font-weight: 800;
 }
 
 .footerWrap {
@@ -499,42 +506,42 @@
 }
 
 .footer {
-  border: 1px solid #e2e8f0;
-  border-radius: 24px;
-  background: white;
-  padding: 24px;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.04);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  padding: var(--space-lg);
+  box-shadow: var(--shadow-sm);
   display: flex;
   justify-content: space-between;
   gap: 18px;
 }
 
 .footerTitle {
-  font-weight: 950;
-  color: #0f172a;
+  font-weight: var(--font-weight-heavy);
+  color: var(--color-text);
 }
 
 .footerCopy {
   margin-top: 4px;
-  color: #64748b;
+  color: var(--color-text-faint);
   font-size: 14px;
 }
 
 .footerLinks {
   display: flex;
   flex-wrap: wrap;
-  gap: 14px;
+  gap: var(--space-md);
   font-size: 14px;
-  font-weight: 850;
+  font-weight: 800;
 }
 
 .footerLinks a {
   text-decoration: none;
-  color: #64748b;
+  color: var(--color-text-faint);
 }
 
 .footerLinks a:hover {
-  color: #0e7490;
+  color: var(--color-brand-strong);
 }
 
 @media (max-width: 1024px) {
