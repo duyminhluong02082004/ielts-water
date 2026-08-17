@@ -1028,12 +1028,22 @@ const activeQuestionLanguageHelpUnits = useMemo(():
   }
 
   return map;
-  // handleSelectQuestionLanguageHelpUnit/handleConfirmQuestionLanguageHelpUnit
-  // read this very map (and questionLanguageHelpPools) by closing over the
-  // component's latest render, not over a value snapshotted here — listing
-  // them would only force this memo to recompute every render without
-  // changing what they do. Same precedent as VocabQuizModal.tsx's
-  // startNewSession() suppression.
+  // Provably safe to omit handleSelectQuestionLanguageHelpUnit /
+  // handleConfirmQuestionLanguageHelpUnit, not just conventionally safe:
+  // both only read `activeQuestionLanguageHelpUnits` itself (this very
+  // memo — self-referential) plus setAssistUsage/setPendingHintId, which
+  // are React state setters with a stable identity ESLint already exempts
+  // (see handleCancelPendingHint below, never flagged). Whenever this memo
+  // returns its cached value unchanged (deps didn't change), the `unit`
+  // each closure looks up via activeQuestionLanguageHelpUnits.get(hintId)
+  // is by construction the same object the closure was built against —
+  // there is no external state these functions read that isn't already
+  // tracked by this array. Listing them would force a full recompute every
+  // render (they're plain function declarations, a new reference each
+  // time) for zero behavioral change. A ref-based "always latest" escape
+  // hatch was considered and rejected: it would trade a proven-safe
+  // suppression for real indirection that fixes nothing. Same precedent as
+  // VocabQuizModal.tsx's startNewSession() suppression.
   // eslint-disable-next-line react-hooks/exhaustive-deps
 }, [
   isQuestionLanguageHelpVisible,
@@ -1079,10 +1089,11 @@ const activeQuestionLanguageHelpBundles = useMemo(():
   }
 
   return map;
-  // Same closure-not-snapshot reasoning as activeQuestionLanguageHelpUnits
-  // above — handleSelectQuestionLanguageHelpBundle/
-  // handleConfirmQuestionLanguageHelpBundle read current state at call
-  // time, not at memo-build time.
+  // Same self-referential-and-therefore-self-consistent reasoning as
+  // activeQuestionLanguageHelpUnits above — handleSelectQuestionLanguageHelpBundle
+  // / handleConfirmQuestionLanguageHelpBundle only read this memo's own
+  // pool data plus stable setState setters, so omitting them cannot go
+  // stale; listing them would only force an unnecessary recompute.
   // eslint-disable-next-line react-hooks/exhaustive-deps
 }, [isQuestionLanguageHelpPaid, assistUsage, questionLanguageHelpPools, pendingHintId]);
 

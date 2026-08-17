@@ -354,6 +354,7 @@
 
 .hintConfirmActions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -7566,4 +7567,43 @@ input:disabled {
 .readingExamDark .questionLanguageHelpBundleTrigger:hover,
 .attemptReviewDark .questionLanguageHelpBundleTrigger:hover {
   background: rgba(244, 63, 94, 0.3);
+}
+
+/* Question Help progressive disclosure (UX calibration pass). One
+   group-level toggle gating both Question-Type Guidance (teal, above) and
+   Question Language Help (rose, above) — deliberately neutral/slate so it
+   doesn't compete with either child's own color, since it's the shared
+   entry point for both rather than a third hint type of its own. */
+
+.hintPanelToggle {
+  appearance: none;
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #334155;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  margin: -8px 0 20px;
+}
+
+.hintPanelToggle:hover {
+  background: #e2e8f0;
+}
+
+.readingExamDark .hintPanelToggle,
+.attemptReviewDark .hintPanelToggle {
+  background: rgba(148, 163, 184, 0.14);
+  border-color: rgba(148, 163, 184, 0.4);
+  color: #cbd5e1;
+}
+
+.readingExamDark .hintPanelToggle:hover,
+.attemptReviewDark .hintPanelToggle:hover {
+  background: rgba(148, 163, 184, 0.22);
 }

@@ -148,16 +148,61 @@ export function QuestionGroupRenderer({
     return group.options ?? [];
   }
 
+  // Question Help progressive disclosure (UX calibration pass). One local,
+  // unpersisted toggle per group instance (QuestionPanel mounts one
+  // QuestionGroupRenderer per group, keyed by group.id, so this state is
+  // already naturally per-group and independent across groups — no lifted/
+  // shared state needed, and no accordion auto-close). Gates BOTH
+  // Question-Type Guidance and Question Language Help behind the same
+  // control: Guidance is authored per question TYPE (see
+  // lib/reading/questionTypeGuidance.ts), not per lesson, so it exists for
+  // every group whenever the outer mode gate (showQuestionTypeGuidance)
+  // allows it at all — that flag alone is therefore also correct as the
+  // toggle's own visibility gate, with no separate "does this group have
+  // content" check needed. Reload/resume must never restore this open —
+  // same reset-on-mount category as expandedGistIds/isAssistModeActive in
+  // ReadingExamPage.tsx, not attempt data.
+  const [isHintPanelOpen, setIsHintPanelOpen] = useState(false);
+
+  const gatedShowQuestionTypeGuidance = isHintPanelOpen && showQuestionTypeGuidance;
+  // Omitting languageHelp entirely (not just hiding it visually) reuses the
+  // exact mechanism that already hides Language Help in pre-submit Strict
+  // Exam — every call site already treats "no languageHelp prop" as
+  // "render no Language Help affordances here" (see QuestionAnnotationText
+  // and each question-type leaf component), so collapsing the panel needs
+  // no further plumbing through any of them.
+  const gatedLanguageHelp = isHintPanelOpen ? languageHelp : undefined;
+
+  function renderHintPanelToggle() {
+    if (!showQuestionTypeGuidance) return null;
+
+    // Review (submitted) gets its own copy so the free nature reads at a
+    // glance — "hints" would faintly imply a cost that doesn't exist here.
+    const label = submitted ? "learning help" : "hints";
+
+    return (
+      <button
+        type="button"
+        className={styles.hintPanelToggle}
+        onClick={() => setIsHintPanelOpen((current) => !current)}
+        aria-expanded={isHintPanelOpen}
+      >
+        {isHintPanelOpen ? `▲ Hide ${label}` : `💡 Show ${label}`}
+      </button>
+    );
+  }
+
   // Question Language Help (V1) — the bundle action for this group's
   // shared GROUP_OPTION pool (Matching Headings' headings, Multiple
   // Selection's shared options, Matching Features/Matching Sentence
   // Endings' candidate prose). Renders nothing when the pool has no
   // authored members at all (Matching Information's options are bare
   // paragraph letters — no Language Help is ever authored for them, so
-  // this naturally no-ops there without a separate type check) or when
-  // the pool has fewer than 3 members (no bundle ceiling, section 16).
+  // this naturally no-ops there without a separate type check), when the
+  // pool has fewer than 3 members (no bundle ceiling, section 16), or when
+  // the hint panel is collapsed (gatedLanguageHelp is undefined).
   function renderGroupOptionBundleTrigger() {
-    const bundle = languageHelp?.bundlesByPoolId?.get(
+    const bundle = gatedLanguageHelp?.bundlesByPoolId?.get(
       getGroupOptionPoolId(group.id),
     );
 
@@ -318,13 +363,9 @@ function getFallbackTakeaway(question: ReadingQuestion) {
             annotations={annotations}
             selectedAnnotationId={selectedAnnotationId}
             onSelectAnnotation={onSelectAnnotation}
-            languageHelp={languageHelp}
+            languageHelp={gatedLanguageHelp}
           />
         </div>
-
-        {showQuestionTypeGuidance && (
-          <QuestionTypeGuidanceDisclosure questionType={group.questionType} />
-        )}
 
         {group.answerRule && (
           <div className={styles.tfngRuleBox}>
@@ -335,6 +376,12 @@ function getFallbackTakeaway(question: ReadingQuestion) {
               </div>
             ))}
           </div>
+        )}
+
+        {renderHintPanelToggle()}
+
+        {gatedShowQuestionTypeGuidance && (
+          <QuestionTypeGuidanceDisclosure questionType={group.questionType} />
         )}
       </>
     );
@@ -782,7 +829,7 @@ onClick={() => {
             annotations={annotations}
             selectedAnnotationId={selectedAnnotationId}
             onSelectAnnotation={onSelectAnnotation}
-            languageHelp={languageHelp}
+            languageHelp={gatedLanguageHelp}
           />
 
           <input
@@ -828,7 +875,7 @@ onClick={() => {
                 annotations={annotations}
                 selectedAnnotationId={selectedAnnotationId}
                 onSelectAnnotation={onSelectAnnotation}
-                languageHelp={languageHelp}
+                languageHelp={gatedLanguageHelp}
                 />
 
               {submitted &&
@@ -879,7 +926,7 @@ onClick={() => {
   annotations={annotations}
   selectedAnnotationId={selectedAnnotationId}
   onSelectAnnotation={onSelectAnnotation}
-  languageHelp={languageHelp}
+  languageHelp={gatedLanguageHelp}
 />
 
                 {submitted && renderReviewBox(question, userAnswer)}
@@ -977,10 +1024,12 @@ onClick={() => {
   annotations={annotations}
   selectedAnnotationId={selectedAnnotationId}
   onSelectAnnotation={onSelectAnnotation}
-  languageHelp={languageHelp}
+  languageHelp={gatedLanguageHelp}
 />
 
-        {showQuestionTypeGuidance && (
+        {renderHintPanelToggle()}
+
+        {gatedShowQuestionTypeGuidance && (
           <QuestionTypeGuidanceDisclosure questionType={group.questionType} />
         )}
 
@@ -1057,10 +1106,12 @@ onClick={() => {
   annotations={annotations}
   selectedAnnotationId={selectedAnnotationId}
   onSelectAnnotation={onSelectAnnotation}
-  languageHelp={languageHelp}
+  languageHelp={gatedLanguageHelp}
 />
 
-        {showQuestionTypeGuidance && (
+        {renderHintPanelToggle()}
+
+        {gatedShowQuestionTypeGuidance && (
           <QuestionTypeGuidanceDisclosure questionType={group.questionType} />
         )}
 
@@ -1139,10 +1190,12 @@ onClick={() => {
   onSelectAnnotation={onSelectAnnotation}
   candidateOptions={candidateListTitle ? getGroupOptions() : undefined}
   candidateListTitle={candidateListTitle}
-  languageHelp={languageHelp}
+  languageHelp={gatedLanguageHelp}
 />
 
-        {showQuestionTypeGuidance && (
+        {renderHintPanelToggle()}
+
+        {gatedShowQuestionTypeGuidance && (
           <QuestionTypeGuidanceDisclosure questionType={group.questionType} />
         )}
 
@@ -1245,7 +1298,7 @@ function renderDiagramLabelingGroup() {
                 annotations={annotations}
                 selectedAnnotationId={selectedAnnotationId}
                 onSelectAnnotation={onSelectAnnotation}
-                languageHelp={languageHelp}
+                languageHelp={gatedLanguageHelp}
               />
 
               <input
