@@ -1,36 +1,26 @@
-.page {
-  min-height: 100vh;
-  background:
-    radial-gradient(circle at top left, rgba(8, 145, 178, 0.12), transparent 28%),
-    linear-gradient(135deg, var(--surface-muted) 0%, var(--color-brand-soft) 42%, var(--surface) 100%);
-  color: var(--color-text);
-}
-
-.container {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 24px 20px;
-}
+/* ------------------------------------------------------------------
+   Shell chrome — header/footer are full-width bars that sit flush on
+   the page (border + subtle blur, no floating card/pill), so they
+   read as part of the product rather than a detached widget. See
+   .headerWrap/.footerWrap.
+   ------------------------------------------------------------------ */
 
 .headerWrap {
   position: sticky;
-  top: 16px;
+  top: 0;
   z-index: 50;
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 0 20px;
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .header {
+  max-width: 1320px;
+  margin: 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border: 1px solid var(--color-border);
-  background: rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(16px);
-  border-radius: var(--radius-lg);
-  padding: 14px 18px;
-  box-shadow: var(--shadow-md);
+  padding: 16px 24px;
 }
 
 .brand {
@@ -87,430 +77,16 @@
   color: var(--color-text);
 }
 
-/* Adaptive top module (Home) — reserves roughly the space either
-   Hero or ContinueLearningCard will occupy, so resolving the
-   client-only draft check doesn't visibly shift the page. Height is
-   an approximation on purpose (see HomeAdaptiveTop.tsx) — this is a
-   sub-frame-length checking phase in practice, not a real loading
-   state that needs a skeleton or animation. */
-.adaptiveTopPlaceholder {
-  min-height: 360px;
-}
-
-.continueCard {
-  margin: var(--space-2xl) 0;
-  border: 1px solid var(--color-brand-soft-border);
-  background: var(--color-brand-soft);
-  border-radius: var(--radius-xl);
-  padding: var(--space-xl);
-}
-
-.continueKicker {
-  font-size: 12px;
-  font-weight: var(--font-weight-heavy);
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--color-brand-ink);
-}
-
-.continueTitle {
-  margin-top: var(--space-xs);
-  font-size: 30px;
-  font-weight: var(--font-weight-heavy);
-  color: var(--color-text);
-}
-
-.continueMeta {
-  margin-top: var(--space-md);
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-}
-
-.continueMetaItem {
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--color-brand-soft-border);
-  background: var(--surface);
-  padding: 7px 14px;
-  font-size: 13px;
-  font-weight: 800;
-  color: var(--color-brand-ink);
-}
-
-.continueCta {
-  display: inline-flex;
-  margin-top: var(--space-lg);
-  border-radius: var(--radius-md);
-  padding: 13px 22px;
-  background: var(--color-brand);
-  color: white;
-  font-weight: var(--font-weight-heavy);
-  text-decoration: none;
-  box-shadow: var(--shadow-brand);
-}
-
-.continueCta:hover {
-  background: var(--color-brand-strong);
-}
-
-.continueCta:focus-visible,
-.navLink:focus-visible,
-.primaryBtn:focus-visible,
-.featureCard:focus-visible {
-  outline: 2px solid var(--color-brand);
-  outline-offset: 2px;
-}
-
-.hero {
-  display: grid;
-  grid-template-columns: 1.05fr 0.95fr;
-  gap: var(--space-2xl);
-  align-items: center;
-  padding: 56px 0;
-}
-
-.badge {
-  display: inline-flex;
-  border: 1px solid var(--color-brand-soft-border);
-  background: var(--color-brand-soft);
-  color: var(--color-brand-ink);
-  border-radius: var(--radius-pill);
-  padding: 9px 14px;
-  font-size: 14px;
-  font-weight: 900;
-  margin-bottom: 20px;
-}
-
-.heroTitle {
-  max-width: 820px;
-  font-size: clamp(46px, 6vw, 76px);
-  line-height: 1.04;
-  letter-spacing: -0.055em;
-  font-weight: var(--font-weight-heavy);
-  color: var(--color-text);
-}
-
-.heroTitle span {
-  color: var(--color-brand-strong);
-}
-
-.heroCopy {
-  margin-top: var(--space-lg);
-  max-width: 680px;
-  color: var(--color-text-muted);
-  font-size: 18px;
-  line-height: 1.75;
-}
-
-.heroActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-md);
-  margin-top: 30px;
-}
-
-.primaryBtn {
-  border-radius: var(--radius-md);
-  padding: 13px 20px;
-  font-weight: var(--font-weight-heavy);
-  text-decoration: none;
-  background: var(--color-brand);
-  color: white;
-  box-shadow: var(--shadow-brand);
-}
-
-.primaryBtn:hover {
-  background: var(--color-brand-strong);
-}
-
-.demoCard {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-xl);
-  background: var(--surface);
-  padding: 20px;
-  /* Deliberately a bigger, more diffuse elevation than --shadow-lg —
-     this is the hero's one showcase card, meant to sit visibly above
-     the page, not a regular content card. */
-  box-shadow: 0 22px 60px rgba(15, 23, 42, 0.1);
-}
-
-.demoInner {
-  border-radius: var(--radius-lg);
-  background: linear-gradient(135deg, var(--color-brand-soft), #e0f2fe);
-  padding: 20px;
-}
-
-.demoTop {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 18px;
-}
-
-.demoLabel {
-  font-size: 14px;
-  font-weight: var(--font-weight-heavy);
-  color: var(--color-brand-strong);
-}
-
-.demoTitle {
-  font-size: 26px;
-  font-weight: var(--font-weight-heavy);
-  color: var(--color-text);
-}
-
-.modePill {
-  border-radius: var(--radius-pill);
-  background: #dcfce7;
-  color: #15803d;
-  padding: 7px 11px;
-  font-size: 13px;
-  font-weight: var(--font-weight-heavy);
-}
-
-.sentenceBox,
-.vocabBox {
-  background: var(--surface);
-  border-radius: var(--radius-md);
-  /* Same starting hex as .highlightPhrase's background below, but a
-     different role (a subtle card border vs. a legibility-critical
-     text highlight) — tokenized here, deliberately left literal
-     there. See the comment on .highlightPhrase. */
-  border: 1px solid var(--color-brand-soft-border);
-}
-
-.sentenceBox {
-  padding: var(--space-md);
-  color: #334155;
-  line-height: 1.75;
-}
-
-.highlightPhrase {
-  /* Deliberately not var(--color-brand-soft) — that tint is close to
-     white and would make an inline text highlight barely visible.
-     Kept as its own, more saturated literal on purpose. */
-  background: #cffafe;
-  color: var(--color-brand-ink);
-  font-weight: var(--font-weight-heavy);
-  border-radius: var(--radius-sm);
-  padding: 4px 8px;
-}
-
-.vocabBox {
-  margin-top: var(--space-md);
-  padding: var(--space-md);
-}
-
-.vocabKicker {
-  font-size: 11px;
-  font-weight: var(--font-weight-heavy);
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--color-brand-strong);
-}
-
-.vocabTitle {
-  margin-top: var(--space-xs);
-  font-size: 26px;
-  font-weight: var(--font-weight-heavy);
-  color: var(--color-text);
-}
-
-.vocabText {
-  margin-top: var(--space-xs);
-  color: var(--color-text-muted);
-  line-height: 1.7;
-}
-
-/* auto-fit rather than a fixed column count: with only Reading live
-   today this renders as one full-width card instead of one narrow
-   card next to empty grid tracks, and it reflows correctly on its
-   own as more real feature cards are added later - no breakpoint
-   maintenance needed here (see the removed .cardGrid overrides
-   below in the media queries). */
-.cardGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: var(--space-md);
-}
-
-.comingSoonNote {
-  margin-top: var(--space-lg);
-  padding: var(--space-md) var(--space-lg);
-  border-radius: var(--radius-md);
-  background: var(--surface-muted);
-  color: var(--color-text-faint);
-  font-size: 14px;
-  font-weight: 700;
-  text-align: center;
-}
-
-.featureCard {
-  display: block;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  padding: 20px;
-  text-decoration: none;
-  color: inherit;
-  box-shadow: var(--shadow-sm);
-  transition: 0.18s ease;
-}
-
-.featureCard:hover {
-  transform: translateY(-4px);
-  box-shadow: var(--shadow-lg);
-}
-
-.cardIcon {
-  width: 56px;
-  height: 56px;
-  display: grid;
-  place-items: center;
-  border-radius: var(--radius-md);
-  font-size: 30px;
-}
-
-/* A small, deliberately-decorative icon-tint palette for feature
-   cards — kept as literal named variants rather than tokens, since
-   the point is visual variety per card, not one reused brand value.
-   Only .sky is in use today (Reading); the others stay defined and
-   ready for Listening/Vocabulary/Progress once those cards are real. */
-.sky {
-  background: #e0f2fe;
-  color: #0369a1;
-}
-
-.indigo {
-  background: #e0e7ff;
-  color: #4338ca;
-}
-
-.emerald {
-  background: #d1fae5;
-  color: #047857;
-}
-
-.amber {
-  background: #fef3c7;
-  color: #b45309;
-}
-
-.cardLabel {
-  margin-top: 20px;
-  font-size: 11px;
-  font-weight: var(--font-weight-heavy);
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--color-brand-strong);
-}
-
-.cardTitle {
-  margin-top: var(--space-xs);
-  font-size: 24px;
-  font-weight: var(--font-weight-heavy);
-  color: var(--color-text);
-}
-
-.cardDescription {
-  margin-top: 10px;
-  color: var(--color-text-muted);
-  font-size: 14px;
-  line-height: 1.65;
-}
-
-.cardAction {
-  margin-top: 18px;
-  color: var(--color-brand-strong);
-  font-size: 14px;
-  font-weight: var(--font-weight-heavy);
-}
-
-.flowSection {
-  margin-top: var(--space-2xl);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-xl);
-  background: var(--surface);
-  padding: var(--space-lg);
-  box-shadow: var(--shadow-sm);
-}
-
-.flowTop {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: var(--space-lg);
-}
-
-.flowKicker {
-  font-size: 12px;
-  font-weight: var(--font-weight-heavy);
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--color-brand-strong);
-}
-
-.flowTitle {
-  margin-top: var(--space-xs);
-  font-size: 34px;
-  font-weight: var(--font-weight-heavy);
-  color: var(--color-text);
-}
-
-.flowCopy {
-  max-width: 560px;
-  color: var(--color-text-faint);
-  line-height: 1.65;
-  font-size: 14px;
-}
-
-.flowGrid {
-  margin-top: var(--space-lg);
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--space-md);
-}
-
-.flowItem {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--surface-muted);
-  padding: var(--space-md);
-}
-
-.flowNumber {
-  width: 36px;
-  height: 36px;
-  display: grid;
-  place-items: center;
-  border-radius: var(--radius-pill);
-  background: var(--color-brand);
-  color: white;
-  font-size: 14px;
-  font-weight: var(--font-weight-heavy);
-  margin-bottom: var(--space-sm);
-}
-
-.flowText {
-  color: #1e293b;
-  /* Be Vietnam Pro loads only 300–900; 850 isn't a real weight and
-     was silently clamping. Normalized to the nearest weight that
-     actually exists. */
-  font-weight: 800;
-}
-
 .footerWrap {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 0 20px 32px;
+  margin-top: var(--space-2xl);
+  background: var(--surface-muted);
+  border-top: 1px solid var(--color-border);
 }
 
 .footer {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  padding: var(--space-lg);
-  box-shadow: var(--shadow-sm);
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: var(--space-xl) 24px;
   display: flex;
   justify-content: space-between;
   gap: 18px;
@@ -544,26 +120,708 @@
   color: var(--color-brand-strong);
 }
 
+/* ------------------------------------------------------------------
+   Page bands — full-bleed alternating surfaces, each with an inner
+   max-width container. This is the fix for "narrow column floating
+   in empty space" on wide desktop screens: the color/surface change
+   spans the whole viewport regardless of monitor width, even though
+   the readable content inside stays capped at .container's width.
+   ------------------------------------------------------------------ */
+
+.container {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 0 24px;
+  position: relative;
+  z-index: 1;
+}
+
+.bandHero {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    180deg,
+    var(--surface-muted) 0%,
+    var(--color-brand-soft) 60%,
+    var(--surface) 100%
+  );
+  padding-bottom: var(--space-2xl);
+}
+
+/* Soft, blurred color fields to fill peripheral space on ultra-wide
+   screens with depth rather than more text — restrained on purpose,
+   low opacity, no hard edges. */
+.bandHero::before,
+.bandHero::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(70px);
+  z-index: 0;
+  pointer-events: none;
+}
+
+.bandHero::before {
+  width: 480px;
+  height: 480px;
+  background: rgba(8, 145, 178, 0.16);
+  top: -160px;
+  right: -120px;
+}
+
+.bandHero::after {
+  width: 380px;
+  height: 380px;
+  background: rgba(103, 232, 249, 0.35);
+  bottom: -180px;
+  left: -100px;
+}
+
+.bandSkills {
+  background: var(--surface);
+  padding: var(--space-2xl) 0;
+}
+
+.bandJourney {
+  background: var(--surface-muted);
+  padding: var(--space-2xl) 0;
+}
+
+/* ------------------------------------------------------------------
+   Continue Learning strip — compact and additive above the Hero,
+   never a replacement for it. A single row on desktop, wraps to two
+   on mobile.
+   ------------------------------------------------------------------ */
+
+.continueStrip {
+  margin-bottom: var(--space-lg);
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  background: var(--surface);
+  border: 1px solid var(--color-brand-soft-border);
+  border-radius: var(--radius-md);
+  padding: 12px var(--space-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.continueStripIcon {
+  font-size: 20px;
+  color: var(--color-brand);
+  flex-shrink: 0;
+}
+
+.continueStripText {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.continueStripText strong {
+  font-size: 14px;
+  color: var(--color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.continueStripMeta {
+  font-size: 12px;
+  color: var(--color-text-faint);
+}
+
+.continueStripCta {
+  flex-shrink: 0;
+  border-radius: var(--radius-pill);
+  padding: 8px 16px;
+  background: var(--color-brand);
+  color: white;
+  font-weight: var(--font-weight-heavy);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.continueStripCta:hover {
+  background: var(--color-brand-strong);
+}
+
+/* ------------------------------------------------------------------
+   Hero
+   ------------------------------------------------------------------ */
+
+.hero {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 56px;
+  align-items: center;
+  padding: 64px 0 32px;
+}
+
+.badge {
+  display: inline-flex;
+  border: 1px solid var(--color-brand-soft-border);
+  background: var(--color-brand-soft);
+  color: var(--color-brand-ink);
+  border-radius: var(--radius-pill);
+  padding: 9px 14px;
+  font-size: 14px;
+  font-weight: 900;
+  margin-bottom: 20px;
+}
+
+.heroTitle {
+  max-width: 820px;
+  font-size: clamp(46px, 5.4vw, 80px);
+  line-height: 1.04;
+  letter-spacing: -0.045em;
+  font-weight: var(--font-weight-heavy);
+  color: var(--color-text);
+}
+
+.heroTitle span {
+  color: var(--color-brand-strong);
+}
+
+.heroCopy {
+  margin-top: var(--space-lg);
+  max-width: 560px;
+  color: var(--color-text-muted);
+  font-size: 18px;
+  line-height: 1.75;
+}
+
+.heroActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+  margin-top: 30px;
+}
+
+.primaryBtn {
+  border-radius: var(--radius-md);
+  padding: 15px 24px;
+  font-size: 16px;
+  font-weight: var(--font-weight-heavy);
+  text-decoration: none;
+  background: var(--color-brand);
+  color: white;
+  box-shadow: var(--shadow-brand);
+}
+
+.primaryBtn:hover {
+  background: var(--color-brand-strong);
+}
+
+.demoCard {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  padding: 22px;
+  /* Deliberately a bigger, more diffuse elevation than --shadow-lg —
+     this is the hero's one showcase card, meant to sit visibly above
+     the page, not a regular content card. */
+  box-shadow: 0 26px 70px rgba(15, 23, 42, 0.12);
+}
+
+.demoInner {
+  border-radius: var(--radius-lg);
+  background: linear-gradient(135deg, var(--color-brand-soft), #e0f2fe);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.demoTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.demoLabel {
+  font-size: 14px;
+  font-weight: var(--font-weight-heavy);
+  color: var(--color-brand-strong);
+}
+
+.demoTitle {
+  font-size: 26px;
+  font-weight: var(--font-weight-heavy);
+  color: var(--color-text);
+}
+
+.modePill {
+  border-radius: var(--radius-pill);
+  background: #dcfce7;
+  color: #15803d;
+  padding: 7px 11px;
+  font-size: 13px;
+  font-weight: var(--font-weight-heavy);
+}
+
+.sentenceBox,
+.vocabBox,
+.evidenceBox {
+  background: var(--surface);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-brand-soft-border);
+  padding: var(--space-md);
+}
+
+.sentenceBox {
+  color: #334155;
+  line-height: 1.75;
+}
+
+.highlightPhrase {
+  /* Deliberately not var(--color-brand-soft) — that tint is close to
+     white and would make an inline text highlight barely visible.
+     Kept as its own, more saturated literal on purpose. */
+  background: #cffafe;
+  color: var(--color-brand-ink);
+  font-weight: var(--font-weight-heavy);
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+}
+
+.evidenceKicker {
+  font-size: 11px;
+  font-weight: var(--font-weight-heavy);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-brand-strong);
+}
+
+.evidenceText {
+  margin-top: 6px;
+  color: var(--color-text-muted);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.evidenceText strong {
+  color: var(--color-text);
+}
+
+.vocabKicker {
+  font-size: 11px;
+  font-weight: var(--font-weight-heavy);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--color-brand-strong);
+}
+
+.vocabTitle {
+  margin-top: var(--space-xs);
+  font-size: 26px;
+  font-weight: var(--font-weight-heavy);
+  color: var(--color-text);
+}
+
+.vocabText {
+  margin-top: var(--space-xs);
+  color: var(--color-text-muted);
+  line-height: 1.7;
+}
+
+/* ------------------------------------------------------------------
+   Section chrome shared by Skills / Learning Tools / Journey
+   ------------------------------------------------------------------ */
+
+.sectionKicker {
+  font-size: 12px;
+  font-weight: var(--font-weight-heavy);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--color-brand-strong);
+}
+
+.sectionTitle {
+  margin-top: var(--space-xs);
+  font-size: 34px;
+  font-weight: var(--font-weight-heavy);
+  color: var(--color-text);
+}
+
+.sectionTitleSmall {
+  margin-top: var(--space-xs);
+  font-size: 24px;
+  font-weight: var(--font-weight-heavy);
+  color: var(--color-text);
+}
+
+.sectionCopy {
+  margin-top: var(--space-xs);
+  max-width: 620px;
+  color: var(--color-text-muted);
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+/* ------------------------------------------------------------------
+   Destination cards (Skills + Learning Tools) — one component, two
+   visual states. See DestinationCard.tsx.
+   ------------------------------------------------------------------ */
+
+.skillsGrid {
+  margin-top: var(--space-xl);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-md);
+}
+
+.toolsSection {
+  margin-top: var(--space-2xl);
+}
+
+.toolsRow {
+  margin-top: var(--space-lg);
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-md);
+  max-width: 640px;
+}
+
+.destinationCard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  height: 100%;
+  border-radius: var(--radius-lg);
+  padding: var(--space-lg);
+  text-decoration: none;
+  color: inherit;
+}
+
+.destinationLive {
+  background: var(--surface);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-sm);
+  transition: 0.18s ease;
+}
+
+.destinationLive:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-lg);
+}
+
+/* Reading's full-width, richer treatment — falls out of being live,
+   not a prop the caller sets. See DestinationCard.tsx. A two-column
+   layout (text left, real stats right) rather than just a wider
+   version of the small card - filling the extra width with honest
+   information instead of stretched whitespace. */
+.destinationFeatured {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xl);
+  padding: var(--space-xl);
+  background: linear-gradient(120deg, var(--surface) 0%, var(--color-brand-soft) 160%);
+  border-color: var(--color-brand-soft-border);
+}
+
+.destinationMain {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  flex: 1;
+  min-width: 280px;
+}
+
+.destinationFeatured .destinationIcon {
+  width: 72px;
+  height: 72px;
+  font-size: 36px;
+}
+
+.destinationFeatured .destinationLabel {
+  font-size: 28px;
+}
+
+.destinationFeatured .destinationDescription {
+  font-size: 15px;
+  max-width: 520px;
+}
+
+.destinationFeatured .destinationAction {
+  margin-top: var(--space-lg);
+  display: inline-flex;
+  border-radius: var(--radius-md);
+  padding: 12px 22px;
+  background: var(--color-brand);
+  color: white;
+  box-shadow: var(--shadow-brand);
+}
+
+.destinationFeatured:hover .destinationAction {
+  background: var(--color-brand-strong);
+}
+
+.destinationStats {
+  display: flex;
+  gap: var(--space-xl);
+  flex-shrink: 0;
+  padding-left: var(--space-xl);
+  border-left: 1px solid var(--color-brand-soft-border);
+}
+
+.destinationStat {
+  text-align: center;
+}
+
+.destinationStatValue {
+  display: block;
+  font-size: 34px;
+  font-weight: var(--font-weight-heavy);
+  color: var(--color-brand-strong);
+  line-height: 1;
+}
+
+.destinationStatLabel {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-text-faint);
+}
+
+@media (max-width: 760px) {
+  .destinationStats {
+    padding-left: 0;
+    border-left: none;
+    padding-top: var(--space-md);
+    border-top: 1px solid var(--color-brand-soft-border);
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
+
+.destinationComingSoon {
+  background: var(--surface-muted);
+  border: 1px dashed var(--color-border);
+  cursor: default;
+}
+
+.destinationIcon {
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-md);
+  font-size: 28px;
+  background: var(--color-brand-soft);
+  margin-bottom: var(--space-md);
+}
+
+.destinationComingSoon .destinationIcon {
+  background: var(--surface);
+  filter: grayscale(0.55);
+  opacity: 0.75;
+}
+
+.destinationLabel {
+  font-size: 19px;
+  font-weight: var(--font-weight-heavy);
+  color: var(--color-text);
+}
+
+.destinationComingSoon .destinationLabel {
+  color: var(--color-text-muted);
+  font-size: 16px;
+}
+
+.destinationDescription {
+  margin-top: var(--space-xs);
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+  flex: 1;
+}
+
+.destinationComingSoon .destinationDescription {
+  color: var(--color-text-faint);
+  font-size: 13px;
+}
+
+.destinationAction {
+  margin-top: var(--space-md);
+  font-weight: var(--font-weight-heavy);
+  color: var(--color-brand-strong);
+  font-size: 14px;
+}
+
+.comingSoonBadge {
+  align-self: flex-start;
+  margin-top: var(--space-md);
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-faint);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* ------------------------------------------------------------------
+   Learning Journey — a connected timeline instead of a flat grid.
+   Desktop: horizontal, connector line through the numbered circles.
+   Mobile: vertical, connector line on the left. See
+   HomeLearningJourney.tsx.
+   ------------------------------------------------------------------ */
+
+.journey {
+  margin-top: var(--space-xl);
+  list-style: none;
+  padding: 0;
+  display: flex;
+  align-items: flex-start;
+}
+
+.journeyStep {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 0 var(--space-sm);
+}
+
+.journeyStep::before {
+  content: "";
+  position: absolute;
+  top: 22px;
+  left: -50%;
+  width: 100%;
+  height: 2px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--color-brand) 0,
+    var(--color-brand) 6px,
+    transparent 6px,
+    transparent 12px
+  );
+  opacity: 0.55;
+  z-index: 0;
+}
+
+.journeyStep:first-child::before {
+  display: none;
+}
+
+.journeyNumber {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--color-brand);
+  color: white;
+  font-weight: var(--font-weight-heavy);
+  display: grid;
+  place-items: center;
+  position: relative;
+  z-index: 1;
+}
+
+.journeyText {
+  margin-top: var(--space-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.journeyStepTitle {
+  font-weight: var(--font-weight-heavy);
+  color: var(--color-text);
+  font-size: 14px;
+}
+
+.journeyStepDetail {
+  font-size: 12.5px;
+  color: var(--color-text-faint);
+  line-height: 1.4;
+}
+
+@media (max-width: 1024px) {
+  .journey {
+    flex-wrap: wrap;
+    row-gap: var(--space-xl);
+  }
+
+  .journeyStep {
+    flex: 0 0 33.333%;
+  }
+
+  /* First item of the second row - its horizontal connector would
+     otherwise draw a stray line back to the end of row one. */
+  .journeyStep:nth-child(4)::before {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .journey {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-lg);
+  }
+
+  .journeyStep {
+    flex-direction: row;
+    align-items: flex-start;
+    text-align: left;
+    padding: 0;
+  }
+
+  .journeyStep::before,
+  .journeyStep:nth-child(4)::before {
+    display: block;
+    top: -18px;
+    left: 21px;
+    width: 2px;
+    height: 18px;
+    background: repeating-linear-gradient(
+      180deg,
+      var(--color-brand) 0,
+      var(--color-brand) 6px,
+      transparent 6px,
+      transparent 12px
+    );
+  }
+
+  .journeyStep:first-child::before {
+    display: none;
+  }
+
+  .journeyText {
+    margin-top: 0;
+    margin-left: var(--space-md);
+    text-align: left;
+  }
+}
+
+/* ------------------------------------------------------------------
+   Responsive — header/hero/bands
+   ------------------------------------------------------------------ */
+
 @media (max-width: 1024px) {
   .hero {
     grid-template-columns: 1fr;
   }
 
-  .flowGrid {
+  .skillsGrid {
     grid-template-columns: repeat(2, 1fr);
   }
 }
 
 @media (max-width: 760px) {
-  /* Previously `display: none` with no replacement, so mobile had
-     zero navigation at all. With exactly one real nav item today, a
-     hamburger would be empty theater - showing it inline is the
-     simplest thing that actually works. Revisit once a 2nd/3rd item
-     makes a menu worth its own tap target. */
   .header {
     flex-wrap: wrap;
     row-gap: 8px;
-    border-radius: 20px;
+    padding: 12px 20px;
   }
 
   .nav {
@@ -571,30 +829,59 @@
     justify-content: flex-end;
   }
 
+  /* ~44px touch target on mobile without changing the desktop pill. */
+  .navLink {
+    padding: 13px 16px;
+  }
+
   .hero {
-    padding: 38px 0;
+    padding: 32px 0 24px;
   }
 
   .heroTitle {
-    font-size: 44px;
+    font-size: 42px;
   }
 
   .heroCopy {
     font-size: 16px;
   }
 
-  .flowGrid {
+  .skillsGrid {
     grid-template-columns: 1fr;
   }
 
-  .flowTop,
+  .toolsRow {
+    grid-template-columns: 1fr;
+  }
+
+  .continueStrip {
+    flex-wrap: wrap;
+  }
+
+  .continueStripText {
+    flex-basis: 100%;
+  }
+
+  .continueStripCta {
+    width: 100%;
+    text-align: center;
+    padding: 11px 16px;
+  }
+
   .footer {
     flex-direction: column;
     align-items: flex-start;
   }
+}
 
-  /* ~44px touch target on mobile without changing the desktop pill. */
-  .navLink {
-    padding: 13px 16px;
-  }
+/* ------------------------------------------------------------------
+   Focus states
+   ------------------------------------------------------------------ */
+
+.continueStripCta:focus-visible,
+.navLink:focus-visible,
+.primaryBtn:focus-visible,
+.destinationLive:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
 }

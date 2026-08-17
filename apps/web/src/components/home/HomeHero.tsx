@@ -45,6 +45,15 @@ export function HomeHero() {
             that is critically endangered.
           </p>
 
+          <div className={styles.evidenceBox}>
+            <p className={styles.evidenceKicker}>Vì sao đúng?</p>
+            <p className={styles.evidenceText}>
+              Đoạn văn nêu rõ loài vẹt này{" "}
+              <strong>&ldquo;critically endangered&rdquo;</strong> — khớp
+              trực tiếp với ý cần xác nhận trong câu hỏi.
+            </p>
+          </div>
+
           <div className={styles.vocabBox}>
             <p className={styles.vocabKicker}>Vocabulary Card</p>
             <h4 className={styles.vocabTitle}>flightless</h4>
