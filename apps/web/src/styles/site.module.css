@@ -97,6 +97,81 @@
   text-decoration: none;
 }
 
+/* Adaptive top module (Home) — reserves roughly the space either
+   Hero or ContinueLearningCard will occupy, so resolving the
+   client-only draft check doesn't visibly shift the page. Height is
+   an approximation on purpose (see HomeAdaptiveTop.tsx) — this is a
+   sub-frame-length checking phase in practice, not a real loading
+   state that needs a skeleton or animation. */
+.adaptiveTopPlaceholder {
+  min-height: 360px;
+}
+
+.continueCard {
+  margin: var(--space-2xl) 0;
+  border: 1px solid var(--color-brand-soft-border);
+  background: var(--color-brand-soft);
+  border-radius: var(--radius-xl);
+  padding: var(--space-xl);
+}
+
+.continueKicker {
+  font-size: 12px;
+  font-weight: var(--font-weight-heavy);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--color-brand-ink);
+}
+
+.continueTitle {
+  margin-top: var(--space-xs);
+  font-size: 30px;
+  font-weight: var(--font-weight-heavy);
+  color: var(--color-text);
+}
+
+.continueMeta {
+  margin-top: var(--space-md);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.continueMetaItem {
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-brand-soft-border);
+  background: var(--surface);
+  padding: 7px 14px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--color-brand-ink);
+}
+
+.continueCta {
+  display: inline-flex;
+  margin-top: var(--space-lg);
+  border-radius: var(--radius-md);
+  padding: 13px 22px;
+  background: var(--color-brand);
+  color: white;
+  font-weight: var(--font-weight-heavy);
+  text-decoration: none;
+  box-shadow: var(--shadow-brand);
+}
+
+.continueCta:hover {
+  background: var(--color-brand-strong);
+}
+
+.continueCta:focus-visible,
+.navLink:focus-visible,
+.primaryBtn:focus-visible,
+.secondaryBtn:focus-visible,
+.featureCard:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
 .hero {
   display: grid;
   grid-template-columns: 1.05fr 0.95fr;

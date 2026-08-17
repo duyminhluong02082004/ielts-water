@@ -1,6 +1,6 @@
 import styles from "../../styles/site.module.css";
 import { ProductShell } from "../layout/ProductShell";
-import { HomeHero } from "./HomeHero";
+import { HomeAdaptiveTop } from "./HomeAdaptiveTop";
 import { HomeFeatureCard } from "./HomeFeatureCard";
 import { HomeLearningFlow } from "./HomeLearningFlow";
 import { skillCards } from "./home.constants";
@@ -10,7 +10,7 @@ export function HomePage() {
     <ProductShell>
       <div className={styles.page}>
         <section className={styles.container}>
-          <HomeHero />
+          <HomeAdaptiveTop />
 
           <section className={styles.cardGrid}>
             {skillCards.map((card) => (
