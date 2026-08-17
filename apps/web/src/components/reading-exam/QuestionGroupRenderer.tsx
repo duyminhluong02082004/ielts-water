@@ -12,8 +12,13 @@ import { MatchingInformationQuestion } from "./question-types/MatchingInformatio
 import { MultipleChoiceQuestion } from "./question-types/MultipleChoiceQuestion";
 import { MultipleSelectionQuestion } from "./question-types/MultipleSelectionQuestion";
 import { TFNGQuestion } from "./question-types/TFNGQuestion";
-import { QuestionAnnotationText } from "./QuestionAnnotationText";
+import {
+  QuestionAnnotationText,
+  type QuestionLanguageHelpContext,
+} from "./QuestionAnnotationText";
 import { QuestionTypeGuidanceDisclosure } from "./QuestionTypeGuidanceDisclosure";
+import { QuestionLanguageHelpBundleTrigger } from "./QuestionLanguageHelpBundleTrigger";
+import { getGroupOptionPoolId } from "../../lib/reading/questionLanguageHelp";
 import { useState } from "react";
 
 type QuestionAnnotationSelectionPayload = {
@@ -56,6 +61,10 @@ onToggleEvidence: (evidence: string, questionId?: number) => void;
   // answer this" disclosure. False in pre-submit Strict Exam only — see
   // ReadingExamPage's showQuestionTypeGuidance derivation.
   showQuestionTypeGuidance: boolean;
+
+  // Question Language Help (V1). Omit entirely to render no Language Help
+  // affordances anywhere in this group (pre-submit Strict Exam).
+  languageHelp?: QuestionLanguageHelpContext;
 
   // Historical Attempt Review only — when supplied, per-question
   // correctness/answer-key display comes from the persisted attempt's
@@ -110,6 +119,7 @@ export function QuestionGroupRenderer({
   selectedAnnotationId = null,
   onSelectAnnotation,
   showQuestionTypeGuidance,
+  languageHelp,
   historicalResults,
 }: QuestionGroupRendererProps) {
   const groupQuestions = group.questionIds
@@ -136,6 +146,24 @@ export function QuestionGroupRenderer({
 
   function getGroupOptions() {
     return group.options ?? [];
+  }
+
+  // Question Language Help (V1) — the bundle action for this group's
+  // shared GROUP_OPTION pool (Matching Headings' headings, Multiple
+  // Selection's shared options, Matching Features/Matching Sentence
+  // Endings' candidate prose). Renders nothing when the pool has no
+  // authored members at all (Matching Information's options are bare
+  // paragraph letters — no Language Help is ever authored for them, so
+  // this naturally no-ops there without a separate type check) or when
+  // the pool has fewer than 3 members (no bundle ceiling, section 16).
+  function renderGroupOptionBundleTrigger() {
+    const bundle = languageHelp?.bundlesByPoolId?.get(
+      getGroupOptionPoolId(group.id),
+    );
+
+    if (!bundle) return null;
+
+    return <QuestionLanguageHelpBundleTrigger {...bundle} />;
   }
 
   const [openAnalysisIds, setOpenAnalysisIds] = useState<Record<number, boolean>>(
@@ -290,6 +318,7 @@ function getFallbackTakeaway(question: ReadingQuestion) {
             annotations={annotations}
             selectedAnnotationId={selectedAnnotationId}
             onSelectAnnotation={onSelectAnnotation}
+            languageHelp={languageHelp}
           />
         </div>
 
@@ -753,6 +782,7 @@ onClick={() => {
             annotations={annotations}
             selectedAnnotationId={selectedAnnotationId}
             onSelectAnnotation={onSelectAnnotation}
+            languageHelp={languageHelp}
           />
 
           <input
@@ -798,6 +828,7 @@ onClick={() => {
                 annotations={annotations}
                 selectedAnnotationId={selectedAnnotationId}
                 onSelectAnnotation={onSelectAnnotation}
+                languageHelp={languageHelp}
                 />
 
               {submitted &&
@@ -848,6 +879,7 @@ onClick={() => {
   annotations={annotations}
   selectedAnnotationId={selectedAnnotationId}
   onSelectAnnotation={onSelectAnnotation}
+  languageHelp={languageHelp}
 />
 
                 {submitted && renderReviewBox(question, userAnswer)}
@@ -945,11 +977,14 @@ onClick={() => {
   annotations={annotations}
   selectedAnnotationId={selectedAnnotationId}
   onSelectAnnotation={onSelectAnnotation}
+  languageHelp={languageHelp}
 />
 
         {showQuestionTypeGuidance && (
           <QuestionTypeGuidanceDisclosure questionType={group.questionType} />
         )}
+
+        {renderGroupOptionBundleTrigger()}
 
         {submitted && (
           <div className={styles.questionList}>
@@ -1022,11 +1057,14 @@ onClick={() => {
   annotations={annotations}
   selectedAnnotationId={selectedAnnotationId}
   onSelectAnnotation={onSelectAnnotation}
+  languageHelp={languageHelp}
 />
 
         {showQuestionTypeGuidance && (
           <QuestionTypeGuidanceDisclosure questionType={group.questionType} />
         )}
+
+        {renderGroupOptionBundleTrigger()}
 
         {submitted && (
           <div className={styles.questionList}>
@@ -1101,11 +1139,14 @@ onClick={() => {
   onSelectAnnotation={onSelectAnnotation}
   candidateOptions={candidateListTitle ? getGroupOptions() : undefined}
   candidateListTitle={candidateListTitle}
+  languageHelp={languageHelp}
 />
 
         {showQuestionTypeGuidance && (
           <QuestionTypeGuidanceDisclosure questionType={group.questionType} />
         )}
+
+        {renderGroupOptionBundleTrigger()}
 
         {submitted && (
           <div className={styles.questionList}>
@@ -1204,6 +1245,7 @@ function renderDiagramLabelingGroup() {
                 annotations={annotations}
                 selectedAnnotationId={selectedAnnotationId}
                 onSelectAnnotation={onSelectAnnotation}
+                languageHelp={languageHelp}
               />
 
               <input

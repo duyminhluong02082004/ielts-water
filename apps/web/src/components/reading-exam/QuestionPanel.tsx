@@ -6,6 +6,7 @@ import type { AttemptAnnotation } from "../../types/learning.types";
 import type { ReadingHistoricalAnswerResult } from "../../lib/reading/answerHistoricalResolution";
 import styles from "../../styles/readingExam.module.css";
 import { QuestionGroupRenderer } from "./QuestionGroupRenderer";
+import type { QuestionLanguageHelpContext } from "./QuestionAnnotationText";
 
 type QuestionAnnotationSelectionPayload = {
   annotationId: string;
@@ -46,6 +47,11 @@ onToggleEvidence: (evidence: string, questionId?: number) => void;
   // prop of the same name.
   showQuestionTypeGuidance: boolean;
 
+  // Question Language Help (V1). See QuestionGroupRenderer's prop of the
+  // same name — omit entirely to render no Language Help affordances at
+  // all (pre-submit Strict Exam).
+  languageHelp?: QuestionLanguageHelpContext;
+
   // Historical Attempt Review only — see QuestionGroupRenderer's prop of
   // the same name. Undefined in every live context.
   historicalResults?: Record<number, ReadingHistoricalAnswerResult>;
@@ -64,6 +70,7 @@ export function QuestionPanel({
   selectedAnnotationId,
   onSelectAnnotation,
   showQuestionTypeGuidance,
+  languageHelp,
   historicalResults,
 }: QuestionPanelProps) {
   return (
@@ -93,6 +100,7 @@ export function QuestionPanel({
             selectedAnnotationId={selectedAnnotationId}
             onSelectAnnotation={onSelectAnnotation}
             showQuestionTypeGuidance={showQuestionTypeGuidance}
+            languageHelp={languageHelp}
             historicalResults={historicalResults}
           />
         ))}

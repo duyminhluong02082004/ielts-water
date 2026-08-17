@@ -1,6 +1,9 @@
 import styles from "../../../styles/readingExam.module.css";
 import type { AttemptAnnotation } from "../../../types/learning.types";
-import { QuestionAnnotationText } from "../QuestionAnnotationText";
+import {
+  QuestionAnnotationText,
+  type QuestionLanguageHelpContext,
+} from "../QuestionAnnotationText";
 
 type QuestionAnnotationSelectionPayload = {
   annotationId: string;
@@ -28,6 +31,7 @@ type TFNGQuestionProps = {
   annotations: AttemptAnnotation[];
   selectedAnnotationId?: string | null;
   onSelectAnnotation?: (payload: QuestionAnnotationSelectionPayload) => void;
+  languageHelp?: QuestionLanguageHelpContext;
 };
 
 export function TFNGQuestion({
@@ -41,6 +45,7 @@ export function TFNGQuestion({
   annotations,
   selectedAnnotationId,
   onSelectAnnotation,
+  languageHelp,
 }: TFNGQuestionProps) {
   return (
     <div className={styles.examLineQuestion}>
@@ -67,6 +72,7 @@ export function TFNGQuestion({
         annotations={annotations}
         selectedAnnotationId={selectedAnnotationId}
         onSelectAnnotation={onSelectAnnotation}
+        languageHelp={languageHelp}
       />
     </div>
   );

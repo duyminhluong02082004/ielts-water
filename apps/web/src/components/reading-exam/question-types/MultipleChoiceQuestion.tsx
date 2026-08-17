@@ -1,7 +1,12 @@
 import styles from "../../../styles/readingExam.module.css";
 import type { AttemptAnnotation } from "../../../types/learning.types";
 import { isGenuineClick } from "../../../lib/reading-exam/selectionGuards";
-import { QuestionAnnotationText } from "../QuestionAnnotationText";
+import {
+  QuestionAnnotationText,
+  type QuestionLanguageHelpContext,
+} from "../QuestionAnnotationText";
+import { QuestionLanguageHelpBundleTrigger } from "../QuestionLanguageHelpBundleTrigger";
+import { getQuestionPoolId } from "../../../lib/reading/questionLanguageHelp";
 
 type QuestionAnnotationSelectionPayload = {
   annotationId: string;
@@ -29,6 +34,7 @@ type MultipleChoiceQuestionProps = {
   annotations: AttemptAnnotation[];
   selectedAnnotationId?: string | null;
   onSelectAnnotation?: (payload: QuestionAnnotationSelectionPayload) => void;
+  languageHelp?: QuestionLanguageHelpContext;
 };
 
 export function MultipleChoiceQuestion({
@@ -42,7 +48,14 @@ export function MultipleChoiceQuestion({
   annotations,
   selectedAnnotationId,
   onSelectAnnotation,
+  languageHelp,
 }: MultipleChoiceQuestionProps) {
+  // Question Language Help (V1) — Multiple Choice's bundle is per
+  // QUESTION (this stem + this question's own options), not per group:
+  // each MC question owns its own option set, unlike Matching Headings/
+  // Multiple Selection's shared group pool.
+  const bundle = languageHelp?.bundlesByPoolId?.get(getQuestionPoolId(questionId));
+
   return (
     <article id={`question-${id}`} className={styles.questionCard}>
       <div className={styles.questionTop}>
@@ -55,6 +68,7 @@ export function MultipleChoiceQuestion({
           annotations={annotations}
           selectedAnnotationId={selectedAnnotationId}
           onSelectAnnotation={onSelectAnnotation}
+          languageHelp={languageHelp}
         />
       </div>
 
@@ -93,11 +107,14 @@ export function MultipleChoiceQuestion({
                 annotations={annotations}
                 selectedAnnotationId={selectedAnnotationId}
                 onSelectAnnotation={onSelectAnnotation}
+                languageHelp={languageHelp}
               />
             </label>
           );
         })}
       </div>
+
+      {bundle && <QuestionLanguageHelpBundleTrigger {...bundle} />}
     </article>
   );
 }

@@ -34,6 +34,11 @@ import { resolveAttemptReviewReturnTarget } from "../../../../../lib/reading-exa
 import { resolveReadingStudyScope } from "../../../../../lib/reading-study/readingStudyResolver";
 import { StudyAssistDrawer } from "../../../../../components/reading-exam/StudyAssistDrawer";
 import { ReviewVocabularySelection } from "../../../../../components/reading-exam/ReviewVocabularySelection";
+import { getQuestionLanguageHelpHintId } from "../../../../../lib/reading/questionLanguageHelp";
+import type {
+  QuestionLanguageHelpContext,
+  QuestionLanguageHelpRenderUnit,
+} from "../../../../../components/reading-exam/QuestionAnnotationText";
 import Link from "next/link";
 
 type QuestionNavigatorItem = {
@@ -305,6 +310,52 @@ const historicalResults = useMemo(() => {
     liveCorrectAnswerById: correctAnswers,
   });
 }, [attempt, correctAnswers]);
+
+// Question Language Help (V1) — Historical Review is always FREE (see the
+// mode-policy matrix): local render-only meanings, never touching
+// assistUsage/revealedHintIds (there is no wallet here at all — this page
+// never persisted one and must not start now). Scoped to this attempt's
+// resolved question scope, same narrowing ReadingExamPage applies, so a
+// partial-scope historical attempt never surfaces entries for questions
+// outside what was actually practiced.
+const activeQuestionLanguageHelpEntries = useMemo(() => {
+  const entries = lesson?.questionLanguageHelp ?? [];
+
+  if (entries.length === 0) return entries;
+
+  // Read scope straight off resolvedScope (a stable useMemo result)
+  // rather than the activeQuestions/activeQuestionGroups consts below,
+  // which fall back to a fresh `?? []` array on every render when scope
+  // is null and would otherwise make this memo recompute unnecessarily.
+  const questionIds = new Set(
+    (resolvedScope?.visibleQuestions ?? []).map((question) => question.id),
+  );
+  const groupIds = new Set(
+    (resolvedScope?.visibleQuestionGroups ?? []).map((group) => group.id),
+  );
+
+  return entries.filter((entry) =>
+    entry.target.scope === "GROUP_OPTION"
+      ? groupIds.has(entry.target.groupId)
+      : questionIds.has(entry.target.questionId),
+  );
+}, [lesson, resolvedScope]);
+
+const questionLanguageHelpContext = useMemo(():
+  | QuestionLanguageHelpContext
+  | undefined => {
+  if (activeQuestionLanguageHelpEntries.length === 0) return undefined;
+
+  const unitsByHintId = new Map<string, QuestionLanguageHelpRenderUnit>();
+
+  for (const entry of activeQuestionLanguageHelpEntries) {
+    unitsByHintId.set(getQuestionLanguageHelpHintId(entry.target), {
+      meaningVi: entry.meaningVi,
+    });
+  }
+
+  return { unitsByHintId };
+}, [activeQuestionLanguageHelpEntries]);
 
   // Post-submit Assist (Task 08): free Gist / Sentence Help / Teacher
   // Lexicon access for historical Review, reusing the exact same
@@ -1051,6 +1102,7 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
             // matrix.
             annotations={attempt.annotations}
             showQuestionTypeGuidance
+            languageHelp={questionLanguageHelpContext}
             historicalResults={historicalResults}
           />
         </div>

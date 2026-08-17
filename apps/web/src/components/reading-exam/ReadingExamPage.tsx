@@ -30,6 +30,9 @@ import {
   createInitialAssistUsage,
   getParagraphGistHintId,
   getPointsRemaining,
+  getQuestionLanguageHelpBundleCeiling,
+  getQuestionLanguageHelpBundleCost,
+  getQuestionLanguageHelpUnitCost,
   getSentenceHelpHintId,
   getTeacherLexiconHintId,
   getTeacherLexiconStaticCandidates,
@@ -37,10 +40,16 @@ import {
   PARAGRAPH_GIST_COST,
   SENTENCE_HELP_COST,
   spendPoints,
+  spendPointsForPool,
   TEACHER_LEXICON_HINT_COST,
   type TeacherLexiconHint,
 } from "../../lib/reading-exam/practiceAssistEconomy";
 import { getSentenceHelpReadiness } from "../../lib/reading/sentenceHelpReadiness";
+import {
+  buildQuestionLanguageHelpPools,
+  getQuestionLanguageHelpHintId,
+  getQuestionLanguageHelpPoolId,
+} from "../../lib/reading/questionLanguageHelp";
 import { getScopeParamFromScopeConfig } from "../../lib/reading-exam/readingExamUrl";
 import {
   addAnnotationWithOverlapResolution,
@@ -68,6 +77,11 @@ import {
 import { QuestionPanel } from "./QuestionPanel";
 import { SelectionToolbar } from "./SelectionToolbar";
 import { ReviewVocabularySelection } from "./ReviewVocabularySelection";
+import type {
+  QuestionLanguageHelpBundleRenderState,
+  QuestionLanguageHelpContext,
+  QuestionLanguageHelpRenderUnit,
+} from "./QuestionAnnotationText";
 import type {
   QuestionNavigatorItem,
   ReadingQuestionType,
@@ -931,6 +945,158 @@ const isStudyAssistUnlocked =
 // policy (see the Task 09 final report's mode-policy matrix).
 const showQuestionTypeGuidance = submitted || attemptMode !== "EXAM";
 
+// Question Language Help (V1): authored entries scoped to the active
+// practice/exam scope only, mirroring how Study Assist/Teacher Lexicon
+// content is already scoped — a narrow-scope attempt (e.g. one question
+// group) must never inflate a pool's size (and therefore its bundle
+// price) with questions the learner isn't even practicing.
+const activeQuestionLanguageHelpEntries = useMemo(() => {
+  const entries = lesson.questionLanguageHelp ?? [];
+
+  if (entries.length === 0) return entries;
+
+  const questionIds = new Set(activeQuestions.map((question) => question.id));
+  const groupIds = new Set(activeQuestionGroups.map((group) => group.id));
+
+  return entries.filter((entry) =>
+    entry.target.scope === "GROUP_OPTION"
+      ? groupIds.has(entry.target.groupId)
+      : questionIds.has(entry.target.questionId),
+  );
+}, [lesson.questionLanguageHelp, activeQuestions, activeQuestionGroups]);
+
+const questionLanguageHelpPools = useMemo(
+  () => buildQuestionLanguageHelpPools(activeQuestionLanguageHelpEntries),
+  [activeQuestionLanguageHelpEntries],
+);
+
+// Same hidden-in-pre-submit-Strict-Exam / free-everywhere-else policy as
+// Question-Type Guidance (a separate flag, not a reuse of
+// showQuestionTypeGuidance, since the two are conceptually different
+// products that only happen to share a mode policy today). Paid mode
+// additionally requires an actual wallet to charge against — pre-submit
+// EXAM and STUDY never have one (assistUsage is only created for
+// PRACTICE), so both already fall back to the free StudyAssistDrawer path
+// for Gist/Sentence Help/Teacher Lexicon; Language Help follows the same
+// precedent rather than inventing a third policy.
+const isQuestionLanguageHelpVisible = submitted || attemptMode !== "EXAM";
+const isQuestionLanguageHelpPaid =
+  !submitted && attemptMode === "PRACTICE" && Boolean(assistUsage);
+
+const activeQuestionLanguageHelpUnits = useMemo(():
+  | Map<string, QuestionLanguageHelpRenderUnit>
+  | undefined => {
+  if (!isQuestionLanguageHelpVisible) return undefined;
+
+  const map = new Map<string, QuestionLanguageHelpRenderUnit>();
+
+  if (!isQuestionLanguageHelpPaid || !assistUsage) {
+    // Free mode: any submitted state, or a non-Practice pre-submit
+    // context. No cost, no persisted reveal state — see
+    // QuestionLanguageHelpUnit's doc comment for why "revealed" here is
+    // purely local UI state, never assistUsage.revealedHintIds.
+    for (const entry of activeQuestionLanguageHelpEntries) {
+      map.set(getQuestionLanguageHelpHintId(entry.target), {
+        meaningVi: entry.meaningVi,
+      });
+    }
+
+    return map;
+  }
+
+  for (const entry of activeQuestionLanguageHelpEntries) {
+    const hintId = getQuestionLanguageHelpHintId(entry.target);
+    const poolId = getQuestionLanguageHelpPoolId(entry.target);
+    const pool = questionLanguageHelpPools.get(poolId);
+
+    if (!pool) continue;
+
+    const cost = getQuestionLanguageHelpUnitCost({ pool, usage: assistUsage });
+
+    map.set(hintId, {
+      meaningVi: entry.meaningVi,
+      paid: {
+        cost,
+        isRevealed: hasRevealedHint(assistUsage, hintId),
+        canAfford: canAffordHint(assistUsage, cost),
+        isPending: pendingHintId === hintId,
+        onSelect: () => handleSelectQuestionLanguageHelpUnit(hintId),
+        onConfirm: () => handleConfirmQuestionLanguageHelpUnit(hintId, poolId),
+        onCancel: handleCancelPendingHint,
+      },
+    });
+  }
+
+  return map;
+  // handleSelectQuestionLanguageHelpUnit/handleConfirmQuestionLanguageHelpUnit
+  // read this very map (and questionLanguageHelpPools) by closing over the
+  // component's latest render, not over a value snapshotted here — listing
+  // them would only force this memo to recompute every render without
+  // changing what they do. Same precedent as VocabQuizModal.tsx's
+  // startNewSession() suppression.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [
+  isQuestionLanguageHelpVisible,
+  isQuestionLanguageHelpPaid,
+  activeQuestionLanguageHelpEntries,
+  questionLanguageHelpPools,
+  assistUsage,
+  pendingHintId,
+]);
+
+// Bundle actions exist only in paid mode — post-submit Review has nothing
+// left to discount once nothing costs anything (every unit's own free
+// trigger already covers "open this meaning").
+const activeQuestionLanguageHelpBundles = useMemo(():
+  | Map<string, QuestionLanguageHelpBundleRenderState>
+  | undefined => {
+  if (!isQuestionLanguageHelpPaid || !assistUsage) return undefined;
+
+  const map = new Map<string, QuestionLanguageHelpBundleRenderState>();
+
+  for (const pool of questionLanguageHelpPools.values()) {
+    const ceiling = getQuestionLanguageHelpBundleCeiling(pool.memberHintIds.length);
+
+    if (ceiling === null) continue;
+
+    const revealedCount = pool.memberHintIds.filter((hintId) =>
+      hasRevealedHint(assistUsage, hintId),
+    ).length;
+    const remainingCost = getQuestionLanguageHelpBundleCost({ pool, usage: assistUsage });
+    const poolId = pool.poolId;
+
+    map.set(poolId, {
+      memberHintIds: pool.memberHintIds,
+      remainingCost,
+      hasAnyRevealed: revealedCount > 0,
+      isFullyRevealed: revealedCount === pool.memberHintIds.length,
+      canAfford: canAffordHint(assistUsage, remainingCost),
+      isPending: pendingHintId === poolId,
+      onSelect: () => handleSelectQuestionLanguageHelpBundle(poolId),
+      onConfirm: () => handleConfirmQuestionLanguageHelpBundle(poolId),
+      onCancel: handleCancelPendingHint,
+    });
+  }
+
+  return map;
+  // Same closure-not-snapshot reasoning as activeQuestionLanguageHelpUnits
+  // above — handleSelectQuestionLanguageHelpBundle/
+  // handleConfirmQuestionLanguageHelpBundle read current state at call
+  // time, not at memo-build time.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [isQuestionLanguageHelpPaid, assistUsage, questionLanguageHelpPools, pendingHintId]);
+
+const questionLanguageHelpContext = useMemo(():
+  | QuestionLanguageHelpContext
+  | undefined => {
+  if (!activeQuestionLanguageHelpUnits) return undefined;
+
+  return {
+    unitsByHintId: activeQuestionLanguageHelpUnits,
+    bundlesByPoolId: activeQuestionLanguageHelpBundles,
+  };
+}, [activeQuestionLanguageHelpUnits, activeQuestionLanguageHelpBundles]);
+
 const studyAssistActivePassageNumber =
   activePassageNumber ?? passageNumbersInScope[0] ?? null;
 
@@ -1389,6 +1555,84 @@ function handleConfirmTeacherLexiconHint(hintId: string) {
 }
 
 function handleCancelPendingHint() {
+  setPendingHintId(null);
+}
+
+// Question Language Help (V1) — individual unit. Reads the already-
+// resolved unit (cost/isRevealed already computed against the pool's
+// ceiling) rather than recomputing pool math here, matching how
+// handleSelectParagraphGist reads activeParagraphGistHints instead of
+// recomputing readiness. A 0-cost unit (the pool's bundle ceiling was
+// already reached via other members) reveals immediately — there is
+// nothing to confirm for a free action, so no pending prompt opens.
+function handleSelectQuestionLanguageHelpUnit(hintId: string) {
+  const unit = activeQuestionLanguageHelpUnits?.get(hintId);
+
+  if (!unit?.paid || unit.paid.isRevealed) return;
+
+  if (unit.paid.cost === 0) {
+    setAssistUsage((previous) => (previous ? spendPoints(previous, hintId, 0) : previous));
+    setPendingHintId(null);
+    return;
+  }
+
+  setPendingHintId((previous) => (previous === hintId ? null : hintId));
+}
+
+// The actual charge — only reachable via the confirm prompt's Unlock
+// button. Re-derives cost from the live assistUsage inside the functional
+// update (not the possibly-stale `unit.paid.cost` closed over above) so a
+// race against another spend on the same pool can never under-charge.
+function handleConfirmQuestionLanguageHelpUnit(hintId: string, poolId: string) {
+  const pool = questionLanguageHelpPools.get(poolId);
+
+  setAssistUsage((previous) => {
+    if (!previous || !pool) return previous;
+
+    const cost = getQuestionLanguageHelpUnitCost({ pool, usage: previous });
+
+    if (!canAffordHint(previous, cost)) return previous;
+
+    return spendPoints(previous, hintId, cost);
+  });
+
+  setPendingHintId(null);
+}
+
+// Question Language Help (V1) — bundle action for one pool. Reveals every
+// still-unrevealed member atomically via spendPointsForPool, never a loop
+// of individual spendPoints calls (see that function's doc comment for
+// why). Same 0-cost-reveals-immediately shortcut as the individual-unit
+// handler above.
+function handleSelectQuestionLanguageHelpBundle(poolId: string) {
+  const bundle = activeQuestionLanguageHelpBundles?.get(poolId);
+
+  if (!bundle || bundle.isFullyRevealed) return;
+
+  if (bundle.remainingCost === 0) {
+    setAssistUsage((previous) =>
+      previous ? spendPointsForPool(previous, bundle.memberHintIds, 0) : previous,
+    );
+    setPendingHintId(null);
+    return;
+  }
+
+  setPendingHintId((previous) => (previous === poolId ? null : poolId));
+}
+
+function handleConfirmQuestionLanguageHelpBundle(poolId: string) {
+  const pool = questionLanguageHelpPools.get(poolId);
+
+  setAssistUsage((previous) => {
+    if (!previous || !pool) return previous;
+
+    const remainingCost = getQuestionLanguageHelpBundleCost({ pool, usage: previous });
+
+    if (!canAffordHint(previous, remainingCost)) return previous;
+
+    return spendPointsForPool(previous, pool.memberHintIds, remainingCost);
+  });
+
   setPendingHintId(null);
 }
 
@@ -2990,6 +3234,7 @@ const layoutStyle = {
     selectedAnnotationId={selectedAnnotationId}
     onSelectAnnotation={submitted ? undefined : handleSelectAnnotation}
     showQuestionTypeGuidance={showQuestionTypeGuidance}
+    languageHelp={questionLanguageHelpContext}
   />
 </div>
       </section>

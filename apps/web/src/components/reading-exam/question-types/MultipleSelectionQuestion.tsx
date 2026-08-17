@@ -1,7 +1,10 @@
 import styles from "../../../styles/readingExam.module.css";
 import type { AttemptAnnotation } from "../../../types/learning.types";
 import { isGenuineClick } from "../../../lib/reading-exam/selectionGuards";
-import { QuestionAnnotationText } from "../QuestionAnnotationText";
+import {
+  QuestionAnnotationText,
+  type QuestionLanguageHelpContext,
+} from "../QuestionAnnotationText";
 
 type QuestionAnnotationSelectionPayload = {
   annotationId: string;
@@ -33,6 +36,7 @@ type MultipleSelectionQuestionProps = {
   annotations: AttemptAnnotation[];
   selectedAnnotationId?: string | null;
   onSelectAnnotation?: (payload: QuestionAnnotationSelectionPayload) => void;
+  languageHelp?: QuestionLanguageHelpContext;
 };
 
 export function MultipleSelectionQuestion({
@@ -48,6 +52,7 @@ export function MultipleSelectionQuestion({
   annotations,
   selectedAnnotationId,
   onSelectAnnotation,
+  languageHelp,
 }: MultipleSelectionQuestionProps) {
   return (
     <section className={styles.examQuestionBlock}>
@@ -60,6 +65,7 @@ export function MultipleSelectionQuestion({
           annotations={annotations}
           selectedAnnotationId={selectedAnnotationId}
           onSelectAnnotation={onSelectAnnotation}
+          languageHelp={languageHelp}
         />
       </div>
 
@@ -108,6 +114,7 @@ export function MultipleSelectionQuestion({
                 annotations={annotations}
                 selectedAnnotationId={selectedAnnotationId}
                 onSelectAnnotation={onSelectAnnotation}
+                languageHelp={languageHelp}
               />
             </span>
           </label>

@@ -1,5 +1,11 @@
 import type React from "react";
 import type { AttemptAnnotation } from "../../types/learning.types";
+import type { QuestionLanguageHelpTarget } from "../../types/reading.types";
+import { getQuestionLanguageHelpHintId } from "../../lib/reading/questionLanguageHelp";
+import {
+  QuestionLanguageHelpUnit,
+  type QuestionLanguageHelpUnitPaidState,
+} from "./QuestionLanguageHelpUnit";
 import styles from "../../styles/readingExam.module.css";
 
 // Question Annotation (Task 09). Marks exactly one annotatable question-side
@@ -38,6 +44,47 @@ type AnnotationSelectionPayload = {
   };
 };
 
+// Question Language Help (V1). One resolved unit's render state, keyed by
+// its own namespaced hint id in QuestionLanguageHelpContext below. Omit
+// `paid` for free mode (post-submit Review) — see QuestionLanguageHelpUnit
+// for what each mode renders.
+export type QuestionLanguageHelpRenderUnit = {
+  meaningVi: string;
+  paid?: QuestionLanguageHelpUnitPaidState;
+};
+
+// One bundle-eligible pool's resolved render state (paid mode only — see
+// QuestionLanguageHelpBundleTrigger). Read directly by QuestionGroupRenderer
+// (group-owned pools: Matching Headings/Multiple Selection/Matching
+// Features/Matching Sentence Endings) and MultipleChoiceQuestion
+// (per-question stem+options pools) via bundlesByPoolId below, keyed by
+// getGroupOptionPoolId(groupId) / getQuestionPoolId(questionId).
+export type QuestionLanguageHelpBundleRenderState = {
+  memberHintIds: string[];
+  remainingCost: number;
+  hasAnyRevealed: boolean;
+  isFullyRevealed: boolean;
+  canAfford: boolean;
+  isPending: boolean;
+  onSelect: () => void;
+  onConfirm: () => void;
+  onCancel: () => void;
+};
+
+// Built once per render pass (ReadingExamPage / AttemptReviewPage), not
+// per QuestionAnnotationText call — every call site that might have
+// Language Help receives the same Map references and looks itself up by
+// the hint id (or pool id) its own region resolves to. A region with no
+// entry in unitsByHintId (or no languageHelp prop at all) renders no
+// affordance — graceful degrade, matching every other optional Assist
+// content type. bundlesByPoolId is undefined entirely in free mode
+// (post-submit Review never shows bundle actions — see
+// QuestionLanguageHelpBundleTrigger's doc comment).
+export type QuestionLanguageHelpContext = {
+  unitsByHintId: Map<string, QuestionLanguageHelpRenderUnit>;
+  bundlesByPoolId?: Map<string, QuestionLanguageHelpBundleRenderState>;
+};
+
 type QuestionAnnotationTextProps = {
   as?: "span" | "p" | "div";
   className?: string;
@@ -54,7 +101,40 @@ type QuestionAnnotationTextProps = {
   // annotations: visible, never editable. See section 17 of the Task 09
   // brief.
   onSelectAnnotation?: (payload: AnnotationSelectionPayload) => void;
+  // Question Language Help (V1). Omit entirely where the feature is off
+  // for this render (Strict Exam pre-submit) — never touches selection or
+  // annotation behavior either way (section 28 of the V1 audit: Language
+  // Help is a structural, explicit affordance, never part of the
+  // selection toolbar).
+  languageHelp?: QuestionLanguageHelpContext;
 };
+
+// group instructions are deliberately excluded from Language Help
+// (locked scope, section 7) — printed task instructions stay covered by
+// the free "How to answer this" layer only.
+function getLanguageHelpTargetForRegion(
+  region: QuestionRegionDescriptor,
+): QuestionLanguageHelpTarget | null {
+  if (region.kind === "instruction") return null;
+
+  if (region.kind === "stem") {
+    return { scope: "QUESTION_STEM", questionId: region.questionId };
+  }
+
+  if (region.kind === "option") {
+    return {
+      scope: "ANSWER_OPTION",
+      questionId: region.questionId,
+      optionKey: region.optionKey,
+    };
+  }
+
+  return {
+    scope: "GROUP_OPTION",
+    groupId: region.groupId,
+    optionKey: region.optionKey,
+  };
+}
 
 type QuestionMarkDecoration = {
   start: number;
@@ -249,6 +329,7 @@ export function QuestionAnnotationText({
   annotations,
   selectedAnnotationId = null,
   onSelectAnnotation,
+  languageHelp,
 }: QuestionAnnotationTextProps) {
   const decorations = computeQuestionRegionDecorations(text, region, annotations);
 
@@ -272,9 +353,25 @@ export function QuestionAnnotationText({
 
   const Tag = as;
 
+  const languageHelpTarget = languageHelp
+    ? getLanguageHelpTargetForRegion(region)
+    : null;
+
+  const languageHelpUnit = languageHelpTarget
+    ? languageHelp?.unitsByHintId.get(
+        getQuestionLanguageHelpHintId(languageHelpTarget),
+      )
+    : undefined;
+
   return (
     <Tag className={className} {...regionAttributes}>
       {renderDecoratedText(text, decorations, selectedAnnotationId, onSelectAnnotation)}
+      {languageHelpUnit && (
+        <QuestionLanguageHelpUnit
+          meaningVi={languageHelpUnit.meaningVi}
+          paid={languageHelpUnit.paid}
+        />
+      )}
     </Tag>
   );
 }
