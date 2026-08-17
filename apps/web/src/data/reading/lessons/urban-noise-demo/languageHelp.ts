@@ -76,7 +76,7 @@ export const urbanNoiseQuestionLanguageHelp: QuestionLanguageHelpEntry[] = [
       groupId: "noise-q1-5",
       optionKey: "Calling for noise to be tackled like other forms of pollution",
     },
-    meaningVi: "Kêu gọi xử lý tiếng ồn nghiêm túc như những hình thức ô nhiễm khác",
+    meaningVi: "Kêu gọi xử lý tiếng ồn như những hình thức ô nhiễm khác",
   },
 
   // TRUE_FALSE_NOT_GIVEN (questions 6-8)

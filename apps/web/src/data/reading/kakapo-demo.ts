@@ -1846,14 +1846,30 @@ const kakapoSentenceBreakdowns: SentenceBreakdownV2[] = [
 // entry translates exactly the source questionText/option string its
 // target identifies, faithfully, without pulling in passage context,
 // evidence wording, or anything that would narrow which candidate is
-// correct. Deliberately omitted: SUMMARY_COMPLETION/TABLE_COMPLETION/
-// FLOW_CHART_COMPLETION (shared body prose with no stable per-question
-// target — see the V1 audit's section 36) and DIAGRAM_LABELING (its
-// stems are already 2-word labels like "Face shape" — too trivial to
-// need a translation affordance). Matching Information's own options
-// ("Paragraph A") are excluded for the same reason the matching-renderer
-// fix left them undisplayed as prose — no real content to translate —
-// but its row statements (QUESTION_STEM) are covered below.
+// correct.
+//
+// TABLE_COMPLETION is deliberately omitted — QuestionGroupRenderer's
+// renderTableCompletionGroup never renders a question individually, pre-
+// or post-submit, only the shared table structure — so it has no stable
+// per-question target at all. DIAGRAM_LABELING is omitted too (its stems
+// are already 2-word labels like "Face shape" — too trivial to need a
+// translation affordance). Matching Information's own options
+// ("Paragraph A") are excluded for the same no-real-content reason the
+// matching-renderer fix left them undisplayed as prose — but its row
+// statements (QUESTION_STEM) are covered below.
+//
+// SUMMARY_COMPLETION and FLOW_CHART_COMPLETION, by contrast, DO get
+// QUESTION_STEM coverage (see questions 12-13 and 34-36 below) — the
+// pre-submit view renders shared cloze prose via group.summary/group.table
+// with no per-question target, but renderSummaryCompletionGroup and
+// renderFlowChartCompletionGroup both also render `{submitted &&
+// groupQuestions.map(renderCompletionQuestion)}`, and each of these
+// questions carries its own complete, standalone questionText — a real,
+// stable, learner-visible stem once submitted. This mirrors Urban Noise's
+// Summary Completion coverage (questions 9-11), which the calibration
+// pass's audit used to catch that Kakapo's own equivalent units had been
+// wrongly excluded on the same "shared prose" reasoning that only applies
+// pre-submit.
 const kakapoQuestionLanguageHelp: QuestionLanguageHelpEntry[] = [
   // TRUE_FALSE_NOT_GIVEN (questions 1-6)
   {
@@ -1937,6 +1953,24 @@ const kakapoQuestionLanguageHelp: QuestionLanguageHelpEntry[] = [
     id: "qlh-kakapo-stem-11",
     target: { scope: "QUESTION_STEM", questionId: 11 },
     meaningVi: "Tác giả gợi ý rằng kākāpō đực chịu trách nhiệm cho chim non ăn.",
+  },
+
+  // SUMMARY_COMPLETION (questions 12-13) — pre-submit view renders shared
+  // cloze prose (group.summary) with no per-question target, but the
+  // post-submit review row renders each question's own standalone
+  // questionText individually (renderCompletionQuestion) — a real, stable
+  // stem once submitted. See the top-of-file comment for why this differs
+  // from TABLE_COMPLETION, which has no such per-question fallback at all.
+  {
+    id: "qlh-kakapo-stem-12",
+    target: { scope: "QUESTION_STEM", questionId: 12 },
+    meaningVi:
+      "Kākāpō là một loài vẹt lớn, có đôi cánh ngắn và một khuôn mặt nhợt, ____.",
+  },
+  {
+    id: "qlh-kakapo-stem-13",
+    target: { scope: "QUESTION_STEM", questionId: 13 },
+    meaningVi: "Loài chim này có thể sống tới ____ năm.",
   },
 
   // MATCHING_HEADINGS — shared heading pool (group-level GROUP_OPTION)
@@ -2203,6 +2237,25 @@ const kakapoQuestionLanguageHelp: QuestionLanguageHelpEntry[] = [
     id: "qlh-kakapo-stem-33",
     target: { scope: "QUESTION_STEM", questionId: 33 },
     meaningVi: "Kākāpō cái rời tổ để tìm kiếm điều gì?",
+  },
+
+  // FLOW_CHART_COMPLETION (questions 34-36) — same post-submit-only
+  // per-question fallback as SUMMARY_COMPLETION above (questions 12-13);
+  // see the top-of-file comment.
+  {
+    id: "qlh-kakapo-stem-34",
+    target: { scope: "QUESTION_STEM", questionId: 34 },
+    meaningVi: "Kākāpō kiếm ăn trên ____.",
+  },
+  {
+    id: "qlh-kakapo-stem-35",
+    target: { scope: "QUESTION_STEM", questionId: 35 },
+    meaningVi: "Chúng leo cao lên ____.",
+  },
+  {
+    id: "qlh-kakapo-stem-36",
+    target: { scope: "QUESTION_STEM", questionId: 36 },
+    meaningVi: "Chúng thực hiện một cú ____ có kiểm soát xuống mặt đất.",
   },
 ];
 
