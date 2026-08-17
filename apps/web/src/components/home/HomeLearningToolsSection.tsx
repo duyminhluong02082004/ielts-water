@@ -8,7 +8,7 @@ import { learningToolDestinations } from "./destinations.constants";
 // exam skills themselves.
 export function HomeLearningToolsSection() {
   return (
-    <section className={styles.toolsSection}>
+    <section id="tools" className={styles.toolsSection}>
       <p className={styles.sectionKicker}>Learning Tools</p>
       <h2 className={styles.sectionTitleSmall}>Công cụ học tập</h2>
 

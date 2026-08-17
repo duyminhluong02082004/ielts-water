@@ -4,43 +4,39 @@ import type { Destination } from "./destinations.constants";
 
 type DestinationCardProps = {
   destination: Destination;
-  // Short, honest capability highlights — only ever shown on a live
-  // destination. Not a metric, not a claim that needs proving, just
-  // what the learner actually gets. Optional: a Coming Soon card
-  // never receives this.
-  highlights?: string[];
+};
+
+const themeClassMap = {
+  aqua: styles.themeAqua,
+  lavender: styles.themeLavender,
+  peach: styles.themePeach,
+  rose: styles.themeRose,
 };
 
 // Two genuinely different states, not one card with a disabled prop:
-// a live destination is a real link with a real CTA and the featured
-// visual treatment; a Coming Soon destination is a plain,
-// non-interactive block with no href, no button, no cursor:pointer,
-// no hover affordance. "Featured" isn't a prop the caller sets — it
-// falls straight out of being live, so the day a second skill ships
-// it gets the same prominent treatment automatically.
-export function DestinationCard({ destination, highlights }: DestinationCardProps) {
+// a live destination is a real link with a real CTA; a Coming Soon
+// destination is a plain, non-interactive block with no href, no
+// button, no cursor:pointer, no hover affordance. Both states share
+// the exact same content shape (icon, label, description, status
+// row) and the same card size — Reading is differentiated by its
+// badge, border, and being a real link, never by a bigger footprint.
+export function DestinationCard({ destination }: DestinationCardProps) {
   const isLive = destination.status === "available" && destination.href;
+  const themeClass = destination.theme ? themeClassMap[destination.theme] : "";
 
   if (isLive) {
     return (
       <Link
         id={destination.id}
         href={destination.href!}
-        className={`${styles.destinationCard} ${styles.destinationLive} ${styles.destinationFeatured}`}
+        className={`${styles.destinationCard} ${styles.destinationLive} ${themeClass}`}
       >
         <span className={styles.destinationIcon}>{destination.icon}</span>
         <span className={styles.destinationLabel}>{destination.label}</span>
         <p className={styles.destinationDescription}>{destination.description}</p>
-
-        {highlights && highlights.length > 0 && (
-          <ul className={styles.destinationHighlights}>
-            {highlights.map((highlight) => (
-              <li key={highlight}>{highlight}</li>
-            ))}
-          </ul>
-        )}
-
-        <span className={styles.destinationAction}>Mở {destination.label} →</span>
+        <span className={styles.availableBadge}>
+          Đang có sẵn <span className={styles.availableBadgeAction}>Mở {destination.label} →</span>
+        </span>
       </Link>
     );
   }
@@ -48,7 +44,7 @@ export function DestinationCard({ destination, highlights }: DestinationCardProp
   return (
     <div
       id={destination.id}
-      className={`${styles.destinationCard} ${styles.destinationComingSoon}`}
+      className={`${styles.destinationCard} ${styles.destinationComingSoon} ${themeClass}`}
     >
       <span className={styles.destinationIcon} aria-hidden="true">
         {destination.icon}

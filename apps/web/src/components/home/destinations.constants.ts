@@ -1,5 +1,7 @@
 export type DestinationStatus = "available" | "comingSoon";
 
+export type DestinationTheme = "aqua" | "lavender" | "peach" | "rose";
+
 export type Destination = {
   id: string;
   label: string;
@@ -9,6 +11,13 @@ export type Destination = {
   href?: string;
   description: string;
   icon: string;
+  // Per-skill pastel identity (Skills grid only — Learning Tools stay
+  // neutral, they're not IELTS skills). Applies to both live and
+  // Coming Soon states, since the point is identity, not a "this one
+  // works" signal — that distinction is carried by the badge/CTA
+  // instead. Optional because it's meaningless outside the skills
+  // list.
+  theme?: DestinationTheme;
 };
 
 // One config, one place to flip a destination live: change status to
@@ -29,6 +38,7 @@ export const skillDestinations: Destination[] = [
     href: "/reading",
     description: "Luyện đúng format. Hiểu câu làm bạn mất điểm. Học lại phần còn yếu.",
     icon: "📖",
+    theme: "aqua",
   },
   {
     id: "listening",
@@ -37,6 +47,7 @@ export const skillDestinations: Destination[] = [
     description:
       "Nghe kỹ hơn, nhận ra đoạn mình bỏ lỡ và học lại thay vì chỉ xem đáp án.",
     icon: "🎧",
+    theme: "lavender",
   },
   {
     id: "writing",
@@ -45,6 +56,7 @@ export const skillDestinations: Destination[] = [
     description:
       "Luyện Task 1 và Task 2 để viết rõ hơn, chính xác hơn và có định hướng.",
     icon: "✍️",
+    theme: "peach",
   },
   {
     id: "speaking",
@@ -52,6 +64,7 @@ export const skillDestinations: Destination[] = [
     status: "comingSoon",
     description: "Luyện phản xạ, phát triển ý và xây câu trả lời tự nhiên hơn.",
     icon: "🗣️",
+    theme: "rose",
   },
 ];
 
