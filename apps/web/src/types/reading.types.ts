@@ -253,6 +253,40 @@ export type ReadingLesson = {
   passageMap?: PassageMapItem[];
   sentenceBreakdowns?: SentenceBreakdown[];
   teacherKeywords?: TeacherKeyword[];
+  // Question Language Help (Reading — Question Language Help & Assist
+  // Economy V1): authored, deterministic Vietnamese meanings for
+  // whole-unit question-side prose (a stem, one answer option, one
+  // shared group option). Sibling to teacherKeywords/sentenceBreakdowns/
+  // passageMap — never embedded inside `questions`/`questionGroups`
+  // themselves, so authoring/reading this content never touches the
+  // canonical question data those drive answering/scoring from. Optional
+  // and additive: a lesson with none simply shows no Language Help
+  // affordances anywhere (see lib/reading/questionLanguageHelp.ts).
+  questionLanguageHelp?: QuestionLanguageHelpEntry[];
+};
+
+// The three whole-unit targets Question Language Help may attach to —
+// deliberately the same three scopes Task 09's QuestionAnnotationTarget
+// already uses for GROUP_OPTION/QUESTION_STEM/ANSWER_OPTION, but WITHOUT
+// startOffset/endOffset: Language Help always targets the entire
+// structural unit, never a learner-selected sub-span, so there is no
+// offset to carry. GROUP_INSTRUCTION is deliberately excluded — printed
+// task instructions stay free/generic ("How to answer this"), never a
+// paid Language Help unit (see the V1 audit's locked scope).
+export type QuestionLanguageHelpTarget =
+  | { scope: "QUESTION_STEM"; questionId: number }
+  | { scope: "ANSWER_OPTION"; questionId: number; optionKey: string }
+  | { scope: "GROUP_OPTION"; groupId: string; optionKey: string };
+
+// V1 content contract: Vietnamese meaning only (see the audit's locked
+// "preserve meaning, do not add meaning" principle). The English source
+// is never duplicated here — it is always resolved live from the same
+// canonical questionText/option string the target already identifies,
+// exactly once, at render time.
+export type QuestionLanguageHelpEntry = {
+  id: string;
+  target: QuestionLanguageHelpTarget;
+  meaningVi: string;
 };
 
 export type PassageMapItem = {

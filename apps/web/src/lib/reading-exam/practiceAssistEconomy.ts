@@ -4,6 +4,7 @@ import type {
   LexiconEntry,
   LexiconOccurrence,
 } from "../../types/readingStudy.types";
+import type { QuestionLanguageHelpPool } from "../reading/questionLanguageHelp";
 
 export type { PracticeAssistUsage };
 
@@ -422,3 +423,129 @@ export type TeacherLexiconHint = {
   isExpanded: boolean;
   canAfford: boolean;
 };
+
+// ---------------------------------------------------------------------------
+// Practice Assist Credits: Question Language Help.
+//
+// A different safety posture from Teacher Lexicon above: Language Help must
+// "preserve meaning, do not add meaning" — it translates the source wording
+// faithfully and must never reveal, imply, or paraphrase toward an answer.
+// It shares the SAME wallet and namespaced revealedHintIds mechanism as
+// every other hint type, at a flat per-unit price, with one addition none
+// of the other three hint types need: bundle-eligible pools (a group's
+// shared option list, or one Multiple Choice question's stem+options),
+// where individual and bundle spend on the SAME pool must never together
+// exceed that pool's bundle ceiling. See getQuestionLanguageHelpUnitCost /
+// getQuestionLanguageHelpBundleCost below for the shared accounting this
+// requires — both read the same "already spent on this pool" figure so an
+// individual unlock and the bundle action can never double-charge a
+// learner for the same pool.
+// ---------------------------------------------------------------------------
+
+export const QUESTION_LANGUAGE_HELP_COST = 1;
+
+// Locked V1 bundle table (see the Question Language Help & Assist Economy
+// V1 audit's section 16) — a pool with fewer than 3 authored members has
+// no bundle action at all (null): buying its 1-2 members individually is
+// already the cheapest possible outcome, so a "bundle" button would only
+// ever cost the same as, or more than, going one by one.
+export function getQuestionLanguageHelpBundleCeiling(
+  memberCount: number,
+): number | null {
+  if (memberCount < 3) return null;
+  if (memberCount === 3) return 2;
+  if (memberCount <= 5) return 3;
+
+  return 4;
+}
+
+// How many credits have already been spent unlocking members of this pool
+// — derived, not stored: every member is priced at the flat unit cost, so
+// "credits spent on this pool" is just "revealed members × unit cost".
+// This is the one figure both getQuestionLanguageHelpUnitCost and
+// getQuestionLanguageHelpBundleCost read, so an individual purchase and a
+// later bundle action (or the reverse order) always agree on how much of
+// the pool's ceiling remains.
+function getQuestionLanguageHelpPoolSpend(
+  pool: QuestionLanguageHelpPool,
+  usage: PracticeAssistUsage,
+): number {
+  const revealedCount = pool.memberHintIds.filter((hintId) =>
+    hasRevealedHint(usage, hintId),
+  ).length;
+
+  return revealedCount * QUESTION_LANGUAGE_HELP_COST;
+}
+
+// The cost to reveal ONE currently-unrevealed unit in `pool`. For a pool
+// with fewer than 3 members this is always the flat unit cost — no
+// ceiling applies (see getQuestionLanguageHelpBundleCeiling). For a
+// bundle-eligible pool, this is capped so individual purchases can never
+// push total pool spend past the bundle ceiling on their own (the V1
+// audit's section 19 requirement) — once the pool's spend has reached its
+// ceiling, every remaining member becomes free to reveal individually,
+// not just through the bundle action.
+export function getQuestionLanguageHelpUnitCost({
+  pool,
+  usage,
+}: {
+  pool: QuestionLanguageHelpPool;
+  usage: PracticeAssistUsage;
+}): number {
+  const ceiling = getQuestionLanguageHelpBundleCeiling(pool.memberHintIds.length);
+
+  if (ceiling === null) return QUESTION_LANGUAGE_HELP_COST;
+
+  const alreadySpent = getQuestionLanguageHelpPoolSpend(pool, usage);
+  const remainingAllowance = ceiling - alreadySpent;
+
+  return Math.max(0, Math.min(QUESTION_LANGUAGE_HELP_COST, remainingAllowance));
+}
+
+// The cost to reveal every still-unrevealed member of `pool` at once via
+// the bundle action — the remaining distance to the pool's ceiling, never
+// more, and 0 once that ceiling has already been reached (by bundle,
+// individual purchases, or a mix of both). Returns 0 (not the ceiling
+// value) for a pool with fewer than 3 members — such a pool has no bundle
+// action, so this should not be called for it, but a caller that does
+// gets "free" rather than a misleading nonzero number.
+export function getQuestionLanguageHelpBundleCost({
+  pool,
+  usage,
+}: {
+  pool: QuestionLanguageHelpPool;
+  usage: PracticeAssistUsage;
+}): number {
+  const ceiling = getQuestionLanguageHelpBundleCeiling(pool.memberHintIds.length);
+
+  if (ceiling === null) return 0;
+
+  const alreadySpent = getQuestionLanguageHelpPoolSpend(pool, usage);
+
+  return Math.max(0, ceiling - alreadySpent);
+}
+
+// Reveals every currently-unrevealed id in `hintIds` in one atomic state
+// update, charging `cost` exactly once — the bundle-action counterpart to
+// spendPoints (which only ever handles one hint id). Deliberately not
+// implemented as a loop of spendPoints calls: that would charge the
+// per-call cost once per id (linear, not the flat bundle price) and could
+// leave a bundle partially revealed if some intermediate call's cost
+// argument were computed from a now-stale usage snapshot. A no-op
+// (returns the same usage, spends nothing) when every id is already
+// revealed, matching spendPoints' own idempotency guarantee.
+export function spendPointsForPool(
+  usage: PracticeAssistUsage,
+  hintIds: string[],
+  cost: number,
+): PracticeAssistUsage {
+  const unrevealedIds = hintIds.filter((hintId) => !hasRevealedHint(usage, hintId));
+
+  if (unrevealedIds.length === 0) return usage;
+
+  return {
+    ...usage,
+    pointsSpent: usage.pointsSpent + cost,
+    revealedHintIds: [...usage.revealedHintIds, ...unrevealedIds],
+  };
+}
