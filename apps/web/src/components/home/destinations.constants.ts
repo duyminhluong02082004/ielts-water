@@ -27,29 +27,30 @@ export const skillDestinations: Destination[] = [
     label: "Reading",
     status: "available",
     href: "/reading",
-    description:
-      "Luyện đúng format IELTS, học lại câu làm mất điểm và hiểu evidence đằng sau mỗi đáp án.",
+    description: "Luyện đúng format. Hiểu câu làm bạn mất điểm. Học lại phần còn yếu.",
     icon: "📖",
   },
   {
     id: "listening",
     label: "Listening",
     status: "comingSoon",
-    description: "Nghe hiểu tốt hơn và học lại đúng đoạn mình bỏ lỡ — không chỉ xem đáp án.",
+    description:
+      "Nghe kỹ hơn, nhận ra đoạn mình bỏ lỡ và học lại thay vì chỉ xem đáp án.",
     icon: "🎧",
   },
   {
     id: "writing",
     label: "Writing",
     status: "comingSoon",
-    description: "Luyện Task 1 và Task 2, viết rõ ràng hơn với định hướng cải thiện cụ thể.",
+    description:
+      "Luyện Task 1 và Task 2 để viết rõ hơn, chính xác hơn và có định hướng.",
     icon: "✍️",
   },
   {
     id: "speaking",
     label: "Speaking",
     status: "comingSoon",
-    description: "Luyện phản xạ, phát triển câu trả lời và nói tự nhiên hơn.",
+    description: "Luyện phản xạ, phát triển ý và xây câu trả lời tự nhiên hơn.",
     icon: "🗣️",
   },
 ];
