@@ -1,29 +1,17 @@
-// The Reading loop that's actually true today. Each step pairs a
-// short label with one line of context so the journey section can
-// read as a connected flow rather than a flat checklist.
+// The product's mental model, not every internal mode — three
+// stages, not six. Study/Practice/Submit/Review live deeper in the
+// product; the Homepage only needs to explain the loop.
 export const journeySteps = [
   {
-    title: "Chọn bài & phạm vi",
-    detail: "Chọn bài Reading và phạm vi ôn tập phù hợp.",
+    title: "Luyện",
+    detail: "Làm bài theo đúng mục tiêu và phạm vi bạn chọn.",
   },
   {
-    title: "Học sâu nếu cần",
-    detail: "Đọc kỹ bài với Study Mode trước khi làm bài.",
+    title: "Hiểu",
+    detail: "Xem lại evidence, lời giải và phần ngôn ngữ còn khó.",
   },
   {
-    title: "Làm bài",
-    detail: "Làm bài ở Practice hoặc Exam Mode.",
-  },
-  {
-    title: "Nộp bài",
-    detail: "Submit và xem điểm ngay lập tức.",
-  },
-  {
-    title: "Review sâu",
-    detail: "Xem lại đáp án cùng evidence và explanation.",
-  },
-  {
-    title: "Lưu từ vựng",
-    detail: "Lưu từ vựng quan trọng vào Lexicon của bài học.",
+    title: "Học lại",
+    detail: "Giữ lại những gì đáng nhớ để làm tốt hơn ở lần sau.",
   },
 ];
