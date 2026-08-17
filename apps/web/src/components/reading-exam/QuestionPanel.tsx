@@ -2,9 +2,22 @@ import type {
   ReadingQuestion,
   ReadingQuestionGroup,
 } from "../../types/reading.types";
+import type { AttemptAnnotation } from "../../types/learning.types";
 import type { ReadingHistoricalAnswerResult } from "../../lib/reading/answerHistoricalResolution";
 import styles from "../../styles/readingExam.module.css";
 import { QuestionGroupRenderer } from "./QuestionGroupRenderer";
+
+type QuestionAnnotationSelectionPayload = {
+  annotationId: string;
+  rect: {
+    top: number;
+    left: number;
+    right: number;
+    bottom: number;
+    width: number;
+    height: number;
+  };
+};
 
 type QuestionPanelProps = {
   questions: ReadingQuestion[];
@@ -22,6 +35,17 @@ onToggleEvidence: (evidence: string, questionId?: number) => void;
   onAnswerChange: (questionId: number, value: string) => void;
   onJumpToQuestionFromSummary: (questionId: number) => void;
 
+  // Question Annotation (Task 09). See QuestionGroupRenderer's props of
+  // the same names — omit onSelectAnnotation for fully read-only
+  // rendering (post-submit).
+  annotations: AttemptAnnotation[];
+  selectedAnnotationId?: string | null;
+  onSelectAnnotation?: (payload: QuestionAnnotationSelectionPayload) => void;
+
+  // Question-Type Guidance (Task 09, Layer 1). See QuestionGroupRenderer's
+  // prop of the same name.
+  showQuestionTypeGuidance: boolean;
+
   // Historical Attempt Review only — see QuestionGroupRenderer's prop of
   // the same name. Undefined in every live context.
   historicalResults?: Record<number, ReadingHistoricalAnswerResult>;
@@ -36,6 +60,10 @@ export function QuestionPanel({
   activeEvidence,
   onAnswerChange,
   onToggleEvidence,
+  annotations,
+  selectedAnnotationId,
+  onSelectAnnotation,
+  showQuestionTypeGuidance,
   historicalResults,
 }: QuestionPanelProps) {
   return (
@@ -61,6 +89,10 @@ export function QuestionPanel({
             activeEvidence={activeEvidence}
             onAnswerChange={onAnswerChange}
             onToggleEvidence={onToggleEvidence}
+            annotations={annotations}
+            selectedAnnotationId={selectedAnnotationId}
+            onSelectAnnotation={onSelectAnnotation}
+            showQuestionTypeGuidance={showQuestionTypeGuidance}
             historicalResults={historicalResults}
           />
         ))}

@@ -3,6 +3,7 @@ import type React from "react";
 import type { AttemptAnnotation } from "../../types/learning.types";
 import type { TeacherLexiconHint } from "../../lib/reading-exam/practiceAssistEconomy";
 import { formatParagraphLabel } from "../../lib/reading/paragraphLabel";
+import { isGenuineClick } from "../../lib/reading-exam/selectionGuards";
 import styles from "../../styles/readingExam.module.css";
 
 type Paragraph = {
@@ -504,18 +505,13 @@ function handleSavedAnnotationClick(
   });
 }
 
-// A genuine click has a collapsed (empty) browser selection; a drag that
-// created or crossed a text selection does not. This is the same signal
-// SelectionToolbar's own mouseup handler already uses to decide whether a
-// gesture was a selection — reused here, not reinvented, so a learner
-// dragging through or across a highlighted vocabulary span (including one
-// that overlaps their own highlight) to select passage text is never
-// misread as a click on it.
-function isGenuineClick() {
-  const selection = window.getSelection();
-
-  return !selection || selection.isCollapsed || selection.toString().length === 0;
-}
+// isGenuineClick lives in lib/reading-exam/selectionGuards.ts — same
+// signal SelectionToolbar's own mouseup handler already uses to decide
+// whether a gesture was a selection, reused here (not reinvented) so a
+// learner dragging through or across a highlighted vocabulary span
+// (including one that overlaps their own highlight) to select passage
+// text is never misread as a click on it. Task 09 reuses the same helper
+// for the analogous Multiple Choice / Multiple Selection label problem.
 
 function getLexiconTitle(hint: TeacherLexiconHint) {
   if (!hint.isRevealed) {

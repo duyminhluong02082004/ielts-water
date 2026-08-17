@@ -18,12 +18,27 @@ type SelectionToolbarProps = {
   onCreateAnnotation: (annotation: AttemptAnnotation) => void;
 };
 
+// Question Annotation (Task 09): the same capture pipeline now serves two
+// annotatable surfaces — the existing passage paragraphs
+// (data-passage-paragraph/data-passage-text) and the new question regions
+// (data-question-region, rendered by QuestionAnnotationText). `target`
+// records which surface matched and carries just enough identity to build
+// the right AttemptAnnotation shape in createAnnotation below; the shared
+// offset/word-boundary/tree-walking machinery is untouched and does not
+// know or care which surface it ran against.
+type SelectionTarget =
+  | { scope: "PASSAGE"; paragraphId: string }
+  | { scope: "GROUP_INSTRUCTION"; groupId: string }
+  | { scope: "GROUP_OPTION"; groupId: string; optionKey: string }
+  | { scope: "QUESTION_STEM"; questionId: number }
+  | { scope: "ANSWER_OPTION"; questionId: number; optionKey: string };
+
 type SelectionMeta = {
   selectedText: string;
-  paragraphId: string;
   startOffset: number;
   endOffset: number;
   rect: DOMRect;
+  target: SelectionTarget;
 };
 
 export function SelectionToolbar({
@@ -166,48 +181,96 @@ export function SelectionToolbar({
     return -1;
   }
 
-  function getSelectionMeta(range: Range): SelectionMeta | null {
-    const startElement =
-      range.startContainer.nodeType === Node.TEXT_NODE
-        ? range.startContainer.parentElement
-        : (range.startContainer as HTMLElement | null);
+  // Finds the closest annotatable boundary for one end of a selection —
+  // either an existing passage paragraph or a new question region. Both
+  // kinds are looked up in a single closest() call so a selection that
+  // starts in one and ends in the other (or that starts/ends outside both)
+  // is rejected identically to how a cross-paragraph passage selection
+  // already was, rather than needing a second, parallel rejection path.
+  function findAnnotatableBoundary(container: Node): HTMLElement | null {
+    const element =
+      container.nodeType === Node.TEXT_NODE
+        ? container.parentElement
+        : (container as HTMLElement | null);
 
-    const endElement =
-      range.endContainer.nodeType === Node.TEXT_NODE
-        ? range.endContainer.parentElement
-        : (range.endContainer as HTMLElement | null);
+    if (!element) return null;
 
-    if (!startElement || !endElement) return null;
-
-    const startParagraph = startElement.closest(
-      '[data-passage-paragraph="true"]',
+    return element.closest(
+      '[data-passage-paragraph="true"], [data-question-region="true"]',
     ) as HTMLElement | null;
+  }
 
-    const endParagraph = endElement.closest(
-      '[data-passage-paragraph="true"]',
-    ) as HTMLElement | null;
+  function resolveSelectionTarget(boundary: HTMLElement): SelectionTarget | null {
+    if (boundary.dataset.questionRegion === "true") {
+      const regionKind = boundary.dataset.questionRegionKind;
+      const questionIdRaw = boundary.dataset.questionId;
+      const groupId = boundary.dataset.questionGroupId;
+      const optionKey = boundary.dataset.questionOptionKey;
 
-    if (!startParagraph || !endParagraph) return null;
-    if (startParagraph !== endParagraph) return null;
+      if (regionKind === "instruction" && groupId) {
+        return { scope: "GROUP_INSTRUCTION", groupId };
+      }
 
-    const passageTextRoot = startParagraph.querySelector(
-      '[data-passage-text="true"]',
-    ) as HTMLElement | null;
+      if (regionKind === "group-option" && groupId && optionKey) {
+        return { scope: "GROUP_OPTION", groupId, optionKey };
+      }
 
-    if (!passageTextRoot) return null;
+      if (regionKind === "stem" && questionIdRaw) {
+        return { scope: "QUESTION_STEM", questionId: Number(questionIdRaw) };
+      }
 
-    const paragraphId = startParagraph.dataset.paragraphId;
+      if (regionKind === "option" && questionIdRaw && optionKey) {
+        return {
+          scope: "ANSWER_OPTION",
+          questionId: Number(questionIdRaw),
+          optionKey,
+        };
+      }
+
+      return null;
+    }
+
+    const paragraphId = boundary.dataset.paragraphId;
 
     if (!paragraphId) return null;
 
+    return { scope: "PASSAGE", paragraphId };
+  }
+
+  function getSelectionMeta(range: Range): SelectionMeta | null {
+    const startBoundary = findAnnotatableBoundary(range.startContainer);
+    const endBoundary = findAnnotatableBoundary(range.endContainer);
+
+    if (!startBoundary || !endBoundary) return null;
+    if (startBoundary !== endBoundary) return null;
+
+    const target = resolveSelectionTarget(startBoundary);
+
+    if (!target) return null;
+
+    // A question region IS its own plain-text root (each region is a
+    // single bounded span — one instruction, one stem, one option — with
+    // nothing else inside it that needs excluding beyond the same
+    // data-annotation-ui="true" decorations the passage side already
+    // skips). A passage paragraph keeps its existing, separate
+    // data-passage-text lookup, unchanged.
+    const textRoot =
+      target.scope === "PASSAGE"
+        ? (startBoundary.querySelector(
+            '[data-passage-text="true"]',
+          ) as HTMLElement | null)
+        : startBoundary;
+
+    if (!textRoot) return null;
+
     const startOffset = getPlainTextOffset(
-      passageTextRoot,
+      textRoot,
       range.startContainer,
       range.startOffset,
     );
 
     const endOffset = getPlainTextOffset(
-      passageTextRoot,
+      textRoot,
       range.endContainer,
       range.endOffset,
     );
@@ -219,8 +282,8 @@ export function SelectionToolbar({
 
     if (normalizedStart === normalizedEnd) return null;
 
-    const paragraphText = getPlainTextFromRoot(passageTextRoot);
-    const selectedTextFromOffsets = paragraphText
+    const containerText = getPlainTextFromRoot(textRoot);
+    const selectedTextFromOffsets = containerText
       .slice(normalizedStart, normalizedEnd)
       .trim();
 
@@ -228,10 +291,10 @@ export function SelectionToolbar({
 
     return {
       selectedText: selectedTextFromOffsets,
-      paragraphId,
       startOffset: normalizedStart,
       endOffset: normalizedEnd,
       rect: range.getBoundingClientRect(),
+      target,
     };
   }
 
@@ -246,19 +309,72 @@ export function SelectionToolbar({
     if (!selectionMeta) return;
     if (!selectionMeta.selectedText.trim()) return;
 
-    onCreateAnnotation({
+    const base = {
       id: `annotation-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+      // Draft-phase attempts have no stable identity yet — a real
+      // attemptId is only ever generated at submit time (see
+      // ReadingExamPage's createSubmittedAttempt) and re-threading one
+      // back through the whole draft lifecycle is a broader
+      // attempt-lifecycle change than Question Annotation needs. See the
+      // Task 09 final report for why this placeholder is intentionally
+      // left as-is here.
       attemptId: "draft-attempt",
       lessonId,
-      skill: "READING",
+      skill: "READING" as const,
       type,
       selectedText: selectionMeta.selectedText.trim(),
       color,
       noteText,
-      paragraphId: selectionMeta.paragraphId,
-      startOffset: selectionMeta.startOffset,
-      endOffset: selectionMeta.endOffset,
       createdAt: new Date().toISOString(),
+    };
+
+    if (selectionMeta.target.scope === "PASSAGE") {
+      onCreateAnnotation({
+        ...base,
+        paragraphId: selectionMeta.target.paragraphId,
+        startOffset: selectionMeta.startOffset,
+        endOffset: selectionMeta.endOffset,
+      });
+      return;
+    }
+
+    const { target } = selectionMeta;
+    const { startOffset, endOffset } = selectionMeta;
+
+    const questionTarget =
+      target.scope === "GROUP_INSTRUCTION"
+        ? {
+            scope: target.scope,
+            groupId: target.groupId,
+            startOffset,
+            endOffset,
+          }
+        : target.scope === "GROUP_OPTION"
+          ? {
+              scope: target.scope,
+              groupId: target.groupId,
+              optionKey: target.optionKey,
+              startOffset,
+              endOffset,
+            }
+          : target.scope === "QUESTION_STEM"
+            ? {
+                scope: target.scope,
+                questionId: target.questionId,
+                startOffset,
+                endOffset,
+              }
+            : {
+                scope: target.scope,
+                questionId: target.questionId,
+                optionKey: target.optionKey,
+                startOffset,
+                endOffset,
+              };
+
+    onCreateAnnotation({
+      ...base,
+      questionTarget,
     });
   }
 

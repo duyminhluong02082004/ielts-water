@@ -1,4 +1,18 @@
 import styles from "../../../styles/readingExam.module.css";
+import type { AttemptAnnotation } from "../../../types/learning.types";
+import { QuestionAnnotationText } from "../QuestionAnnotationText";
+
+type QuestionAnnotationSelectionPayload = {
+  annotationId: string;
+  rect: {
+    top: number;
+    left: number;
+    right: number;
+    bottom: number;
+    width: number;
+    height: number;
+  };
+};
 
 type MatchingInformationItem = {
   id: number;
@@ -8,27 +22,42 @@ type MatchingInformationItem = {
 type MatchingInformationQuestionProps = {
   title: string;
   instruction: string;
+  groupId: string;
   paragraphLetters: string[];
   items: MatchingInformationItem[];
   answers: Record<number, string>;
   disabled?: boolean;
   onAnswerChange: (questionId: number, value: string) => void;
+  annotations: AttemptAnnotation[];
+  selectedAnnotationId?: string | null;
+  onSelectAnnotation?: (payload: QuestionAnnotationSelectionPayload) => void;
 };
 
 export function MatchingInformationQuestion({
   title,
   instruction,
+  groupId,
   paragraphLetters,
   items,
   answers,
   disabled = false,
   onAnswerChange,
+  annotations,
+  selectedAnnotationId,
+  onSelectAnnotation,
 }: MatchingInformationQuestionProps) {
   return (
     <section className={styles.examQuestionBlock}>
       <div className={styles.matchingInfoTitleBar}>
         <h3>{title}</h3>
-        <p>{instruction}</p>
+        <QuestionAnnotationText
+          as="p"
+          text={instruction}
+          region={{ kind: "instruction", groupId }}
+          annotations={annotations}
+          selectedAnnotationId={selectedAnnotationId}
+          onSelectAnnotation={onSelectAnnotation}
+        />
       </div>
 
       <div className={styles.matchingInfoTableWrap}>
@@ -47,7 +76,15 @@ export function MatchingInformationQuestion({
             {items.map((item) => (
               <tr key={item.id} id={`question-${item.id}`}>
                 <td className={styles.matchingInfoNumber}>{item.id}.</td>
-                <td className={styles.matchingInfoText}>{item.text}</td>
+                <td className={styles.matchingInfoText}>
+                  <QuestionAnnotationText
+                    text={item.text}
+                    region={{ kind: "stem", questionId: item.id }}
+                    annotations={annotations}
+                    selectedAnnotationId={selectedAnnotationId}
+                    onSelectAnnotation={onSelectAnnotation}
+                  />
+                </td>
 
                 {paragraphLetters.map((letter) => (
                   <td key={letter} className={styles.matchingInfoCell}>

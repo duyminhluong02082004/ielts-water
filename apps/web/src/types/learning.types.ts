@@ -94,6 +94,58 @@ export type AttemptAnnotationType =
   | "TEACHER_FEEDBACK"
   | "SAVED_VOCAB";
 
+// Question Annotation (Task 09): identifies exactly which question-side
+// region an annotation targets. Deliberately a separate, nested,
+// discriminated field rather than reusing the flat (unused) `questionId`
+// above — a group instruction is shared by many questions, and an answer
+// option is one of several spans owned by one question, so a single flat
+// questionId cannot distinguish "the instruction near Q14" from "Q14's
+// stem" from "Q14's option B" without guessing. Offsets are scoped INSIDE
+// this union (not the top-level startOffset/endOffset, which remain
+// paragraph-relative and passage-only, unchanged) so there is never
+// ambiguity about which text this offset pair is relative to. Additive
+// and optional: existing passage annotations never set this field, and
+// old persisted drafts/attempts with no questionTarget continue to load
+// exactly as before.
+export type QuestionAnnotationTarget =
+  | {
+      scope: "GROUP_INSTRUCTION";
+      groupId: string;
+      startOffset: number;
+      endOffset: number;
+    }
+  // A group-owned option pool with real learner-readable prose — Multiple
+  // Selection's shared checkbox options, Matching Headings' heading list.
+  // These options belong to the GROUP, not to any single question (one
+  // Multiple Selection option can satisfy any of several questionIds; one
+  // heading can be the answer for any row) — assigning them to whichever
+  // questionId happens to be nearby would misattribute them exactly the
+  // way section 11 of the Task 09 audit warned against for instructions.
+  // Deliberately a separate scope from ANSWER_OPTION below, not a
+  // `questionId?: number` made optional on it, so "this option belongs to
+  // one question" vs. "this option belongs to the whole group" stays a
+  // type-level distinction, not a runtime null-check.
+  | {
+      scope: "GROUP_OPTION";
+      groupId: string;
+      optionKey: string;
+      startOffset: number;
+      endOffset: number;
+    }
+  | {
+      scope: "QUESTION_STEM";
+      questionId: number;
+      startOffset: number;
+      endOffset: number;
+    }
+  | {
+      scope: "ANSWER_OPTION";
+      questionId: number;
+      optionKey: string;
+      startOffset: number;
+      endOffset: number;
+    };
+
 export type AttemptAnnotation = {
   id: string;
   attemptId: string;
@@ -105,12 +157,21 @@ export type AttemptAnnotation = {
   color?: "yellow" | "green" | "blue" | "pink";
   noteText?: string;
 
+  // Passage-only. A question-side annotation instead carries
+  // `questionTarget` below and leaves this and the flat startOffset/
+  // endOffset undefined.
   paragraphId?: string;
   sentenceId?: string;
   questionId?: number;
 
+  // Passage-only, paragraph-relative. See questionTarget for question-side
+  // annotations, whose offsets live inside that union instead.
   startOffset?: number;
   endOffset?: number;
+
+  // Question Annotation (Task 09). Present only for annotations created on
+  // a group instruction, question stem, or answer option.
+  questionTarget?: QuestionAnnotationTarget;
 
   createdAt: string;
 };

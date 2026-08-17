@@ -1,4 +1,19 @@
 import styles from "../../../styles/readingExam.module.css";
+import type { AttemptAnnotation } from "../../../types/learning.types";
+import { isGenuineClick } from "../../../lib/reading-exam/selectionGuards";
+import { QuestionAnnotationText } from "../QuestionAnnotationText";
+
+type QuestionAnnotationSelectionPayload = {
+  annotationId: string;
+  rect: {
+    top: number;
+    left: number;
+    right: number;
+    bottom: number;
+    width: number;
+    height: number;
+  };
+};
 
 type MultipleSelectionOption = {
   value: string;
@@ -8,29 +23,44 @@ type MultipleSelectionOption = {
 type MultipleSelectionQuestionProps = {
   title: string;
   instruction: string;
+  groupId: string;
   options: MultipleSelectionOption[];
   selectedValues: string[];
   maxChoices: number;
   questionIds: number[];
   disabled?: boolean;
   onToggle: (value: string) => void;
+  annotations: AttemptAnnotation[];
+  selectedAnnotationId?: string | null;
+  onSelectAnnotation?: (payload: QuestionAnnotationSelectionPayload) => void;
 };
 
 export function MultipleSelectionQuestion({
   title,
   instruction,
+  groupId,
   options,
   selectedValues,
   maxChoices,
   questionIds,
   disabled = false,
   onToggle,
+  annotations,
+  selectedAnnotationId,
+  onSelectAnnotation,
 }: MultipleSelectionQuestionProps) {
   return (
     <section className={styles.examQuestionBlock}>
       <div className={styles.examSectionHeader}>
         <h3>{title}</h3>
-        <p>{instruction}</p>
+        <QuestionAnnotationText
+          as="p"
+          text={instruction}
+          region={{ kind: "instruction", groupId }}
+          annotations={annotations}
+          selectedAnnotationId={selectedAnnotationId}
+          onSelectAnnotation={onSelectAnnotation}
+        />
       </div>
 
       <p className={styles.examEmphasis}>
@@ -47,7 +77,22 @@ export function MultipleSelectionQuestion({
 
       <div className={styles.checkboxList}>
         {options.map((option) => (
-          <label key={option.value} className={styles.checkboxOption}>
+          <label
+            key={option.value}
+            className={styles.checkboxOption}
+            onClick={(event) => {
+              // Same drag-select-must-not-toggle-the-answer guard as
+              // Multiple Choice — see MultipleChoiceQuestion.tsx. This
+              // option's prose is now annotation-targetable as a
+              // GROUP_OPTION (owned by the group, since one option can
+              // satisfy any of several questionIds — see
+              // QuestionAnnotationTarget's doc comment), so a drag-select
+              // here is an expected, not just theoretical, gesture.
+              if (!isGenuineClick()) {
+                event.preventDefault();
+              }
+            }}
+          >
             <input
               type="checkbox"
               checked={selectedValues.includes(option.value)}
@@ -56,7 +101,14 @@ export function MultipleSelectionQuestion({
             />
 
             <span>
-              <b>{option.value}</b> {option.label}
+              <b>{option.value}</b>{" "}
+              <QuestionAnnotationText
+                text={option.label}
+                region={{ kind: "group-option", groupId, optionKey: option.value }}
+                annotations={annotations}
+                selectedAnnotationId={selectedAnnotationId}
+                onSelectAnnotation={onSelectAnnotation}
+              />
             </span>
           </label>
         ))}
