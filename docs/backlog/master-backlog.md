@@ -1,0 +1,377 @@
+# IELTS Water — Master Development Backlog
+
+This is the single shared, product/capability-oriented development backlog for IELTS Water. It replaces no other document — it consolidates the roadmap, the capability audit, and the missing-surfaces audit into one reference.
+
+## 1. Purpose / How to Use
+
+A contributor should be able to open this one file and understand: what capabilities exist, what is already complete, what still needs work, what is blocking, what is ready, what depends on what, which technical surface/repository a task will probably affect, and what "done" means for that task.
+
+This document does **not** assign task ownership. Ownership is decided separately by the two project members using this backlog as the shared reference.
+
+This is one backlog, not separate FE/BE backlogs. IELTS Water is expected to eventually span a Web client, a Backend/API, possibly a Python-based AI service, and possibly a Mobile client — but the monorepo-vs-multi-repo question is itself an open task (`PLAT-01`), not a settled fact. The `Likely Repo` column below is a planning hint, not a claim that those repositories currently exist.
+
+## 2. Current Verified Baseline
+
+| Item | Value |
+|---|---|
+| Branch | `main` |
+| HEAD | `0e6e409` |
+| `origin/main` | `0e6e409` (in sync) |
+| Working tree | Clean |
+| Preserved milestone | `feature/initial-product-surface-redesign` (HEAD `55806b0`), merged into `main` via `0e6e409` — Milestone 1, Initial Product Surface Redesign |
+
+Verified immediately before this document was written. No commits exist on `main` beyond `0e6e409`.
+
+## 3. Capability Map
+
+| Group | Capability | One-line description |
+|---|---|---|
+| A | Platform & Shared Architecture | Repo/runtime topology, cross-client contracts, shared UI shell system |
+| B | Account, Authentication & Authorization | Identity lifecycle, sessions, roles, role enforcement |
+| C | Reading | The mature reference skill — Study/Practice/Exam/Review |
+| D | Vocabulary | Cross-skill personal vocabulary learning loop |
+| E | Writing | Second major skill — structured composition, revision, self-review |
+| F | Listening | Deliberately smaller third skill — Audio→Questions→Score→Review |
+| G | Speaking | Booking-based human-teacher session model, no AI examiner |
+| H | Progress & Learning Analytics | Real-data learner progress, later recommendations |
+| I | AI Services | Language-independent AI service boundary, Writing-triggered only |
+| J | Mobile & Cross-device | Responsive web now; contract-level readiness for a future native client |
+| K | Messaging & Notifications | One shared transactional-email + reminder capability |
+| L | Backend & Data Platform | Stack, schema, persistence migration |
+| M | Deployment / DevOps | Staging, production, CI, monitoring |
+| N | Testing, Security & Quality | Regression discipline, auth security, access-control verification |
+| O | Documentation & Project Operations | This backlog, README, roadmap mirror, legal surface |
+| P | Teacher Experience | Teacher-facing surfaces, mostly Later |
+| Q | Admin & Operations | Narrow, IELTS-Water-specific admin, not e-commerce-style |
+| R | Content Authoring & Management | Who authors content, content identity/versioning, future editing UI |
+
+## 4. Priority Definitions
+
+- **P0 — Blocking/Foundation**: genuinely cross-cutting; other work cannot sensibly proceed without it. P0 is fixed at exactly five tasks and is not to be expanded merely because something feels important:
+  `PLAT-01`, `PLAT-02`, `BE-01`, `BE-02`, `ACC-01`.
+- **P1 — Must Have**: required for the product to be credible at its current stage; blocks only work *within its own track*, not the whole roadmap.
+- **P2 — Should Have**: real value, not required for the core story to hold together.
+- **P3 — Later/Experimental**: explicitly deferred; not part of near-term execution regardless of dependency state.
+
+## 5. Status Definitions
+
+- **Done** — complete and verified.
+- **Existing / Needs Audit** — real code already exists (per repo evidence) and this task extends, audits, or generalizes it.
+- **Ready** — no unmet dependency; can be picked up now.
+- **In Progress** — actively being worked on right now.
+- **In Review** — work is complete and awaiting review/approval before it counts as Done (e.g. staged but not yet committed/merged).
+- **Blocked** — depends on another task that is not yet Done.
+- **Later** — deliberately deferred (always true for P3 items, regardless of dependency state).
+
+---
+
+## 6. Complete Master Task List
+
+### A. Platform & Shared Architecture
+
+| ID | Task | Priority | Status | Dependencies | Surface | Likely Repo | Scope & Definition of Done |
+|---|---|---|---|---|---|---|---|
+| PLAT-01 | Repository / Runtime Topology Decision | **P0** | Ready | None | Architecture | Cross-repo | Decide monorepo vs. multi-repo vs. Next.js-API-routes-only before any backend code exists. DoD: written decision, no code required. |
+| PLAT-02 | Cross-Client API Contract & ID Strategy | **P0** | Blocked (PLAT-01) | PLAT-01 | Architecture | Cross-repo | Entity-ID strategy, request/response conventions, versioning approach — referenced by every backend/mobile task after. DoD: a short contract-conventions note. |
+| PLAT-03 | ProductShell Extension for New Skill Shells | P2 | Existing / Needs Audit | None | FE | Current/Web | Extend the existing Standard/Learning/Focused/Assessment/Review shell taxonomy to Vocabulary and Writing. DoD: both routes resolve to a coherent, documented shell variant. |
+
+### B. Account, Authentication & Authorization
+
+| ID | Task | Priority | Status | Dependencies | Surface | Likely Repo | Scope & Definition of Done |
+|---|---|---|---|---|---|---|---|
+| ACC-01 | Identity / Authentication Foundation | **P0** | Blocked (BE-01, BE-02) | BE-01, BE-02 | FE + BE | Web+API | Register, login, logout, session handling. The identity record includes the role field defined in `BE-02` (default `LEARNER`) — no separate role-field task exists; it is folded in here. DoD: a learner can create an account, log in, and log out; the header's reserved account slot becomes real. |
+| ACC-02 | Profile Surface (Minimal) | P1 | Blocked (ACC-01) | ACC-01 | FE + BE | Web+API | Minimal profile view + sign-out wired into `ProductShell` header. |
+| ACC-03 | Local-Data Claim & Migration Flow | P1 | Blocked (ACC-01, BE-04) | ACC-01, BE-04 | FE + BE | Web+API | When a learner with existing local attempts/vocab signs up, offer to attach that local data instead of discarding it. |
+| ACC-04 | Email Verification | P1 | Blocked (ACC-01, MSG-01) | ACC-01, MSG-01 | FE + BE | Web+API | Post-registration verify-email link; verified state is tracked and can gate sensitive actions. |
+| ACC-05 | Forgot / Reset Password | P1 | Blocked (ACC-01, MSG-01) | ACC-01, MSG-01 | FE + BE | Web+API | Request reset → emailed single-use, expiring link → set new password. This is the account-recovery path at this scale; no separate recovery flow exists. DoD: tokens are single-use, expire, and invalidate the old password. |
+| ACC-06 | Change Password (logged-in) | P2 | Blocked (ACC-01) | ACC-01 | FE + BE | Web+API | Authenticated change requiring current-password confirmation. |
+| ACC-07 | Session Lifecycle & Session Revocation | P2 | Blocked (ACC-01) | ACC-01 | BE | API | Baseline token expiry ships with `ACC-01`; this adds an explicit "log out of other sessions" control. |
+| ACC-08 | Account Deactivation / Deletion | P1 | Blocked (ACC-01) | ACC-01 | FE + BE | Web+API | Self-service deactivation; deletion is a modest soft-delete/anonymize flow, not a full data-export pipeline. |
+| ACC-09 | Role-Based Authorization | P1 | Blocked (ACC-01) | ACC-01 | FE + BE | Web+API | The real downstream task covering backend authorization, frontend route protection, resource-ownership checks, and role-aware navigation together. DoD: a LEARNER cannot reach a TEACHER/ADMIN route or call a role-gated endpoint; nav shows only what the current role can use. |
+| ACC-10 | Settings Hub (Consolidated) | P2 | Blocked (ACC-02, ACC-06, ACC-08, NOTIF-01) | ACC-02, ACC-06, ACC-08, NOTIF-01 | FE + BE | Web+API | One settings page: profile, password/security, notification preferences, timezone, account-deletion entry point. Deliberately one surface, not five, to avoid settings bloat. |
+| ACC-11 | Social Login | P3 | Later | ACC-01 | FE + BE | Web+API | A later convenience, not core. |
+
+**Note:** no standalone "add a role enum" task exists — folded into `ACC-01`/`BE-02` per explicit owner direction.
+
+### C. Reading
+
+| ID | Task | Priority | Status | Dependencies | Surface | Likely Repo | Scope & Definition of Done |
+|---|---|---|---|---|---|---|---|
+| RD-01 | Reading Attempts/Drafts → Backend Persistence | P1 | Blocked (ACC-01, BE-03) | ACC-01, BE-03 | FE + BE | Web+API | Migrate `attemptDraftStorage`-backed state to the backend with local-fallback recovery. |
+| RD-02 | Manual Selection to Lexicon — Phase 2 | P1 | Existing / Needs Audit | None | FE | Current/Web | Already-scoped in `apps/web/CLAUDE.md`: editable popover, context sentence, notes, bulk save, exit-prompt card, My Lexicon badge. A working MVP capture already exists (`e637686`); this is the polish phase. |
+| RD-03 | Reading Lesson Authoring Throughput | P2 | Existing / Needs Audit | None | Content + FE | Current/Web | Reduce manual effort to add a 4th/5th lesson by strengthening the existing adapter/validator/readiness pipeline (already proven on 3 lessons). |
+| RD-04 | Reading Mobile Practice/Exam UX | P2 | Ready | None | FE | Current/Web | Address the specific large-passage-before-questions friction already named in Product Architecture V1. One prototyped, tested solution, not a redesign. |
+| RD-05 | Reading Review Diagnostic Depth | P3 | Later | RD-01 | FE + BE | Web+API | Evidence-guess highlight, evidence comparison, mistake-pattern taxonomy. Explicitly deferred. |
+
+### D. Vocabulary
+
+| ID | Task | Priority | Status | Dependencies | Surface | Likely Repo | Scope & Definition of Done |
+|---|---|---|---|---|---|---|---|
+| VOC-01 | Standalone Vocabulary Destination | P1 | Existing / Needs Audit | None (product-sequencing note: recommended after the `VOC-03` audit, and ideally after `RD-02`; not a hard technical blocker) | FE | Current/Web | Promote the existing embedded Lexicon subsystem into its own routed page/nav destination. DoD: "Từ vựng" flips from `comingSoon` to `available` with a real cross-lesson browse view. |
+| VOC-02 | Vocabulary Review Queue V1 | **P1** | Blocked (VOC-01) | VOC-01 | FE + BE | Current/Web (local-first) | A due-based recognition/recall review loop, distinct from the existing quiz. **Kept P1**: saved vocabulary without a real review loop is an incomplete learning feature. |
+| VOC-03 | Vocabulary Data Model Audit for Cross-Skill Reuse | P1 | Ready | None | Architecture | TBD | Confirm Teacher Lexicon/Manual Selection/My Lexicon shapes generalize beyond Reading before `VOC-04` locks a backend schema. May run before or in parallel with `RD-02` — see Section 8. |
+| VOC-04 | Vocabulary → Backend Persistence | P1 | Blocked (ACC-01, BE-03, VOC-03) | ACC-01, BE-03, VOC-03 | FE + BE | Web+API | Cross-device vocabulary sync for a logged-in learner. |
+| VOC-05 | Vocabulary Reminder Preferences | P2 | Blocked (VOC-02, NOTIF-01) | VOC-02, NOTIF-01 | FE + BE | Web+API | Opt-in due-review nudges: frequency, preferred time, snooze. Spaced repetition, richer exercise types, and gamification remain P2/P3, not committed here. |
+
+### E. Writing
+
+*Product philosophy, preserved unchanged: IELTS Water Writing is a structured writing, revision and self-review workspace with transparent assistance — not an automated IELTS examiner. Objective indicators (word count, time spent, paragraph count, repeated phrases) are deterministic; anything else is clearly advisory. Exact Band scoring stays Later/Experimental. Human expert judgement remains important.*
+
+| ID | Task | Priority | Status | Dependencies | Surface | Likely Repo | Scope & Definition of Done |
+|---|---|---|---|---|---|---|---|
+| WRT-01 | Writing MVP Specification | P1 | Ready | None | Product / Docs | TBD | Lock required-vs-stretch scope, prompt taxonomy, rubric-as-framework content approach. Planning/content deliverable, not code. |
+| WRT-02 | Writing Prompt Library | P1 | Blocked (WRT-01) | WRT-01 | Content + FE | Current/Web | ~4–6 Task 2 + ~2–3 Task 1 prompts, authored data-driven like Reading's lessons. |
+| WRT-03 | Writing Workspace Foundation | P1 | Blocked (WRT-01, WRT-02) | WRT-01, WRT-02 | FE | Current/Web | Editor, timer, live word count, prompt display, local-first autosave/draft persistence — same bootstrap pattern Reading itself used. |
+| WRT-04 | Writing Submission, Review & History | P1 | Blocked (WRT-03) | WRT-03 | FE | Current/Web | Submit flow; Review screen showing the saved essay + the 4 IELTS criteria as a descriptive framework (never a fake numeric auto-score); learner self-review notes; submission history. |
+| WRT-05 | Writing Objective Signals V1 | P1 | Blocked (WRT-04) | WRT-04 | FE | Current/Web | Genuinely objective/repeatable only: word count, time spent, paragraph count, repeated words/phrases. |
+| WRT-06 | Writing Heuristic Advisories | P2 | Blocked (WRT-05) | WRT-05 | FE | Current/Web | Prompt coverage, structural completeness — phrased as *"You may want to review…"*, never *"You failed to…"*. |
+| WRT-07 | Writing → Backend Persistence | P1 | Blocked (ACC-01, BE-03, WRT-04) | ACC-01, BE-03, WRT-04 | FE + BE | Web+API | Durable, cross-device submissions/drafts. |
+| WRT-08 | Writing Revision Workflow | P3 | Later | WRT-04 | FE | Current/Web | Compare-with-previous-draft view. Stretch. |
+| WRT-09 | Human Review Readiness Exploration | P3 | Later | WRT-04 | Architecture + Product / Docs | TBD | Planning-level only — explore what a future lightweight teacher-review surface would need. No schema, no UI built now. |
+
+### F. Listening
+
+| ID | Task | Priority | Status | Dependencies | Surface | Likely Repo | Scope & Definition of Done |
+|---|---|---|---|---|---|---|---|
+| LST-01 | Listening MVP Definition | P2 | Ready | None | Product / Docs | TBD | Confirm the simple `Audio → Questions → Answers → Score → Review` scope. Explicitly no AI. Deliberately smaller than Reading. |
+| LST-02 | Audio Player & Playback Rules by Mode | P2 | Blocked (LST-01) | LST-01 | FE | Current/Web | Playback state + Study/Practice/Exam-specific rules (e.g. limited replays in Exam). |
+| LST-03 | Listening Question Rendering + Scoring | P2 | Blocked (LST-01, LST-02) | LST-01, LST-02 | FE + BE | Web+API | Reuse Reading's question-type renderer patterns where the interaction is the same. |
+| LST-04 | Listening Transcript & Post-Submit Review | P3 | Later | LST-03 | FE | Current/Web | Transcript policy + post-submit evidence review. |
+| LST-05 | Listening Real Content Pack & Provenance Review | P2 | Blocked (LST-01, CNT-01) | LST-01, CNT-01 | Content | TBD | Unlike Reading's text, real audio raises an actual licensing question. Decide a compliant sourcing strategy before any Listening lesson ships. Feeds `CNT-01`'s provenance matrix as the Listening row. |
+| LST-06 | Media Asset Storage & Delivery Strategy | P2 | Ready | None | Architecture + DevOps | Cross-repo | Object-storage/CDN-style direction for audio and future media, without picking a vendor yet. Cross-cutting — relevant to any future media asset, not only Listening. |
+| LST-07 | Listening Attempt & History Persistence | P2 | Blocked (LST-03) | LST-03 | FE + BE | Web+API | Listening attempt/submission record and a learner history view, structured to reuse the same shared attempt/history conventions as Reading rather than forcing Reading-specific semantics. Starts local-first, same bootstrap pattern as `RD-01`/`WRT-04`; cross-device durability follows the same `BE-03` persistence pattern once available — not a hard blocker on this task's local-first scope. DoD: a Listening attempt is recorded with reusable structure; a history view lists past attempts. |
+
+### G. Speaking
+
+*Direction preserved: `Teacher availability → booking → external meeting URL → session → teacher rubric feedback → learner history`. No proprietary WebRTC. No AI examiner. Advanced pronunciation/fluency AI stays experimental.*
+
+| ID | Task | Priority | Status | Dependencies | Surface | Likely Repo | Scope & Definition of Done |
+|---|---|---|---|---|---|---|---|
+| SPK-01 | Speaking Product Model Definition | P3 | Later | None | Product / Docs | TBD | Booking-based model only. Not an AI examiner, not an in-house WebRTC platform. |
+| SPK-03 | Booking Core Flow | P3 | Later | SPK-01, TCH-03, ACC-01, BE-03 | FE + BE | Web+API | Timezone-aware booking against `TCH-03` availability; booking status field (booked/completed/cancelled/no-show); external meeting URL attached at booking time. |
+| SPK-04 | Booking Lifecycle — Reschedule & Cancellation | P3 | Later | SPK-03 | FE + BE | Web+API | |
+| SPK-05 | Speaking Rubric & Teacher Feedback Capture | P3 | Later | SPK-03 | FE + BE | Web+API | Teacher-facing capture of IELTS Speaking rubric feedback after a session, visible to the learner. Single coherent end-to-end Speaking feedback deliverable. |
+| SPK-06 | Speaking Session Reminders & Confirmations | P3 | Later | SPK-03, MSG-01 | BE | API | |
+| SPK-07 | Learner Speaking History | P3 | Later | SPK-05 | FE | Current/Web | |
+
+**Note:** `SPK-02` (Teacher Profile & Availability) has been removed — it duplicated `TCH-03`. Speaking availability is now owned solely by `TCH-03` under Teacher Experience. `SPK-03`'s dependency on it has been replaced with a direct dependency on `TCH-03`. `TCH-06` (Speaking Rubric Feedback Entry, formerly under Teacher Experience) has also been removed — it duplicated this table's `SPK-05`, which is now the single coherent Speaking-feedback deliverable. IDs were not renumbered to minimize churn to existing cross-references.
+
+### H. Progress & Learning Analytics
+
+*Sequence preserved: `collect → normalize → aggregate → explain → recommend`. Progress MVP must use real data. Never fabricate analytics.*
+
+| ID | Task | Priority | Status | Dependencies | Surface | Likely Repo | Scope & Definition of Done |
+|---|---|---|---|---|---|---|---|
+| PROG-01 | Learning Event Taxonomy & Instrumentation | P1 | Ready | None | FE + BE | Web+API | Turn the named-but-uncoded event list in `CLAUDE.md`/`AGENTS.md` into real instrumentation. |
+| PROG-02 | Progress MVP (modest) | P2 | Blocked (PROG-01, RD-01, VOC-04, WRT-07) | PROG-01, RD-01, VOC-04, WRT-07 | FE + BE | Web+API | Recent attempts, basic accuracy, vocabulary activity, Writing submission count — deliberately small, built only on real data. |
+| PROG-03 | Weakness Detection & Recommendation Engine | P3 | Later | PROG-02 | BE + AI | API | Explicitly future — no fake analytics. |
+
+### I. AI Services
+
+*Boundary preserved: `Web/TS → Application Backend/API → AI Service → Model/Provider`. The AI service may later use Python, but the contract stays language-independent. Do not build ahead of a concrete Writing use case.*
+
+| ID | Task | Priority | Status | Dependencies | Surface | Likely Repo | Scope & Definition of Done |
+|---|---|---|---|---|---|---|---|
+| AI-01 | AI Service Boundary & Contract Definition | P2 | Later (condition: gated on a concrete Writing AI use case existing — not currently triggered, not a task dependency) | None | Architecture | Cross-repo | Define the boundary conceptually before any implementation, and only once a real need exists. |
+| AI-02 | Model/Provider Abstraction, Timeout/Fallback/Logging | P3 | Later | AI-01 | AI | AI | |
+| AI-03 | Writing AI Feedback Experiment | P3 | Later | AI-01, AI-02 | AI | AI | Experimental only — see Section 9. |
+
+### J. Mobile & Cross-device
+
+*No native mobile implementation task exists in near-term execution. Windows development is not an architectural conflict with future iPhone support — native iOS build/sign/test tooling may later require macOS/Xcode, but that is a future tooling concern, not a present architecture blocker.*
+
+| ID | Task | Priority | Status | Dependencies | Surface | Likely Repo | Scope & Definition of Done |
+|---|---|---|---|---|---|---|---|
+| MOB-01 | Responsive Web Completeness Pass | P2 | Ready | None | FE | Current/Web | Reading/Vocabulary/Writing usable at phone widths — not a native app. Most valuable once those surfaces exist; not gated on any specific task. |
+| MOB-02 | Cross-Device Auth & Contract Compatibility Check | P1 | Blocked (PLAT-02, ACC-01) | PLAT-02, ACC-01 | Architecture | Cross-repo | Review that token/auth and contract decisions don't block a future native client. A review task, not a build task. |
+
+### K. Messaging & Notifications
+
+*One shared capability, not several feature-specific hacks: transactional email (verification, reset), in-app reminders, future Speaking booking messages, future browser/mobile push.*
+
+| ID | Task | Priority | Status | Dependencies | Surface | Likely Repo | Scope & Definition of Done |
+|---|---|---|---|---|---|---|---|
+| MSG-01 | Transactional Email Provider & Templates Foundation | P1 | Blocked (ACC-01) | ACC-01 | BE | API | Pick a provider, wire basic templates (verification, reset). Must land before `DEP-02` (production) at the latest. |
+| MSG-02 | Speaking Booking Transactional Messages | P3 | Later | MSG-01, SPK-03 | BE | API | Confirmation, reschedule, cancellation emails. |
+| NOTIF-01 | Shared Notification Architecture Definition | P2 | Blocked (ACC-01) | ACC-01 | Architecture + FE + BE | Web+API | One shared system (preference model: frequency/time/snooze; in-app first). |
+| NOTIF-02 | Vocabulary Review Due Reminders | P2 | Blocked (NOTIF-01, VOC-02) | NOTIF-01, VOC-02 | FE + BE | Web+API | First real consumer of `NOTIF-01`, in-app only. |
+
+### L. Backend & Data Platform
+
+| ID | Task | Priority | Status | Dependencies | Surface | Likely Repo | Scope & Definition of Done |
+|---|---|---|---|---|---|---|---|
+| BE-01 | Backend Stack & Development Environment Foundation | **P0** | Blocked (PLAT-01) | PLAT-01 | Architecture + BE | API | Choose stack/DB, stand up a dev environment. **Explicitly excludes production hosting** — that decision moves to `DEP-01`, decided closer to when it's actually needed. |
+| BE-02 | Core Data Model V1 | **P0** | Blocked (BE-01, PLAT-02) | BE-01, PLAT-02 | BE | API | Deliberately scoped to: identity + role (LEARNER/TEACHER/ADMIN, default LEARNER), Reading attempts/drafts, Vocabulary, Writing drafts/submissions. Does **not** immediately migrate every Assist-unlock/annotation/UI-preference field. Reserves the minimal content-reference field(s) that `CNT-02` will specify in full. |
+| BE-03 | CRUD/API Endpoints for Core Domains | P1 | Blocked (BE-02) | BE-02 | BE | API | |
+| BE-04 | Local→Backend Migration & Fallback Strategy | P1 | Blocked (BE-03) | BE-03 | FE + BE | Web+API | Safe migration path + recovery behavior, feeds `ACC-03`. |
+| BE-05 | Secondary Domain Persistence | P3 | Later | BE-04 | BE | API | Assist-unlock detail, annotations, misc UI preferences — explicitly not P0/P1. |
+
+### M. Deployment / DevOps
+
+| ID | Task | Priority | Status | Dependencies | Surface | Likely Repo | Scope & Definition of Done |
+|---|---|---|---|---|---|---|---|
+| DEP-01 | Staging Environment | P1 | Blocked (BE-01, BE-02) | BE-01, BE-02 | DevOps | Cross-repo | Environment/secrets setup. **This is where the production hosting choice actually gets decided**, deliberately deferred out of `BE-01`. |
+| DEP-02 | Production Deployment + Smoke/Regression Checks | P1 | Blocked (DEP-01) | DEP-01 | DevOps | Cross-repo | |
+| DEP-03 | Minimal CI (build/typecheck on push) | P2 | Ready | None | DevOps | Cross-repo | Not a full pipeline — a safety net. **Independent of the DEP-01→DEP-02 chain**: does not require staging or production to exist first. |
+| DEP-04 | Backups/Recovery & Basic Monitoring | P2 | Blocked (DEP-02) | DEP-02 | DevOps | Cross-repo | |
+
+### N. Testing, Security & Quality
+
+| ID | Task | Priority | Status | Dependencies | Surface | Likely Repo | Scope & Definition of Done |
+|---|---|---|---|---|---|---|---|
+| QA-01 | Reading Regression Checklist Formalization | P2 | Existing / Needs Audit | None | Product / Docs | Current/Web | Turn the informal per-PR QA-checklist habit already visible in commit history into a repeatable checklist. |
+| QA-02 | Auth/Backend Security Basics | P1 | Blocked (ACC-01, BE-01) | ACC-01, BE-01 | BE | API | Server-side input validation on all endpoints, secrets via environment config never committed, basic rate limiting on auth endpoints. |
+| QA-03 | Cross-Skill Functional/UX Evaluation Pass | P1 | Blocked (WRT-04, VOC-01) | WRT-04, VOC-01 | FE + BE | Web+API | The thesis evaluation-evidence deliverable, covering Reading + Vocabulary + Writing. |
+| QA-04 | Accessibility & Resilience Pass | P2 | Ready | None | FE | Current/Web | Error handling/state recovery, basic a11y. Incremental — most useful once relevant features exist, not gated on any specific task. |
+| QA-05 | Data Ownership & Access-Control Verification Pass | P1 | Blocked (ACC-09, BE-03) | ACC-09, BE-03 | BE | API | Confirm a learner only reaches their own attempts/vocab/essays; a teacher only reaches records legitimately routed to them; admin actions are role-gated. DoD: a documented manual test matrix. |
+
+### O. Documentation & Project Operations
+
+| ID | Task | Priority | Status | Dependencies | Surface | Likely Repo | Scope & Definition of Done |
+|---|---|---|---|---|---|---|---|
+| DOC-01 | Shared Master Backlog Document | P1 | **Done** | None | Product / Docs | Current/Web | This document — owner review approved. |
+| DOC-02 | Root README Refresh | P1 | Ready | None | Product / Docs | Current/Web | Current state, how to run, where things live. |
+| DOC-03 | `docs/roadmap/` Internal Mirror | P1 | Ready | None | Product / Docs | Current/Web | A lightweight internal reference to the approved 14-week plan — not the formal Word/Excel submission. |
+| DOC-04 | Architecture Docs Upkeep | P2 | Existing / Needs Audit | None | Product / Docs | Current/Web | Extend `docs/architecture/` and `docs/product/` as Vocabulary/Writing/Backend land. Continuous — not gated on any specific task. |
+| DOC-05 | Evidence Log for Reporting | P1 | Existing / Needs Audit | None | Product / Docs | Current/Web | Git history already serves this informally; formalize a weekly branch/PR/commit trail for internship reporting. Continuous — not gated on any specific task. |
+| DOC-06 | Minimal Legal/Compliance Surface | P1 | Blocked (ACC-01) | ACC-01 | Product / Docs + FE | Current/Web | Plain-language Terms of Service + Privacy Notice: what data is collected and why. Must exist before `DEP-02` (production, real accounts). |
+
+### P. Teacher Experience
+
+*Near-term architecture is limited to `TCH-01`/`TCH-03`; everything else is explicitly Later. No teacher marketplace.*
+
+| ID | Task | Priority | Status | Dependencies | Surface | Likely Repo | Scope & Definition of Done |
+|---|---|---|---|---|---|---|---|
+| TCH-01 | Teacher Role Activation & Minimal Profile | P2 | Blocked (ACC-09) | ACC-09 | FE + BE | Web+API | Name, bio, skill(s) supported. Near-term architecture — cheap, unblocks the rest of this group. |
+| TCH-02 | Teacher Dashboard Shell | P3 | Later | TCH-01 (plus at least one real feed — e.g. `TCH-04` or `TCH-05` — to justify building this) | FE | Current/Web | |
+| TCH-03 | Teacher Availability & Time Slots | P3 | Later | TCH-01 | FE + BE | Web+API | Covers teacher availability/time-slot management, including for Speaking sessions — the sole owner of this responsibility. Feeds `SPK-03`. |
+| TCH-04 | Writing Teacher Review Queue & Feedback | P3 | Later | WRT-04, WRT-07, WRT-09, ACC-09 | FE + BE | Web+API | The concrete later-implementation counterpart to `WRT-09`'s architecture-only exploration. Not built until real submission volume justifies it. |
+| TCH-05 | Speaking Booking Management (teacher view) | P3 | Later | SPK-03 | FE | Current/Web | |
+| TCH-07 | Teacher Notifications | P3 | Later | MSG-01, TCH-04, TCH-05 | BE | API | |
+
+**Note:** `TCH-06` has been removed — see Speaking (`SPK-05`) for the consolidated Speaking-feedback deliverable. `TCH-06`'s ID is retired, not reused, to avoid confusing historical references.
+
+### Q. Admin & Operations
+
+*Narrow and IELTS-Water-specific: users/teachers/content/roles for this product. No inventory, orders, or payment concepts.*
+
+| ID | Task | Priority | Status | Dependencies | Surface | Likely Repo | Scope & Definition of Done |
+|---|---|---|---|---|---|---|---|
+| ADM-01 | Admin Role Bootstrap & Minimal Console Shell | P2 | Blocked (ACC-09) | ACC-09 | FE + BE | Web+API | A route only ADMIN can reach. No feature beyond the shell yet. |
+| ADM-02 | User & Teacher Management | P2 | Blocked (ADM-01, ACC-08) | ADM-01, ACC-08 | FE + BE | Web+API | View list, change role/status, deactivate/lock an account. |
+| ADM-04 | Basic Operational Dashboard | P3 | Later | BE-03, PROG-01 | FE + BE | Web+API | Operational counts — not analytics dressed up as a dashboard. |
+| ADM-05 | Reports/Issues Intake | P3 | Later | ADM-01 | FE + BE | Web+API | Home for the "report wrong answer/evidence" idea already named future in `AGENTS.md`. |
+| ADM-06 | Audit Trail for Sensitive Admin Actions | P2 | Blocked (ADM-02) | ADM-02 | BE | API | Who changed a role / deactivated an account / edited content, and when. Ships alongside `ADM-02`. |
+
+**Note:** `ADM-03` (Content Management Surface) has been removed — it duplicated `CNT-05`. Content editing/CMS-lite ownership stays entirely under Content Authoring & Management; no genuinely admin-specific responsibility remained once the overlap was resolved, so no replacement task was invented.
+
+### R. Content Authoring & Management
+
+*Distinct from a future CMS. `CNT-04`/`CNT-05` remain explicitly Later.*
+
+| ID | Task | Priority | Status | Dependencies | Surface | Likely Repo | Scope & Definition of Done |
+|---|---|---|---|---|---|---|---|
+| CNT-01 | Content Authoring & Provenance Decision Matrix | P1 | Ready | None | Product / Docs | TBD | Per content type (Reading lessons, Vocabulary packs, Writing prompts, Listening audio/transcripts/questions): what stays developer-authored vs. eventually Teacher/Admin-editable, and confirm provenance/licensing is clean. |
+| CNT-02 | Content Identity & Version Reference Strategy | P1 | Blocked (CNT-01) | CNT-01 | Architecture | Cross-repo | Stable content IDs, revision/version identifier, attempt/submission linkage, behavior when current content changes after attempts already reference it. **Informs, but does not hard-block, `BE-02`** — `BE-02` reserves a minimal reference field; this task supplies the full strategy, ideally in the same wave. |
+| CNT-03 | Content Validation/Readiness Generalization | P2 | Blocked (CNT-01, WRT-02, LST-01) | CNT-01, WRT-02, LST-01 | FE + BE | Web+API | Extend the existing Reading readiness-scoring pattern to Writing prompts and Listening lessons. |
+| CNT-04 | Content Versioning & Publish/Draft Status | P3 | Later | CNT-03 | Content | TBD | Git already serves as versioning today; doesn't earn its keep until `CNT-05` exists. |
+| CNT-05 | Teacher/Admin Content Editing UI | P3 | Later | CNT-01, ACC-09, TCH-01, ADM-01 | FE + BE | Web+API | The actual CMS-lite. Not built until `CNT-01`'s decision says a content type should move off developer-only authoring. Absorbs the content-editing responsibility formerly duplicated in `ADM-03` (removed). |
+
+---
+
+## 7. Dependency Overview
+
+Some dependencies below are hard technical blockers; a few (noted inline) are product-sequencing preferences rather than strict technical requirements — those are called out explicitly rather than silently treated the same as a hard block.
+
+```text
+PLAT-01 → PLAT-02 ─────────────┬──────────────────────────────┐
+   │                            │                              │
+   ▼                            ▼                              ▼
+ BE-01 → BE-02 → BE-03 → BE-04  MOB-02 (compat check)      CNT-02 (informs, doesn't block)
+   │        │        │
+   │        │        └────► ACC-03 (local claim)
+   │        │
+   │        └────► ACC-01 → ACC-02, ACC-08, ACC-09 → TCH-01, ADM-01
+   │                  │
+   │                  ├──► MSG-01 → ACC-04, ACC-05, MSG-02, SPK-06
+   │                  ├──► RD-01, VOC-04, WRT-07 (persistence)
+   │                  ├──► NOTIF-01 → NOTIF-02, VOC-05, ACC-10
+   │                  ├──► QA-02, QA-05
+   │                  └──► DOC-06 (legal, before DEP-02)
+   │
+   └──► DEP-01 → DEP-02 → DEP-04
+
+DEP-03 (Minimal CI) — independent, no dependency, can start anytime
+
+RD-02 (existing MVP) → VOC-01 (existing subsystem, promoted) → VOC-02 → VOC-05
+VOC-03 → VOC-04
+(VOC-03 may run before/in parallel with RD-02 — see Section 8)
+
+WRT-01 → WRT-02 → WRT-03 → WRT-04 → WRT-05 → WRT-06
+                              │
+                              └──► WRT-07 (needs ACC-01, BE-03 too)
+                              └──► WRT-09 (exploration only) → TCH-04 (later, real)
+
+LST-01 → LST-02 → LST-03 → LST-07 (attempt/history persistence; cross-device
+                                    durability follows BE-03, same as Reading/Vocab/Writing)
+
+CNT-01 → CNT-02 (informs BE-02) → CNT-03 → CNT-04 → CNT-05
+       → LST-05 (Listening provenance row)
+
+PROG-01 → PROG-02 (needs RD-01 + VOC-04 + WRT-07 too) → PROG-03
+
+ACC-09 → TCH-01 → TCH-02/03 → SPK-* → TCH-05/07
+ACC-09 → ADM-01 → ADM-02 → ADM-06
+```
+
+**Specific chains, as requested:**
+- **Account → Role → Teacher/Admin**: `ACC-01` (identity, carries the role field from `BE-02`) → `ACC-09` (enforcement) → `TCH-01`/`ADM-01` (the first surfaces that actually check role).
+- **Account → Email verification/reset**: `ACC-01` → `MSG-01` (email capability) → `ACC-04`, `ACC-05`.
+- **Content model → Admin/Teacher authoring**: `CNT-01` (decision + provenance) → `CNT-02` (identity/versioning, informs `BE-02`) → `CNT-05` (editing UI, needs `ACC-09` + `TCH-01`/`ADM-01`).
+- **Speaking → Teacher availability → Booking → Notifications → Feedback**: `TCH-01` → `TCH-03` (Speaking availability, sole owner after consolidation) → `SPK-03` → `SPK-04` (reschedule/cancel) + `SPK-06` (reminders, needs `MSG-01`) → `SPK-05` (feedback, sole owner after consolidation) → `SPK-07`/`TCH-05` (history).
+- **Writing submission → optional human review**: `WRT-04` (local-first submission) → `WRT-09` (near-term exploration, no schema/UI) → `TCH-04` (later, concrete, only once role infra + real volume justify it).
+
+## 8. Current Execution Waves
+
+Waves, not a ten-week sequential schedule. Lanes inside a wave run in parallel — nothing here implies a false sequential dependency, and nothing here is a calendar commitment.
+
+| Wave | Lane A | Lane B |
+|---|---|---|
+| **Wave 1 — Close the current learning loop** | `VOC-03` Vocabulary cross-skill/data-model audit — may run before or in parallel with Lane B | `RD-02` Manual Selection to Lexicon Phase 2 |
+| *then* | `VOC-01` Standalone Vocabulary destination, once the audit and product readiness allow — not strictly gated on Lane B finishing first | |
+| **Wave 2 — Lock platform foundations** | Architecture/Backend lane: `PLAT-01` → `PLAT-02` → `BE-01` | Writing planning lane: `WRT-01` — overlaps Lane A |
+| **Wave 3 — First real backend / Writing builds** | Backend lane: `BE-02` | Writing lane: `WRT-02` → `WRT-03` — overlaps Lane A |
+
+**Immediately following, by dependency reality — not a separate numbered wave:** once Wave 2/3 land, `ACC-01` (identity/auth) becomes buildable, and `RD-01`/`VOC-04`/`WRT-07` (persistence migrations) follow immediately behind it — auth and persistence are not pushed to the end of the roadmap, they are the natural next step the dependency graph produces.
+
+## 9. Future / Experimental
+
+Explicitly isolated — should not distract current implementation:
+
+- Exact automated Writing Band scoring (numeric, official-sounding)
+- Advanced Writing AI feedback beyond `WRT-05`/`WRT-06`
+- AI Speaking examiner / automated pronunciation-fluency scoring
+- A proprietary video-call/WebRTC platform for Speaking
+- Native mobile app (iOS/Android)
+- Actual push-notification delivery, mobile or browser
+- Advanced personalization / recommendation engine (`PROG-03`)
+- A teacher marketplace or full teacher-management system
+- Writing revision-diff / AI-assisted rewrite suggestions (`WRT-08`)
+- Speaking booking build-out beyond the concept definition (`SPK-03`–`SPK-07`)
+- Community/teacher-verification workflows (comments, multi-user report/verify)
+- Full CMS publish/version history (`CNT-04`, `CNT-05`)
+
+## 10. Deferred Product / Architecture Decisions
+
+Deliberately open, revisited only when their relevant milestone requires them:
+
+- Monorepo vs. multi-repo vs. Next.js-API-only (pending `PLAT-01`)
+- Backend framework and database technology (pending `BE-01`)
+- Production hosting/deployment architecture specifics (pending `DEP-01`)
+- AI provider/model choice (pending `AI-01` and a concrete triggering use case)
+- Dedicated mobile technology and timing (explicitly not near-term; see `J. Mobile & Cross-device`)
+- Exact UI language/localization policy (already deferred in Product Architecture V1)
+- Exact design palette and semantic accent colors (already deferred in Product Architecture V1)
+- **Payment / Subscription model** — not created as a task anywhere in this backlog. Speaking may someday involve paid teacher sessions, but the business model is not decided. Mentioned here only, deliberately not modeled as work.
+
+**Standing clarification (not a task):** Windows-based development is not an architectural conflict with future iPhone/iOS support. Native iOS build/sign/test tooling may eventually require macOS/Xcode, but that is a future implementation/tooling concern, not a present architecture blocker — nothing about deciding `PLAT-01`/`PLAT-02` on Windows forecloses a future iOS client.
