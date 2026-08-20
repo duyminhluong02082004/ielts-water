@@ -333,36 +333,38 @@ Current completed state:
   - My Lexicon
 - My Lexicon is visually styled as the saved destination.
 - Lexicon modal uses a compact source bar.
-- Exit-to-Practice save prompt has 4 vertical cards:
+- Exit-to-Practice save prompt has 3 vertical cards:
   - Teacher Pack
   - Looked-up Words
   - Manual Selections
-  - Everything
+  - (A 4th "Everything" card existed earlier but was removed: once Teacher Pack saves the full lexicon and Manual Selections auto-save on creation, "Everything" produced the same result as Teacher Pack in the common case.)
 
 Save-state rules:
 
 - Teacher Pack creates a real UserVocabPack and upserts entries into My Lexicon.
-- Everything creates a real UserVocabPack and upserts entries into My Lexicon.
 - Looked-up Words only upserts SavedLexiconItems into My Lexicon.
-- Manual Selections should only upsert SavedLexiconItems into My Lexicon.
+- Manual Selections only upserts SavedLexiconItems into My Lexicon — this happens immediately when the selection is created (see below), not as a separate later step.
 - Looked-up Words and Manual Selections must not create UserVocabPack records.
-- Looked-up Words and Manual Selections must not suppress future Teacher Pack / Everything prompts.
+- Looked-up Words and Manual Selections must not suppress future Teacher Pack prompts.
+
+Implemented (Phase 2 — Done, verified 2026-08-20):
+
+Manual Selection in Study Mode. Also reused, via the same canonical popover and storage, in post-submit Reading Review (in-place post-submit on the exam route, and the historical per-attempt Review route) — this extends beyond Study Mode alone.
+
+Manual Selection rules (as actually implemented):
+
+- User can select a word, phrase, or short span in the passage.
+- The system cleans broken partial-word selections (snaps to word boundaries).
+- Does not aggressively expand phrase boundaries — never grows onto a whole neighboring word that wasn't part of the original drag.
+- Does not auto-translate selected fragments.
+- Captures selected text (editable), full context sentence, location, and a user note/meaning — the note is **required**, not optional; Save stays disabled until one is typed.
+- Saving adds the item to Manual Selections and upserts it into My Lexicon in the same action — a valid manual selection auto-saves to My Lexicon at creation, it is not a two-step "capture, then save later" flow.
+- User can still save (or re-save, e.g. after using My Lexicon Remove, which clears only the saved state) a manual selection into My Lexicon individually or via bulk "Save N manual selections" — this matters for the un-saved-then-still-present edge case, not the primary flow.
+- Manual selections do not become teacher-style passage hotspots (no `LexiconEntry`, never persisted as shared lesson content) — they render their own distinct "NOTE" marker instead.
 
 Next planned phase:
 
-Manual Selection in Study Mode.
-
-Manual Selection rules:
-
-- User can select a word, phrase, or short span in the passage.
-- The system may clean broken partial-word selections.
-- Do not aggressively expand phrase boundaries.
-- Do not auto-translate selected fragments.
-- Capture selected text, full context sentence, location, and optional user note.
-- Add the item to Manual Selections first.
-- Manual Selections is a source pool, not automatically My Lexicon.
-- User can later save manual selections into My Lexicon.
-- Manual selections should not become new passage hotspots.
+`RD-06` — Post-Submit Vocabulary Capture Toggle & Persistent Annotations (see `docs/backlog/master-backlog.md`). Planning/documentation only as of this checkpoint; do not begin implementation until that task is explicitly picked up.
 
 ## Future Features to Anticipate
 
@@ -476,9 +478,9 @@ When a product-level task is completed satisfactorily, remind the user to update
 
 Do not repeatedly remind about Git or Gantt while exploration is still ongoing.
 
-## Immediate Next Goal
+## Phase 2: Manual Selection in Study Mode — Done (historical record)
 
-Build Phase 2: Manual Selection in Study Mode.
+Status: **Complete**, verified against real implementation on 2026-08-20 (tracked as `RD-02` in `docs/backlog/master-backlog.md`, now Done). Kept here as the historical Definition of Done record — see the two confirmed-intentional deviations noted below before treating any single line as current spec.
 
 Target route:
 
@@ -491,14 +493,18 @@ Definition of done:
 3. The selected text is cleaned only for broken word boundaries.
 4. The popover shows editable selected text.
 5. The popover shows the full context sentence.
-6. The learner can add an optional note / meaning.
-7. Clicking Add stores the item in Manual Selections.
+6. The learner can add an optional note / meaning. *(Deviation: implemented as required, not optional — Save is disabled until a note is typed.)*
+7. Clicking Add stores the item in Manual Selections. *(Deviation: the button is "Save to My Lexicon," and the same click also immediately upserts into My Lexicon — see item 9.)*
 8. Manual Selections tab shows the new entry.
 9. Manual Selection entries can be saved individually into My Lexicon.
 10. Bulk "Save N manual selections" works.
 11. Exit prompt's Manual Selections card activates when unsaved manual selections exist.
 12. Saving Manual Selections does not create UserVocabPack.
-13. Saving Manual Selections does not suppress Teacher Pack / Everything prompts.
+13. Saving Manual Selections does not suppress Teacher Pack / Everything prompts. *(The "Everything" option itself was later removed — see Current Lexicon Checkpoint above.)*
 14. My Lexicon shows saved manual entries with a Manual Selection badge.
 15. My Lexicon Remove only removes the saved state, not the original Manual Selection source.
-16. No Exam / Practice / Review behavior is broken.
+16. No Exam / Practice / Review behavior is broken. *(Confirmed — and the flow was additionally reused, not broken, inside post-submit Reading Review.)*
+
+## Immediate Next Goal
+
+`RD-06` — Post-Submit Vocabulary Capture Toggle & Persistent Annotations (see `docs/backlog/master-backlog.md`). Planning/documentation stage only as of this checkpoint — do not begin implementation until the task is explicitly picked up.
