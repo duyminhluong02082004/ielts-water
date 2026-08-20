@@ -801,9 +801,9 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
           <Link
             href={returnTarget}
             className={styles.reviewToolToggleButton}
-            title="Back"
+            title="Back to Reading"
           >
-            ← Back
+            ← Back to Reading
           </Link>
 
           <Link

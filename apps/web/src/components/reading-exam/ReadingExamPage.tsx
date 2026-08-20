@@ -77,9 +77,6 @@ import {
 } from "./QuestionNavigator";
 import { QuestionPanel } from "./QuestionPanel";
 import { SelectionToolbar } from "./SelectionToolbar";
-import { ReviewVocabularySelection } from "./ReviewVocabularySelection";
-import { PassageLayerControl } from "./PassageLayerControl";
-import { useReviewManualLexiconSelections } from "../../lib/reading-exam/useReviewManualLexiconSelections";
 import type {
   QuestionLanguageHelpBundleRenderState,
   QuestionLanguageHelpContext,
@@ -90,7 +87,6 @@ import type {
   ReadingQuestionType,
   ReadingScopeConfig,
 } from "../../types/reading.types";
-import { ScoreRevealOverlay } from "./ScoreRevealOverlay";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getReadingRouteConfig } from "../../lib/reading-exam/readingRouteConfig";
 import {
@@ -108,8 +104,6 @@ import type {
   LearningAttempt,
 } from "../../types/learning.types";
 
-import { AttemptHistoryPanel } from "./AttemptHistoryPanel";
-import { ReviewSummaryBar } from "./ReviewSummaryBar";
 import { NoteDrawer } from "./NoteDrawer";
 import { StudyAssistDrawer } from "./StudyAssistDrawer";
 import { PracticeAssistRail } from "./PracticeAssistRail";
@@ -122,7 +116,6 @@ import {
   buildReadingAttemptResponses,
   calculateReadingScore,
   getReadingBandEstimate,
-  getReadingReviewSummary,
 } from "../../lib/reading-exam/scoring";
 import { resolveSentenceBreakdownTarget } from "../../lib/reading/sentenceBreakdownIntegrity";
 import { areReadingAnswersEquivalent } from "../../lib/reading/answerScoring";
@@ -522,7 +515,6 @@ const getCurrentRemainingSeconds = useCallback(() => {
 } | null>(null);
 
   const layoutRef = useRef<HTMLElement | null>(null);
-  const [isScoreRevealOpen, setIsScoreRevealOpen] = useState(false);
   const draftLessonId = lesson.testId;
 
 
@@ -629,9 +621,6 @@ useEffect(() => {
   setAnnotations([]);
   setSubmitted(false);
   submissionLockRef.current = false;
-  setIsScoreRevealOpen(false);
-  setIsAttemptHistoryVisible(false);
-  setIsReviewSummaryVisible(false);
   setIsStudyAssistVisible(false);
 
   setAssistUsage(
@@ -657,7 +646,6 @@ useEffect(() => {
   setAnnotationToolbarPosition(null);
   setEditingAnnotationId(null);
   setEditingNoteValue("");
-  setShowSavedAnnotations(true);
 
   attemptStartedAtRef.current = new Date().toISOString();
   setTimerTick(Date.now());
@@ -745,30 +733,16 @@ useEffect(() => {
     window.clearInterval(intervalId);
   };
 }, [submitted]);
+// Still needed by saveSubmittedAttempt below — this route's own inline
+// Review UI (which used to also read the array back via
+// loadSubmittedAttempts/submittedAttempts) is gone; the canonical Review
+// route (attempts/[attemptId]) is the only place that reads this array
+// back for display now.
 const attemptsStorageKey = `ielts-water-reading-attempts-${lesson.testId}`;
-const [submittedAttempts, setSubmittedAttempts] = useState<LearningAttempt[]>([]);
 
-const [isAttemptHistoryVisible, setIsAttemptHistoryVisible] = useState(true);
-const [isReviewSummaryVisible, setIsReviewSummaryVisible] = useState(true);
 const [isStudyAssistVisible, setIsStudyAssistVisible] = useState(false);
 const [reviewTheme, setReviewTheme] = useState<"paper" | "midnight">("paper");
 const [readingFontScale, setReadingFontScale] = useState(1);
-const [showSavedAnnotations, setShowSavedAnnotations] = useState(true);
-
-const hasSavedAnnotations = annotations.length > 0;
-
-// RD-06 UX polish: "My Lexicon" is now a single consolidated passage-layer
-// mode, default OFF — it governs BOTH whether previously saved Manual
-// Lexicon marks render on the passage AND whether a new selection starts
-// the capture flow. (Previously these were split: the toggle only gated
-// capture, while saved marks rendered independently whenever data
-// existed — confusing when the control read "OFF" but bookmarks were
-// still visible.) One hook instance shared by PassagePanel (renders the
-// saved marks, routes clicks back here) and ReviewVocabularySelection
-// (captures new selections) below.
-const [isMyLexiconOn, setIsMyLexiconOn] = useState(false);
-const manualLexicon = useReviewManualLexiconSelections(lesson.testId);
-
 
 const selectedAnnotation =
   annotations.find((annotation) => annotation.id === selectedAnnotationId) ??
@@ -788,39 +762,6 @@ const annotationToolbarStyle: CSSProperties | undefined =
 const pageClassName = `${styles.page} ${
   reviewTheme === "midnight" ? styles.readingExamDark : ""
 } ${styles.readingExamFontScaled}`;
-
-const loadSubmittedAttempts = useCallback(() => {
-    const existingAttemptsRaw = window.localStorage.getItem(attemptsStorageKey);
-
-    if (!existingAttemptsRaw) {
-      setSubmittedAttempts([]);
-      return;
-    }
-
-    try {
-      const existingAttempts = JSON.parse(
-        existingAttemptsRaw,
-      ) as LearningAttempt[];
-
-      setSubmittedAttempts(existingAttempts);
-    } catch {
-      setSubmittedAttempts([]);
-    }
-  }, [attemptsStorageKey]);
-
-  
-
-  
-useEffect(() => {
-  const timeoutId = window.setTimeout(() => {
-    loadSubmittedAttempts();
-  }, 0);
-
-  return () => {
-    window.clearTimeout(timeoutId);
-  };
-}, [loadSubmittedAttempts]);
-
 
 useEffect(() => {
   const parsedDraft = loadReadingAttemptDraft(currentDraftKeyParams);
@@ -915,11 +856,6 @@ const correctAnswers = Object.fromEntries(
     question.id,
     question.correctAnswer,
   ]),
-);
-
-const reviewSummary = getReadingReviewSummary(
-  activeQuestions,
-  answers,
 );
 
 
@@ -1992,7 +1928,6 @@ function handleStartFreshFromDraft() {
   setAnnotationToolbarPosition(null);
   setEditingAnnotationId(null);
   setEditingNoteValue("");
-  setShowSavedAnnotations(true);
 
   attemptStartedAtRef.current = new Date().toISOString();
   hasRestoredDraftScopeRef.current = false;
@@ -2086,42 +2021,15 @@ function getStudyHref(paragraphId?: string) {
     : `/reading/${lesson.testId}/study`;
 }
 
-// Post-submit "Study this lesson" / "Study this paragraph". Unlike Pause &
-// Study, submitted is a plain, ephemeral useState(false) — not derived
-// from the URL or from checking whether a matching submitted attempt
-// already exists — so a remount of THIS SAME /exam URL (confirmed via
-// browser Back, and confirmed to persist across a hard reload too) renders
-// as a brand-new, fully re-answerable attempt: "Submit" re-enabled, inputs
-// enabled, and — since the draft was cleared on submit but the mount-time
-// autosave effect doesn't know that — a fresh empty draft gets recreated
-// the moment the page remounts. Resubmitting from there would create a
-// second LearningAttempt for what the learner experiences as "the same"
-// attempt. AttemptHistoryPanel already hit this exact problem for its own
-// links out of this route (see its openFromLiveAttempt/"a single
-// replace is the only mechanism proven to reliably remove /exam from
-// history" comment, Task 06) — same fix applies here: a single
-// router.replace() when leaving the already-submitted view removes /exam
-// from history outright, so Back skips straight to whatever safely
-// preceded it (this lesson's start page) instead of landing back on a
-// route this component can't safely resume into.
-//
-// isStudyAssistUnlocked also allows opening this same Assist drawer
-// pre-submit during Practice (a separate, pre-existing bypass — see the
-// Task 08 audit's "Pause & Study economy bypass" note, intentionally out
-// of scope here). Reached that way, /exam still represents a genuinely
-// resumable in-progress attempt, so route like Pause & Study instead:
-// save the draft first, then push (no history-removal concern — Back
-// landing on an in-progress, resumable attempt is fine).
-function handleStudyThisLesson() {
-  if (!submitted) {
-    saveCurrentDraftNow();
-    router.push(getStudyHref());
-    return;
-  }
-
-  router.replace(getStudyHref());
-}
-
+// /exam now represents an active, in-progress attempt — submission hands
+// off to the canonical Review route (see handleSubmit's router.replace)
+// instead of toggling this component into a post-submit display mode, so
+// in practice this always takes the !submitted (save-then-push) branch.
+// The submitted branch below is kept as a defensive fallback only, for
+// the narrow in-flight window between setSubmitted(true) and the
+// redirect actually completing — Study from an already-submitted attempt
+// otherwise belongs to the canonical Review route's own
+// handleStudyThisLesson.
 function handleStudyParagraph(paragraphId: string) {
   if (!submitted) {
     saveCurrentDraftNow();
@@ -2223,8 +2131,6 @@ function saveSubmittedAttempt(attempt: LearningAttempt) {
     attemptsStorageKey,
     JSON.stringify(updatedAttempts),
   );
-
-  setSubmittedAttempts(updatedAttempts);
 }
 
 
@@ -2366,9 +2272,6 @@ function handleSubmit(options?: { skipConfirm?: boolean }) {
   setEditingNoteValue("");
 
   setSubmitted(true);
-  setIsScoreRevealOpen(true);
-  setIsAttemptHistoryVisible(true);
-  setIsReviewSummaryVisible(true);
   clearReadingAttemptDraft(currentDraftKeyParams);
 
   // Canonical review architecture: the attempt is fully persisted above
@@ -2469,9 +2372,7 @@ function handleReset() {
   setActiveQuestionId(null);
   clearTeacherEvidence();
   setActiveEvidence(null);
-  setIsScoreRevealOpen(false);
   setAnnotations([]);
-  setShowSavedAnnotations(true);
   setSelectedAnnotationId(null);
   setAnnotationToolbarPosition(null);
   setEditingAnnotationId(null);
@@ -2802,68 +2703,6 @@ setActiveEvidence({
   }
 
 
-//   function handleShowReviewTools() {
-//   setIsReviewSummaryVisible(true);
-
-//   window.setTimeout(() => {
-//     const reviewSummary = document.getElementById("review-summary-bar");
-
-//     if (reviewSummary) {
-//       reviewSummary.scrollIntoView({
-//         behavior: "smooth",
-//         block: "start",
-//       });
-//     }
-//   }, 0);
-// }
-
-function scrollQuestionColumnToElement(elementId: string) {
-  window.setTimeout(() => {
-    const scrollArea = document.getElementById("question-column-scroll");
-    const target = document.getElementById(elementId);
-
-    if (!scrollArea || !target) return;
-
-    const scrollAreaRect = scrollArea.getBoundingClientRect();
-    const targetRect = target.getBoundingClientRect();
-
-    const top = scrollArea.scrollTop + targetRect.top - scrollAreaRect.top - 14;
-
-    scrollArea.scrollTo({
-      top,
-      behavior: "smooth",
-    });
-  }, 0);
-}
-
-function handleShowReviewSummary() {
-  setIsReviewSummaryVisible(true);
-  scrollQuestionColumnToElement("review-summary-bar");
-}
-
-function handleShowAttemptHistory() {
-  setIsAttemptHistoryVisible(true);
-  scrollQuestionColumnToElement("attempt-history-panel");
-}
-
-function handleToggleAttemptHistory() {
-  if (isAttemptHistoryVisible) {
-    setIsAttemptHistoryVisible(false);
-    return;
-  }
-
-  handleShowAttemptHistory();
-}
-
-function handleToggleReviewSummary() {
-  if (isReviewSummaryVisible) {
-    setIsReviewSummaryVisible(false);
-    return;
-  }
-
-  handleShowReviewSummary();
-}
-
 function handleToggleReviewTheme() {
   setReviewTheme((currentTheme) =>
     currentTheme === "midnight" ? "paper" : "midnight",
@@ -3160,108 +2999,6 @@ const layoutStyle = {
             <span>Assist</span>
           </button>
         ) : null}
-
-          
-
-          {submitted && (
-            <>
-              <button
-                type="button"
-                className={`${styles.reviewToolToggleButton} ${styles.iconToolButton}`}
-                onClick={handleStudyThisLesson}
-                title="Open this lesson in Study Mode"
-                aria-label="Study this lesson"
-              >
-                📘
-                <span>Study this lesson</span>
-              </button>
-
-              <button
-                type="button"
-                className={`${styles.reviewToolToggleButton} ${styles.iconToolButton}`}
-                onClick={handleToggleAttemptHistory}
-                title={
-                  isAttemptHistoryVisible
-                    ? "Hide attempt history"
-                    : "Show attempt history"
-                }
-                aria-label={
-                  isAttemptHistoryVisible
-                    ? "Hide attempt history"
-                    : "Show attempt history"
-                }
-              >
-                🕘
-                <span>{isAttemptHistoryVisible ? "History" : "History"}</span>
-              </button>
-
-              <button
-                type="button"
-                className={`${styles.reviewToolToggleButton} ${styles.iconToolButton}`}
-                onClick={handleToggleReviewSummary}
-                title={
-                  isReviewSummaryVisible
-                    ? "Hide review summary"
-                    : "Show review summary"
-                }
-                aria-label={
-                  isReviewSummaryVisible
-                    ? "Hide review summary"
-                    : "Show review summary"
-                }
-              >
-                📊
-                <span>{isReviewSummaryVisible ? "Summary" : "Summary"}</span>
-              </button>
-
-              {/* Marks and My Lexicon are both learner-controlled passage
-                  layers (Highlight/Note visibility vs. Manual Lexicon
-                  visibility+capture) — placed adjacently as one consistent
-                  switch pair rather than differently-shaped buttons. */}
-              <PassageLayerControl
-                icon="🖍️"
-                label="Marks"
-                // Never show ON when there's nothing to show — an empty
-                // attempt must not fake an active state just because the
-                // internal preference defaults true.
-                isOn={hasSavedAnnotations && showSavedAnnotations}
-                onToggle={() =>
-                  setShowSavedAnnotations((currentValue) => !currentValue)
-                }
-                disabled={!hasSavedAnnotations}
-                switchAriaLabel={
-                  hasSavedAnnotations
-                    ? showSavedAnnotations
-                      ? "Hide passage highlights and notes"
-                      : "Show passage highlights and notes"
-                    : "This attempt has no highlights or notes yet"
-                }
-                switchTitle={
-                  hasSavedAnnotations
-                    ? showSavedAnnotations
-                      ? "Hide passage highlights and notes"
-                      : "Show passage highlights and notes"
-                    : "This attempt has no highlights or notes yet."
-                }
-              />
-
-              <PassageLayerControl
-                icon="🔖"
-                label="My Lexicon"
-                isOn={isMyLexiconOn}
-                onToggle={() => setIsMyLexiconOn((value) => !value)}
-                switchAriaLabel={
-                  isMyLexiconOn ? "Turn off My Lexicon" : "Turn on My Lexicon"
-                }
-                switchTitle={
-                  isMyLexiconOn
-                    ? "Hide saved vocabulary and turn off selection capture"
-                    : "Show saved vocabulary and enable selection capture"
-                }
-                infoText="When enabled, your saved vocabulary appears in the passage and selecting a new word or phrase lets you quickly copy and save it to My Lexicon. Turn it off for normal reading/selection."
-              />
-            </>
-          )}
         </div>
       </div>
 
@@ -3276,7 +3013,7 @@ const layoutStyle = {
   activeEvidence={activeEvidence}
   readOnly={submitted}
   savedAnnotations={annotations}
-  showSavedAnnotations={submitted ? showSavedAnnotations : true}
+  showSavedAnnotations
   selectedAnnotationId={selectedAnnotationId}
   onSelectAnnotation={submitted ? undefined : handleSelectAnnotation}
   onClearSelectedAnnotation={clearSelectedAnnotation}
@@ -3292,36 +3029,16 @@ const layoutStyle = {
   onSelectTeacherLexiconHint={handleSelectTeacherLexiconHint}
   onConfirmTeacherLexiconHint={handleConfirmTeacherLexiconHint}
   onCancelPendingHint={handleCancelPendingHint}
-  // RD-06 correction pass — attempt integrity (merge blocker fix): Manual
-  // Lexicon selections come from a lesson-wide localStorage pool
-  // (previous attempts, Study Mode) and must never surface while a
-  // learner is actively answering — a Manual Lexicon note is the
-  // learner's own vocabulary meaning, not a Teacher hint, and must not be
-  // conflated with "Show hint locations" (isAssistModeActive) either.
-  // Gating the prop itself to empty pre-submit is the correct boundary:
-  // PassagePanel/computeManualLexiconDecorations already do nothing with
-  // an empty array, so this fully starves the decoration/click pipeline
-  // rather than hiding already-rendered content with CSS.
-  //
-  // RD-06 UX polish: also requires My Lexicon to be ON — the consolidated
-  // control means "OFF" now hides previously-saved marks too, not just
-  // new-capture. Evidence's range-ownership priority is untouched either
-  // way: when this is empty, Manual Lexicon simply doesn't participate in
-  // computeAnnotationDecorations' split at all.
-  manualLexiconSelections={
-    submitted && isMyLexiconOn ? manualLexicon.selections : []
-  }
-  onSelectManualLexiconSelection={
-    submitted && isMyLexiconOn
-      ? ({ selectionId, rect }) => {
-          const selection = manualLexicon.selections.find(
-            (item) => item.id === selectionId,
-          );
-
-          if (selection) manualLexicon.openSelectionPopover(selection, rect);
-        }
-      : undefined
-  }
+  // Manual Lexicon vocabulary capture/display now lives solely on the
+  // canonical attempts/[attemptId] Review route — this route only ever
+  // shows an active, in-progress attempt, and a Manual Lexicon note is a
+  // post-submit Review feature, not something that surfaces while a
+  // learner is actively answering. PassagePanel/
+  // computeManualLexiconDecorations already no-op on an empty array, so
+  // this fully starves the decoration/click pipeline rather than hiding
+  // already-rendered content with CSS.
+  manualLexiconSelections={[]}
+  onSelectManualLexiconSelection={undefined}
 />
 
         <button
@@ -3335,24 +3052,6 @@ const layoutStyle = {
 
 
         <div id="question-column-scroll" className={styles.questionColumn}>
-  {submitted && isAttemptHistoryVisible && (
-    <AttemptHistoryPanel
-      attempts={submittedAttempts}
-      latestAttemptId={submittedAttempts[0]?.id}
-      onClose={() => setIsAttemptHistoryVisible(false)}
-      openFromLiveAttempt
-    />
-  )}
-
-  {submitted && isReviewSummaryVisible && (
-    <ReviewSummaryBar
-      questions={activeQuestions}
-      answers={answers}
-      onJumpToQuestion={handleJumpToQuestionFromSummary}
-      onClose={() => setIsReviewSummaryVisible(false)}
-    />
-  )}
-
   <QuestionPanel
     questions={activePassageQuestions}
     questionGroups={activePassageQuestionGroups}
@@ -3405,17 +3104,6 @@ const layoutStyle = {
     );
   }}
 />
-
-{submitted && (
-  <ReviewVocabularySelection
-    lessonId={lesson.testId}
-    rootId="exam-reading-root"
-    paragraphs={activePassageParagraphs}
-    isCaptureModeOn={isMyLexiconOn}
-    manualLexicon={manualLexicon}
-  />
-)}
-
 
 {!submitted && selectedAnnotation && annotationToolbarPosition && (
   <div
@@ -3508,12 +3196,6 @@ const layoutStyle = {
   onClose={handleCloseEditNote}
 />
 
-      <ScoreRevealOverlay
-        isOpen={isScoreRevealOpen}
-        correct={reviewSummary.correct}
-        total={reviewSummary.total}
-        onClose={() => setIsScoreRevealOpen(false)}
-      />
     </main>
   );
 }
