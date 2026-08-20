@@ -2,13 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { splitParagraphSentences } from "../../lib/reading/sentenceBreakdownIntegrity";
-import { addManualLexiconSelection } from "../../storage/reading-study/manualLexiconStorage";
-import { upsertSavedLexiconItem } from "../../storage/reading-study/vocabPackStorage";
-import type { ManualLexiconSelection } from "../../types/readingStudy.types";
+import { computePopoverPlacement } from "../../lib/reading-exam/popoverPlacement";
+import type { UseReviewManualLexiconSelectionsResult } from "../../lib/reading-exam/useReviewManualLexiconSelections";
 import {
   PassageSelectionPopover,
   type PendingManualSelection,
 } from "../reading-study/PassageSelectionPopover";
+import { SavedManualNotePopover } from "../reading-study/SavedManualNotePopover";
 
 // Post-submit vocabulary capture, deliberately separate from
 // SelectionToolbar (evidence highlight/note annotations). Evidence
@@ -27,6 +27,14 @@ import {
 // storage (upsertSavedLexiconItem only — never a UserVocabPack), the same
 // storage Study Mode's Manual Selection already uses, so My Lexicon stays
 // a single, unified destination.
+//
+// RD-06: capture now only fires while `isCaptureModeOn` is true (a
+// learner-facing toggle owned by the page, default OFF) — text selection no
+// longer always means vocabulary-save intent. The `selections` list, the
+// existing-selection popover, and every mutation now come from
+// useReviewManualLexiconSelections, shared with the sibling PassagePanel via
+// the parent page so the two can agree on what's saved and what's currently
+// open without either being the other's parent.
 
 type ReviewParagraph = {
   id: string;
@@ -38,6 +46,8 @@ type ReviewVocabularySelectionProps = {
   lessonId: string;
   rootId: string;
   paragraphs: ReviewParagraph[];
+  isCaptureModeOn: boolean;
+  manualLexicon: UseReviewManualLexiconSelectionsResult;
 };
 
 const WORD_CHAR_PATTERN = /[\p{L}\p{N}'’-]/u;
@@ -205,60 +215,66 @@ function findContextSentence({
   };
 }
 
-const POPOVER_HEIGHT_ESTIMATE = 300;
-const POPOVER_WIDTH_ESTIMATE = 300;
-const POPOVER_VIEWPORT_MARGIN = 16;
-const NARROW_VIEWPORT_WIDTH = 640;
-
-function computePopoverPlacement(anchorRect: DOMRect) {
-  const viewportWidth = window.innerWidth;
-  const viewportHeight = window.innerHeight;
-
-  if (viewportWidth <= NARROW_VIEWPORT_WIDTH) {
-    return { top: 0, left: 0, isDocked: true };
-  }
-
-  const spaceBelow = viewportHeight - anchorRect.bottom;
-  const spaceAbove = anchorRect.top;
-  const fitsBelow =
-    spaceBelow >= POPOVER_HEIGHT_ESTIMATE + POPOVER_VIEWPORT_MARGIN;
-  const placeAbove = !fitsBelow && spaceAbove > spaceBelow;
-
-  const rawTop = placeAbove
-    ? anchorRect.top - POPOVER_HEIGHT_ESTIMATE - 8
-    : anchorRect.bottom + 8;
-
-  const maxTop = Math.max(
-    POPOVER_VIEWPORT_MARGIN,
-    viewportHeight - POPOVER_HEIGHT_ESTIMATE - POPOVER_VIEWPORT_MARGIN,
-  );
-
-  const top = Math.min(Math.max(rawTop, POPOVER_VIEWPORT_MARGIN), maxTop);
-  const left = Math.min(
-    Math.max(anchorRect.left, POPOVER_VIEWPORT_MARGIN),
-    viewportWidth - POPOVER_WIDTH_ESTIMATE - POPOVER_VIEWPORT_MARGIN,
-  );
-
-  return { top, left, isDocked: false };
-}
+const COPIED_FEEDBACK_DURATION_MS = 1200;
+const SAVED_FEEDBACK_DURATION_MS = 2600;
 
 export function ReviewVocabularySelection({
   lessonId,
   rootId,
   paragraphs,
+  isCaptureModeOn,
+  manualLexicon,
 }: ReviewVocabularySelectionProps) {
   const [pending, setPending] = useState<PendingManualSelection | null>(null);
   const [savedFeedback, setSavedFeedback] = useState<string | null>(null);
+  const [copiedFeedbackPosition, setCopiedFeedbackPosition] = useState<{
+    top: number;
+    left: number;
+  } | null>(null);
+
+  const {
+    findExactMatch,
+    viewingSelection,
+    viewingPlacement,
+    openSelectionPopover,
+    closeSelectionPopover,
+    addSelection,
+    updateSelectionNote,
+    deleteSelection,
+  } = manualLexicon;
+
+  // Selecting normally (capture mode OFF, or a click rather than a drag)
+  // must never leave a stale popover open — most relevantly right when the
+  // learner flips the toggle off mid-flow.
+  useEffect(() => {
+    if (!isCaptureModeOn) setPending(null);
+  }, [isCaptureModeOn]);
 
   useEffect(() => {
     if (!savedFeedback) return;
 
-    const timeoutId = window.setTimeout(() => setSavedFeedback(null), 2600);
+    const timeoutId = window.setTimeout(
+      () => setSavedFeedback(null),
+      SAVED_FEEDBACK_DURATION_MS,
+    );
 
     return () => window.clearTimeout(timeoutId);
   }, [savedFeedback]);
 
   useEffect(() => {
+    if (!copiedFeedbackPosition) return;
+
+    const timeoutId = window.setTimeout(
+      () => setCopiedFeedbackPosition(null),
+      COPIED_FEEDBACK_DURATION_MS,
+    );
+
+    return () => window.clearTimeout(timeoutId);
+  }, [copiedFeedbackPosition]);
+
+  useEffect(() => {
+    if (!isCaptureModeOn) return;
+
     function handleMouseUp(event: MouseEvent) {
       window.setTimeout(() => {
         const target = event.target as HTMLElement | null;
@@ -341,6 +357,45 @@ export function ReviewVocabularySelection({
 
         if (!cleaned || !cleaned.text.trim()) return;
 
+        const rect = expandedRange.getBoundingClientRect();
+
+        // RD-06 quick-copy: fire-and-forget, never blocks the popover from
+        // opening below. Only ever attempted while capture mode is ON and
+        // only for a valid selection — never on a plain OFF-mode selection.
+        if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+          navigator.clipboard
+            .writeText(cleaned.text)
+            .then(() => {
+              setCopiedFeedbackPosition({ top: rect.top, left: rect.left });
+            })
+            .catch(() => {
+              // Clipboard permission/context can fail silently (e.g. an
+              // insecure context, or a browser that gates it further) —
+              // the save flow below must still work.
+            });
+        }
+
+        // RD-06 duplicate handling: an exact-range match on an already
+        // saved occurrence surfaces the existing entry instead of starting
+        // a new capture — occurrence-aware (paragraphId + offsets), not
+        // string equality, so the same phrase at a different occurrence is
+        // never treated as a duplicate.
+        const existingMatch = findExactMatch(
+          paragraphId,
+          cleaned.start,
+          cleaned.end,
+        );
+
+        if (existingMatch) {
+          openSelectionPopover(existingMatch, {
+            top: rect.top,
+            bottom: rect.bottom,
+            left: rect.left,
+          });
+          window.getSelection()?.removeAllRanges();
+          return;
+        }
+
         const { contextSentence, sentenceId } = findContextSentence({
           paragraphId,
           paragraphText: paragraph.text,
@@ -348,7 +403,6 @@ export function ReviewVocabularySelection({
           end: cleaned.end,
         });
 
-        const rect = expandedRange.getBoundingClientRect();
         const placement = computePopoverPlacement(rect);
 
         setPending({
@@ -370,7 +424,7 @@ export function ReviewVocabularySelection({
     document.addEventListener("mouseup", handleMouseUp);
 
     return () => document.removeEventListener("mouseup", handleMouseUp);
-  }, [rootId, paragraphs]);
+  }, [rootId, paragraphs, isCaptureModeOn, findExactMatch, openSelectionPopover]);
 
   function handleAdd({
     selectedText,
@@ -385,8 +439,7 @@ export function ReviewVocabularySelection({
   }) {
     if (!pending || !note.trim()) return;
 
-    const selection: ManualLexiconSelection = addManualLexiconSelection({
-      lessonId,
+    addSelection({
       passageNumber: pending.passageNumber,
       paragraphId: pending.paragraphId,
       sentenceId: pending.sentenceId,
@@ -396,8 +449,6 @@ export function ReviewVocabularySelection({
       startOffset,
       endOffset,
     });
-
-    upsertSavedLexiconItem({ entryId: selection.id, lessonId });
 
     setPending(null);
     setSavedFeedback(`Saved “${selectedText}” to My Lexicon`);
@@ -418,6 +469,44 @@ export function ReviewVocabularySelection({
           onAdd={handleAdd}
           onCancel={handleCancel}
         />
+      ) : null}
+
+      {viewingSelection && viewingPlacement ? (
+        <SavedManualNotePopover
+          pending={{
+            selection: viewingSelection,
+            top: viewingPlacement.top,
+            left: viewingPlacement.left,
+            isDocked: viewingPlacement.isDocked,
+          }}
+          onUpdateNote={(selection, note) =>
+            updateSelectionNote(selection, note)
+          }
+          onDelete={(selection) => deleteSelection(selection)}
+          onClose={closeSelectionPopover}
+        />
+      ) : null}
+
+      {copiedFeedbackPosition ? (
+        <div
+          role="status"
+          style={{
+            position: "fixed",
+            top: Math.max(copiedFeedbackPosition.top - 30, 8),
+            left: copiedFeedbackPosition.left,
+            zIndex: 130,
+            padding: "4px 10px",
+            borderRadius: 999,
+            background: "#0d9488",
+            color: "#ffffff",
+            fontSize: 11,
+            fontWeight: 800,
+            boxShadow: "0 10px 24px rgba(13,148,136,0.3)",
+            pointerEvents: "none",
+          }}
+        >
+          Copied ✓
+        </div>
       ) : null}
 
       {savedFeedback ? (

@@ -34,6 +34,8 @@ import { resolveAttemptReviewReturnTarget } from "../../../../../lib/reading-exa
 import { resolveReadingStudyScope } from "../../../../../lib/reading-study/readingStudyResolver";
 import { StudyAssistDrawer } from "../../../../../components/reading-exam/StudyAssistDrawer";
 import { ReviewVocabularySelection } from "../../../../../components/reading-exam/ReviewVocabularySelection";
+import { PassageLayerControl } from "../../../../../components/reading-exam/PassageLayerControl";
+import { useReviewManualLexiconSelections } from "../../../../../lib/reading-exam/useReviewManualLexiconSelections";
 import { getQuestionLanguageHelpHintId } from "../../../../../lib/reading/questionLanguageHelp";
 import type {
   QuestionLanguageHelpContext,
@@ -188,6 +190,13 @@ export default function AttemptReviewPage() {
   const [readingFontScale, setReadingFontScale] = useState(1);
   const [showSavedHighlights, setShowSavedHighlights] = useState(true);
   const [isStudyAssistVisible, setIsStudyAssistVisible] = useState(false);
+  // RD-06 UX polish: "My Lexicon" is a single consolidated passage-layer
+  // mode, default OFF — governs BOTH whether saved Manual Lexicon marks
+  // render on the passage AND whether a new selection starts the capture
+  // flow. One hook instance shared by PassagePanel (renders the saved
+  // marks) and ReviewVocabularySelection (captures new selections) below.
+  const [isMyLexiconOn, setIsMyLexiconOn] = useState(false);
+  const manualLexicon = useReviewManualLexiconSelections(testId);
 
 
   const attemptScopeConfig = attempt?.scopeConfig ?? null;
@@ -881,37 +890,50 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
             </span>
           </button>
 
-          {hasAnnotations ? (
-            <button
-              type="button"
-              className={styles.reviewToolToggleButton}
-              onClick={() => setShowSavedHighlights((current) => !current)}
-              title={
-                showSavedHighlights
+          {/* Marks and My Lexicon are both learner-controlled passage
+              layers (Highlight/Note visibility vs. Manual Lexicon
+              visibility+capture) — placed adjacently as one consistent
+              switch pair rather than differently-shaped buttons. */}
+          <PassageLayerControl
+            icon="🖍️"
+            label="Marks"
+            // Never show ON when there's nothing to show — an empty
+            // attempt must not fake an active state just because the
+            // internal preference defaults true.
+            isOn={hasAnnotations && showSavedHighlights}
+            onToggle={() => setShowSavedHighlights((current) => !current)}
+            disabled={!hasAnnotations}
+            switchAriaLabel={
+              hasAnnotations
+                ? showSavedHighlights
                   ? "Hide passage highlights and notes"
                   : "Show passage highlights and notes"
-              }
-              aria-label={
-                showSavedHighlights
+                : "This attempt has no highlights or notes yet"
+            }
+            switchTitle={
+              hasAnnotations
+                ? showSavedHighlights
                   ? "Hide passage highlights and notes"
                   : "Show passage highlights and notes"
-              }
-            >
-              <span aria-hidden>🖍️</span>
-              <span className={styles.reviewToolButtonText}>
-                {showSavedHighlights ? "Hide marks" : "Marks"}
-              </span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              className={styles.reviewToolToggleButtonDisabled}
-              disabled
-              title="No saved highlights or notes"
-            >
-              🖍️ No marks
-            </button>
-          )}
+                : "This attempt has no highlights or notes yet."
+            }
+          />
+
+          <PassageLayerControl
+            icon="🔖"
+            label="My Lexicon"
+            isOn={isMyLexiconOn}
+            onToggle={() => setIsMyLexiconOn((value) => !value)}
+            switchAriaLabel={
+              isMyLexiconOn ? "Turn off My Lexicon" : "Turn on My Lexicon"
+            }
+            switchTitle={
+              isMyLexiconOn
+                ? "Hide saved vocabulary and turn off selection capture"
+                : "Show saved vocabulary and enable selection capture"
+            }
+            infoText="When enabled, your saved vocabulary appears in the passage and selecting a new word or phrase lets you quickly copy and save it to My Lexicon. Turn it off for normal reading/selection."
+          />
 
           
 
@@ -985,6 +1007,26 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
             readOnly
             savedAnnotations={attempt.annotations}
             showSavedAnnotations={showSavedHighlights}
+            // RD-06 UX polish: gated on the consolidated My Lexicon
+            // toggle — this route is always post-submit already, but the
+            // toggle now also governs whether previously saved marks
+            // render, not just new-selection capture.
+            manualLexiconSelections={
+              isMyLexiconOn ? manualLexicon.selections : []
+            }
+            onSelectManualLexiconSelection={
+              isMyLexiconOn
+                ? ({ selectionId, rect }) => {
+                    const selection = manualLexicon.selections.find(
+                      (item) => item.id === selectionId,
+                    );
+
+                    if (selection) {
+                      manualLexicon.openSelectionPopover(selection, rect);
+                    }
+                  }
+                : undefined
+            }
           />
         </div>
 
@@ -1147,6 +1189,8 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
         lessonId={testId}
         rootId="attempt-review-exam-shell"
         paragraphs={activeReviewParagraphs}
+        isCaptureModeOn={isMyLexiconOn}
+        manualLexicon={manualLexicon}
       />
     </main>
   );

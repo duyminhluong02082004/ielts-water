@@ -77,6 +77,8 @@ import {
 import { QuestionPanel } from "./QuestionPanel";
 import { SelectionToolbar } from "./SelectionToolbar";
 import { ReviewVocabularySelection } from "./ReviewVocabularySelection";
+import { PassageLayerControl } from "./PassageLayerControl";
+import { useReviewManualLexiconSelections } from "../../lib/reading-exam/useReviewManualLexiconSelections";
 import type {
   QuestionLanguageHelpBundleRenderState,
   QuestionLanguageHelpContext,
@@ -753,6 +755,18 @@ const [readingFontScale, setReadingFontScale] = useState(1);
 const [showSavedAnnotations, setShowSavedAnnotations] = useState(true);
 
 const hasSavedAnnotations = annotations.length > 0;
+
+// RD-06 UX polish: "My Lexicon" is now a single consolidated passage-layer
+// mode, default OFF — it governs BOTH whether previously saved Manual
+// Lexicon marks render on the passage AND whether a new selection starts
+// the capture flow. (Previously these were split: the toggle only gated
+// capture, while saved marks rendered independently whenever data
+// existed — confusing when the control read "OFF" but bookmarks were
+// still visible.) One hook instance shared by PassagePanel (renders the
+// saved marks, routes clicks back here) and ReviewVocabularySelection
+// (captures new selections) below.
+const [isMyLexiconOn, setIsMyLexiconOn] = useState(false);
+const manualLexicon = useReviewManualLexiconSelections(lesson.testId);
 
 
 const selectedAnnotation =
@@ -3143,31 +3157,52 @@ const layoutStyle = {
                 <span>{isReviewSummaryVisible ? "Summary" : "Summary"}</span>
               </button>
 
-              <button
-                type="button"
-                className={`${styles.reviewToolToggleButton} ${styles.iconToolButton}`}
-                onClick={() =>
+              {/* Marks and My Lexicon are both learner-controlled passage
+                  layers (Highlight/Note visibility vs. Manual Lexicon
+                  visibility+capture) — placed adjacently as one consistent
+                  switch pair rather than differently-shaped buttons. */}
+              <PassageLayerControl
+                icon="🖍️"
+                label="Marks"
+                // Never show ON when there's nothing to show — an empty
+                // attempt must not fake an active state just because the
+                // internal preference defaults true.
+                isOn={hasSavedAnnotations && showSavedAnnotations}
+                onToggle={() =>
                   setShowSavedAnnotations((currentValue) => !currentValue)
                 }
                 disabled={!hasSavedAnnotations}
-                title={
+                switchAriaLabel={
                   hasSavedAnnotations
                     ? showSavedAnnotations
                       ? "Hide passage highlights and notes"
                       : "Show passage highlights and notes"
-                    : "No saved highlights or notes"
+                    : "This attempt has no highlights or notes yet"
                 }
-                aria-label={
+                switchTitle={
                   hasSavedAnnotations
                     ? showSavedAnnotations
                       ? "Hide passage highlights and notes"
                       : "Show passage highlights and notes"
-                    : "No saved highlights or notes"
+                    : "This attempt has no highlights or notes yet."
                 }
-              >
-                🖍️
-                <span>{showSavedAnnotations ? "Marks" : "Show"}</span>
-              </button>
+              />
+
+              <PassageLayerControl
+                icon="🔖"
+                label="My Lexicon"
+                isOn={isMyLexiconOn}
+                onToggle={() => setIsMyLexiconOn((value) => !value)}
+                switchAriaLabel={
+                  isMyLexiconOn ? "Turn off My Lexicon" : "Turn on My Lexicon"
+                }
+                switchTitle={
+                  isMyLexiconOn
+                    ? "Hide saved vocabulary and turn off selection capture"
+                    : "Show saved vocabulary and enable selection capture"
+                }
+                infoText="When enabled, your saved vocabulary appears in the passage and selecting a new word or phrase lets you quickly copy and save it to My Lexicon. Turn it off for normal reading/selection."
+              />
             </>
           )}
         </div>
@@ -3200,6 +3235,36 @@ const layoutStyle = {
   onSelectTeacherLexiconHint={handleSelectTeacherLexiconHint}
   onConfirmTeacherLexiconHint={handleConfirmTeacherLexiconHint}
   onCancelPendingHint={handleCancelPendingHint}
+  // RD-06 correction pass — attempt integrity (merge blocker fix): Manual
+  // Lexicon selections come from a lesson-wide localStorage pool
+  // (previous attempts, Study Mode) and must never surface while a
+  // learner is actively answering — a Manual Lexicon note is the
+  // learner's own vocabulary meaning, not a Teacher hint, and must not be
+  // conflated with "Show hint locations" (isAssistModeActive) either.
+  // Gating the prop itself to empty pre-submit is the correct boundary:
+  // PassagePanel/computeManualLexiconDecorations already do nothing with
+  // an empty array, so this fully starves the decoration/click pipeline
+  // rather than hiding already-rendered content with CSS.
+  //
+  // RD-06 UX polish: also requires My Lexicon to be ON — the consolidated
+  // control means "OFF" now hides previously-saved marks too, not just
+  // new-capture. Evidence's range-ownership priority is untouched either
+  // way: when this is empty, Manual Lexicon simply doesn't participate in
+  // computeAnnotationDecorations' split at all.
+  manualLexiconSelections={
+    submitted && isMyLexiconOn ? manualLexicon.selections : []
+  }
+  onSelectManualLexiconSelection={
+    submitted && isMyLexiconOn
+      ? ({ selectionId, rect }) => {
+          const selection = manualLexicon.selections.find(
+            (item) => item.id === selectionId,
+          );
+
+          if (selection) manualLexicon.openSelectionPopover(selection, rect);
+        }
+      : undefined
+  }
 />
 
         <button
@@ -3289,6 +3354,8 @@ const layoutStyle = {
     lessonId={lesson.testId}
     rootId="exam-reading-root"
     paragraphs={activePassageParagraphs}
+    isCaptureModeOn={isMyLexiconOn}
+    manualLexicon={manualLexicon}
   />
 )}
 
