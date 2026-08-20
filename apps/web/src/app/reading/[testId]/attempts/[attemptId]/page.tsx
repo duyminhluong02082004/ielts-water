@@ -18,6 +18,7 @@ import {
 } from "../../../../../components/reading-exam/QuestionNavigator";
 import { ReviewSummaryBar } from "../../../../../components/reading-exam/ReviewSummaryBar";
 import { AttemptHistoryPanel } from "../../../../../components/reading-exam/AttemptHistoryPanel";
+import { ScoreRevealOverlay } from "../../../../../components/reading-exam/ScoreRevealOverlay";
 import {
   getFullReadingScope,
   resolveReadingScopeFromConfig,
@@ -30,7 +31,10 @@ import {
   isFullReadingBandEligible,
 } from "../../../../../lib/reading-exam/scoring";
 import { buildHistoricalAnswerResultsByQuestionId } from "../../../../../lib/reading/answerHistoricalResolution";
-import { resolveAttemptReviewReturnTarget } from "../../../../../lib/reading-exam/attemptReviewReturnTarget";
+import {
+  getAttemptReviewPath,
+  resolveAttemptReviewReturnTarget,
+} from "../../../../../lib/reading-exam/attemptReviewReturnTarget";
 import { resolveReadingStudyScope } from "../../../../../lib/reading-study/readingStudyResolver";
 import { StudyAssistDrawer } from "../../../../../components/reading-exam/StudyAssistDrawer";
 import { ReviewVocabularySelection } from "../../../../../components/reading-exam/ReviewVocabularySelection";
@@ -190,6 +194,12 @@ export default function AttemptReviewPage() {
   const [readingFontScale, setReadingFontScale] = useState(1);
   const [showSavedHighlights, setShowSavedHighlights] = useState(true);
   const [isStudyAssistVisible, setIsStudyAssistVisible] = useState(false);
+  // Transient presentation only — gates whether the score-reveal
+  // celebration plays on THIS mount. Set from the one-shot `justSubmitted`
+  // query param (see the effect below) and never read as, or derived
+  // into, attempt data: score/band/correctness always come from the
+  // persisted `attempt` object regardless of this flag.
+  const [isScoreRevealOpen, setIsScoreRevealOpen] = useState(false);
   // RD-06 UX polish: "My Lexicon" is a single consolidated passage-layer
   // mode, default OFF — governs BOTH whether saved Manual Lexicon marks
   // render on the passage AND whether a new selection starts the capture
@@ -524,6 +534,38 @@ const questionLanguageHelpContext = useMemo(():
       window.clearTimeout(timeoutId);
     };
   }, [attemptId, testId]);
+
+  // Just-submitted presentation (transient only): a fresh submission from
+  // ReadingExamPage lands here with `?justSubmitted=1`. Consumed exactly
+  // once — open the score-reveal celebration, then immediately strip the
+  // flag via router.replace so a refresh (or reopening this same attempt
+  // later from Attempt History, which never sets the flag) never replays
+  // it. This never gates or substitutes for any attempt data: `attempt`
+  // itself is already loaded from localStorage above regardless of
+  // whether this flag is present.
+  useEffect(() => {
+    if (!hasLoaded || !attempt) return;
+    if (searchParams.get("justSubmitted") !== "1") return;
+
+    // Deferred one macrotask, same pattern as the attempt-load effect
+    // above — avoids calling setState synchronously within the effect
+    // body.
+    const timeoutId = window.setTimeout(() => {
+      setIsScoreRevealOpen(true);
+
+      const nextParams = new URLSearchParams(searchParams.toString());
+      nextParams.delete("justSubmitted");
+
+      const nextQuery = nextParams.toString();
+      const canonicalPath = getAttemptReviewPath(testId, attemptId);
+
+      router.replace(nextQuery ? `${canonicalPath}?${nextQuery}` : canonicalPath);
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [hasLoaded, attempt, searchParams, testId, attemptId, router]);
 
   function scrollToElement(
     elementId: string,
@@ -1191,6 +1233,13 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
         paragraphs={activeReviewParagraphs}
         isCaptureModeOn={isMyLexiconOn}
         manualLexicon={manualLexicon}
+      />
+
+      <ScoreRevealOverlay
+        isOpen={isScoreRevealOpen}
+        correct={score}
+        total={maxScore}
+        onClose={() => setIsScoreRevealOpen(false)}
       />
     </main>
   );

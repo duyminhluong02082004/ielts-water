@@ -51,6 +51,7 @@ import {
   getQuestionLanguageHelpPoolId,
 } from "../../lib/reading/questionLanguageHelp";
 import { getScopeParamFromScopeConfig } from "../../lib/reading-exam/readingExamUrl";
+import { getAttemptReviewPath } from "../../lib/reading-exam/attemptReviewReturnTarget";
 import {
   addAnnotationWithOverlapResolution,
   convertAnnotationToNote,
@@ -2369,6 +2370,19 @@ function handleSubmit(options?: { skipConfirm?: boolean }) {
   setIsAttemptHistoryVisible(true);
   setIsReviewSummaryVisible(true);
   clearReadingAttemptDraft(currentDraftKeyParams);
+
+  // Canonical review architecture: the attempt is fully persisted above
+  // (saveSubmittedAttempt already wrote it to the same localStorage array
+  // Attempt History/attempts/[attemptId] read), so this route's job is
+  // done — hand off to the one canonical Review surface via router.replace
+  // (never push) so /exam is removed from history outright rather than
+  // left reachable by browser Back. `justSubmitted=1` is a purely
+  // transient presentation flag the Review route reads once to trigger
+  // the score-reveal celebration and then strips from the URL — it is
+  // never treated as attempt data itself (see that route's handling).
+  router.replace(
+    `${getAttemptReviewPath(lesson.testId, submittedAttempt.id)}?justSubmitted=1`,
+  );
 }
 
 function handleTimerDurationChange(durationSeconds: number) {
