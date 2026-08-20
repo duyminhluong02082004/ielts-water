@@ -1835,31 +1835,86 @@ function restoreDraftAnswerState(draft: ReadingDraftSnapshot) {
   }
 }
 
+// Called only by handleFinalizeExpiredDraft, once the learner has
+// explicitly clicked "Finalize" on the expired-draft prompt. Submits the
+// SAVED answers exactly as they were when the attempt expired — it must
+// not resume the draft as an active, still-answerable attempt (that would
+// let the learner keep working on a timed test whose time is already
+// up). Restoring state here and then flagging isFinalizingExpiredDraft
+// (rather than calling handleSubmit directly) is deliberate: handleSubmit
+// reads answers/annotations/etc. from component state, and those setters
+// above have not committed yet within this same synchronous call — the
+// effect below runs on the next render, after they have.
+function finalizeExpiredDraft(
+  draft: ReadingDraftSnapshot,
+  resolution: Extract<
+    ReadingDraftResumeResolution,
+    { kind: "strict-exam-expired" }
+  >,
+) {
+  restoreDraftAnswerState(draft);
+
+  attemptStartedAtRef.current = resolution.startedAt;
+  setTimerConfig(resolution.timerConfig);
+
+  setTimerTick(Date.now());
+  setPendingDraft(null);
+  hasLoadedDraftRef.current = true;
+  setIsFinalizingExpiredDraft(true);
+}
+
 // Resumes a draft as a normal, still-answerable attempt. Only valid for
 // the resolutions that mean exactly that — Practice (always resumable,
-// pause model) and a Strict Exam draft that was NOT yet expired at
-// discovery time, plus Untimed/Study. An expired Strict Exam or an
-// unsupported legacy draft must never reach this function: they have
-// their own explicit actions (handleFinalizeExpiredDraft /
-// handleStartFreshFromDraft) precisely so this function is never the
-// thing that decides what an already-abandoned expired attempt means.
+// pause model) and a Strict Exam draft that is NOT expired, plus
+// Untimed/Study. An expired Strict Exam or an unsupported legacy draft
+// must never be resumed as active — the prompt is switched to that
+// state instead (see below) so the learner explicitly chooses
+// Finalize/Start Fresh, exactly as if it had been classified that way
+// from the start.
+//
+// Deliberately re-runs classifyReadingDraftResume against Date.now() HERE,
+// at the moment of the click, rather than trusting the memoized
+// pendingDraftResolution the prompt was rendered with. That memo is
+// intentionally frozen at discovery time so the prompt's wording can't
+// change out from under the learner while they're reading it (see its own
+// comment) — but real wall-clock time keeps passing for a Strict Exam
+// draft while the prompt sits open. Applying a stale "still active"
+// classification after the learner finally clicks Continue is exactly
+// what let a borderline-remaining draft resume with an already-expired
+// startedAt, which the live timer effect would then catch on its very
+// next tick and auto-submit — "resumed, then immediately auto-submitted,"
+// with no chance for the learner to see why or make a choice.
+//
+// Re-checking right before acting closes that window — but the fix is
+// NOT to auto-finalize here. A draft that has crossed into expired since
+// the prompt opened must surface the same explicit expired-draft prompt
+// (Finalize / Start Fresh) an already-expired draft would have shown from
+// the start, and wait for that separate click, rather than silently
+// submitting on the learner's behalf. Forcing a new pendingDraft object
+// reference (same underlying draft, new identity) re-triggers the
+// pendingDraftResolution memo above with a fresh Date.now(), which now
+// correctly reads "strict-exam-expired" and switches the rendered prompt
+// — the draft itself is preserved, not cleared, and no submission happens
+// until handleFinalizeExpiredDraft runs.
 function handleContinueDraft() {
-  if (!pendingDraft || !pendingDraftResolution) return;
+  if (!pendingDraft) return;
 
-  if (
-    pendingDraftResolution.kind === "unsupported" ||
-    pendingDraftResolution.kind === "strict-exam-expired"
-  ) {
+  const freshResolution = classifyReadingDraftResume(pendingDraft, Date.now());
+
+  if (freshResolution.kind === "unsupported") return;
+
+  if (freshResolution.kind === "strict-exam-expired") {
+    setPendingDraft({ ...pendingDraft });
     return;
   }
 
   restoreDraftAnswerState(pendingDraft);
 
-  if (pendingDraftResolution.kind === "practice") {
+  if (freshResolution.kind === "practice") {
     // Practice pauses while away: reconstruct a synthetic start time so
     // the restored countdown continues from the saved remaining seconds,
     // never from how long the learner was actually absent.
-    const { timerConfig, remainingSeconds } = pendingDraftResolution;
+    const { timerConfig, remainingSeconds } = freshResolution;
 
     const resumedStartedAt = new Date(
       Date.now() -
@@ -1872,7 +1927,7 @@ function handleContinueDraft() {
     // strict-exam-active or untimed: keep the real original start time —
     // an active Strict Exam keeps counting on true wall-clock time.
     attemptStartedAtRef.current = pendingDraft.startedAt;
-    setTimerConfig(pendingDraftResolution.timerConfig);
+    setTimerConfig(freshResolution.timerConfig);
   }
 
   setTimerTick(Date.now());
@@ -1880,32 +1935,20 @@ function handleContinueDraft() {
   hasLoadedDraftRef.current = true;
 }
 
-// The learner chose "Finalize attempt / View result" on an expired
-// Strict Exam draft. This submits the SAVED answers exactly as they were
-// when the attempt expired — it must not resume the draft as an active,
-// still-answerable attempt (that would let the learner keep working on a
-// timed test whose time is already up). Restoring state here and then
-// flagging isFinalizingExpiredDraft (rather than calling handleSubmit
-// directly) is deliberate: handleSubmit reads answers/annotations/etc.
-// from component state, and those setters above have not committed yet
-// within this same synchronous call — the effect below runs on the next
-// render, after they have.
+// The learner chose "Finalize attempt / View result" on an expired Strict
+// Exam draft. Re-checks fresh (see handleContinueDraft's comment) rather
+// than trusting the memoized pendingDraftResolution — expiry is monotonic
+// so this can only ever still read "strict-exam-expired" in practice, but
+// re-deriving keeps this function correct on its own rather than relying
+// on that invariant holding forever.
 function handleFinalizeExpiredDraft() {
-  if (!pendingDraft || pendingDraftResolution?.kind !== "strict-exam-expired") {
-    return;
-  }
+  if (!pendingDraft) return;
 
-  const { timerConfig, startedAt } = pendingDraftResolution;
+  const freshResolution = classifyReadingDraftResume(pendingDraft, Date.now());
 
-  restoreDraftAnswerState(pendingDraft);
+  if (freshResolution.kind !== "strict-exam-expired") return;
 
-  attemptStartedAtRef.current = startedAt;
-  setTimerConfig(timerConfig);
-
-  setTimerTick(Date.now());
-  setPendingDraft(null);
-  hasLoadedDraftRef.current = true;
-  setIsFinalizingExpiredDraft(true);
+  finalizeExpiredDraft(pendingDraft, freshResolution);
 }
 
 function handleStartFreshFromDraft() {
