@@ -362,9 +362,9 @@ Manual Selection rules (as actually implemented):
 - User can still save (or re-save, e.g. after using My Lexicon Remove, which clears only the saved state) a manual selection into My Lexicon individually or via bulk "Save N manual selections" — this matters for the un-saved-then-still-present edge case, not the primary flow.
 - Manual selections do not become teacher-style passage hotspots (no `LexiconEntry`, never persisted as shared lesson content) — they render their own distinct "NOTE" marker instead.
 
-Next planned phase:
+Implemented (`RD-06` — Done, merged 2026-08-20):
 
-`RD-06` — Post-Submit Vocabulary Capture Toggle & Persistent Annotations (see `docs/backlog/master-backlog.md`). Planning/documentation only as of this checkpoint; do not begin implementation until that task is explicitly picked up.
+Post-Submit Vocabulary Capture Toggle & Persistent Annotations (see `docs/backlog/master-backlog.md`). Shipped via PR #11, merge commit `9036763`; implementation feature branch preserved at `feature/reading-post-submit-vocabulary-capture` @ `69123f3`.
 
 ## Future Features to Anticipate
 
@@ -507,4 +507,4 @@ Definition of done:
 
 ## Immediate Next Goal
 
-`RD-06` — Post-Submit Vocabulary Capture Toggle & Persistent Annotations (see `docs/backlog/master-backlog.md`). Planning/documentation stage only as of this checkpoint — do not begin implementation until the task is explicitly picked up.
+`RD-06` — Post-Submit Vocabulary Capture Toggle & Persistent Annotations is **Done** (see `docs/backlog/master-backlog.md`), merged via PR #11 (`9036763`). No next Reading task is queued yet.
