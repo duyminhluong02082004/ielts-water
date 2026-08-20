@@ -2797,15 +2797,6 @@ input:disabled {
     0 0 28px rgba(8, 145, 178, 0.12) !important;
 }
 
-.activeEvidenceHighlight {
-  padding: 2px 5px;
-  border-radius: 7px;
-  background: linear-gradient(135deg, rgba(250, 204, 21, 0.95), rgba(251, 191, 36, 0.9));
-  color: #1e1b04 !important;
-  font-weight: 850;
-  box-shadow: 0 0 18px rgba(250, 204, 21, 0.32);
-}
-
 .showEvidenceButton {
   margin: 10px 0;
   border: 1px solid rgba(250, 204, 21, 0.72) !important;
@@ -2908,6 +2899,76 @@ input:disabled {
 .savedNoteHighlight:hover .savedNoteTooltip {
   opacity: 1;
   transform: translateY(0);
+}
+
+/* RD-06: saved post-submit vocabulary-capture mark. Deliberately teal —
+   distinct from Teacher Lexicon's purple (.teacherLexiconTerm*) and from
+   every AttemptAnnotation highlight/note color (yellow/green/blue/pink,
+   .savedHighlight*) — so a learner never confuses "I saved this to My
+   Lexicon" with either an authored hint or their own pre-submit
+   highlight/note. */
+.manualLexiconMark {
+  padding: 1px 3px;
+  border-radius: 6px;
+  background: rgba(20, 184, 166, 0.16);
+  border-bottom: 2px solid rgba(13, 148, 136, 0.6);
+  color: inherit;
+  cursor: pointer;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.manualLexiconMark:hover {
+  background: rgba(20, 184, 166, 0.26);
+}
+
+.manualLexiconMark:focus-visible {
+  outline: 2px solid #0d9488;
+  outline-offset: 2px;
+}
+
+.manualLexiconBadge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 3px;
+  font-size: 10px;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+/* RD-06 correction pass: rendered as a SIBLING right after a segment
+   Evidence or an active Teacher Lexicon span won — never nested inside
+   their own interactive mark — so a saved Manual Lexicon occurrence in a
+   collision stays independently clickable without unsafe nested
+   interactive DOM. */
+.manualLexiconOverlapBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 2px;
+  padding: 0 3px;
+  border-radius: 6px;
+  background: rgba(20, 184, 166, 0.18);
+  border: 1px solid rgba(13, 148, 136, 0.5);
+  font-size: 10px;
+  line-height: 1.6;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.manualLexiconOverlapBadge:hover {
+  background: rgba(20, 184, 166, 0.3);
+}
+
+.manualLexiconOverlapBadge:focus-visible {
+  outline: 2px solid #0d9488;
+  outline-offset: 1px;
+}
+
+.readingExamDark .manualLexiconOverlapBadge,
+.attemptReviewDark .manualLexiconOverlapBadge {
+  background: rgba(45, 212, 191, 0.22);
+  border-color: rgba(94, 234, 212, 0.5);
 }
 
 /* Attempt review footer navigator */
@@ -3050,11 +3111,6 @@ input:disabled {
   opacity: 1 !important;
 }
 
-.attemptReviewDark .activeEvidenceHighlight {
-  background: linear-gradient(135deg, rgba(250, 204, 21, 0.95), rgba(251, 146, 60, 0.92)) !important;
-  color: #1e1b04 !important;
-}
-
 .attemptReviewDark .activeEvidenceParagraph {
   background:
     radial-gradient(circle at top left, rgba(250, 204, 21, 0.12), transparent 34%),
@@ -3078,6 +3134,17 @@ input:disabled {
   border-color: rgba(216, 180, 254, 0.36);
   color: #f8fafc !important;
   box-shadow: 0 18px 42px rgba(2, 6, 23, 0.48);
+}
+
+.attemptReviewDark .manualLexiconMark,
+.readingExamDark .manualLexiconMark {
+  background: rgba(45, 212, 191, 0.22);
+  border-bottom-color: rgba(94, 234, 212, 0.65);
+}
+
+.attemptReviewDark .manualLexiconMark:hover,
+.readingExamDark .manualLexiconMark:hover {
+  background: rgba(45, 212, 191, 0.32);
 }
 
 .attemptReviewDark .attemptNoteItem {
@@ -3828,6 +3895,185 @@ input:disabled {
   cursor: not-allowed;
   opacity: 0.46;
   filter: grayscale(0.5);
+}
+
+/* RD-06 UX polish: shared "passage layer" control row (Marks, My Lexicon)
+   — icon + label + a real Switch (+ optional ⓘ), grouped as one compact,
+   visually consistent pill rather than button text that flips OFF/ON. */
+.passageLayerControl {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.passageLayerControlLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #0f172a;
+  white-space: nowrap;
+}
+
+/* Empty-state (e.g. Marks with no saved highlights/notes yet): dim the
+   whole row, not just the switch, so a disabled control reads as clearly
+   inactive rather than a switch that merely can't be clicked. */
+.passageLayerControlDisabled .passageLayerControlLabel {
+  opacity: 0.55;
+}
+
+.readingExamDark .passageLayerControl,
+.attemptReviewDark .passageLayerControl {
+  background: rgba(15, 23, 42, 0.55);
+  border-color: rgba(148, 163, 184, 0.24);
+}
+
+.readingExamDark .passageLayerControlLabel,
+.attemptReviewDark .passageLayerControlLabel {
+  color: #e2e8f0;
+}
+
+/* A real slide switch — visible track, movable thumb, subtle transition —
+   shared by every passage-layer control so ON/OFF is read from the switch
+   position, not from text that flips between two words. Teal when ON,
+   matching .manualLexiconMark, so My Lexicon's control and the
+   annotations it produces read as one system; Marks uses the identical
+   treatment so the two controls stay visually consistent as one family. */
+.switchTrack {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 20px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.2);
+  background: rgba(148, 163, 184, 0.45);
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease;
+}
+
+.switchTrack:hover:not(:disabled) {
+  border-color: rgba(15, 23, 42, 0.32);
+}
+
+.switchTrack:disabled {
+  cursor: not-allowed;
+  opacity: 0.42;
+}
+
+.switchTrack:focus-visible {
+  outline: 2px solid #0d9488;
+  outline-offset: 2px;
+}
+
+.switchTrackOn {
+  background: linear-gradient(135deg, #0d9488, #2dd4bf);
+  border-color: rgba(13, 148, 136, 0.7);
+}
+
+.switchThumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.4);
+  transition: transform 0.16s ease;
+}
+
+.switchTrackOn .switchThumb {
+  transform: translateX(14px);
+}
+
+.readingExamDark .switchTrack,
+.attemptReviewDark .switchTrack {
+  background: rgba(100, 116, 139, 0.45);
+  border-color: rgba(148, 163, 184, 0.32);
+}
+
+.readingExamDark .switchTrackOn,
+.attemptReviewDark .switchTrackOn {
+  background: linear-gradient(135deg, #0f766e, #2dd4bf);
+  border-color: rgba(45, 212, 191, 0.7);
+}
+
+.vocabCaptureInfoButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.18);
+  background: rgba(255, 255, 255, 0.7);
+  color: #334155;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.vocabCaptureInfoButton:hover {
+  background: #ffffff;
+}
+
+/* position:fixed + JS-computed top/left (see PassageLayerControl's
+   computeTooltipPosition) — escapes any ancestor overflow/clipping in the
+   toolbar entirely, and the coordinates are already clamped/flipped to
+   stay inside the viewport, including near the right edge. The max-width
+   is a second safety net for narrow viewports where even the clamped
+   left position wouldn't leave a full 240px of room. */
+.vocabCaptureInfoTooltip {
+  position: fixed;
+  z-index: 260;
+  width: 240px;
+  max-width: min(240px, calc(100vw - 24px));
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid rgba(13, 148, 136, 0.25);
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.16);
+}
+
+.vocabCaptureCopiedFeedback {
+  position: fixed;
+  z-index: 130;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #0d9488;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 10px 24px rgba(13, 148, 136, 0.3);
+  pointer-events: none;
+}
+
+.readingExamDark .vocabCaptureInfoButton,
+.attemptReviewDark .vocabCaptureInfoButton {
+  background: rgba(15, 23, 42, 0.6);
+  border-color: rgba(148, 163, 184, 0.3);
+  color: #e2e8f0;
+}
+
+.readingExamDark .vocabCaptureInfoTooltip,
+.attemptReviewDark .vocabCaptureInfoTooltip {
+  background:
+    linear-gradient(135deg, rgba(30, 41, 59, 0.98), rgba(15, 23, 42, 0.96)),
+    #020617;
+  border-color: rgba(45, 212, 191, 0.35);
+  color: #f8fafc;
 }
 
 /* Practice Assist Credits: points rail + hint-locations toggle + Pause &
@@ -5343,22 +5589,38 @@ input:disabled {
 
 
 /* =========================
-   Active Evidence Badge
+   Active Evidence Spotlight
+   RD-06 correction pass: this file previously accumulated THREE
+   conflicting .activeEvidenceHighlight/.activeEvidenceBadge declarations
+   (a light yellow version, this green version, and a dark-only !important
+   "visibility fix" appended later — see git history). Because CSS Modules
+   don't dedupe same-named classes, the actually-winning style was this
+   block's low-contrast green — nearly identical to .savedHighlightGreen —
+   which is why Show Evidence became unreadable once a learner had a green
+   highlight nearby. This is now the ONLY .activeEvidenceHighlight/
+   .activeEvidenceBadge declaration in this file; do not add another one
+   elsewhere. Amber/orange is deliberately unused by every other decoration
+   (Teacher Lexicon=purple, learner highlights=yellow/green/blue/pink,
+   Manual Lexicon=teal), and the thick outline + uppercase badge give it
+   structural distinctiveness even where hue alone wouldn't.
    ========================= */
 
 .activeEvidenceHighlight {
   position: relative;
+  z-index: 2;
   display: inline;
-  padding: 3px 6px;
+  padding: 2px 6px;
   border-radius: 8px;
-  background: rgba(34, 197, 94, 0.22);
-  color: inherit;
+  background: linear-gradient(135deg, #fb923c, #f97316);
+  color: #431407 !important;
+  font-weight: 850;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
-  outline: 2px solid rgba(34, 197, 94, 0.38);
+  outline: 2px solid #c2410c;
+  outline-offset: 1px;
   box-shadow:
-    0 0 0 4px rgba(34, 197, 94, 0.1),
-    inset 0 -2px 0 rgba(22, 163, 74, 0.28);
+    0 0 0 4px rgba(249, 115, 22, 0.22),
+    0 0 22px rgba(249, 115, 22, 0.4);
 }
 
 .activeEvidenceBadge {
@@ -5368,34 +5630,67 @@ input:disabled {
   transform: translateY(-1px);
   padding: 3px 7px;
   border-radius: 999px;
-  background: #16a34a;
-  color: #ffffff;
+  background: #9a3412;
+  color: #fff7ed;
   font-family: Inter, system-ui, sans-serif;
   font-size: 10px;
   font-weight: 950;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   white-space: nowrap;
-  box-shadow: 0 3px 8px rgba(22, 163, 74, 0.25);
+  box-shadow: 0 3px 8px rgba(154, 52, 18, 0.35);
 }
 
 .readingExamDark .activeEvidenceHighlight,
 .attemptReviewDark .activeEvidenceHighlight {
-  background: rgba(34, 197, 94, 0.18);
-  outline-color: rgba(74, 222, 128, 0.5);
+  background: linear-gradient(135deg, #fb923c, #ea580c);
+  color: #431407 !important;
+  outline-color: #fdba74;
   box-shadow:
-    0 0 0 4px rgba(34, 197, 94, 0.12),
-    0 0 24px rgba(34, 197, 94, 0.16),
-    inset 0 -2px 0 rgba(74, 222, 128, 0.34);
+    0 0 0 4px rgba(251, 146, 60, 0.3),
+    0 0 28px rgba(251, 146, 60, 0.42);
+}
+
+.readingExamDark .activeEvidenceHighlight *,
+.attemptReviewDark .activeEvidenceHighlight * {
+  color: #431407 !important;
 }
 
 .readingExamDark .activeEvidenceBadge,
 .attemptReviewDark .activeEvidenceBadge {
-  background: linear-gradient(135deg, #22c55e, #86efac);
-  color: #052e16;
-  box-shadow:
-    0 0 14px rgba(74, 222, 128, 0.24),
-    0 4px 12px rgba(2, 6, 23, 0.3);
+  background: #431407;
+  color: #fed7aa;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
+}
+
+/* Evidence Spotlight: while evidence is being shown, ordinary learner
+   highlight/note marks nearby become visually quieter — never hidden, and
+   never requiring the learner to press Marks first — so the evidence mark
+   reads as the primary review signal. Manual Lexicon (.manualLexiconMark/
+   .manualLexiconOverlapBadge) and Teacher Lexicon are deliberately
+   excluded from this dimming; only ordinary highlight/note is quieted. */
+.evidenceSpotlightActive .savedPassageAnnotation {
+  opacity: 0.55;
+  filter: saturate(0.55);
+}
+
+/* A learner Note fully consumed by the active Evidence range renders as
+   this sibling badge right after Evidence's own mark, never nested inside
+   it. Reuses the same purple note-badge language, standalone rather than
+   nested. */
+.evidenceObscuredNoteBadge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #a78bfa, #f472b6);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  vertical-align: middle;
+  cursor: default;
 }
 
 
@@ -5661,39 +5956,6 @@ input:disabled {
   background: rgba(30, 64, 175, 0.28);
   border-color: rgba(96, 165, 250, 0.26);
   color: #dbeafe;
-}
-
-/* =========================
-   Active Evidence Visibility Fix
-   Keep this at the very end of the CSS file.
-   ========================= */
-
-.readingExamDark .activeEvidenceHighlight,
-.attemptReviewDark .activeEvidenceHighlight {
-  background: linear-gradient(135deg, #fde047, #facc15) !important;
-  color: #111827 !important;
-  outline: 2px solid rgba(250, 204, 21, 0.85) !important;
-  border-radius: 8px;
-  box-shadow:
-    0 0 0 4px rgba(250, 204, 21, 0.18),
-    0 0 26px rgba(250, 204, 21, 0.26),
-    inset 0 -2px 0 rgba(120, 53, 15, 0.22) !important;
-  text-shadow: none !important;
-}
-
-.readingExamDark .activeEvidenceHighlight *,
-.attemptReviewDark .activeEvidenceHighlight * {
-  color: #111827 !important;
-}
-
-.readingExamDark .activeEvidenceBadge,
-.attemptReviewDark .activeEvidenceBadge {
-  background: #111827 !important;
-  color: #fde68a !important;
-  border: 1px solid rgba(250, 204, 21, 0.5);
-  box-shadow:
-    0 0 14px rgba(250, 204, 21, 0.28),
-    0 4px 12px rgba(2, 6, 23, 0.32);
 }
 
 /* =========================

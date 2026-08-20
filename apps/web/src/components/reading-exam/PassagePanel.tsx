@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import type React from "react";
 import type { AttemptAnnotation } from "../../types/learning.types";
+import type { ManualLexiconSelection } from "../../types/readingStudy.types";
 import type { TeacherLexiconHint } from "../../lib/reading-exam/practiceAssistEconomy";
 import { formatParagraphLabel } from "../../lib/reading/paragraphLabel";
 import { isGenuineClick } from "../../lib/reading-exam/selectionGuards";
@@ -111,6 +112,22 @@ type PassagePanelProps = {
   onSelectTeacherLexiconHint?: (hintId: string) => void;
   onConfirmTeacherLexiconHint?: (hintId: string) => void;
   onCancelPendingHint?: () => void;
+  // RD-06: post-submit-only Manual Lexicon Selection annotations. Every
+  // existing caller (active Practice/Exam attempts) simply never passes
+  // these, so this whole path stays inert there — additive only, nothing
+  // above this line changes behavior.
+  manualLexiconSelections?: ManualLexiconSelection[];
+  onSelectManualLexiconSelection?: (payload: {
+    selectionId: string;
+    rect: {
+      top: number;
+      left: number;
+      right: number;
+      bottom: number;
+      width: number;
+      height: number;
+    };
+  }) => void;
 };
 
 // --- Batch 4.2: mode-based Teacher Lexicon priority -------------------------
@@ -148,6 +165,17 @@ type LexiconDecoration = {
   start: number;
   end: number;
   hint: TeacherLexiconHint;
+};
+
+// RD-06: a saved post-submit vocabulary-capture selection, rendered as its
+// own inline mark — deliberately not merged into AnnotationDecoration
+// (evidence/highlight/note) so it can never be visually mistaken for a
+// pre-submit learner highlight/note, and never merged into LexiconDecoration
+// so it can never be mistaken for authored Teacher Lexicon content.
+type ManualLexiconDecoration = {
+  start: number;
+  end: number;
+  selection: ManualLexiconSelection;
 };
 
 type SentenceRow = {
@@ -220,24 +248,103 @@ function findNonOverlappingTextIndex(
   return -1;
 }
 
+// RD-06 correction pass: evidence is computed on its own (it's always a
+// single 0-or-1 value, never a collection), so its range can be handed both
+// to computeManualLexiconDecorations (which must yield to it) and to
+// computeAnnotationDecorations below (which still renders it exactly as
+// before) without duplicating the lookup.
+function computeEvidenceDecoration(
+  text: string,
+  activeEvidence: ActiveEvidence | null | undefined,
+): { start: number; end: number } | null {
+  const evidence = activeEvidence?.text.trim();
+
+  if (!evidence) return null;
+
+  const start = text.toLowerCase().indexOf(evidence.toLowerCase());
+
+  return start === -1 ? null : { start, end: start + evidence.length };
+}
+
 function getAnnotationTypePriority(kind: AnnotationDecoration["kind"]) {
   return kind === "evidence" ? 0 : 1;
 }
 
-// Evidence / learner highlight / learner note only — Teacher Lexicon is
-// computed entirely separately (computeLexiconDecorations) and is never
-// part of this accept/reject pass, so it can never suppress or be
-// suppressed by a learner's own annotation. Priority among these three
-// (evidence wins) is unchanged from before Batch 4.1.
+// Second correction pass — actual root cause: the previous "priority" fix
+// only ever broke ties between two candidates sharing the exact same start
+// offset. The accept/reject pass sorts by START POSITION first, so a
+// broad, EARLIER-starting learner highlight (e.g. start 10) still got
+// accepted before a narrower, LATER-starting but higher-priority Evidence
+// or Manual Lexicon range nested inside it (e.g. start 30) — which then
+// got rejected outright as "overlapping an already-accepted decoration".
+// That's the actual bug behind "Evidence can still be covered by a
+// learner highlight": priority never resolved true nesting, only ties.
+//
+// Fix: Evidence (and any accepted Manual Lexicon range) is subtracted from
+// every overlapping ordinary Highlight/Note BEFORE the accept/reject pass
+// runs at all — via splitRangeAroundExclusions — so it structurally can't
+// be covered, full stop, regardless of start order. A highlight spanning
+// [10,60) with Evidence at [30,45) becomes two independent pieces, [10,30)
+// and [45,60), each still carrying the SAME color/annotationId/noteText —
+// still one highlight, just rendered as two non-contiguous marks. Nothing
+// is deleted or hidden: the caller never sees anything beyond the pieces
+// that survive splitting, but `savedAnnotations` itself is never touched.
+//
+// A NOTE whose entire range is consumed (zero pieces survive — no visible
+// mark left at all) is returned separately via `fullyObscuredNotes` so the
+// caller can still render it as a sibling badge next to Evidence, rather
+// than losing it or nesting it inside Evidence's own mark (see
+// renderFullyObscuredNoteBadge).
+//
+// What's left for the accept/reject pass afterward is only genuine
+// highlight-vs-highlight / note-vs-note mutual overlaps (two different
+// learner selections covering the same text) — the case that pass was
+// actually designed for. Teacher Lexicon is computed entirely separately
+// (computeLexiconDecorations) and is never part of any of this, so it can
+// never suppress or be suppressed by a learner's own annotation.
+function splitRangeAroundExclusions(
+  range: { start: number; end: number },
+  exclusions: { start: number; end: number }[],
+): { start: number; end: number }[] {
+  let pieces: { start: number; end: number }[] = [range];
+
+  for (const exclusion of exclusions) {
+    const nextPieces: { start: number; end: number }[] = [];
+
+    for (const piece of pieces) {
+      if (exclusion.end <= piece.start || exclusion.start >= piece.end) {
+        nextPieces.push(piece);
+        continue;
+      }
+
+      if (exclusion.start > piece.start) {
+        nextPieces.push({ start: piece.start, end: exclusion.start });
+      }
+
+      if (exclusion.end < piece.end) {
+        nextPieces.push({ start: exclusion.end, end: piece.end });
+      }
+    }
+
+    pieces = nextPieces;
+  }
+
+  return pieces.filter((piece) => piece.end > piece.start);
+}
+
 function computeAnnotationDecorations(
   text: string,
   paragraphId: string,
-  activeEvidence: ActiveEvidence | null | undefined,
+  evidenceDecoration: { start: number; end: number } | null,
   savedAnnotations: AttemptAnnotation[],
   showSavedAnnotations: boolean,
-): AnnotationDecoration[] {
-  const decorations: AnnotationDecoration[] = [];
-  const lowerText = text.toLowerCase();
+  manualLexiconAcceptedRanges: { start: number; end: number }[],
+): { decorations: AnnotationDecoration[]; fullyObscuredNotes: AttemptAnnotation[] } {
+  const rawCandidates: AnnotationDecoration[] = [];
+  const fullyObscuredNotes: AttemptAnnotation[] = [];
+  const exclusions = evidenceDecoration
+    ? [evidenceDecoration, ...manualLexiconAcceptedRanges]
+    : manualLexiconAcceptedRanges;
 
   if (showSavedAnnotations) {
     for (const annotation of savedAnnotations) {
@@ -256,33 +363,45 @@ function computeAnnotationDecorations(
         start = annotation.startOffset as number;
         end = annotation.endOffset as number;
       } else {
-        start = findNonOverlappingTextIndex(text, selectedText, decorations);
+        start = findNonOverlappingTextIndex(text, selectedText, rawCandidates);
         end = start === -1 ? -1 : start + selectedText.length;
       }
 
       if (start === -1 || end === -1) continue;
 
-      decorations.push({
-        kind: annotation.type === "NOTE" ? "note" : "highlight",
-        start,
-        end,
-        color: annotation.color,
-        noteText: annotation.noteText,
-        annotationId: annotation.id,
-      });
+      const pieces = splitRangeAroundExclusions({ start, end }, exclusions);
+
+      if (pieces.length === 0) {
+        // Fully covered by Evidence — no visible mark left. Only Evidence
+        // (not a Manual Lexicon collision) gets the sibling-badge
+        // treatment here; that's the case this correction pass is about.
+        if (annotation.type === "NOTE" && evidenceDecoration) {
+          fullyObscuredNotes.push(annotation);
+        }
+        continue;
+      }
+
+      for (const piece of pieces) {
+        rawCandidates.push({
+          kind: annotation.type === "NOTE" ? "note" : "highlight",
+          start: piece.start,
+          end: piece.end,
+          color: annotation.color,
+          noteText: annotation.noteText,
+          annotationId: annotation.id,
+        });
+      }
     }
   }
 
-  if (activeEvidence?.text.trim()) {
-    const evidence = activeEvidence.text.trim();
-    const start = lowerText.indexOf(evidence.toLowerCase());
-
-    if (start !== -1) {
-      decorations.push({ kind: "evidence", start, end: start + evidence.length });
-    }
+  if (evidenceDecoration) {
+    rawCandidates.push({ kind: "evidence", ...evidenceDecoration });
   }
 
-  const sorted = decorations.sort((a, b) => {
+  // Evidence (and Manual Lexicon) can no longer overlap anything here by
+  // construction — this only ever resolves genuine highlight-vs-highlight
+  // or note-vs-note mutual overlaps now.
+  const sorted = [...rawCandidates].sort((a, b) => {
     if (a.start !== b.start) return a.start - b.start;
 
     return getAnnotationTypePriority(a.kind) - getAnnotationTypePriority(b.kind);
@@ -298,7 +417,7 @@ function computeAnnotationDecorations(
     if (!overlaps) accepted.push(decoration);
   }
 
-  return accepted;
+  return { decorations: accepted, fullyObscuredNotes };
 }
 
 // Teacher Lexicon: each hint's `spans` are already resolved upstream by
@@ -373,6 +492,77 @@ function computeLexiconDecorations(
     .map((hint) => hint.id);
 
   return { accepted, suppressedHintIds };
+}
+
+// RD-06 correction pass: candidates come straight from
+// ManualLexiconSelection.startOffset/endOffset (already captured at save
+// time — see ReviewVocabularySelection), never re-derived by re-searching
+// paragraph text, so this can't drift onto the wrong occurrence of a
+// repeated phrase.
+//
+// Priority is now Evidence > Manual Lexicon > ordinary learner
+// Highlight/Note (owner-directed correction — a saved Manual Lexicon
+// occurrence must stay discoverable, so it no longer yields to an ordinary
+// highlight/note; computeAnnotationDecorations is the other half of this —
+// it now yields to accepted Manual Lexicon ranges). A candidate only ever
+// falls back to `overlapped` (badge-only, no inline mark) against Evidence
+// or an active Teacher Lexicon span — both still outrank it, and both are
+// rendered by dedicated interactive elements this must never nest inside
+// (avoids invalid/unsafe nested interactive DOM). `overlapped` entries are
+// NOT hidden: renderComposedWindow still renders an adjacent, non-nested
+// 🔖 badge for each of them (see renderManualLexiconOverlapBadge), so the
+// selection stays visually discoverable and clickable even in a collision.
+// Either way the selection stays fully saved and manageable from the
+// Manual Selections / My Lexicon tabs.
+function computeManualLexiconDecorations(
+  text: string,
+  paragraphId: string,
+  manualLexiconSelections: ManualLexiconSelection[],
+  evidenceDecoration: { start: number; end: number } | null,
+  lexiconDecorations: LexiconDecoration[],
+): { accepted: ManualLexiconDecoration[]; overlapped: ManualLexiconDecoration[] } {
+  const candidates: ManualLexiconDecoration[] = [];
+
+  for (const selection of manualLexiconSelections) {
+    if (selection.paragraphId !== paragraphId) continue;
+
+    const { startOffset: start, endOffset: end } = selection;
+
+    // Records saved before startOffset/endOffset existed (or any record
+    // that somehow fails a bounds check against the current paragraph
+    // text) fail gracefully: no inline mark, never a crash — the
+    // selection is still fully manageable from the Manual Selections /
+    // My Lexicon tabs.
+    if (typeof start !== "number" || typeof end !== "number") continue;
+    if (start < 0 || end > text.length || end <= start) continue;
+
+    candidates.push({ start, end, selection });
+  }
+
+  const sorted = [...candidates].sort((a, b) => a.start - b.start);
+  const accepted: ManualLexiconDecoration[] = [];
+  const overlapped: ManualLexiconDecoration[] = [];
+
+  for (const candidate of sorted) {
+    const overlapsHigherPriority =
+      Boolean(
+        evidenceDecoration &&
+          candidate.start < evidenceDecoration.end &&
+          candidate.end > evidenceDecoration.start,
+      ) ||
+      lexiconDecorations.some(
+        (d) => candidate.start < d.end && candidate.end > d.start,
+      ) ||
+      accepted.some((d) => candidate.start < d.end && candidate.end > d.start);
+
+    if (overlapsHigherPriority) {
+      overlapped.push(candidate);
+    } else {
+      accepted.push(candidate);
+    }
+  }
+
+  return { accepted, overlapped };
 }
 
 function isSentenceHintRegionVisible(
@@ -479,6 +669,17 @@ type RenderRangeContext = {
   isAssistModeActive: boolean;
   pendingHintId: string | null;
   onSelectTeacherLexiconHint?: (hintId: string) => void;
+  onSelectManualLexiconSelection?: (payload: {
+    selectionId: string;
+    rect: {
+      top: number;
+      left: number;
+      right: number;
+      bottom: number;
+      width: number;
+      height: number;
+    };
+  }) => void;
 };
 
 function handleSavedAnnotationClick(
@@ -494,6 +695,26 @@ function handleSavedAnnotationClick(
 
   onSelectAnnotation?.({
     annotationId,
+    rect: {
+      top: rect.top,
+      left: rect.left,
+      right: rect.right,
+      bottom: rect.bottom,
+      width: rect.width,
+      height: rect.height,
+    },
+  });
+}
+
+function openManualLexiconSelection(
+  target: HTMLElement,
+  selectionId: string,
+  onSelectManualLexiconSelection: RenderRangeContext["onSelectManualLexiconSelection"],
+) {
+  const rect = target.getBoundingClientRect();
+
+  onSelectManualLexiconSelection?.({
+    selectionId,
     rect: {
       top: rect.top,
       left: rect.left,
@@ -667,11 +888,130 @@ function renderAnnotationMark(
   );
 }
 
+// RD-06: the saved vocabulary-capture mark. Visually distinct from both
+// Teacher Lexicon (purple) and every AttemptAnnotation highlight/note color
+// (yellow/green/blue/pink) by design — see .manualLexiconMark's own comment
+// in readingExam.module.css. Clicking anywhere on the mark (or its badge —
+// no nested control here, unlike the Teacher-Lexicon note-badge case) opens
+// the same SavedManualNotePopover Study Mode already uses for View/Edit/
+// Delete.
+function renderManualLexiconMark(
+  decoration: ManualLexiconDecoration,
+  segText: string,
+  key: string,
+  context: RenderRangeContext,
+): React.ReactNode {
+  function open(target: HTMLElement) {
+    openManualLexiconSelection(
+      target,
+      decoration.selection.id,
+      context.onSelectManualLexiconSelection,
+    );
+  }
+
+  return (
+    <mark
+      key={`manual-lexicon-${key}`}
+      className={styles.manualLexiconMark}
+      role="button"
+      tabIndex={0}
+      title="Saved to My Lexicon — click to view"
+      data-passage-annotation="true"
+      onClick={(event) => {
+        event.stopPropagation();
+        open(event.currentTarget);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+
+        event.preventDefault();
+        open(event.currentTarget);
+      }}
+    >
+      {segText}
+      <span className={styles.manualLexiconBadge} data-annotation-ui="true">
+        🔖
+      </span>
+    </mark>
+  );
+}
+
+// RD-06 correction pass: fallback for a Manual Lexicon selection whose
+// range lost to a higher-priority decoration (Evidence or an active
+// Teacher Lexicon span) — rendered as a SIBLING right after the owning
+// segment, never nested inside the other decoration's own interactive
+// mark/button, so there's no invalid/unsafe nested-interactive-element
+// risk. Still independently clickable and opens the same View/Edit/Delete
+// popover as the full mark. This is the "boundary marker adjacent to the
+// range" fallback — the owning decoration's own rendering is completely
+// untouched.
+function renderManualLexiconOverlapBadge(
+  decoration: ManualLexiconDecoration,
+  key: string,
+  context: RenderRangeContext,
+): React.ReactNode {
+  function open(target: HTMLElement) {
+    openManualLexiconSelection(
+      target,
+      decoration.selection.id,
+      context.onSelectManualLexiconSelection,
+    );
+  }
+
+  return (
+    <span
+      key={`manual-lexicon-overlap-${key}`}
+      className={styles.manualLexiconOverlapBadge}
+      role="button"
+      tabIndex={0}
+      title="Saved to My Lexicon — click to view"
+      data-annotation-ui="true"
+      onClick={(event) => {
+        event.stopPropagation();
+        open(event.currentTarget);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+
+        event.preventDefault();
+        open(event.currentTarget);
+      }}
+    >
+      🔖
+    </span>
+  );
+}
+
+// Second correction pass: a learner Note whose entire range was consumed
+// by Evidence (splitRangeAroundExclusions returned zero pieces — nothing
+// left to render as the note's own mark) still needs to stay discoverable
+// without nesting its UI inside Evidence's mark. Rendered as a plain,
+// non-interactive sibling badge (View/Edit stays reachable from the Notes
+// panel / attempt history — this is a small discoverability affordance,
+// not a second editing surface) immediately after Evidence's own mark.
+function renderFullyObscuredNoteBadge(
+  note: AttemptAnnotation,
+  key: string,
+): React.ReactNode {
+  return (
+    <span
+      key={`evidence-obscured-note-${key}-${note.id}`}
+      className={styles.evidenceObscuredNoteBadge}
+      data-annotation-ui="true"
+      title={note.noteText ? `Saved note: ${note.noteText}` : "Saved note"}
+    >
+      Note
+    </span>
+  );
+}
+
 function computeBreakpoints(
   windowStart: number,
   windowEnd: number,
   annotationDecorations: AnnotationDecoration[],
   lexiconDecorations: LexiconDecoration[],
+  manualLexiconAccepted: ManualLexiconDecoration[],
+  manualLexiconOverlapped: ManualLexiconDecoration[],
 ): number[] {
   const points = new Set<number>([windowStart, windowEnd]);
 
@@ -686,6 +1026,23 @@ function computeBreakpoints(
     if (d.end <= windowStart || d.start >= windowEnd) continue;
 
     points.add(Math.max(d.start, windowStart));
+    points.add(Math.min(d.end, windowEnd));
+  }
+
+  for (const d of manualLexiconAccepted) {
+    if (d.end <= windowStart || d.start >= windowEnd) continue;
+
+    points.add(Math.max(d.start, windowStart));
+    points.add(Math.min(d.end, windowEnd));
+  }
+
+  // Overlapped ranges don't own a segment, but their end still needs to be
+  // a clean cut point so the render loop can reliably detect "the owning
+  // segment for this overlapped selection just ended here" and append its
+  // adjacent badge in the right place.
+  for (const d of manualLexiconOverlapped) {
+    if (d.end <= windowStart || d.start >= windowEnd) continue;
+
     points.add(Math.min(d.end, windowEnd));
   }
 
@@ -712,6 +1069,9 @@ function renderComposedWindow(
   windowEnd: number,
   annotationDecorations: AnnotationDecoration[],
   lexiconDecorations: LexiconDecoration[],
+  manualLexiconAccepted: ManualLexiconDecoration[],
+  manualLexiconOverlapped: ManualLexiconDecoration[],
+  fullyObscuredNotes: AttemptAnnotation[],
   context: RenderRangeContext,
   renderedNoteBadgeIds: Set<string>,
 ): React.ReactNode[] {
@@ -720,6 +1080,8 @@ function renderComposedWindow(
     windowEnd,
     annotationDecorations,
     lexiconDecorations,
+    manualLexiconAccepted,
+    manualLexiconOverlapped,
   );
 
   const parts: React.ReactNode[] = [];
@@ -741,16 +1103,27 @@ function renderComposedWindow(
       ? lexiconDecorations.find((d) => d.start <= segStart && d.end >= segEnd)
       : undefined;
 
-    if (!annotation && !lexiconMatch) {
-      parts.push(segText);
-      continue;
-    }
+    // RD-06: mutually exclusive with `lexiconMatch` and with an evidence
+    // `annotation` by construction — computeManualLexiconDecorations only
+    // ever accepts a candidate that doesn't overlap Evidence or an active
+    // Teacher Lexicon span. It CAN coexist with an ordinary (non-evidence)
+    // highlight/note `annotation` — Manual Lexicon now outranks those (see
+    // computeAnnotationDecorations), so manualMatch wins the segment below
+    // when both are present.
+    const manualMatch = manualLexiconAccepted.find(
+      (d) => d.start <= segStart && d.end >= segEnd,
+    );
 
-    if (annotation?.kind === "evidence") {
-      // Evidence always wins outright, unchanged from before Batch 4.1 —
-      // the two features don't co-occur in practice (evidence display
-      // belongs to Exam/Review; Teacher Lexicon only renders pre-submit
-      // Practice), so this is not a case Batch 4.1 needed to compose.
+    if (!annotation && !lexiconMatch && !manualMatch) {
+      parts.push(segText);
+    } else if (manualMatch) {
+      parts.push(renderManualLexiconMark(manualMatch, segText, key, context));
+    } else if (annotation?.kind === "evidence") {
+      // Evidence always wins outright — now structurally guaranteed, not
+      // just by priority: every overlapping learner Highlight/Note was
+      // already split/clipped around this exact range before this render
+      // pass ever ran (see computeAnnotationDecorations), so nothing else
+      // can be nested inside or painted over these characters.
       parts.push(
         <mark
           key={`evidence-${key}`}
@@ -763,20 +1136,24 @@ function renderComposedWindow(
           {segText}
         </mark>,
       );
-      continue;
-    }
 
-    // Mode-based visual priority (not composition): whenever a Teacher
-    // Lexicon span is active here — whether or not a learner annotation
-    // also covers it — Teacher Lexicon owns the segment's rendering
-    // outright. This is presentation-only: the learner's stored
-    // highlight/note (`annotation`) is never mutated, just temporarily not
-    // the thing drawn on screen. When Assist Mode is off, lexiconMatch is
-    // already undefined (see the isAssistModeActive gate above), so the
-    // annotation branch below takes over and the learner's original
-    // highlight/note reappears exactly as authored — no separate "restore"
-    // step needed.
-    if (lexiconMatch) {
+      // A Note fully consumed by this exact Evidence range (nothing left
+      // to render as its own mark) still surfaces here — as a sibling,
+      // never nested inside the Evidence mark above.
+      for (const note of fullyObscuredNotes) {
+        parts.push(renderFullyObscuredNoteBadge(note, key));
+      }
+    } else if (lexiconMatch) {
+      // Mode-based visual priority (not composition): whenever a Teacher
+      // Lexicon span is active here — whether or not a learner annotation
+      // also covers it — Teacher Lexicon owns the segment's rendering
+      // outright. This is presentation-only: the learner's stored
+      // highlight/note (`annotation`) is never mutated, just temporarily
+      // not the thing drawn on screen. When Assist Mode is off,
+      // lexiconMatch is already undefined (see the isAssistModeActive gate
+      // above), so the annotation branch below takes over and the
+      // learner's original highlight/note reappears exactly as authored —
+      // no separate "restore" step needed.
       parts.push(
         renderLexiconOnlyMark(
           lexiconMatch.hint,
@@ -786,20 +1163,33 @@ function renderComposedWindow(
           annotation ? { annotation, renderedNoteBadgeIds } : undefined,
         ),
       );
-      continue;
+    } else {
+      parts.push(
+        renderAnnotationMark(
+          annotation as AnnotationDecoration,
+          segStart,
+          segEnd,
+          segText,
+          key,
+          context,
+          renderedNoteBadgeIds,
+        ),
+      );
     }
 
-    parts.push(
-      renderAnnotationMark(
-        annotation as AnnotationDecoration,
-        segStart,
-        segEnd,
-        segText,
-        key,
-        context,
-        renderedNoteBadgeIds,
-      ),
+    // RD-06 correction pass: a Manual Lexicon selection that lost its own
+    // inline mark to Evidence or an active Teacher Lexicon span still gets
+    // a small, non-nested, independently clickable badge right after the
+    // segment that ends its range — see renderManualLexiconOverlapBadge.
+    const overlapEndingHere = manualLexiconOverlapped.find(
+      (d) => d.end === segEnd,
     );
+
+    if (overlapEndingHere) {
+      parts.push(
+        renderManualLexiconOverlapBadge(overlapEndingHere, key, context),
+      );
+    }
   }
 
   return parts;
@@ -854,6 +1244,8 @@ export function PassagePanel({
   onSelectTeacherLexiconHint,
   onConfirmTeacherLexiconHint,
   onCancelPendingHint,
+  manualLexiconSelections = [],
+  onSelectManualLexiconSelection,
 }: PassagePanelProps) {
   useEffect(() => {
     if (!activeEvidence) return;
@@ -887,7 +1279,9 @@ export function PassagePanel({
 
       <div
         id="passage-scroll-area"
-        className={styles.panelBody}
+        className={`${styles.panelBody} ${
+          activeEvidence ? styles.evidenceSpotlightActive : ""
+        }`}
         onClick={(event) => {
           const target = event.target as HTMLElement;
 
@@ -922,12 +1316,16 @@ export function PassagePanel({
               )
             : [];
 
-          const annotationDecorations = computeAnnotationDecorations(
+          // RD-06 correction pass: strict computation order — Evidence,
+          // then Manual Lexicon (yields only to Evidence + active Teacher
+          // Lexicon), then ordinary learner Highlight/Note (yields to both
+          // Evidence and accepted Manual Lexicon ranges). See
+          // computeAnnotationDecorations'/computeManualLexiconDecorations'
+          // own doc comments for why this order, not a circular one, is
+          // required.
+          const evidenceDecoration = computeEvidenceDecoration(
             paragraph.text,
-            paragraph.id,
             activeEvidence,
-            savedAnnotations,
-            showSavedAnnotations,
           );
 
           const { accepted: lexiconDecorations, suppressedHintIds } =
@@ -941,6 +1339,25 @@ export function PassagePanel({
             (hint) => suppressedHintIds.includes(hint.id),
           );
 
+          const { accepted: manualLexiconAccepted, overlapped: manualLexiconOverlapped } =
+            computeManualLexiconDecorations(
+              paragraph.text,
+              paragraph.id,
+              manualLexiconSelections,
+              evidenceDecoration,
+              lexiconDecorations,
+            );
+
+          const { decorations: annotationDecorations, fullyObscuredNotes } =
+            computeAnnotationDecorations(
+              paragraph.text,
+              paragraph.id,
+              evidenceDecoration,
+              savedAnnotations,
+              showSavedAnnotations,
+              manualLexiconAccepted,
+            );
+
           const rangeContext: RenderRangeContext = {
             paragraphId: paragraph.id,
             activeEvidence,
@@ -949,6 +1366,7 @@ export function PassagePanel({
             isAssistModeActive,
             pendingHintId,
             onSelectTeacherLexiconHint,
+            onSelectManualLexiconSelection,
           };
 
           // Shared across every row (and the flat fallback) of this one
@@ -1120,6 +1538,9 @@ export function PassagePanel({
                           row.end,
                           annotationDecorations,
                           lexiconDecorations,
+                          manualLexiconAccepted,
+                          manualLexiconOverlapped,
+                          fullyObscuredNotes,
                           rangeContext,
                           renderedNoteBadgeIds,
                         )}
@@ -1135,6 +1556,9 @@ export function PassagePanel({
                     paragraph.text.length,
                     annotationDecorations,
                     lexiconDecorations,
+                    manualLexiconAccepted,
+                    manualLexiconOverlapped,
+                    fullyObscuredNotes,
                     rangeContext,
                     renderedNoteBadgeIds,
                   )}
