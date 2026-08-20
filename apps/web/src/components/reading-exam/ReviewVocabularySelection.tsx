@@ -245,10 +245,19 @@ export function ReviewVocabularySelection({
 
   // Selecting normally (capture mode OFF, or a click rather than a drag)
   // must never leave a stale popover open — most relevantly right when the
-  // learner flips the toggle off mid-flow.
+  // learner flips the toggle off mid-flow. This covers both popovers: a
+  // pending new-selection draft (setPending) and an already-open saved-
+  // selection View/Edit/Delete popover (closeSelectionPopover) — otherwise
+  // the latter could stay visible even after every passage mark just
+  // disappeared. closeSelectionPopover only clears view-state (which
+  // selection id is open, its screen placement); it never touches saved
+  // data.
   useEffect(() => {
-    if (!isCaptureModeOn) setPending(null);
-  }, [isCaptureModeOn]);
+    if (!isCaptureModeOn) {
+      setPending(null);
+      closeSelectionPopover();
+    }
+  }, [isCaptureModeOn, closeSelectionPopover]);
 
   useEffect(() => {
     if (!savedFeedback) return;
