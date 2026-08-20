@@ -98,10 +98,11 @@ Verified immediately before this document was written. No commits exist on `main
 | ID | Task | Priority | Status | Dependencies | Surface | Likely Repo | Scope & Definition of Done |
 |---|---|---|---|---|---|---|---|
 | RD-01 | Reading Attempts/Drafts → Backend Persistence | P1 | Blocked (ACC-01, BE-03) | ACC-01, BE-03 | FE + BE | Web+API | Migrate `attemptDraftStorage`-backed state to the backend with local-fallback recovery. |
-| RD-02 | Manual Selection to Lexicon — Phase 2 | P1 | Existing / Needs Audit | None | FE | Current/Web | Already-scoped in `apps/web/CLAUDE.md`: editable popover, context sentence, notes, bulk save, exit-prompt card, My Lexicon badge. A working MVP capture already exists (`e637686`); this is the polish phase. |
+| RD-02 | Manual Selection to Lexicon — Phase 2 | P1 | **Done** | None | FE | Current/Web | Verified against the Phase 2 DoD in `apps/web/CLAUDE.md`: editable selected text, full context sentence, required note/meaning before save, Enter-to-save, click-outside autosave of a valid draft, Manual Selections pool, immediate upsert into My Lexicon on save, bulk ("Save N manual selections") and individual save-state management, My Lexicon "Manual Selection" badge, and source Delete vs. My Lexicon Remove semantics (Remove clears only the saved state, never the source). Two deliberate deviations from the original DoD wording, confirmed intentional in code, not defects: (1) the note is required, not optional — Save stays disabled until one is typed; (2) Save writes the item into My Lexicon immediately at creation rather than as a separate later step, so the Manual Selections pool and My Lexicon are populated by the same action. Post-submit Reading Review (in-place post-submit and the historical Attempt Review route) already reuses this same canonical popover and storage (`ReviewVocabularySelection.tsx` → `PassageSelectionPopover` + `manualLexiconStorage`/`vocabPackStorage`). Closed per 2026-08-20 audit; see `RD-06` for the new post-submit capture-toggle/annotation work this does not cover. |
 | RD-03 | Reading Lesson Authoring Throughput | P2 | Existing / Needs Audit | None | Content + FE | Current/Web | Reduce manual effort to add a 4th/5th lesson by strengthening the existing adapter/validator/readiness pipeline (already proven on 3 lessons). |
 | RD-04 | Reading Mobile Practice/Exam UX | P2 | Ready | None | FE | Current/Web | Address the specific large-passage-before-questions friction already named in Product Architecture V1. One prototyped, tested solution, not a redesign. |
 | RD-05 | Reading Review Diagnostic Depth | P3 | Later | RD-01 | FE + BE | Web+API | Evidence-guess highlight, evidence comparison, mistake-pattern taxonomy. Explicitly deferred. |
+| RD-06 | Post-Submit Vocabulary Capture Toggle & Persistent Annotations | P1 | Ready | None | FE | Current/Web | Applies only to post-submit Reading Review surfaces (in-place post-submit on `/exam` and the historical Attempt Review route at `/reading/[testId]/attempts/[attemptId]`); active Practice/Exam `SelectionToolbar` highlight/note behavior must remain untouched. Adds an explicit learner-facing "Save to My Lexicon" ON/OFF toggle, default OFF (ordinary text selection, no Lexicon popover, no clipboard interaction) vs. ON (a valid selected word/phrase enters vocabulary-capture flow, with quick copy-of-selected-text-to-clipboard and subtle feedback). Reuses the existing canonical `PassageSelectionPopover`, `manualLexiconStorage`, and `SavedLexiconItem`/My Lexicon destination as-is — do not create a second, Practice-specific Lexicon storage system. After a successful save, renders a subtle persistent annotation on the exact saved occurrence in the passage; clicking that annotation supports View / Edit note / Delete, reusing existing semantics where practical. Selecting an already-saved exact occurrence must surface the existing entry rather than create a duplicate. A saved annotation must restore after reload whenever the underlying Manual Selection persists — investigate what stable location/range data this requires beyond global text matching. Includes a concise info (`ⓘ`) affordance beside the toggle explaining ON/OFF behavior. No clipboard-read or auto-paste in this task. Changing tabs and returning should not unnecessarily destroy a valid pending save flow if technically safe. Explicitly out of scope: active-attempt Highlight/Note behavior, `← Back`, redesigning post-submit Review Help/Assist, removing `Study this lesson`, learning analytics, interpreting Assist usage as learner weakness, backend persistence, and generic vocabulary data-model redesign. |
 
 ### D. Vocabulary
 
@@ -303,9 +304,11 @@ PLAT-01 → PLAT-02 ─────────────┬──────
 
 DEP-03 (Minimal CI) — independent, no dependency, can start anytime
 
-RD-02 (existing MVP) → VOC-01 (existing subsystem, promoted) → VOC-02 → VOC-05
+RD-02 (Done) → VOC-01 (existing subsystem, promoted) → VOC-02 → VOC-05
 VOC-03 → VOC-04
-(VOC-03 may run before/in parallel with RD-02 — see Section 8)
+(VOC-03 ran independently of RD-02, per Section 8 — historical note, no longer a live sequencing question now that RD-02 is Done)
+
+RD-06 (Ready; no dependency — reuses RD-02's canonical storage/popover) — independent of VOC-03, does not block or get blocked by it
 
 WRT-01 → WRT-02 → WRT-03 → WRT-04 → WRT-05 → WRT-06
                               │
@@ -337,8 +340,8 @@ Waves, not a ten-week sequential schedule. Lanes inside a wave run in parallel �
 
 | Wave | Lane A | Lane B |
 |---|---|---|
-| **Wave 1 — Close the current learning loop** | `VOC-03` Vocabulary cross-skill/data-model audit — may run before or in parallel with Lane B | `RD-02` Manual Selection to Lexicon Phase 2 |
-| *then* | `VOC-01` Standalone Vocabulary destination, once the audit and product readiness allow — not strictly gated on Lane B finishing first | |
+| **Wave 1 — Close the current learning loop** | `VOC-03` Vocabulary cross-skill/data-model audit — ran independently of Lane B | `RD-02` Manual Selection to Lexicon Phase 2 — **Done** |
+| *then* | `VOC-01` Standalone Vocabulary destination, once the audit and product readiness allow — not strictly gated on Lane B finishing first | `RD-06` Post-Submit Vocabulary Capture Toggle & Persistent Annotations — new, no dependency on `VOC-03` |
 | **Wave 2 — Lock platform foundations** | Architecture/Backend lane: `PLAT-01` → `PLAT-02` → `BE-01` | Writing planning lane: `WRT-01` — overlaps Lane A |
 | **Wave 3 — First real backend / Writing builds** | Backend lane: `BE-02` | Writing lane: `WRT-02` → `WRT-03` — overlaps Lane A |
 
