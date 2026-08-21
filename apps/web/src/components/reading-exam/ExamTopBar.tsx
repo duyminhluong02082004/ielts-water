@@ -35,7 +35,7 @@ function getModeLabel({
   if (attemptMode === "STUDY") return "Study Mode";
   if (attemptMode === "PRACTICE") return "Practice Mode";
 
-  return "Timed Test";
+  return "Exam Mode";
 }
 
 export function ExamTopBar({
@@ -81,6 +81,7 @@ export function ExamTopBar({
           <div className={styles.actions}>
             <div className={styles.timerControlGroup}>
               <div
+                id="exam-original-timer"
                 className={
                   submitted
                     ? `${styles.timer} ${styles.reviewTimer}`

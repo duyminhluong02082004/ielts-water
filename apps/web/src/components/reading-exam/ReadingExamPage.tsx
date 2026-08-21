@@ -77,6 +77,7 @@ import {
 } from "./QuestionNavigator";
 import { QuestionPanel } from "./QuestionPanel";
 import { SelectionToolbar } from "./SelectionToolbar";
+import { PassageLayerControl } from "./PassageLayerControl";
 import type {
   QuestionLanguageHelpBundleRenderState,
   QuestionLanguageHelpContext,
@@ -622,6 +623,11 @@ useEffect(() => {
   setSubmitted(false);
   submissionLockRef.current = false;
   setIsStudyAssistVisible(false);
+  setIsTimerChipCollapsed(false);
+  // Cleared (not set true) here — the draft-discovery effect below
+  // re-runs against the new scope/mode (its currentDraftKeyParams
+  // dependency changes) and decides for itself whether this is fresh.
+  setIsFreshAttemptEntry(false);
 
   setAssistUsage(
     routeConfig.attemptMode === "PRACTICE"
@@ -744,6 +750,29 @@ const [isStudyAssistVisible, setIsStudyAssistVisible] = useState(false);
 const [reviewTheme, setReviewTheme] = useState<"paper" | "midnight">("paper");
 const [readingFontScale, setReadingFontScale] = useState(1);
 
+// Contextual timer rail chip (Batch 2 toolbar-integration correction):
+// purely a display preference for THIS attempt — never persisted (a new
+// attempt always starts expanded) and never a second source of timer
+// truth. The chip itself reads the same `timerText`/`shouldUseTimer`
+// already computed below and passed to ExamTopBar; this only toggles how
+// much of that same text is shown.
+const [isTimerChipCollapsed, setIsTimerChipCollapsed] = useState(false);
+
+// Whether ExamTopBar's own #exam-original-timer is currently intersecting
+// the viewport — the rail chip exists only while this is false. Starts
+// true (matches real initial layout: the header is on-screen at mount)
+// so the chip never flashes in before the observer's first callback
+// confirms otherwise.
+const [isOriginalTimerVisible, setIsOriginalTimerVisible] = useState(true);
+
+// Fresh-attempt entry transition (Batch 2 correction): sets to true only
+// from the specific lifecycle branches that mean "genuinely fresh, no
+// resume prompt involved" — see the draft-discovery effect and
+// handleStartFreshFromDraft below. Never set from handleContinueDraft or
+// handleFinalizeExpiredDraft. Purely in-memory, reset per mount/route
+// change — no localStorage/sessionStorage "have I shown this" flag.
+const [isFreshAttemptEntry, setIsFreshAttemptEntry] = useState(false);
+
 const selectedAnnotation =
   annotations.find((annotation) => annotation.id === selectedAnnotationId) ??
   null;
@@ -767,13 +796,19 @@ useEffect(() => {
   const parsedDraft = loadReadingAttemptDraft(currentDraftKeyParams);
 
   if (!parsedDraft) {
+    // Genuinely fresh: no draft ever existed for this lesson/mode/scope.
     hasLoadedDraftRef.current = true;
+    setIsFreshAttemptEntry(true);
     return;
   }
 
   if (!hasDraftProgressFromDraft(parsedDraft)) {
+    // A draft file exists but carries no real progress (e.g. only a
+    // timer ever started) — equally fresh from the learner's
+    // perspective; nothing to resume, no prompt will ever show.
     clearReadingAttemptDraft(currentDraftKeyParams);
     hasLoadedDraftRef.current = true;
+    setIsFreshAttemptEntry(true);
     return;
   }
 
@@ -850,6 +885,110 @@ const timerText = useMemo(() => {
 }, [remainingSeconds, shouldUseTimer]);
 
 const hasTimerExpired = shouldUseTimer && isTimerExpired(remainingSeconds);
+
+// Tracks whether ExamTopBar's #exam-original-timer is on-screen — the
+// floating timer bubble's only visibility signal (see its render
+// condition above). No second timing source: this observer never reads
+// or computes a countdown, only whether the existing element with the
+// existing timerText is currently in view. Re-observes whenever the
+// timer stops being relevant (submitted, or an untimed attempt) so the
+// bubble correctly disappears rather than being left stuck.
+useEffect(() => {
+  if (!shouldUseTimer || submitted) {
+    // Deferred, same pattern used elsewhere in this file, to avoid
+    // calling setState synchronously within the effect body.
+    const timeoutId = window.setTimeout(() => {
+      setIsOriginalTimerVisible(true);
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }
+
+  const target = document.getElementById("exam-original-timer");
+
+  if (!target || typeof IntersectionObserver === "undefined") return;
+
+  const observer = new IntersectionObserver(
+    ([entry]) => setIsOriginalTimerVisible(entry.isIntersecting),
+    { threshold: 0 },
+  );
+
+  observer.observe(target);
+
+  return () => {
+    observer.disconnect();
+  };
+}, [shouldUseTimer, submitted]);
+
+// Fresh-attempt entry transition (Batch 2 correction): render at the
+// natural top of the page, give the learner a brief orientation window,
+// then smoothly bring the working area (passage + questions) into view.
+// Only ever runs when isFreshAttemptEntry was set true by a genuinely
+// fresh-start code path (see its declaration above) — never on resume.
+// Desktop/laptop only: a corresponding mobile scroll cue was explicitly
+// deferred (owner wants to see the corrected navigator layout on mobile
+// first), so this checks the same 980px breakpoint the rest of the
+// mobile layout already switches on rather than introducing a new one.
+useEffect(() => {
+  if (!isFreshAttemptEntry) return;
+
+  const prefersReducedMotion = window.matchMedia(
+    "(prefers-reduced-motion: reduce)",
+  ).matches;
+  const isDesktopViewport = window.matchMedia("(min-width: 981px)").matches;
+
+  if (prefersReducedMotion || !isDesktopViewport) {
+    // Reduced motion: skip the automatic viewport move entirely rather
+    // than substitute an instant jump — an unrequested viewport change
+    // is still a viewport change. The working area is already reachable
+    // through ordinary scrolling and the fixed navigator regardless.
+    // Mobile: deferred, not yet in scope (see comment above).
+    setIsFreshAttemptEntry(false);
+    return;
+  }
+
+  let cancelled = false;
+  let rafId = 0;
+
+  const timeoutId = window.setTimeout(() => {
+    function waitForLayoutStable(attemptsLeft: number) {
+      if (cancelled) return;
+
+      const target = document.getElementById("exam-reading-root");
+
+      // Real readiness check, not just "the timer fired": confirms the
+      // target has actually taken up layout space before scrolling to
+      // it, rather than assuming ~850ms was always enough.
+      if (target && target.getBoundingClientRect().height > 0) {
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+        setIsFreshAttemptEntry(false);
+        return;
+      }
+
+      if (attemptsLeft <= 0) {
+        setIsFreshAttemptEntry(false);
+        return;
+      }
+
+      rafId = window.requestAnimationFrame(() =>
+        waitForLayoutStable(attemptsLeft - 1),
+      );
+    }
+
+    waitForLayoutStable(10);
+  }, 850);
+
+  return () => {
+    cancelled = true;
+    window.clearTimeout(timeoutId);
+
+    if (rafId) {
+      window.cancelAnimationFrame(rafId);
+    }
+  };
+}, [isFreshAttemptEntry]);
 
 const correctAnswers = Object.fromEntries(
   activeQuestions.map((question) => [
@@ -1932,6 +2071,7 @@ function handleStartFreshFromDraft() {
   attemptStartedAtRef.current = new Date().toISOString();
   hasRestoredDraftScopeRef.current = false;
   hasLoadedDraftRef.current = true;
+  setIsFreshAttemptEntry(true);
   setActiveScopeConfig(freshRouteScope.scopeConfig);
   setTimerConfig(routeConfig.timerConfig);
   setAttemptMode(routeConfig.attemptMode);
@@ -2739,7 +2879,7 @@ function getAttemptModeSubtitle({
     return `Practice Mode · ${practiceMinutes} minutes · ${scopeLabel}`;
   }
 
-  return `Timed Test · 60 minutes · ${scopeLabel}`;
+  return `Exam Mode · 60 minutes · ${scopeLabel}`;
 }
 
 const attemptSubtitle = getAttemptModeSubtitle({
@@ -2787,7 +2927,6 @@ const layoutStyle = {
       onSubmit={handleSubmit}
       onReset={handleReset}
     />
-
 
 
       {pendingDraft && pendingDraftResolution && (
@@ -2911,7 +3050,13 @@ const layoutStyle = {
 
       <div className={styles.examUtilityBar}>
         <div className={styles.examUtilityLabel}>
-          {submitted ? "Review tools" : "Exam tools"}
+          {submitted
+            ? "Review tools"
+            : attemptMode === "PRACTICE"
+              ? "Practice tools"
+              : attemptMode === "STUDY"
+                ? "Study tools"
+                : "Exam tools"}
         </div>
 
         {attemptMode === "PRACTICE" && !submitted && assistUsage ? (
@@ -2938,24 +3083,50 @@ const layoutStyle = {
         ) : null}
 
         <div className={styles.examUtilityActions}>
-          <button
-            type="button"
-            className={`${styles.reviewToolToggleButton} ${styles.iconToolButton}`}
-            onClick={handleToggleReviewTheme}
-            title={
+          {shouldUseTimer && !submitted && !isOriginalTimerVisible && (
+            // Contextual continuation of ExamTopBar's own
+            // #exam-original-timer: exists only while that element is
+            // NOT intersecting the viewport (see the IntersectionObserver
+            // effect below) — never while it's on-screen, at any
+            // viewport width. Mounting/unmounting via this condition
+            // (rather than a CSS display toggle) is what lets the CSS
+            // "enter" animation replay via a plain mount-time keyframe,
+            // no JS animation library. Lives inline in the tools rail
+            // (not a fixed overlay), so it never covers Passage/Question
+            // content and wraps for free wherever the rail already
+            // wraps. Deliberately just the timer: no Submit/Reset here —
+            // those stay in their one stable, deliberate location in
+            // ExamTopBar.
+            <button
+              type="button"
+              className={styles.railTimerChip}
+              onClick={() =>
+                setIsTimerChipCollapsed((current) => !current)
+              }
+              aria-expanded={!isTimerChipCollapsed}
+              aria-label={
+                isTimerChipCollapsed
+                  ? `Show timer, currently ${timerText}`
+                  : `Hide timer, currently ${timerText}`
+              }
+            >
+              <span aria-hidden="true">⏱</span>
+              {!isTimerChipCollapsed && <span>{timerText}</span>}
+            </button>
+          )}
+
+          <PassageLayerControl
+            icon="🌙"
+            label="Dark"
+            isOn={reviewTheme === "midnight"}
+            onToggle={handleToggleReviewTheme}
+            switchAriaLabel="Dark mode"
+            switchTitle={
               reviewTheme === "midnight"
-                ? "Switch to paper mode"
-                : "Switch to midnight mode"
+                ? "Dark mode is on — toggle off for Paper mode"
+                : "Paper mode is on — toggle on for Dark mode"
             }
-            aria-label={
-              reviewTheme === "midnight"
-                ? "Switch to paper mode"
-                : "Switch to midnight mode"
-            }
-          >
-            {reviewTheme === "midnight" ? "☀️" : "🌙"}
-            <span>{reviewTheme === "midnight" ? "Paper" : "Dark"}</span>
-          </button>
+          />
 
           <button
             type="button"
