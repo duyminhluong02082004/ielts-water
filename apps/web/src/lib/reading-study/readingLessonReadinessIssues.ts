@@ -353,14 +353,56 @@ export function buildReadingLessonReadinessIssues(
       locationLabel: getQuestionLocationLabel(questionId),
       title: "Missing learning metadata",
       description:
-        "Add topic, subskill, difficulty, keyword bridge, or trap insight to improve analytics and recommendations.",
+        "Add topic, subskill, or difficulty to improve analytics and recommendations.",
       suggestedDataKey:
-        "questions[].topic / questions[].subSkill / questions[].difficulty / questions[].learningReview",
+        "questions[].topic / questions[].subSkill / questions[].difficulty",
       fixLabel: "Add metadata",
       anchorId: createAnchorId({
         area: "automation",
         locationType: "question",
         locationValue: questionId,
+      }),
+    });
+  }
+
+  // Question-specific review help (learningReview) — tracked independently
+  // of basic learning metadata above, per the Batch 3 audit: topic/
+  // subSkill/difficulty are present on nearly every question, so a
+  // combined check could never meaningfully surface a missing
+  // learningReview. Suggestion-severity only: a teacher may deliberately
+  // decide a question doesn't need one, and this must never block exam,
+  // review, or study readiness, or disable learner Help.
+  //
+  // One aggregated lesson-wide issue, not one row per question — mirrors
+  // the sentence-breakdown-coverage aggregation below (same file, same
+  // "many items share one underlying gap" shape). Nearly every question in
+  // a lesson can lack learningReview at once (it is optional, authored
+  // sparingly), and one-row-per-question would flood the teacher-facing
+  // issue list with near-identical rows. Affected question numbers are
+  // still fully available in the description text, not lost.
+  if (readiness.missing.questionIdsWithoutReviewHelp.length > 0) {
+    const missingReviewHelpQuestionIds = readiness.missing.questionIdsWithoutReviewHelp;
+
+    issues.push({
+      id: createIssueId({
+        severity: "suggestion",
+        area: "automation",
+        locationType: "lesson",
+        locationValue: readiness.lessonId,
+        problem: "missing-review-help",
+      }),
+      severity: "suggestion",
+      area: "automation",
+      locationType: "lesson",
+      locationLabel: "Whole lesson",
+      title: `Question-specific review help is missing for ${missingReviewHelpQuestionIds.length} question(s)`,
+      description: `No learningReview content (question focus, reason, answer logic, trap insight, etc.) is authored for question(s): ${missingReviewHelpQuestionIds.join(", ")}. Optional — some questions may not need it.`,
+      suggestedDataKey: "questions[].learningReview",
+      fixLabel: "Add review help",
+      anchorId: createAnchorId({
+        area: "automation",
+        locationType: "lesson",
+        locationValue: readiness.lessonId,
       }),
     });
   }

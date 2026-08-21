@@ -53,6 +53,14 @@ export type ReadingLessonReadinessMissing = {
   lexiconEntryIdsWithoutTransferValue: string[];
 
   questionIdsWithoutLearningMetadata: number[];
+  // Question-specific review help (ReadingQuestion.learningReview) tracked
+  // independently of questionIdsWithoutLearningMetadata above — basic
+  // metadata (topic/subSkill/difficulty) is present on nearly every
+  // question, so a combined check could never meaningfully surface a
+  // missing learningReview. This is a "suggestion"-only signal (see
+  // automationReady): its absence never affects examReady/reviewReady/
+  // studyReady and never blocks lesson use.
+  questionIdsWithoutReviewHelp: number[];
 };
 
 
@@ -159,14 +167,40 @@ function questionHasExplanation(question: ReadingQuestion) {
   );
 }
 
+// Basic classification metadata only — see questionHasReviewHelpContent
+// below for the independently-tracked learningReview signal this used to
+// be folded into.
 function questionHasLearningMetadata(question: ReadingQuestion) {
   return Boolean(
-    question.topic ||
-      question.subSkill ||
-      question.difficulty ||
-      question.learningReview?.keywordBridge?.length ||
-      question.learningReview?.trapInsight ||
-      question.learningReview?.optionCheck?.length,
+    question.topic || question.subSkill || question.difficulty,
+  );
+}
+
+function hasLearningReviewText(value?: { en?: string; vi?: string }) {
+  return Boolean(value?.en?.trim() || value?.vi?.trim());
+}
+
+// Whether ReadingQuestion.learningReview has any meaningfully authored
+// content (Question-specific Help — see the Batch 3 audit). Independent
+// of questionHasLearningMetadata: topic/subSkill/difficulty are present on
+// nearly every question, so folding learningReview presence into that same
+// check could never meaningfully surface a question that has basic
+// metadata but no authored review help (the exact gap the audit found).
+function questionHasReviewHelpContent(question: ReadingQuestion) {
+  const reviewData = question.learningReview;
+
+  if (!reviewData) return false;
+
+  return Boolean(
+    hasLearningReviewText(reviewData.questionFocus) ||
+      hasLearningReviewText(reviewData.reason) ||
+      hasLearningReviewText(reviewData.answerLogic) ||
+      hasLearningReviewText(reviewData.readingTakeaway) ||
+      reviewData.keywordBridge?.length ||
+      reviewData.trapInsight ||
+      hasLearningReviewText(reviewData.whatFooledYou) ||
+      reviewData.optionCheck?.length ||
+      reviewData.commonMistakeInsight,
   );
 }
 
@@ -270,6 +304,7 @@ function createNextActions({
   passageNumbersWithoutLexicon,
   lexiconEntryIdsWithoutOccurrence,
   questionIdsWithoutLearningMetadata,
+  questionIdsWithoutReviewHelp,
   lexiconEntryIdsWithoutPriority,
   lexiconEntryIdsWithoutTransferValue,
 }: {
@@ -286,6 +321,7 @@ function createNextActions({
   passageNumbersWithoutLexicon: number[];
   lexiconEntryIdsWithoutOccurrence: string[];
   questionIdsWithoutLearningMetadata: number[];
+  questionIdsWithoutReviewHelp: number[];
   lexiconEntryIdsWithoutPriority: string[];
   lexiconEntryIdsWithoutTransferValue: string[];
 }): ReadingLessonReadinessAction[] {
@@ -384,10 +420,25 @@ function createNextActions({
       id: "add-question-learning-metadata",
       priority: "low",
       title: "Add learning metadata to questions",
-      description: `Add topic, subskill, difficulty, keyword bridges, trap insight, or option checks for ${questionIdsWithoutLearningMetadata.length} question(s). This improves analytics and recommendation logic.`,
+      description: `Add topic, subskill, or difficulty for ${questionIdsWithoutLearningMetadata.length} question(s). This improves analytics and recommendation logic.`,
       targetArea: "automation",
       suggestedDataKey:
-        "questions[].topic / questions[].subSkill / questions[].difficulty / questions[].learningReview",
+        "questions[].topic / questions[].subSkill / questions[].difficulty",
+    });
+  }
+
+  // Question-specific review help (learningReview) — tracked independently
+  // of basic learning metadata above (see questionHasReviewHelpContent's
+  // doc comment). A teacher may intentionally decide a question doesn't
+  // need one; this is a low-priority suggestion, never a blocker.
+  if (!automationReady && questionIdsWithoutReviewHelp.length > 0) {
+    actions.push({
+      id: "add-question-review-help",
+      priority: "low",
+      title: "Add question-specific review help",
+      description: `Add learningReview content (question focus, reason, answer logic, trap insight, etc.) for ${questionIdsWithoutReviewHelp.length} question(s). Optional — some questions may not need it.`,
+      targetArea: "automation",
+      suggestedDataKey: "questions[].learningReview",
     });
   }
 
@@ -443,6 +494,10 @@ export function auditReadingLessonReadiness(
 
   const questionIdsWithoutLearningMetadata = lesson.questions
     .filter((question) => !questionHasLearningMetadata(question))
+    .map(getQuestionLabel);
+
+  const questionIdsWithoutReviewHelp = lesson.questions
+    .filter((question) => !questionHasReviewHelpContent(question))
     .map(getQuestionLabel);
 
   // Answer-limit integrity — the same shared engine validateReadingLesson
@@ -564,6 +619,7 @@ export function auditReadingLessonReadiness(
     studyReady &&
     lexiconReady &&
     questionIdsWithoutLearningMetadata.length === 0 &&
+    questionIdsWithoutReviewHelp.length === 0 &&
     lexiconEntryIdsWithoutPriority.length === 0 &&
     lexiconEntryIdsWithoutTransferValue.length === 0;
 
@@ -580,6 +636,11 @@ export function auditReadingLessonReadiness(
   const metadataStatus = getStatusFromRatio({
     readyCount:
       lesson.questions.length - questionIdsWithoutLearningMetadata.length,
+    totalCount: lesson.questions.length,
+  });
+
+  const reviewHelpStatus = getStatusFromRatio({
+    readyCount: lesson.questions.length - questionIdsWithoutReviewHelp.length,
     totalCount: lesson.questions.length,
   });
 
@@ -644,14 +705,15 @@ export function auditReadingLessonReadiness(
       label: "Automation Metadata",
       status: automationReady
         ? "ready"
-        : metadataStatus === "missing"
+        : metadataStatus === "missing" && reviewHelpStatus === "missing"
           ? "missing"
           : "partial",
       message: automationReady
         ? "The lesson has enough data for mistake analytics, vocab packs, and future recommendation logic."
-        : "Automation is limited because some metadata is missing.",
+        : "Automation is limited because some metadata or question-specific review help is missing.",
       missingCount:
         questionIdsWithoutLearningMetadata.length +
+        questionIdsWithoutReviewHelp.length +
         lexiconEntryIdsWithoutPriority.length +
         lexiconEntryIdsWithoutTransferValue.length,
     },
@@ -709,6 +771,7 @@ export function auditReadingLessonReadiness(
     lexiconEntryIdsWithoutOccurrence,
 
     questionIdsWithoutLearningMetadata,
+    questionIdsWithoutReviewHelp,
     lexiconEntryIdsWithoutPriority,
     lexiconEntryIdsWithoutTransferValue,
   });
@@ -742,6 +805,7 @@ export function auditReadingLessonReadiness(
       lexiconEntryIdsWithoutTransferValue,
 
       questionIdsWithoutLearningMetadata,
+      questionIdsWithoutReviewHelp,
     },
 
     answerLimitDiagnostics,
