@@ -404,6 +404,7 @@ export const fullReadingTestDemo = {
     questionType: "SENTENCE_COMPLETION",
     rendererType: "TEXT_INPUT",
     instruction: "Complete the sentences using words from the passage.",
+    answerLimit: { mode: "WORDS_ONLY", maxWords: 1 },
     questionIds: [21, 22, 23, 24, 25, 26],
     targetId: "full-p2-q21-26",
     shouldHighlightSingleQuestion: true,
