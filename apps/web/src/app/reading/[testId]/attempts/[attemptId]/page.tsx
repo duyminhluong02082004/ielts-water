@@ -840,26 +840,18 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
             <span className={styles.reviewToolButtonText}>Assist</span>
           </button>
 
-          <button
-            type="button"
-            className={styles.reviewToolToggleButton}
-            onClick={handleToggleReviewTheme}
-            title={
+          <PassageLayerControl
+            icon="🌙"
+            label="Dark"
+            isOn={reviewTheme === "midnight"}
+            onToggle={handleToggleReviewTheme}
+            switchAriaLabel="Dark mode"
+            switchTitle={
               reviewTheme === "midnight"
-                ? "Switch to paper mode"
-                : "Switch to midnight mode"
+                ? "Dark mode is on — toggle off for Paper mode"
+                : "Paper mode is on — toggle on for Dark mode"
             }
-            aria-label={
-              reviewTheme === "midnight"
-                ? "Switch to paper mode"
-                : "Switch to midnight mode"
-            }
-          >
-            <span aria-hidden>{reviewTheme === "midnight" ? "☀️" : "🌙"}</span>
-            <span className={styles.reviewToolButtonText}>
-              {reviewTheme === "midnight" ? "Paper" : "Midnight"}
-            </span>
-          </button>
+          />
 
           <button
             type="button"

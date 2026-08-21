@@ -269,7 +269,7 @@ const selectedScopeOptions = useMemo(() => {
     if (mode === "timed" && !canUseTimedTest) {
       setSelectedMode("practice");
       clearNoticeSoon(
-        "Timed Test only appears for a full IELTS-style Reading test: 3 passages, around 40 questions, 60 minutes.",
+        "Exam Mode only appears for a full IELTS-style Reading test: 3 passages, around 40 questions, 60 minutes.",
       );
       return;
     }
@@ -277,7 +277,7 @@ const selectedScopeOptions = useMemo(() => {
     if (mode === "timed" && isPartialScopeSelected) {
       setSelectedMode("practice");
       clearNoticeSoon(
-        "Timed Test is reserved for the full test. For selected passages or question ranges, Practice is the better mode.",
+        "Exam Mode is reserved for the full test. For selected passages or question ranges, Practice is the better mode.",
       );
       return;
     }
@@ -850,14 +850,14 @@ function getScopeValue(): string {
                           : "bg-cyan-50 text-cyan-700 ring-1 ring-cyan-200"
                     }`}
                   >
-                    Timed Test
+                    Exam Mode
                   </button>
                 ) : null}
               </div>
 
               {!canUseTimedTest ? (
                 <p className="mt-2 text-xs font-semibold leading-5 text-slate-500">
-                  Timed Test appears for full IELTS-style Reading tests only.
+                  Exam Mode appears for full IELTS-style Reading tests only.
                 </p>
               ) : null}
             </div>
@@ -873,7 +873,7 @@ function getScopeValue(): string {
                 </p>
 
                 <p className="mt-1 text-xs font-semibold leading-5 text-cyan-950/70">
-                  Timed Test follows full IELTS Reading conditions: 3 passages,
+                  Exam Mode follows full IELTS Reading conditions: 3 passages,
                   around 40 questions, 60 minutes.
                 </p>
               </div>
@@ -946,12 +946,12 @@ function getScopeValue(): string {
                 ? "Study"
                 : selectedMode === "practice"
                   ? "Practice"
-                  : "Timed Test"}{" "}
+                  : "Exam Mode"}{" "}
               →
             </Link>
 
             <p className="text-xs font-semibold leading-5 text-slate-500">
-              Practice supports flexible time and selected ranges. Timed Test is
+              Practice supports flexible time and selected ranges. Exam Mode is
               reserved for full IELTS-style tests.
             </p>
           </div>
