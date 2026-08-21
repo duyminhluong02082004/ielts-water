@@ -42,7 +42,7 @@ function formatSavedAt(savedAt: string) {
 function getModeLabel(draft: ReadingAttemptDraft) {
   if (draft.attemptMode === "STUDY") return "Study Mode";
   if (draft.attemptMode === "PRACTICE") return "Practice Mode";
-  if (draft.attemptMode === "EXAM") return "Timed Test";
+  if (draft.attemptMode === "EXAM") return "Exam Mode";
   return "Reading Mode";
 }
 

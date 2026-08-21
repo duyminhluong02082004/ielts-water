@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import type { ReadingListingAvailability } from "./readingListingMetadata";
 import type { ReadingListingLearnerState } from "../../lib/reading/learnerLessonState";
 
@@ -8,6 +11,10 @@ type ReadingTestCardProps = {
   difficulty?: string;
   topic: string;
   questionTypePreview: string[];
+  // Full, uncapped type-label list — same data questionTypePreview is
+  // already sliced from (see readingListingMetadata.ts's toPreview()).
+  // Only read when the learner expands "+N more"; no new metadata.
+  questionTypeLabels: string[];
   typeCount: number;
   moreTypeCount: number;
   passages: number;
@@ -36,6 +43,7 @@ export function ReadingTestCard({
   difficulty,
   topic,
   questionTypePreview,
+  questionTypeLabels,
   typeCount,
   moreTypeCount,
   passages,
@@ -46,6 +54,10 @@ export function ReadingTestCard({
   learnerState,
 }: ReadingTestCardProps) {
   const isAvailable = availability === "available";
+  const [isQuestionTypesExpanded, setIsQuestionTypesExpanded] = useState(false);
+  const visibleQuestionTypes = isQuestionTypesExpanded
+    ? questionTypeLabels
+    : questionTypePreview;
 
   const badge = !isAvailable
     ? { label: "Coming soon", className: "bg-slate-100 text-slate-500" }
@@ -108,7 +120,7 @@ export function ReadingTestCard({
           Question types
         </p>
         <div className="mt-2 flex flex-wrap gap-2">
-          {questionTypePreview.map((type) => (
+          {visibleQuestionTypes.map((type) => (
             <span
               key={type}
               className="rounded-full border border-slate-200 px-3 py-1 text-xs font-bold text-slate-600"
@@ -117,9 +129,14 @@ export function ReadingTestCard({
             </span>
           ))}
           {moreTypeCount > 0 && (
-            <span className="rounded-full border border-dashed border-slate-300 px-3 py-1 text-xs font-bold text-slate-400">
-              +{moreTypeCount} more
-            </span>
+            <button
+              type="button"
+              onClick={() => setIsQuestionTypesExpanded((current) => !current)}
+              aria-expanded={isQuestionTypesExpanded}
+              className="rounded-full border border-dashed border-slate-300 px-3 py-1 text-xs font-bold text-slate-500 hover:border-cyan-300 hover:text-cyan-700"
+            >
+              {isQuestionTypesExpanded ? "Show less" : `+${moreTypeCount} more`}
+            </button>
           )}
         </div>
       </div>

@@ -14,7 +14,7 @@ export const registeredLessonDescriptions: Record<string, string> = {
   "urban-noise-demo":
     "A longer, more IELTS-like single-passage demo on the psychology of noise in cities, with distractor-based Matching Headings, richer academic vocabulary and full Study Mode support.",
   "full-reading-test-demo":
-    "A full 3-passage demo designed to test the IELTS-style setup flow, passage selection and Timed Test behaviour.",
+    "A full 3-passage demo designed to test the IELTS-style setup flow, passage selection and Exam Mode behaviour.",
 };
 
 // UNREGISTERED "Coming soon" placeholders — no ReadingLesson exists for
