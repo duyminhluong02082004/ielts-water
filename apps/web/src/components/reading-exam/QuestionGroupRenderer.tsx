@@ -496,6 +496,22 @@ function getFallbackWhatFooledYou(question: ReadingQuestion) {
   disabled={submitted}
   onChange={(event) => onAnswerChange(questionId, event.target.value)}
 />
+
+          {/* Pre-submit only. Once submitted, renderCompletionQuestion's own
+              review-card region already carries this exact question's stem
+              (with its own languageHelp trigger) below — rendering this one
+              too would duplicate the same QUESTION_STEM target's Language
+              Help affordance on the same page. */}
+          {!submitted && (
+            <QuestionAnnotationText
+              text=""
+              region={{ kind: "stem", questionId }}
+              annotations={annotations}
+              selectedAnnotationId={selectedAnnotationId}
+              onSelectAnnotation={onSelectAnnotation}
+              languageHelp={gatedLanguageHelp}
+            />
+          )}
         </span>
       );
     });
