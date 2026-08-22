@@ -4,44 +4,53 @@ import type {
 } from "../../../../types/reading.types";
 
 export const urbanFarmingQuestions: ReadingQuestion[] = [
+  // Questions 1-5: True / False / Not Given
   {
     id: 1,
     questionNumber: 1,
     passageNumber: 1,
-    questionType: "MATCHING_HEADINGS",
-    rendererType: "MATCHING_SELECT",
-    questionText: "Paragraph 1",
-    options: ["A new use for city space", "Practical limits", "Educational value"],
-    correctAnswer: "A new use for city space",
+    questionType: "TRUE_FALSE_NOT_GIVEN",
+    rendererType: "SELECT",
+    questionText:
+      "Some large urban farming operations sell food directly to restaurants.",
+    options: ["TRUE", "FALSE", "NOT GIVEN"],
+    correctAnswer: "TRUE",
     evidence: "urban-p1",
-    evidenceText: "Urban farming has become increasingly popular in many large cities.",
-    explanationVi: "Đoạn 1 giới thiệu xu hướng urban farming và lợi ích của nó.",
+    evidenceText:
+      "large commercial operations that supply local shops and restaurants",
+    explanationVi:
+      "Bài đọc nói rõ có những mô hình urban farming quy mô lớn cung cấp thực phẩm cho cửa hàng và nhà hàng địa phương.",
   },
   {
     id: 2,
     questionNumber: 2,
     passageNumber: 1,
-    questionType: "MATCHING_HEADINGS",
-    rendererType: "MATCHING_SELECT",
-    questionText: "Paragraph 2",
-    options: ["A new use for city space", "Practical limits", "Educational value"],
-    correctAnswer: "Practical limits",
-    evidence: "urban-p2",
-    evidenceText: "However, urban farming cannot replace conventional agriculture.",
-    explanationVi: "Đoạn 2 tập trung vào những giới hạn thực tế.",
+    questionType: "TRUE_FALSE_NOT_GIVEN",
+    rendererType: "SELECT",
+    questionText: "Vertical farms usually depend on natural sunlight to grow crops.",
+    options: ["TRUE", "FALSE", "NOT GIVEN"],
+    correctAnswer: "FALSE",
+    evidence: "urban-p3",
+    evidenceText:
+      "Instead of natural sunlight and soil, these farms typically rely on LED lighting",
+    explanationVi:
+      "Bài đọc nói vertical farming dùng đèn LED thay vì ánh sáng mặt trời tự nhiên, nên câu này SAI.",
   },
   {
     id: 3,
     questionNumber: 3,
     passageNumber: 1,
-    questionType: "MATCHING_HEADINGS",
-    rendererType: "MATCHING_SELECT",
-    questionText: "Paragraph 3",
-    options: ["A new use for city space", "Practical limits", "Educational value"],
-    correctAnswer: "Educational value",
-    evidence: "urban-p3",
-    evidenceText: "schools and community groups often use urban farms as educational spaces.",
-    explanationVi: "Đoạn 3 nói về giá trị giáo dục.",
+    questionType: "TRUE_FALSE_NOT_GIVEN",
+    rendererType: "SELECT",
+    questionText:
+      "Looking after a shared plot can give residents a chance for social contact.",
+    options: ["TRUE", "FALSE", "NOT GIVEN"],
+    correctAnswer: "TRUE",
+    evidence: "urban-p5",
+    evidenceText:
+      "tending a shared plot can be a valuable source of exercise and social contact",
+    explanationVi:
+      "Bài đọc nói chăm sóc một mảnh vườn chung có thể mang lại cơ hội giao tiếp xã hội, đúng như câu hỏi.",
   },
   {
     id: 4,
@@ -49,12 +58,14 @@ export const urbanFarmingQuestions: ReadingQuestion[] = [
     passageNumber: 1,
     questionType: "TRUE_FALSE_NOT_GIVEN",
     rendererType: "SELECT",
-    questionText: "Urban farming can reduce some transport emissions.",
+    questionText: "Schools charge students an extra fee to visit local urban farms.",
     options: ["TRUE", "FALSE", "NOT GIVEN"],
-    correctAnswer: "TRUE",
-    evidence: "urban-p1",
-    evidenceText: "growing food on rooftops, balconies and unused land can reduce transport emissions",
-    explanationVi: "Bài nói rõ urban farming có thể giảm khí thải vận chuyển.",
+    correctAnswer: "NOT GIVEN",
+    evidence: "urban-p6",
+    evidenceText:
+      "Schools bring pupils to nearby rooftop or community farms so that they can see, touch and sometimes taste the food they have grown themselves.",
+    explanationVi:
+      "Bài đọc không hề đề cập đến việc trường học thu phí khi tham quan trang trại đô thị.",
   },
   {
     id: 5,
@@ -62,25 +73,29 @@ export const urbanFarmingQuestions: ReadingQuestion[] = [
     passageNumber: 1,
     questionType: "TRUE_FALSE_NOT_GIVEN",
     rendererType: "SELECT",
-    questionText: "Urban farming can completely replace conventional agriculture.",
+    questionText:
+      "Urban farming is expected to completely replace conventional agriculture.",
     options: ["TRUE", "FALSE", "NOT GIVEN"],
     correctAnswer: "FALSE",
-    evidence: "urban-p2",
-    evidenceText: "urban farming cannot replace conventional agriculture",
-    explanationVi: "Câu hỏi nói completely replace, nhưng bài nói cannot replace.",
+    evidence: "urban-p7",
+    evidenceText:
+      "urban farming cannot realistically replace conventional agriculture on a large scale",
+    explanationVi:
+      "Bài đọc nói urban farming không thể thay thế hoàn toàn nông nghiệp truyền thống quy mô lớn, nên câu này SAI.",
   },
+
+  // Questions 6-9: Sentence Completion
   {
     id: 6,
     questionNumber: 6,
     passageNumber: 1,
-    questionType: "TRUE_FALSE_NOT_GIVEN",
-    rendererType: "SELECT",
-    questionText: "Most urban farms are run by private companies.",
-    options: ["TRUE", "FALSE", "NOT GIVEN"],
-    correctAnswer: "NOT GIVEN",
-    evidence: "urban-p3",
-    evidenceText: "schools and community groups often use urban farms as educational spaces",
-    explanationVi: "Bài không nói most urban farms do private companies vận hành.",
+    questionType: "SENTENCE_COMPLETION",
+    rendererType: "TEXT_INPUT",
+    questionText: "Rooftop farms can sometimes cover several thousand square ______.",
+    correctAnswer: "metres",
+    evidence: "urban-p2",
+    evidenceText: "sometimes covering several thousand square metres",
+    explanationVi: "Từ cần điền là metres, theo cụm 'several thousand square metres'.",
   },
   {
     id: 7,
@@ -88,11 +103,13 @@ export const urbanFarmingQuestions: ReadingQuestion[] = [
     passageNumber: 1,
     questionType: "SENTENCE_COMPLETION",
     rendererType: "TEXT_INPUT",
-    questionText: "City plots are usually ______.",
-    correctAnswer: "small",
-    evidence: "urban-p2",
-    evidenceText: "City plots are usually small",
-    explanationVi: "Từ cần điền là small.",
+    questionText:
+      "Because urban-grown food does not travel as far to reach shops and kitchens, less ______ is needed to transport it.",
+    correctAnswer: "fuel",
+    evidence: "urban-p4",
+    evidenceText: "This shorter supply chain also lowers the amount of fuel used in transport",
+    explanationVi:
+      "Từ cần điền là fuel. Bài đọc nói chuỗi cung ứng ngắn hơn giúp giảm lượng nhiên liệu (fuel) cần dùng để vận chuyển.",
   },
   {
     id: 8,
@@ -100,11 +117,13 @@ export const urbanFarmingQuestions: ReadingQuestion[] = [
     passageNumber: 1,
     questionType: "SENTENCE_COMPLETION",
     rendererType: "TEXT_INPUT",
-    questionText: "Soil quality in cities can be ______.",
-    correctAnswer: "poor",
-    evidence: "urban-p2",
-    evidenceText: "soil quality can be poor",
-    explanationVi: "Từ cần điền là poor.",
+    questionText:
+      "High property prices make it difficult to set aside land for growing ______ rather than for housing or offices.",
+    correctAnswer: "food",
+    evidence: "urban-p7",
+    evidenceText:
+      "High property prices also make it difficult to set aside land for growing food rather than for housing or offices",
+    explanationVi: "Từ cần điền là food, theo cụm 'set aside land for growing food'.",
   },
   {
     id: 9,
@@ -112,23 +131,30 @@ export const urbanFarmingQuestions: ReadingQuestion[] = [
     passageNumber: 1,
     questionType: "SENTENCE_COMPLETION",
     rendererType: "TEXT_INPUT",
-    questionText: "Urban farms can be used as ______ spaces.",
-    correctAnswer: "educational",
-    evidence: "urban-p3",
-    evidenceText: "use urban farms as educational spaces",
-    explanationVi: "Từ cần điền là educational.",
+    questionText:
+      "Running the lights, heating and water pumps in a vertical farm all depend on one continuous resource: ______.",
+    correctAnswer: "electricity",
+    evidence: "urban-p8",
+    evidenceText:
+      "Vertical farms need a constant supply of electricity for lighting, heating and pumping water",
+    explanationVi:
+      "Từ cần điền là electricity. Đèn chiếu sáng, hệ thống sưởi và bơm nước trong trang trại thẳng đứng đều cần nguồn điện liên tục.",
   },
+
+  // Questions 10-13: Short Answer
   {
     id: 10,
     questionNumber: 10,
     passageNumber: 1,
-    questionType: "SENTENCE_COMPLETION",
+    questionType: "SHORT_ANSWER",
     rendererType: "TEXT_INPUT",
-    questionText: "Students can learn where ______ comes from.",
-    correctAnswer: "food",
+    questionText:
+      "What is the name of the method that grows crops in nutrient-rich water instead of soil?",
+    correctAnswer: "hydroponics",
     evidence: "urban-p3",
-    evidenceText: "Students can learn where food comes from",
-    explanationVi: "Từ cần điền là food.",
+    evidenceText: "a method known as hydroponics",
+    explanationVi:
+      "Phương pháp trồng cây trong nước giàu dinh dưỡng thay vì đất được gọi là hydroponics.",
   },
   {
     id: 11,
@@ -136,11 +162,13 @@ export const urbanFarmingQuestions: ReadingQuestion[] = [
     passageNumber: 1,
     questionType: "SHORT_ANSWER",
     rendererType: "TEXT_INPUT",
-    questionText: "Name one place where food can be grown in cities.",
-    correctAnswer: "rooftops",
-    evidence: "urban-p1",
-    evidenceText: "rooftops, balconies and unused land",
-    explanationVi: "Một đáp án đúng là rooftops.",
+    questionText:
+      "According to the passage, what habits might hands-on farm visits encourage in children later in life?",
+    correctAnswer: "healthier eating habits",
+    evidence: "urban-p6",
+    evidenceText: "can encourage healthier eating habits later in life",
+    explanationVi:
+      "Bài đọc nói trải nghiệm thực tế có thể khuyến khích thói quen ăn uống lành mạnh hơn (healthier eating habits) ở trẻ — câu hỏi yêu cầu đúng loại HABITS, nên cần đủ ba từ.",
   },
   {
     id: 12,
@@ -148,11 +176,13 @@ export const urbanFarmingQuestions: ReadingQuestion[] = [
     passageNumber: 1,
     questionType: "SHORT_ANSWER",
     rendererType: "TEXT_INPUT",
-    questionText: "What makes large-scale food production difficult in cities?",
-    correctAnswer: "high property prices",
-    evidence: "urban-p2",
-    evidenceText: "high property prices make large-scale food production difficult",
-    explanationVi: "Nguyên nhân là high property prices.",
+    questionText:
+      "According to the passage, what kind of investment is required to set up high-tech farming equipment?",
+    correctAnswer: "upfront investment",
+    evidence: "urban-p8",
+    evidenceText: "Setting up the necessary equipment also demands upfront investment",
+    explanationVi:
+      "Bài đọc nói việc lắp đặt thiết bị công nghệ cao đòi hỏi khoản đầu tư ban đầu (upfront investment) — câu hỏi yêu cầu đúng LOẠI đầu tư, nên chỉ trả lời 'investment' là chưa đủ.",
   },
   {
     id: 13,
@@ -160,45 +190,27 @@ export const urbanFarmingQuestions: ReadingQuestion[] = [
     passageNumber: 1,
     questionType: "SHORT_ANSWER",
     rendererType: "TEXT_INPUT",
-    questionText: "What type of consumption can students learn about?",
-    correctAnswer: "sustainable consumption",
-    evidence: "urban-p3",
-    evidenceText: "why sustainable consumption matters",
-    explanationVi: "Cụm cần trả lời là sustainable consumption.",
+    questionText:
+      "Besides grants, what else do some city governments now offer to groups willing to convert unused land into gardens?",
+    correctAnswer: "reduced rent",
+    evidence: "urban-p9",
+    evidenceText:
+      "A number of city governments now offer grants or reduced rent to groups willing to convert unused land into productive gardens",
+    explanationVi:
+      "Ngoài grants, bài đọc còn nhắc đến reduced rent mà một số chính quyền thành phố cung cấp.",
   },
 ];
 
 export const urbanFarmingQuestionGroups: ReadingQuestionGroup[] = [
   {
-    id: "urban-q1-3",
+    id: "urban-q1-5",
     passageNumber: 1,
-    title: "Questions 1–3",
-    questionType: "MATCHING_HEADINGS",
-    rendererType: "MATCHING_SELECT",
-    instruction: "Choose the correct heading for each paragraph.",
-    questionIds: [1, 2, 3],
-    targetId: "urban-q1-3",
-    shouldHighlightSingleQuestion: false,
-    options: [
-      { value: "A new use for city space", label: "A new use for city space" },
-      { value: "Practical limits", label: "Practical limits" },
-      { value: "Educational value", label: "Educational value" },
-    ],
-    items: [
-      { questionId: 1, label: "Paragraph 1" },
-      { questionId: 2, label: "Paragraph 2" },
-      { questionId: 3, label: "Paragraph 3" },
-    ],
-  },
-  {
-    id: "urban-q4-6",
-    passageNumber: 1,
-    title: "Questions 4–6",
+    title: "Questions 1–5",
     questionType: "TRUE_FALSE_NOT_GIVEN",
     rendererType: "SELECT",
     instruction: "Do the following statements agree with the information in the passage?",
-    questionIds: [4, 5, 6],
-    targetId: "urban-q4-6",
+    questionIds: [1, 2, 3, 4, 5],
+    targetId: "urban-q1-5",
     shouldHighlightSingleQuestion: true,
     options: [
       { value: "TRUE", label: "TRUE" },
@@ -207,27 +219,27 @@ export const urbanFarmingQuestionGroups: ReadingQuestionGroup[] = [
     ],
   },
   {
-    id: "urban-q7-10",
+    id: "urban-q6-9",
     passageNumber: 1,
-    title: "Questions 7–10",
+    title: "Questions 6–9",
     questionType: "SENTENCE_COMPLETION",
     rendererType: "TEXT_INPUT",
     instruction: "Complete the sentences below.",
     answerLimit: { mode: "WORDS_ONLY", maxWords: 1 },
-    questionIds: [7, 8, 9, 10],
-    targetId: "urban-q7-10",
+    questionIds: [6, 7, 8, 9],
+    targetId: "urban-q6-9",
     shouldHighlightSingleQuestion: true,
   },
   {
-    id: "urban-q11-13",
+    id: "urban-q10-13",
     passageNumber: 1,
-    title: "Questions 11–13",
+    title: "Questions 10–13",
     questionType: "SHORT_ANSWER",
     rendererType: "TEXT_INPUT",
     instruction: "Answer the questions below.",
     answerLimit: { mode: "WORDS_ONLY", maxWords: 3 },
-    questionIds: [11, 12, 13],
-    targetId: "urban-q11-13",
+    questionIds: [10, 11, 12, 13],
+    targetId: "urban-q10-13",
     shouldHighlightSingleQuestion: true,
   },
 ];
