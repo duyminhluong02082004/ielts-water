@@ -1,7 +1,10 @@
 import { useEffect } from "react";
 import type React from "react";
 import type { AttemptAnnotation } from "../../types/learning.types";
-import type { ManualLexiconSelection } from "../../types/readingStudy.types";
+import {
+  isPassageManualLexiconSelection,
+  type ManualLexiconSelection,
+} from "../../types/readingStudy.types";
 import type { TeacherLexiconHint } from "../../lib/reading-exam/practiceAssistEconomy";
 import { formatParagraphLabel } from "../../lib/reading/paragraphLabel";
 import { isGenuineClick } from "../../lib/reading-exam/selectionGuards";
@@ -524,6 +527,12 @@ function computeManualLexiconDecorations(
   const candidates: ManualLexiconDecoration[] = [];
 
   for (const selection of manualLexiconSelections) {
+    // Batch 4: manualLexiconSelections is now lesson-scoped, not
+    // passage-scoped — it can include question-side selections, which have
+    // no paragraphId at all. This paragraph-rendering function only ever
+    // decorates passage text, so it must filter those out first rather
+    // than accessing a field that doesn't exist on that variant.
+    if (!isPassageManualLexiconSelection(selection)) continue;
     if (selection.paragraphId !== paragraphId) continue;
 
     const { startOffset: start, endOffset: end } = selection;

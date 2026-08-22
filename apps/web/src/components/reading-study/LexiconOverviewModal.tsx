@@ -7,9 +7,10 @@ import type {
 } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import type {
-  LexiconEntry,
-  ManualLexiconSelection,
+import {
+  isPassageManualLexiconSelection,
+  type LexiconEntry,
+  type ManualLexiconSelection,
 } from "../../types/readingStudy.types";
 
 import {
@@ -143,6 +144,35 @@ function matchesParagraph(paragraphId: string | undefined, filter: string) {
   if (filter === "all") return true;
 
   return paragraphId === filter;
+}
+
+// Batch 4: manualSelections/savedManualSelections are lesson-scoped and can
+// now include question-side selections saved from canonical Review —
+// getManualSelectionParagraphId/getManualSelectionLocationLabel are the two
+// small helpers every consumer below uses instead of touching
+// selection.paragraphId directly, since that field doesn't exist on a
+// question-sourced record.
+function getManualSelectionParagraphId(
+  selection: ManualLexiconSelection,
+): string | undefined {
+  return isPassageManualLexiconSelection(selection)
+    ? selection.paragraphId
+    : undefined;
+}
+
+function getManualSelectionLocationLabel(
+  selection: ManualLexiconSelection,
+  getParagraphLabel: (paragraphId: string) => string,
+): string | null {
+  if (isPassageManualLexiconSelection(selection)) {
+    return getParagraphLabel(selection.paragraphId);
+  }
+
+  const { questionTarget } = selection;
+
+  return questionTarget.scope === "GROUP_OPTION"
+    ? "Question group"
+    : `Question ${questionTarget.questionId}`;
 }
 
 // Manual selections have no level/type/highlight/priority metadata, so
@@ -953,7 +983,10 @@ export function LexiconOverviewModal({
       manualSelections.filter(
         (selection) =>
           matchesManualSearch(selection, query) &&
-          matchesParagraph(selection.paragraphId, paragraphFilter) &&
+          matchesParagraph(
+            getManualSelectionParagraphId(selection),
+            paragraphFilter,
+          ) &&
           matchesSavedStatus(selection.id, savedStatusFilter, savedEntryIds),
       ),
     [manualSelections, query, paragraphFilter, savedStatusFilter, savedEntryIds],
@@ -997,7 +1030,10 @@ export function LexiconOverviewModal({
     return savedManualSelections.filter(
       (selection) =>
         matchesManualSearch(selection, query) &&
-        matchesParagraph(selection.paragraphId, paragraphFilter),
+        matchesParagraph(
+          getManualSelectionParagraphId(selection),
+          paragraphFilter,
+        ),
     );
   }, [savedManualSelections, query, paragraphFilter, myLexiconSourceFilter]);
 
@@ -1400,7 +1436,10 @@ export function LexiconOverviewModal({
                     key={selection.id}
                     selection={selection}
                     isSaved={savedEntryIds.has(selection.id)}
-                    paragraphLabel={getParagraphLabel(selection.paragraphId)}
+                    paragraphLabel={getManualSelectionLocationLabel(
+                      selection,
+                      getParagraphLabel,
+                    )}
                     showDeleteAction
                     showEditNoteAction
                     onToggleSave={handleToggleSaveManualSelection}
@@ -1477,8 +1516,15 @@ export function LexiconOverviewModal({
                     key={selection.id}
                     selection={selection}
                     isSaved
-                    paragraphLabel={getParagraphLabel(selection.paragraphId)}
-                    passageNumber={selection.passageNumber}
+                    paragraphLabel={getManualSelectionLocationLabel(
+                      selection,
+                      getParagraphLabel,
+                    )}
+                    passageNumber={
+                      isPassageManualLexiconSelection(selection)
+                        ? selection.passageNumber
+                        : undefined
+                    }
                     showDeleteAction={false}
                     showEditNoteAction={false}
                     onToggleSave={handleToggleSaveManualSelection}

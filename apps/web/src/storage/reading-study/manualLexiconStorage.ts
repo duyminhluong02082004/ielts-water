@@ -1,4 +1,7 @@
-import type { ManualLexiconSelection } from "../../types/readingStudy.types";
+import type {
+  ManualLexiconSelection,
+  QuestionLexiconTarget,
+} from "../../types/readingStudy.types";
 
 const MANUAL_LEXICON_SELECTIONS_STORAGE_KEY =
   "ielts-water:reading-study:manual-lexicon-selections";
@@ -50,26 +53,94 @@ export function listManualLexiconSelectionsByLesson(lessonId: string) {
     );
 }
 
-export function addManualLexiconSelection(input: {
-  lessonId: string;
-  passageNumber: number;
-  paragraphId: string;
-  sentenceId?: string;
-  selectedText: string;
-  contextSentence: string;
-  note?: string;
-  startOffset?: number;
-  endOffset?: number;
-}): ManualLexiconSelection {
-  const selection: ManualLexiconSelection = {
-    ...input,
-    id: createManualLexiconSelectionId(),
-    createdAt: new Date().toISOString(),
-  };
+export type AddManualLexiconSelectionInput =
+  | {
+      source?: "PASSAGE";
+      passageNumber: number;
+      paragraphId: string;
+      sentenceId?: string;
+      selectedText: string;
+      contextSentence: string;
+      note?: string;
+      startOffset?: number;
+      endOffset?: number;
+    }
+  | {
+      source: "QUESTION";
+      questionTarget: QuestionLexiconTarget;
+      selectedText: string;
+      contextSentence: string;
+      note?: string;
+    };
+
+export function addManualLexiconSelection(
+  input: { lessonId: string } & AddManualLexiconSelectionInput,
+): ManualLexiconSelection {
+  const id = createManualLexiconSelectionId();
+  const createdAt = new Date().toISOString();
+
+  const selection: ManualLexiconSelection =
+    input.source === "QUESTION"
+      ? {
+          id,
+          createdAt,
+          lessonId: input.lessonId,
+          source: "QUESTION",
+          questionTarget: input.questionTarget,
+          selectedText: input.selectedText,
+          contextSentence: input.contextSentence,
+          note: input.note,
+        }
+      : {
+          id,
+          createdAt,
+          lessonId: input.lessonId,
+          source: "PASSAGE",
+          passageNumber: input.passageNumber,
+          paragraphId: input.paragraphId,
+          sentenceId: input.sentenceId,
+          selectedText: input.selectedText,
+          contextSentence: input.contextSentence,
+          note: input.note,
+          startOffset: input.startOffset,
+          endOffset: input.endOffset,
+        };
 
   writeManualLexiconSelections([...readManualLexiconSelections(), selection]);
 
   return selection;
+}
+
+// Batch 4: exact-occurrence equality for a question-side target — mirrors
+// questionLanguageHelp.ts's doesTargetMatch (same scope-then-ids shape) but
+// also compares startOffset/endOffset, since a Manual Lexicon occurrence
+// identifies one exact sub-span within a region, not the whole unit the
+// way a Language Help target does. "Same semantic target + same offsets"
+// is the full definition of "same exact question occurrence" — never
+// selectedText, which is deliberately not part of this comparison so two
+// different occurrences of the same word are never conflated.
+export function doesQuestionLexiconTargetMatch(
+  a: QuestionLexiconTarget,
+  b: QuestionLexiconTarget,
+): boolean {
+  if (a.scope !== b.scope) return false;
+  if (a.startOffset !== b.startOffset || a.endOffset !== b.endOffset) {
+    return false;
+  }
+
+  if (a.scope === "QUESTION_STEM" && b.scope === "QUESTION_STEM") {
+    return a.questionId === b.questionId;
+  }
+
+  if (a.scope === "ANSWER_OPTION" && b.scope === "ANSWER_OPTION") {
+    return a.questionId === b.questionId && a.optionKey === b.optionKey;
+  }
+
+  if (a.scope === "GROUP_OPTION" && b.scope === "GROUP_OPTION") {
+    return a.groupId === b.groupId && a.optionKey === b.optionKey;
+  }
+
+  return false;
 }
 
 /**
