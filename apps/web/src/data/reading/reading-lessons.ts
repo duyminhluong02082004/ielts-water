@@ -14,6 +14,11 @@ import {
 } from "./lessons/urban-noise-demo";
 
 import {
+  expertisePracticeNavigatorItems,
+  expertisePracticeReadingDemo,
+} from "./lessons/expertise-practice-demo";
+
+import {
   fullReadingTestDemo,
   fullReadingTestNavigatorItems,
 } from "./full-reading-test-demo";
@@ -30,6 +35,10 @@ export const readingLessonBundles = [
   {
     lesson: urbanNoiseReadingDemo,
     navigatorItems: urbanNoiseNavigatorItems,
+  },
+  {
+    lesson: expertisePracticeReadingDemo,
+    navigatorItems: expertisePracticeNavigatorItems,
   },
   {
     lesson: fullReadingTestDemo,
