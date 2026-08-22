@@ -15,6 +15,7 @@ import { TFNGQuestion } from "./question-types/TFNGQuestion";
 import {
   QuestionAnnotationText,
   type QuestionLanguageHelpContext,
+  type QuestionManualLexiconRenderContext,
 } from "./QuestionAnnotationText";
 import { QuestionTypeGuidanceDisclosure } from "./QuestionTypeGuidanceDisclosure";
 import { QuestionLanguageHelpBundleTrigger } from "./QuestionLanguageHelpBundleTrigger";
@@ -65,6 +66,15 @@ onToggleEvidence: (evidence: string, questionId?: number) => void;
   // Question Language Help (V1). Omit entirely to render no Language Help
   // affordances anywhere in this group (pre-submit Strict Exam).
   languageHelp?: QuestionLanguageHelpContext;
+
+  // Batch 4: saved question-side Manual Lexicon marks. Deliberately NOT
+  // gated by isHintPanelOpen below — unlike Question-Type Guidance/Language
+  // Help, Manual Lexicon visibility follows the existing consolidated My
+  // Lexicon toggle one level up (ReadingExamPage/the attempts page), which
+  // is a separate concern from "Show hints". Omit entirely to render no
+  // Manual Lexicon marks (every Practice/Exam call site already omits it by
+  // simply never passing it — see ReadingExamPage.tsx).
+  manualLexicon?: QuestionManualLexiconRenderContext;
 
   // Historical Attempt Review only — when supplied, per-question
   // correctness/answer-key display comes from the persisted attempt's
@@ -120,6 +130,7 @@ export function QuestionGroupRenderer({
   onSelectAnnotation,
   showQuestionTypeGuidance,
   languageHelp,
+  manualLexicon,
   historicalResults,
 }: QuestionGroupRendererProps) {
   const groupQuestions = group.questionIds
@@ -364,6 +375,7 @@ function getFallbackTakeaway(question: ReadingQuestion) {
             selectedAnnotationId={selectedAnnotationId}
             onSelectAnnotation={onSelectAnnotation}
             languageHelp={gatedLanguageHelp}
+            manualLexicon={manualLexicon}
           />
         </div>
 
@@ -510,6 +522,7 @@ function getFallbackWhatFooledYou(question: ReadingQuestion) {
               selectedAnnotationId={selectedAnnotationId}
               onSelectAnnotation={onSelectAnnotation}
               languageHelp={gatedLanguageHelp}
+              manualLexicon={manualLexicon}
             />
           )}
         </span>
@@ -846,6 +859,7 @@ onClick={() => {
             selectedAnnotationId={selectedAnnotationId}
             onSelectAnnotation={onSelectAnnotation}
             languageHelp={gatedLanguageHelp}
+            manualLexicon={manualLexicon}
           />
 
           <input
@@ -892,6 +906,7 @@ onClick={() => {
                 selectedAnnotationId={selectedAnnotationId}
                 onSelectAnnotation={onSelectAnnotation}
                 languageHelp={gatedLanguageHelp}
+                manualLexicon={manualLexicon}
                 />
 
               {submitted &&
@@ -943,6 +958,7 @@ onClick={() => {
   selectedAnnotationId={selectedAnnotationId}
   onSelectAnnotation={onSelectAnnotation}
   languageHelp={gatedLanguageHelp}
+  manualLexicon={manualLexicon}
 />
 
                 {submitted && renderReviewBox(question, userAnswer)}
@@ -1041,6 +1057,7 @@ onClick={() => {
   selectedAnnotationId={selectedAnnotationId}
   onSelectAnnotation={onSelectAnnotation}
   languageHelp={gatedLanguageHelp}
+  manualLexicon={manualLexicon}
 />
 
         {renderHintPanelToggle()}
@@ -1123,6 +1140,7 @@ onClick={() => {
   selectedAnnotationId={selectedAnnotationId}
   onSelectAnnotation={onSelectAnnotation}
   languageHelp={gatedLanguageHelp}
+  manualLexicon={manualLexicon}
 />
 
         {renderHintPanelToggle()}
@@ -1207,6 +1225,7 @@ onClick={() => {
   candidateOptions={candidateListTitle ? getGroupOptions() : undefined}
   candidateListTitle={candidateListTitle}
   languageHelp={gatedLanguageHelp}
+  manualLexicon={manualLexicon}
 />
 
         {renderHintPanelToggle()}
@@ -1315,6 +1334,7 @@ function renderDiagramLabelingGroup() {
                 selectedAnnotationId={selectedAnnotationId}
                 onSelectAnnotation={onSelectAnnotation}
                 languageHelp={gatedLanguageHelp}
+                manualLexicon={manualLexicon}
               />
 
               <input

@@ -4,6 +4,7 @@ import { isGenuineClick } from "../../../lib/reading-exam/selectionGuards";
 import {
   QuestionAnnotationText,
   type QuestionLanguageHelpContext,
+  type QuestionManualLexiconRenderContext,
 } from "../QuestionAnnotationText";
 import { QuestionLanguageHelpBundleTrigger } from "../QuestionLanguageHelpBundleTrigger";
 import { getQuestionPoolId } from "../../../lib/reading/questionLanguageHelp";
@@ -35,6 +36,7 @@ type MultipleChoiceQuestionProps = {
   selectedAnnotationId?: string | null;
   onSelectAnnotation?: (payload: QuestionAnnotationSelectionPayload) => void;
   languageHelp?: QuestionLanguageHelpContext;
+  manualLexicon?: QuestionManualLexiconRenderContext;
 };
 
 export function MultipleChoiceQuestion({
@@ -49,6 +51,7 @@ export function MultipleChoiceQuestion({
   selectedAnnotationId,
   onSelectAnnotation,
   languageHelp,
+  manualLexicon,
 }: MultipleChoiceQuestionProps) {
   // Question Language Help (V1) — Multiple Choice's bundle is per
   // QUESTION (this stem + this question's own options), not per group:
@@ -69,6 +72,7 @@ export function MultipleChoiceQuestion({
           selectedAnnotationId={selectedAnnotationId}
           onSelectAnnotation={onSelectAnnotation}
           languageHelp={languageHelp}
+          manualLexicon={manualLexicon}
         />
       </div>
 
@@ -108,6 +112,7 @@ export function MultipleChoiceQuestion({
                 selectedAnnotationId={selectedAnnotationId}
                 onSelectAnnotation={onSelectAnnotation}
                 languageHelp={languageHelp}
+                manualLexicon={manualLexicon}
               />
             </label>
           );

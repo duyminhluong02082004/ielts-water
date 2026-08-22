@@ -44,7 +44,9 @@ import { getQuestionLanguageHelpHintId } from "../../../../../lib/reading/questi
 import type {
   QuestionLanguageHelpContext,
   QuestionLanguageHelpRenderUnit,
+  QuestionManualLexiconRenderContext,
 } from "../../../../../components/reading-exam/QuestionAnnotationText";
+import { isQuestionManualLexiconSelection } from "../../../../../types/readingStudy.types";
 import Link from "next/link";
 
 type QuestionNavigatorItem = {
@@ -375,6 +377,34 @@ const questionLanguageHelpContext = useMemo(():
 
   return { unitsByHintId };
 }, [activeQuestionLanguageHelpEntries]);
+
+// Batch 4: saved question-side Manual Lexicon marks — gated on the exact
+// same consolidated My Lexicon toggle (isMyLexiconOn) PassagePanel already
+// uses above, not a second toggle and not showQuestionTypeGuidance's
+// isHintPanelOpen. Mirrors PassagePanel's own
+// manualLexiconSelections/onSelectManualLexiconSelection wiring — same
+// "click a mark -> find the selection -> openSelectionPopover" flow,
+// applied to the question side.
+const questionManualLexiconContext = useMemo(():
+  | QuestionManualLexiconRenderContext
+  | undefined => {
+  if (!isMyLexiconOn) return undefined;
+
+  return {
+    selections: manualLexicon.selections.filter(
+      isQuestionManualLexiconSelection,
+    ),
+    onSelectManualLexiconSelection: ({ selectionId, rect }) => {
+      const selection = manualLexicon.selections.find(
+        (item) => item.id === selectionId,
+      );
+
+      if (selection) {
+        manualLexicon.openSelectionPopover(selection, rect);
+      }
+    },
+  };
+}, [isMyLexiconOn, manualLexicon]);
 
   // Post-submit Assist (Task 08): free Gist / Sentence Help / Teacher
   // Lexicon access for historical Review, reusing the exact same
@@ -1179,6 +1209,7 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
             annotations={attempt.annotations}
             showQuestionTypeGuidance
             languageHelp={questionLanguageHelpContext}
+            manualLexicon={questionManualLexiconContext}
             historicalResults={historicalResults}
           />
         </div>

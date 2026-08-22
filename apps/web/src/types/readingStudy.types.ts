@@ -1,4 +1,18 @@
 import type { ReadingQuestionType } from "./reading.types";
+// Batch 4: reused directly, not reinvented. QuestionAnnotationTarget already
+// carries exactly the shape a question-side Manual Lexicon occurrence needs
+// (scope + owning id(s) + optionKey where relevant + startOffset/endOffset)
+// — it's the same discriminated union Task 09's SelectionToolbar already
+// uses for question-side highlight/note annotations, so a saved vocabulary
+// occurrence and a saved highlight/note occurrence share one canonical
+// "which question region, which sub-span" representation instead of a
+// second, parallel one. Safe to import: learning.types.ts only depends on
+// reading.types.ts (checked before adding this import), so
+// readingStudy.types.ts -> learning.types.ts -> reading.types.ts stays a
+// one-directional chain with no cycle. Both are plain `types/` modules with
+// no React/runtime code, so this is type-layer-to-type-layer reuse, not
+// feature-layer coupling.
+import type { QuestionAnnotationTarget } from "./learning.types";
 
 export type LexiconLevel =
   | "A1"
@@ -320,15 +334,42 @@ export type VocabReviewLog = {
 };
 
 /**
- * A learner-selected span from the passage — text, phrase, or short
- * fragment picked directly in Study Mode. Deliberately NOT a LexiconEntry:
- * it has no authored meaning/collocations/IPA/etc., only what the learner
- * captured plus location context. Kept as its own pool (Manual Selections),
- * separate from My Lexicon, until the learner explicitly saves it.
+ * Batch 4: the locked-scope subset of QuestionAnnotationTarget a Manual
+ * Lexicon occurrence may point at — QUESTION_STEM, ANSWER_OPTION, and
+ * GROUP_OPTION only. GROUP_INSTRUCTION is deliberately excluded (Batch 4's
+ * locked region scope defers group instructions), so this is a real,
+ * type-level restriction, not just a runtime convention — a value with
+ * scope "GROUP_INSTRUCTION" cannot satisfy this type. startOffset/endOffset
+ * live inside each variant already (inherited from QuestionAnnotationTarget)
+ * — never duplicated at the top level of QuestionManualLexiconSelection
+ * below, so there is exactly one representation of "which exact sub-span"
+ * per occurrence.
  */
-export type ManualLexiconSelection = {
+export type QuestionLexiconTarget = Exclude<
+  QuestionAnnotationTarget,
+  { scope: "GROUP_INSTRUCTION" }
+>;
+
+/**
+ * A learner-selected span from the passage — text, phrase, or short
+ * fragment picked directly in Study Mode or canonical Review. Deliberately
+ * NOT a LexiconEntry: it has no authored meaning/collocations/IPA/etc.,
+ * only what the learner captured plus location context. Kept as its own
+ * pool (Manual Selections), separate from My Lexicon, until the learner
+ * explicitly saves it.
+ *
+ * `source` is optional here (and absent on every record written before
+ * Batch 4) so pre-Batch-4 passage selections keep loading, rendering,
+ * editing, and deleting completely unchanged — the storage key and shape
+ * they already have satisfies this type with no rewrite. New passage saves
+ * write `source: "PASSAGE"` explicitly going forward, purely for
+ * self-documentation; nothing reads that value as meaningfully different
+ * from "absent".
+ */
+export type PassageManualLexiconSelection = {
   id: string;
   lessonId: string;
+  source?: "PASSAGE";
 
   passageNumber: number;
   paragraphId: string;
@@ -351,6 +392,49 @@ export type ManualLexiconSelection = {
 
   createdAt: string;
 };
+
+/**
+ * Batch 4: a learner-selected span from a question-side region (stem,
+ * answer option, or shared group option) in canonical Review — see
+ * QuestionLexiconTarget above for the exact three supported regions.
+ * `source: "QUESTION"` is required (never omitted), which is what makes
+ * this variant structurally distinguishable from a legacy source-less
+ * passage record — a discriminated union, not an inferred/duck-typed
+ * split. `contextSentence` deliberately keeps its passage-era field name
+ * (see ManualLexiconSelection consumers that read it generically, e.g.
+ * SavedManualNotePopover) but holds the full canonical region text (the
+ * question stem / option / group-option string), not a sentence — there is
+ * no "sentence" concept on question-side text.
+ */
+export type QuestionManualLexiconSelection = {
+  id: string;
+  lessonId: string;
+  source: "QUESTION";
+
+  questionTarget: QuestionLexiconTarget;
+
+  selectedText: string;
+  contextSentence: string;
+  note?: string;
+
+  createdAt: string;
+};
+
+export type ManualLexiconSelection =
+  | PassageManualLexiconSelection
+  | QuestionManualLexiconSelection;
+
+export function isQuestionManualLexiconSelection(
+  selection: ManualLexiconSelection,
+): selection is QuestionManualLexiconSelection {
+  return selection.source === "QUESTION";
+}
+
+export function isPassageManualLexiconSelection(
+  selection: ManualLexiconSelection,
+): selection is PassageManualLexiconSelection {
+  return selection.source !== "QUESTION";
+}
 
 export type ResolvedReadingStudyScope = {
   lessonId: string;

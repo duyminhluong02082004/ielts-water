@@ -3,6 +3,7 @@ import type { AttemptAnnotation } from "../../../types/learning.types";
 import {
   QuestionAnnotationText,
   type QuestionLanguageHelpContext,
+  type QuestionManualLexiconRenderContext,
 } from "../QuestionAnnotationText";
 
 type QuestionAnnotationSelectionPayload = {
@@ -56,6 +57,7 @@ type MatchingInformationQuestionProps = {
   candidateOptions?: MatchingOptionWithLabel[];
   candidateListTitle?: string;
   languageHelp?: QuestionLanguageHelpContext;
+  manualLexicon?: QuestionManualLexiconRenderContext;
 };
 
 export function MatchingInformationQuestion({
@@ -73,6 +75,7 @@ export function MatchingInformationQuestion({
   candidateOptions,
   candidateListTitle,
   languageHelp,
+  manualLexicon,
 }: MatchingInformationQuestionProps) {
   return (
     <section className={styles.examQuestionBlock}>
@@ -86,6 +89,7 @@ export function MatchingInformationQuestion({
           selectedAnnotationId={selectedAnnotationId}
           onSelectAnnotation={onSelectAnnotation}
           languageHelp={languageHelp}
+          manualLexicon={manualLexicon}
         />
       </div>
 
@@ -105,6 +109,7 @@ export function MatchingInformationQuestion({
                 selectedAnnotationId={selectedAnnotationId}
                 onSelectAnnotation={onSelectAnnotation}
                 languageHelp={languageHelp}
+                manualLexicon={manualLexicon}
               />
             </p>
           ))}
@@ -135,6 +140,7 @@ export function MatchingInformationQuestion({
                     selectedAnnotationId={selectedAnnotationId}
                     onSelectAnnotation={onSelectAnnotation}
                     languageHelp={languageHelp}
+                    manualLexicon={manualLexicon}
                   />
                 </td>
 

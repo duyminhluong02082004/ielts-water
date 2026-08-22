@@ -4,6 +4,7 @@ import { isGenuineClick } from "../../../lib/reading-exam/selectionGuards";
 import {
   QuestionAnnotationText,
   type QuestionLanguageHelpContext,
+  type QuestionManualLexiconRenderContext,
 } from "../QuestionAnnotationText";
 
 type QuestionAnnotationSelectionPayload = {
@@ -37,6 +38,7 @@ type MultipleSelectionQuestionProps = {
   selectedAnnotationId?: string | null;
   onSelectAnnotation?: (payload: QuestionAnnotationSelectionPayload) => void;
   languageHelp?: QuestionLanguageHelpContext;
+  manualLexicon?: QuestionManualLexiconRenderContext;
 };
 
 export function MultipleSelectionQuestion({
@@ -53,6 +55,7 @@ export function MultipleSelectionQuestion({
   selectedAnnotationId,
   onSelectAnnotation,
   languageHelp,
+  manualLexicon,
 }: MultipleSelectionQuestionProps) {
   return (
     <section className={styles.examQuestionBlock}>
@@ -66,6 +69,7 @@ export function MultipleSelectionQuestion({
           selectedAnnotationId={selectedAnnotationId}
           onSelectAnnotation={onSelectAnnotation}
           languageHelp={languageHelp}
+          manualLexicon={manualLexicon}
         />
       </div>
 
@@ -115,6 +119,7 @@ export function MultipleSelectionQuestion({
                 selectedAnnotationId={selectedAnnotationId}
                 onSelectAnnotation={onSelectAnnotation}
                 languageHelp={languageHelp}
+                manualLexicon={manualLexicon}
               />
             </span>
           </label>

@@ -6,11 +6,13 @@ import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { ReadingLesson } from "../../types/reading.types";
-import type {
-  LexiconEntry,
-  ManualLexiconSelection,
-  PassageMapItemV2,
-  SentenceBreakdownV2,
+import {
+  isPassageManualLexiconSelection,
+  type LexiconEntry,
+  type ManualLexiconSelection,
+  type PassageManualLexiconSelection,
+  type PassageMapItemV2,
+  type SentenceBreakdownV2,
 } from "../../types/readingStudy.types";
 
 import {
@@ -569,7 +571,12 @@ function findHotspots({
 type ManualNoteSpan = {
   start: number;
   end: number;
-  selection: ManualLexiconSelection;
+  // Batch 4: narrowed to the passage variant — this whole span-resolution
+  // pipeline only ever renders marks inside one paragraph's text, which a
+  // question-sourced selection (no paragraphId/startOffset) can never
+  // participate in. See renderPassageTextWithHotspotsAndNotes's own
+  // manualSelections param for where the narrowing actually happens.
+  selection: PassageManualLexiconSelection;
 };
 
 /**
@@ -585,7 +592,7 @@ function resolveManualSelectionRange({
   selection,
 }: {
   text: string;
-  selection: ManualLexiconSelection;
+  selection: PassageManualLexiconSelection;
 }) {
   if (
     selection.startOffset != null &&
@@ -615,7 +622,7 @@ function findManualNoteSpans({
   manualSelections,
 }: {
   text: string;
-  manualSelections: ManualLexiconSelection[];
+  manualSelections: PassageManualLexiconSelection[];
 }): ManualNoteSpan[] {
   const candidates: ManualNoteSpan[] = [];
 
@@ -654,9 +661,9 @@ type PassageRenderable =
       kind: "manualHighlight";
       start: number;
       end: number;
-      selection: ManualLexiconSelection;
+      selection: PassageManualLexiconSelection;
     }
-  | { kind: "manualBadge"; at: number; selection: ManualLexiconSelection };
+  | { kind: "manualBadge"; at: number; selection: PassageManualLexiconSelection };
 
 /**
  * Interleaves teacher-authored lexicon hotspots (unchanged from before)
@@ -683,7 +690,7 @@ function renderPassageTextWithHotspotsAndNotes({
 }: {
   text: string;
   entries: LexiconEntry[];
-  manualSelections: ManualLexiconSelection[];
+  manualSelections: PassageManualLexiconSelection[];
   selectedEntryId: string | null;
   onSelectEntry: (entryId: string) => void;
   onSelectManualNote: (
@@ -2704,7 +2711,19 @@ const getActiveParagraphLabel = (paragraphId: string) =>
     startOffset: number;
     endOffset: number;
   }) {
-    if (!pendingManualSelection || !note.trim()) return;
+    // Batch 4: Study Mode has no question-side surface at all — its own
+    // capture flow (above, in this same effect) only ever builds a
+    // passage-shaped pending selection. This guard exists purely for
+    // PendingManualSelection's type (now a union, since it's shared with
+    // canonical Review's question capture) — it can never actually be hit
+    // here.
+    if (
+      !pendingManualSelection ||
+      pendingManualSelection.source === "QUESTION" ||
+      !note.trim()
+    ) {
+      return;
+    }
 
     const selection = addManualLexiconSelection({
       lessonId: lesson.testId,
@@ -3119,11 +3138,23 @@ const getActiveParagraphLabel = (paragraphId: string) =>
                           paragraphId: paragraph.id,
                           passageNumber: activePassageNumber,
                         }).filter((entry) => entry.isHighlighted !== false),
-                        manualSelections: manualSelections.filter(
-                          (selection) =>
-                            selection.paragraphId === paragraph.id &&
-                            selection.passageNumber === activePassageNumber,
-                        ),
+                        // Batch 4: manualSelections is lesson-scoped and can
+                        // now include question-side selections saved from
+                        // canonical Review (question-side capture never
+                        // happens in Study Mode itself, but the storage is
+                        // shared) — filtered out (via the type-narrowing
+                        // isPassageManualLexiconSelection predicate, not a
+                        // plain boolean expression, so the result is really
+                        // typed PassageManualLexiconSelection[]) before
+                        // comparing paragraph-only fields that don't exist
+                        // on them.
+                        manualSelections: manualSelections
+                          .filter(isPassageManualLexiconSelection)
+                          .filter(
+                            (selection) =>
+                              selection.paragraphId === paragraph.id &&
+                              selection.passageNumber === activePassageNumber,
+                          ),
                         selectedEntryId: selectedVocabEntryId,
                         onSelectEntry: handleSelectVocabEntry,
                         onSelectManualNote: handleSelectManualNote,

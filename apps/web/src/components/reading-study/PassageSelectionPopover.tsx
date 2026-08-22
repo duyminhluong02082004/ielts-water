@@ -5,7 +5,12 @@ import { useEffect, useRef, useState } from "react";
 
 import styles from "../../styles/readingStudy.module.css";
 
-export type PendingManualSelection = {
+import type { QuestionSelectionBoundaryTarget } from "../../lib/reading-exam/questionSelectionBoundary";
+
+// Fields every pending selection carries regardless of source — this
+// component only ever reads these, never passage- or question-specific
+// fields, so it needs no changes beyond this type widening (Batch 4).
+type PendingManualSelectionCommon = {
   /** Unique per captured selection — used as the popover's React key so
    * its internal text/note state always resets for a fresh selection. */
   key: string;
@@ -18,16 +23,25 @@ export type PendingManualSelection = {
   isDocked: boolean;
   selectedText: string;
   contextSentence: string;
-  passageNumber: number;
-  paragraphId: string;
-  sentenceId?: string;
-  /** Character offsets of selectedText within the paragraph's raw text,
-   * captured alongside the selection — passed straight through to
+  /** Character offsets of selectedText within the source region's plain
+   * text, captured alongside the selection — passed straight through to
    * onAdd unedited, never re-derived from the (possibly hand-edited)
    * selectedText input. */
   startOffset: number;
   endOffset: number;
 };
+
+export type PendingManualSelection =
+  | (PendingManualSelectionCommon & {
+      source?: "PASSAGE";
+      passageNumber: number;
+      paragraphId: string;
+      sentenceId?: string;
+    })
+  | (PendingManualSelectionCommon & {
+      source: "QUESTION";
+      questionTarget: QuestionSelectionBoundaryTarget;
+    });
 
 type PassageSelectionPopoverProps = {
   pending: PendingManualSelection;

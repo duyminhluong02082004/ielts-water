@@ -6,7 +6,10 @@ import type { AttemptAnnotation } from "../../types/learning.types";
 import type { ReadingHistoricalAnswerResult } from "../../lib/reading/answerHistoricalResolution";
 import styles from "../../styles/readingExam.module.css";
 import { QuestionGroupRenderer } from "./QuestionGroupRenderer";
-import type { QuestionLanguageHelpContext } from "./QuestionAnnotationText";
+import type {
+  QuestionLanguageHelpContext,
+  QuestionManualLexiconRenderContext,
+} from "./QuestionAnnotationText";
 
 type QuestionAnnotationSelectionPayload = {
   annotationId: string;
@@ -52,6 +55,11 @@ onToggleEvidence: (evidence: string, questionId?: number) => void;
   // all (pre-submit Strict Exam).
   languageHelp?: QuestionLanguageHelpContext;
 
+  // Batch 4. See QuestionGroupRenderer's prop of the same name — omit
+  // entirely to render no Manual Lexicon marks (Practice, Exam, or Review
+  // with My Lexicon mode off).
+  manualLexicon?: QuestionManualLexiconRenderContext;
+
   // Historical Attempt Review only — see QuestionGroupRenderer's prop of
   // the same name. Undefined in every live context.
   historicalResults?: Record<number, ReadingHistoricalAnswerResult>;
@@ -71,6 +79,7 @@ export function QuestionPanel({
   onSelectAnnotation,
   showQuestionTypeGuidance,
   languageHelp,
+  manualLexicon,
   historicalResults,
 }: QuestionPanelProps) {
   return (
@@ -101,6 +110,7 @@ export function QuestionPanel({
             onSelectAnnotation={onSelectAnnotation}
             showQuestionTypeGuidance={showQuestionTypeGuidance}
             languageHelp={languageHelp}
+            manualLexicon={manualLexicon}
             historicalResults={historicalResults}
           />
         ))}
