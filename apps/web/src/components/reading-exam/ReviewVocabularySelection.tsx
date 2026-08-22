@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { splitParagraphSentences } from "../../lib/reading/sentenceBreakdownIntegrity";
 import { computePopoverPlacement } from "../../lib/reading-exam/popoverPlacement";
 import type { UseReviewManualLexiconSelectionsResult } from "../../lib/reading-exam/useReviewManualLexiconSelections";
+import { resolveQuestionSelectionTarget } from "../../lib/reading-exam/questionSelectionBoundary";
 import {
   PassageSelectionPopover,
   type PendingManualSelection,
@@ -35,6 +36,24 @@ import { SavedManualNotePopover } from "../reading-study/SavedManualNotePopover"
 // useReviewManualLexiconSelections, shared with the sibling PassagePanel via
 // the parent page so the two can agree on what's saved and what's currently
 // open without either being the other's parent.
+//
+// Batch 4: this remains the ONE mouseup listener for canonical Review
+// vocabulary capture — question-side capture is added as a second branch
+// inside it, not a second competing document listener. A single combined
+// boundary lookup (data-passage-paragraph OR data-question-region,
+// mirroring SelectionToolbar's own findAnnotatableBoundary/
+// resolveSelectionTarget pattern) decides which branch a selection belongs
+// to and enforces "start and end must resolve to the same boundary" for
+// both kinds uniformly — see findSelectionBoundary below. Question-region
+// offsets are walked directly off the region's own DOM text (it is already
+// its own text root — see QuestionAnnotationText — and already excludes
+// data-annotation-ui="true" descendants, so an already-revealed Language
+// Help meaning or the Language Help trigger button itself can never be
+// captured as vocabulary text). GROUP_INSTRUCTION regions and every other
+// unsupported region (completion prose, Evidence, Review analysis,
+// Question-Type Guidance) simply resolve to no target and produce no
+// popover — the same silent-reject behavior as any other unsupported
+// selection, not a special case.
 
 type ReviewParagraph = {
   id: string;
@@ -90,6 +109,25 @@ function expandRangeToWordBoundaries(originalRange: Range) {
   return range;
 }
 
+// Batch 4: single combined boundary lookup, mirroring SelectionToolbar's
+// findAnnotatableBoundary — one closest() call recognizing either a passage
+// paragraph or a question region, so "start and end must resolve to the
+// same boundary" (Batch 4's cross-region rejection rule) is enforced
+// identically for passage-vs-passage, question-vs-question, and
+// passage-vs-question crossings, with no separate rejection path per kind.
+function findSelectionBoundary(container: Node): HTMLElement | null {
+  const element =
+    container.nodeType === Node.TEXT_NODE
+      ? container.parentElement
+      : (container as HTMLElement | null);
+
+  if (!element) return null;
+
+  return element.closest(
+    '[data-passage-paragraph="true"], [data-question-region="true"]',
+  ) as HTMLElement | null;
+}
+
 function shouldIgnoreTextNode(textNode: Text) {
   const parent = textNode.parentElement;
 
@@ -124,6 +162,31 @@ function getPlainTextOffset(
   }
 
   return -1;
+}
+
+// Batch 4: question regions have no lesson-data equivalent of `paragraph.text`
+// readily available in this component (no questions/groups prop — see the
+// file-level comment), so their canonical/context text is the region's own
+// rendered plain text instead, walked the same way SelectionToolbar already
+// does for question annotations — data-annotation-ui="true" descendants
+// (the Language Help trigger/meaning) excluded, so occurrence identity
+// stays independent of whether Language Help happens to be revealed.
+function getPlainTextFromRoot(root: HTMLElement) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let text = "";
+  let currentNode = walker.nextNode();
+
+  while (currentNode) {
+    const textNode = currentNode as Text;
+
+    if (!shouldIgnoreTextNode(textNode)) {
+      text += textNode.textContent ?? "";
+    }
+
+    currentNode = walker.nextNode();
+  }
+
+  return text;
 }
 
 // Only trims an edge that already sits mid-word; never grows onto a whole
@@ -234,6 +297,7 @@ export function ReviewVocabularySelection({
 
   const {
     findExactMatch,
+    findExactQuestionMatch,
     viewingSelection,
     viewingPlacement,
     openSelectionPopover,
@@ -305,27 +369,118 @@ export function ReviewVocabularySelection({
 
         const expandedRange = expandRangeToWordBoundaries(rawRange);
 
-        const startElement =
-          expandedRange.startContainer.nodeType === Node.TEXT_NODE
-            ? expandedRange.startContainer.parentElement
-            : (expandedRange.startContainer as HTMLElement | null);
-        const endElement =
-          expandedRange.endContainer.nodeType === Node.TEXT_NODE
-            ? expandedRange.endContainer.parentElement
-            : (expandedRange.endContainer as HTMLElement | null);
+        const startBoundary = findSelectionBoundary(expandedRange.startContainer);
+        const endBoundary = findSelectionBoundary(expandedRange.endContainer);
 
-        if (!startElement || !endElement) return;
+        // Batch 4: enforced uniformly for both boundary kinds — a drag that
+        // starts and ends in different regions (stem -> option, option ->
+        // another option, question -> another question, passage -> question,
+        // or anything unrecognized) silently produces no popover, exactly
+        // like the pre-Batch-4 cross-paragraph rejection did.
+        if (!startBoundary || !endBoundary || startBoundary !== endBoundary) {
+          return;
+        }
 
-        const startParagraph = startElement.closest(
-          '[data-passage-paragraph="true"]',
-        ) as HTMLElement | null;
-        const endParagraph = endElement.closest(
-          '[data-passage-paragraph="true"]',
-        ) as HTMLElement | null;
+        const rect = expandedRange.getBoundingClientRect();
 
-        if (!startParagraph || !endParagraph) return;
-        if (startParagraph !== endParagraph) return;
+        // Batch 4: question-region branch. Only reached for the three
+        // locked-scope regions QuestionAnnotationText actually stamps with
+        // data-question-region-kind values this component's target resolver
+        // recognizes (stem / option / group-option) — an instruction region,
+        // or any text with no region at all (completion prose, Evidence,
+        // Review analysis, Question-Type Guidance), never reaches this
+        // branch to begin with, so no fabricated capture is possible there.
+        if (startBoundary.dataset.questionRegion === "true") {
+          const baseTarget = resolveQuestionSelectionTarget(startBoundary);
 
+          if (!baseTarget) return;
+
+          const rawStart = getPlainTextOffset(
+            startBoundary,
+            expandedRange.startContainer,
+            expandedRange.startOffset,
+          );
+          const rawEnd = getPlainTextOffset(
+            startBoundary,
+            expandedRange.endContainer,
+            expandedRange.endOffset,
+          );
+
+          if (rawStart === -1 || rawEnd === -1) return;
+
+          const normalizedStart = Math.min(rawStart, rawEnd);
+          const normalizedEnd = Math.max(rawStart, rawEnd);
+
+          if (normalizedStart === normalizedEnd) return;
+
+          const regionText = getPlainTextFromRoot(startBoundary);
+
+          const cleaned = cleanPartialWordSelection({
+            text: regionText,
+            start: normalizedStart,
+            end: normalizedEnd,
+          });
+
+          if (!cleaned || !cleaned.text.trim()) return;
+
+          if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+            navigator.clipboard
+              .writeText(cleaned.text)
+              .then(() => {
+                setCopiedFeedbackPosition({ top: rect.top, left: rect.left });
+              })
+              .catch(() => {
+                // Clipboard permission/context can fail silently — the save
+                // flow below must still work.
+              });
+          }
+
+          const target = {
+            ...baseTarget,
+            startOffset: cleaned.start,
+            endOffset: cleaned.end,
+          };
+
+          // Batch 4 duplicate handling: semantic-target + offset equality
+          // (see doesQuestionLexiconTargetMatch), never selectedText — the
+          // question-side counterpart to the passage exact-match lookup
+          // below.
+          const existingMatch = findExactQuestionMatch(target);
+
+          if (existingMatch) {
+            openSelectionPopover(existingMatch, {
+              top: rect.top,
+              bottom: rect.bottom,
+              left: rect.left,
+            });
+            window.getSelection()?.removeAllRanges();
+            return;
+          }
+
+          const placement = computePopoverPlacement(rect);
+
+          setPending({
+            key: `question-${JSON.stringify(baseTarget)}-${cleaned.start}-${cleaned.end}-${Date.now()}`,
+            top: placement.top,
+            left: placement.left,
+            isDocked: placement.isDocked,
+            selectedText: cleaned.text,
+            // Batch 4: the full canonical region text, not a sentence
+            // extraction — question regions have no "sentence" concept, and
+            // are already short enough (one stem, one option) that the
+            // whole region is the useful context.
+            contextSentence: regionText,
+            source: "QUESTION",
+            questionTarget: baseTarget,
+            startOffset: cleaned.start,
+            endOffset: cleaned.end,
+          });
+
+          return;
+        }
+
+        // Passage branch — unchanged from pre-Batch-4 behavior.
+        const startParagraph = startBoundary;
         const paragraphId = startParagraph.dataset.paragraphId;
 
         if (!paragraphId) return;
@@ -365,8 +520,6 @@ export function ReviewVocabularySelection({
         });
 
         if (!cleaned || !cleaned.text.trim()) return;
-
-        const rect = expandedRange.getBoundingClientRect();
 
         // RD-06 quick-copy: fire-and-forget, never blocks the popover from
         // opening below. Only ever attempted while capture mode is ON and
@@ -421,6 +574,7 @@ export function ReviewVocabularySelection({
           isDocked: placement.isDocked,
           selectedText: cleaned.text,
           contextSentence,
+          source: "PASSAGE",
           passageNumber: paragraph.passageNumber ?? 1,
           paragraphId,
           sentenceId,
@@ -433,7 +587,14 @@ export function ReviewVocabularySelection({
     document.addEventListener("mouseup", handleMouseUp);
 
     return () => document.removeEventListener("mouseup", handleMouseUp);
-  }, [rootId, paragraphs, isCaptureModeOn, findExactMatch, openSelectionPopover]);
+  }, [
+    rootId,
+    paragraphs,
+    isCaptureModeOn,
+    findExactMatch,
+    findExactQuestionMatch,
+    openSelectionPopover,
+  ]);
 
   function handleAdd({
     selectedText,
@@ -448,16 +609,26 @@ export function ReviewVocabularySelection({
   }) {
     if (!pending || !note.trim()) return;
 
-    addSelection({
-      passageNumber: pending.passageNumber,
-      paragraphId: pending.paragraphId,
-      sentenceId: pending.sentenceId,
-      selectedText,
-      contextSentence: pending.contextSentence,
-      note,
-      startOffset,
-      endOffset,
-    });
+    if (pending.source === "QUESTION") {
+      addSelection({
+        source: "QUESTION",
+        questionTarget: { ...pending.questionTarget, startOffset, endOffset },
+        selectedText,
+        contextSentence: pending.contextSentence,
+        note,
+      });
+    } else {
+      addSelection({
+        passageNumber: pending.passageNumber,
+        paragraphId: pending.paragraphId,
+        sentenceId: pending.sentenceId,
+        selectedText,
+        contextSentence: pending.contextSentence,
+        note,
+        startOffset,
+        endOffset,
+      });
+    }
 
     setPending(null);
     setSavedFeedback(`Saved “${selectedText}” to My Lexicon`);

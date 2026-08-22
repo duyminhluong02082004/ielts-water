@@ -4,15 +4,22 @@ import { useCallback, useMemo, useState } from "react";
 
 import {
   addManualLexiconSelection,
+  doesQuestionLexiconTargetMatch,
   listManualLexiconSelectionsByLesson,
   removeManualLexiconSelection,
   updateManualLexiconSelectionNote,
+  type AddManualLexiconSelectionInput,
 } from "../../storage/reading-study/manualLexiconStorage";
 import {
   removeSavedLexiconItem,
   upsertSavedLexiconItem,
 } from "../../storage/reading-study/vocabPackStorage";
-import type { ManualLexiconSelection } from "../../types/readingStudy.types";
+import {
+  isPassageManualLexiconSelection,
+  isQuestionManualLexiconSelection,
+  type ManualLexiconSelection,
+  type QuestionLexiconTarget,
+} from "../../types/readingStudy.types";
 import {
   computePopoverPlacement,
   type PopoverAnchorRect,
@@ -60,9 +67,26 @@ export function useReviewManualLexiconSelections(lessonId: string) {
     (paragraphId: string, start: number, end: number) =>
       selections.find(
         (selection) =>
+          isPassageManualLexiconSelection(selection) &&
           selection.paragraphId === paragraphId &&
           selection.startOffset === start &&
           selection.endOffset === end,
+      ),
+    [selections],
+  );
+
+  // Batch 4: the question-side counterpart to findExactMatch above — same
+  // "surface an existing entry instead of creating a duplicate" behavior,
+  // keyed by semantic target + offset equality (doesQuestionLexiconTargetMatch)
+  // rather than paragraphId + offsets, since question occurrences have no
+  // paragraph. Deliberately never compares selectedText — see that
+  // function's doc comment for why.
+  const findExactQuestionMatch = useCallback(
+    (target: QuestionLexiconTarget) =>
+      selections.find(
+        (selection) =>
+          isQuestionManualLexiconSelection(selection) &&
+          doesQuestionLexiconTargetMatch(selection.questionTarget, target),
       ),
     [selections],
   );
@@ -81,16 +105,7 @@ export function useReviewManualLexiconSelections(lessonId: string) {
   }, []);
 
   const addSelection = useCallback(
-    (input: {
-      passageNumber: number;
-      paragraphId: string;
-      sentenceId?: string;
-      selectedText: string;
-      contextSentence: string;
-      note: string;
-      startOffset: number;
-      endOffset: number;
-    }) => {
+    (input: AddManualLexiconSelectionInput) => {
       const selection = addManualLexiconSelection({ lessonId, ...input });
 
       upsertSavedLexiconItem({ entryId: selection.id, lessonId });
@@ -122,6 +137,7 @@ export function useReviewManualLexiconSelections(lessonId: string) {
   return {
     selections,
     findExactMatch,
+    findExactQuestionMatch,
     viewingSelection,
     viewingPlacement,
     openSelectionPopover,
