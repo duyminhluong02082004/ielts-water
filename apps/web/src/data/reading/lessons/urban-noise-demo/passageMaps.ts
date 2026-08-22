@@ -32,7 +32,7 @@ export const urbanNoisePassageMaps: PassageMapItemV2[] = [
       "Watch for contrast words like 'however' and 'increasingly' — they often mark the sentence that carries the paragraph's real main idea.",
     beginnerTipVi:
       "Chú ý các từ tương phản như 'however' và 'increasingly' — chúng thường đánh dấu câu mang ý chính của đoạn.",
-    totalSentenceCount: 4,
+    totalSentenceCount: 6,
     spoilerLevel: "SAFE_BEFORE_ATTEMPT",
   },
   {
@@ -61,7 +61,7 @@ export const urbanNoisePassageMaps: PassageMapItemV2[] = [
       "Having covered the body's physical reaction, the passage turns next to a second, mental effect: concentration and memory.",
     transitionToNextVi:
       "Sau khi đề cập phản ứng thể chất, đoạn tiếp theo chuyển sang một tác động thứ hai, thuộc về tinh thần: sự tập trung và trí nhớ.",
-    totalSentenceCount: 5,
+    totalSentenceCount: 6,
     spoilerLevel: "SAFE_BEFORE_ATTEMPT",
   },
   {
@@ -90,7 +90,7 @@ export const urbanNoisePassageMaps: PassageMapItemV2[] = [
       "Having shown that noise has real effects, the passage next questions a common assumption: that people simply adapt to it.",
     transitionToNextVi:
       "Sau khi cho thấy tiếng ồn có tác động thực sự, đoạn tiếp theo đặt câu hỏi về một giả định phổ biến: rằng con người đơn giản là quen dần với nó.",
-    totalSentenceCount: 4,
+    totalSentenceCount: 6,
     spoilerLevel: "SAFE_BEFORE_ATTEMPT",
   },
   {
@@ -123,7 +123,7 @@ export const urbanNoisePassageMaps: PassageMapItemV2[] = [
       "When a paragraph says people 'feel' a certain way, check whether the text also gives measurable evidence — the two don't always agree.",
     beginnerTipVi:
       "Khi một đoạn văn nói con người 'cảm thấy' theo một cách nào đó, hãy kiểm tra xem bài có đưa ra bằng chứng đo lường được không — hai điều này không phải lúc nào cũng trùng khớp.",
-    totalSentenceCount: 5,
+    totalSentenceCount: 6,
     spoilerLevel: "SAFE_BEFORE_ATTEMPT",
   },
   {
@@ -148,7 +148,7 @@ export const urbanNoisePassageMaps: PassageMapItemV2[] = [
       "The previous paragraph established a hidden, ongoing cost of noise; this final paragraph asks what should be done about it.",
     transitionFromPreviousVi:
       "Đoạn trước nêu ra một cái giá âm thầm, liên tục của tiếng ồn; đoạn cuối này đặt câu hỏi cần làm gì với điều đó.",
-    totalSentenceCount: 3,
+    totalSentenceCount: 5,
     spoilerLevel: "SAFE_BEFORE_ATTEMPT",
   },
 ];
