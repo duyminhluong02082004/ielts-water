@@ -31,10 +31,7 @@ import {
   isFullReadingBandEligible,
 } from "../../../../../lib/reading-exam/scoring";
 import { buildHistoricalAnswerResultsByQuestionId } from "../../../../../lib/reading/answerHistoricalResolution";
-import {
-  getAttemptReviewPath,
-  resolveAttemptReviewReturnTarget,
-} from "../../../../../lib/reading-exam/attemptReviewReturnTarget";
+import { getAttemptReviewPath } from "../../../../../lib/reading-exam/attemptReviewReturnTarget";
 import { resolveReadingStudyScope } from "../../../../../lib/reading-study/readingStudyResolver";
 import { StudyAssistDrawer } from "../../../../../components/reading-exam/StudyAssistDrawer";
 import { ReviewVocabularySelection } from "../../../../../components/reading-exam/ReviewVocabularySelection";
@@ -150,20 +147,6 @@ export default function AttemptReviewPage() {
   const searchParams = useSearchParams();
   const testId = getParamValue(params.testId);
   const attemptId = getParamValue(params.attemptId);
-
-  // Explicit, validated return context — never trusted as raw browser
-  // history. resolveAttemptReviewReturnTarget only ever hands back a
-  // same-lesson start/attempts path, falling back to this lesson's start
-  // page for anything missing, malformed, or pointing outside that
-  // allowlist (including any /exam route).
-  const returnTarget = useMemo(
-    () =>
-      resolveAttemptReviewReturnTarget({
-        testId,
-        candidate: searchParams.get("returnTo"),
-      }),
-    [testId, searchParams],
-  );
 
   const readingLessonBundle = useMemo(() => {
     if (!testId) return null;
@@ -828,14 +811,6 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
 
       <div className={styles.attemptReviewActionBar}>
         <div className={styles.attemptReviewActionLeft}>
-          <Link
-            href={returnTarget}
-            className={styles.reviewToolToggleButton}
-            title="Back to Reading"
-          >
-            ← Back to Reading
-          </Link>
-
           <Link
             href={`/reading/${testId}/start`}
             className={styles.reviewToolToggleButton}
