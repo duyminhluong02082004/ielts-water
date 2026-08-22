@@ -3,6 +3,7 @@ import type { AttemptAnnotation } from "../../../types/learning.types";
 import {
   QuestionAnnotationText,
   type QuestionLanguageHelpContext,
+  type QuestionManualLexiconRenderContext,
 } from "../QuestionAnnotationText";
 
 type QuestionAnnotationSelectionPayload = {
@@ -40,6 +41,7 @@ type MatchingHeadingsQuestionProps = {
   selectedAnnotationId?: string | null;
   onSelectAnnotation?: (payload: QuestionAnnotationSelectionPayload) => void;
   languageHelp?: QuestionLanguageHelpContext;
+  manualLexicon?: QuestionManualLexiconRenderContext;
 };
 
 // Conventional lowercase IELTS-style Roman numerals (i, ii, iii, iv, ...) —
@@ -89,6 +91,7 @@ export function MatchingHeadingsQuestion({
   selectedAnnotationId,
   onSelectAnnotation,
   languageHelp,
+  manualLexicon,
 }: MatchingHeadingsQuestionProps) {
   return (
     <section className={styles.examQuestionBlock}>
@@ -102,6 +105,7 @@ export function MatchingHeadingsQuestion({
           selectedAnnotationId={selectedAnnotationId}
           onSelectAnnotation={onSelectAnnotation}
           languageHelp={languageHelp}
+          manualLexicon={manualLexicon}
         />
       </div>
 
@@ -118,6 +122,7 @@ export function MatchingHeadingsQuestion({
               selectedAnnotationId={selectedAnnotationId}
               onSelectAnnotation={onSelectAnnotation}
               languageHelp={languageHelp}
+              manualLexicon={manualLexicon}
             />
           </p>
         ))}
@@ -154,6 +159,7 @@ export function MatchingHeadingsQuestion({
               selectedAnnotationId={selectedAnnotationId}
               onSelectAnnotation={onSelectAnnotation}
               languageHelp={languageHelp}
+              manualLexicon={manualLexicon}
             />
           </div>
         ))}

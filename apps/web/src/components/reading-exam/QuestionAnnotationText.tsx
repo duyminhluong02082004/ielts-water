@@ -1,6 +1,7 @@
 import type React from "react";
 import type { AttemptAnnotation } from "../../types/learning.types";
 import type { QuestionLanguageHelpTarget } from "../../types/reading.types";
+import type { QuestionManualLexiconSelection } from "../../types/readingStudy.types";
 import { getQuestionLanguageHelpHintId } from "../../lib/reading/questionLanguageHelp";
 import {
   QuestionLanguageHelpUnit,
@@ -85,6 +86,34 @@ export type QuestionLanguageHelpContext = {
   bundlesByPoolId?: Map<string, QuestionLanguageHelpBundleRenderState>;
 };
 
+// Batch 4: saved question-side Manual Lexicon marks. `selections` is the
+// full lesson-scoped list of question-sourced selections, already gated by
+// the caller exactly like languageHelp above (omit the whole prop — not
+// just hide it visually — when My Lexicon mode is off or the surface isn't
+// canonical Review; every call site treats "no manualLexicon prop" as
+// "render no Manual Lexicon marks here", the same convention languageHelp
+// already established). This component filters `selections` down to its
+// own region via doesTargetMatchRegion — the same matcher already used for
+// AttemptAnnotation.questionTarget, since QuestionLexiconTarget is
+// structurally the same shape. onSelectManualLexiconSelection is a
+// dedicated callback, not a repurposing of onSelectAnnotation — mirrors
+// PassagePanel's own separate onSelectManualLexiconSelection prop rather
+// than overloading the annotation-click path with a second meaning.
+export type QuestionManualLexiconRenderContext = {
+  selections: QuestionManualLexiconSelection[];
+  onSelectManualLexiconSelection?: (payload: {
+    selectionId: string;
+    rect: {
+      top: number;
+      left: number;
+      right: number;
+      bottom: number;
+      width: number;
+      height: number;
+    };
+  }) => void;
+};
+
 type QuestionAnnotationTextProps = {
   as?: "span" | "p" | "div";
   className?: string;
@@ -107,6 +136,9 @@ type QuestionAnnotationTextProps = {
   // Help is a structural, explicit affordance, never part of the
   // selection toolbar).
   languageHelp?: QuestionLanguageHelpContext;
+  // Batch 4. See QuestionManualLexiconRenderContext above for the gating
+  // convention.
+  manualLexicon?: QuestionManualLexiconRenderContext;
 };
 
 // group instructions are deliberately excluded from Language Help
@@ -136,14 +168,27 @@ function getLanguageHelpTargetForRegion(
   };
 }
 
-type QuestionMarkDecoration = {
-  start: number;
-  end: number;
-  color?: AttemptAnnotation["color"];
-  noteText?: string;
-  isNote: boolean;
-  annotationId: string;
-};
+// Batch 4: a discriminated union rather than a flat shape with optional
+// fields — an annotation mark and a Manual Lexicon mark render and behave
+// differently (color/note vs. a fixed "saved" style; onSelectAnnotation vs.
+// onSelectManualLexiconSelection), so `kind` makes each render branch
+// exhaustive instead of relying on which optional fields happen to be set.
+type QuestionMarkDecoration =
+  | {
+      kind: "annotation";
+      start: number;
+      end: number;
+      color?: AttemptAnnotation["color"];
+      noteText?: string;
+      isNote: boolean;
+      annotationId: string;
+    }
+  | {
+      kind: "manualLexicon";
+      start: number;
+      end: number;
+      selectionId: string;
+    };
 
 function doesTargetMatchRegion(
   target: NonNullable<AttemptAnnotation["questionTarget"]>,
@@ -172,11 +217,32 @@ function doesTargetMatchRegion(
   );
 }
 
+// Batch 4 correction pass: a Manual Lexicon candidate that loses the
+// overlap competition below (almost always to a pre-submit highlight/note
+// occupying the same span — highlight/note candidates are always pushed
+// into `candidates` first, so a stable sort keeps them ahead of a
+// same-start Manual Lexicon candidate) is never just discarded. Verified
+// live: canonical Review has no separate list/browse surface for Manual
+// Lexicon entries — the inline mark is the ONLY discovery path there — so
+// silently dropping it would make a genuinely saved entry permanently
+// unreachable from Review for as long as the overlap exists, even though
+// it's still safely in storage. `overlapped` mirrors PassagePanel's own
+// minimal fallback for the identical problem (a small, always-clickable
+// badge), reusing its existing .manualLexiconOverlapBadge style — not the
+// rest of PassagePanel's Evidence/Teacher-Lexicon priority engine, which
+// this deliberately does not import.
+type QuestionMarkOverlap = {
+  start: number;
+  end: number;
+  selectionId: string;
+};
+
 function computeQuestionRegionDecorations(
   text: string,
   region: QuestionRegionDescriptor,
   annotations: AttemptAnnotation[],
-): QuestionMarkDecoration[] {
+  manualLexiconSelections: QuestionManualLexiconSelection[],
+): { accepted: QuestionMarkDecoration[]; overlapped: QuestionMarkOverlap[] } {
   const candidates: QuestionMarkDecoration[] = [];
 
   for (const annotation of annotations) {
@@ -198,12 +264,35 @@ function computeQuestionRegionDecorations(
     }
 
     candidates.push({
+      kind: "annotation",
       start: startOffset,
       end: endOffset,
       color: annotation.color,
       noteText: annotation.noteText,
       isNote: annotation.type === "NOTE",
       annotationId: annotation.id,
+    });
+  }
+
+  // Batch 4: Manual Lexicon marks compete in the SAME accept/reject pool as
+  // highlight/note marks below, first-accepted-wins — question-side
+  // deliberately keeps its existing simpler rule rather than importing
+  // PassagePanel's Evidence/Teacher-Lexicon priority-and-split overlap
+  // engine (see the Batch 4 audit's Part P).
+  for (const selection of manualLexiconSelections) {
+    if (!doesTargetMatchRegion(selection.questionTarget, region)) continue;
+
+    const { startOffset, endOffset } = selection.questionTarget;
+
+    if (startOffset < 0 || endOffset <= startOffset || endOffset > text.length) {
+      continue;
+    }
+
+    candidates.push({
+      kind: "manualLexicon",
+      start: startOffset,
+      end: endOffset,
+      selectionId: selection.id,
     });
   }
 
@@ -215,16 +304,28 @@ function computeQuestionRegionDecorations(
   // report) rather than forcing paragraph-shaped resolution logic onto a
   // region model it was never designed for.
   const accepted: QuestionMarkDecoration[] = [];
+  const overlapped: QuestionMarkOverlap[] = [];
 
   for (const candidate of candidates) {
     const overlaps = accepted.some(
       (existing) => candidate.start < existing.end && candidate.end > existing.start,
     );
 
-    if (!overlaps) accepted.push(candidate);
+    if (!overlaps) {
+      accepted.push(candidate);
+    } else if (candidate.kind === "manualLexicon") {
+      overlapped.push({
+        start: candidate.start,
+        end: candidate.end,
+        selectionId: candidate.selectionId,
+      });
+    }
+    // An overlapped *annotation* candidate is intentionally not tracked —
+    // it already has a separate discovery path (the attempt's saved-notes
+    // list panel), unlike Manual Lexicon, which has none in Review.
   }
 
-  return accepted;
+  return { accepted, overlapped };
 }
 
 function getAnnotationColorClass(color?: AttemptAnnotation["color"]) {
@@ -235,13 +336,85 @@ function getAnnotationColorClass(color?: AttemptAnnotation["color"]) {
   return styles.savedHighlightYellow;
 }
 
+function renderOverlapBadge(
+  overlap: QuestionMarkOverlap,
+  index: number,
+  onSelectManualLexiconSelection: NonNullable<
+    QuestionManualLexiconRenderContext["onSelectManualLexiconSelection"]
+  >,
+): React.ReactNode {
+  function open(target: HTMLElement) {
+    const rect = target.getBoundingClientRect();
+
+    onSelectManualLexiconSelection({
+      selectionId: overlap.selectionId,
+      rect: {
+        top: rect.top,
+        left: rect.left,
+        right: rect.right,
+        bottom: rect.bottom,
+        width: rect.width,
+        height: rect.height,
+      },
+    });
+  }
+
+  return (
+    <span
+      key={`question-manual-lexicon-overlap-${overlap.selectionId}-${index}`}
+      className={styles.manualLexiconOverlapBadge}
+      role="button"
+      tabIndex={0}
+      title="Saved to My Lexicon — click to view"
+      data-annotation-ui="true"
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        open(event.currentTarget);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+
+        event.preventDefault();
+        open(event.currentTarget);
+      }}
+    >
+      🔖
+    </span>
+  );
+}
+
 function renderDecoratedText(
   text: string,
   decorations: QuestionMarkDecoration[],
+  overlapped: QuestionMarkOverlap[],
   selectedAnnotationId: string | null | undefined,
   onSelectAnnotation: QuestionAnnotationTextProps["onSelectAnnotation"],
+  onSelectManualLexiconSelection:
+    | QuestionManualLexiconRenderContext["onSelectManualLexiconSelection"]
+    | undefined,
 ): React.ReactNode {
-  if (decorations.length === 0) return text;
+  // Overlap badges render regardless of whether there's any accepted
+  // decoration in this region — an entirely-suppressed Manual Lexicon
+  // candidate (e.g. a highlight covers its whole span) must still surface
+  // a badge even when `decorations` itself is empty.
+  if (decorations.length === 0 && overlapped.length === 0) return text;
+
+  const badges =
+    onSelectManualLexiconSelection && overlapped.length > 0
+      ? overlapped.map((overlap, index) =>
+          renderOverlapBadge(overlap, index, onSelectManualLexiconSelection),
+        )
+      : null;
+
+  if (decorations.length === 0) {
+    return (
+      <>
+        {text}
+        {badges}
+      </>
+    );
+  }
 
   const nodes: React.ReactNode[] = [];
   let cursor = 0;
@@ -252,6 +425,55 @@ function renderDecoratedText(
     }
 
     const segText = text.slice(decoration.start, decoration.end);
+
+    if (decoration.kind === "manualLexicon") {
+      // Batch 4: reuses the exact same visual mark PassagePanel already
+      // uses for passage-side saved vocabulary (.manualLexiconMark) — one
+      // consistent "I saved this" visual language regardless of source.
+      // Read-only (no onClick handler at all) when
+      // onSelectManualLexiconSelection is omitted, matching how
+      // onSelectAnnotation being omitted already makes annotation marks
+      // read-only below.
+      nodes.push(
+        <mark
+          key={`question-manual-lexicon-${decoration.selectionId}-${index}`}
+          className={styles.manualLexiconMark}
+          data-manual-lexicon-mark="true"
+          title="Saved to My Lexicon"
+          onClick={
+            onSelectManualLexiconSelection
+              ? (event) => {
+                  // Same preventDefault reasoning as the annotation mark
+                  // below — this can sit inside a native <label> (MC/MS
+                  // option text) whose default action would otherwise
+                  // toggle the answer underneath the click.
+                  event.preventDefault();
+                  event.stopPropagation();
+
+                  const rect = event.currentTarget.getBoundingClientRect();
+
+                  onSelectManualLexiconSelection({
+                    selectionId: decoration.selectionId,
+                    rect: {
+                      top: rect.top,
+                      left: rect.left,
+                      right: rect.right,
+                      bottom: rect.bottom,
+                      width: rect.width,
+                      height: rect.height,
+                    },
+                  });
+                }
+              : undefined
+          }
+        >
+          {segText}
+        </mark>,
+      );
+
+      cursor = decoration.end;
+      return;
+    }
 
     const className = [
       styles.savedPassageAnnotation,
@@ -318,6 +540,8 @@ function renderDecoratedText(
     nodes.push(text.slice(cursor));
   }
 
+  if (badges) nodes.push(...badges);
+
   return nodes;
 }
 
@@ -330,8 +554,14 @@ export function QuestionAnnotationText({
   selectedAnnotationId = null,
   onSelectAnnotation,
   languageHelp,
+  manualLexicon,
 }: QuestionAnnotationTextProps) {
-  const decorations = computeQuestionRegionDecorations(text, region, annotations);
+  const { accepted: decorations, overlapped } = computeQuestionRegionDecorations(
+    text,
+    region,
+    annotations,
+    manualLexicon?.selections ?? [],
+  );
 
   const regionAttributes: Record<string, string> = {
     "data-question-region": "true",
@@ -365,7 +595,14 @@ export function QuestionAnnotationText({
 
   return (
     <Tag className={className} {...regionAttributes}>
-      {renderDecoratedText(text, decorations, selectedAnnotationId, onSelectAnnotation)}
+      {renderDecoratedText(
+        text,
+        decorations,
+        overlapped,
+        selectedAnnotationId,
+        onSelectAnnotation,
+        manualLexicon?.onSelectManualLexiconSelection,
+      )}
       {languageHelpUnit && (
         <QuestionLanguageHelpUnit
           meaningVi={languageHelpUnit.meaningVi}
