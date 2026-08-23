@@ -128,6 +128,12 @@ export function validateReadingLesson(
 
   const passageText = normalizeText(getPassageText(lesson));
 
+  // Batch 8: exact-id lookup set for the internal-locator-leak check below
+  // — semantic equality against this lesson's own paragraph ids, not a
+  // generic ID-shaped regex, so real authored prose (which can never be
+  // byte-for-byte identical to a paragraph id) is never falsely flagged.
+  const paragraphIdSet = new Set(lesson.paragraphs.map((paragraph) => paragraph.id));
+
   const questionIds = lesson.questions.map((question) => question.id);
   const questionNumbers = lesson.questions.map(
     (question) => question.questionNumber,
@@ -169,16 +175,9 @@ export function validateReadingLesson(
     }
 
 const evidenceForSearch = question.evidenceText ?? question.evidence;
-const evidenceForDisplay = question.displayEvidence ?? question.evidence;
 
 if (!evidenceForSearch.trim()) {
   warnings.push(`Question ${question.questionNumber} is missing evidenceText.`);
-}
-
-if (!evidenceForDisplay.trim()) {
-  warnings.push(
-    `Question ${question.questionNumber} is missing displayEvidence.`,
-  );
 }
 
 if (
@@ -187,6 +186,31 @@ if (
 ) {
   warnings.push(
     `Evidence text for question ${question.questionNumber} was not found exactly in the passage.`,
+  );
+}
+
+// Batch 8: catches an internal paragraph locator (e.g. "expertise-p3")
+// leaking into learner-facing Evidence because evidenceText/displayEvidence
+// were never authored for this question. Resolves the exact same
+// three-way contract the Review renderer now uses (see
+// QuestionGroupRenderer.tsx's evidenceForDisplay): displayEvidence ->
+// evidenceText -> evidence. Flags only an EXACT match against one of this
+// lesson's own paragraph ids — semantic equality, not a presence check and
+// not a generic ID-shaped regex — so real prose is never falsely flagged
+// and Kakapo's legacy convention (real prose stored directly in
+// `evidence`, never equal to a paragraph id) is never rejected either.
+// Supersedes the old "is missing displayEvidence" warning, which checked
+// only whether a fallback-resolved value was non-empty — since `evidence`
+// is a required field, that value could never actually be empty, making
+// the old warning permanently unreachable regardless of content quality.
+// Removed rather than kept alongside this one.
+const learnerFacingEvidence = (
+  question.displayEvidence ?? question.evidenceText ?? question.evidence
+).trim();
+
+if (learnerFacingEvidence && paragraphIdSet.has(learnerFacingEvidence)) {
+  warnings.push(
+    `Question ${question.questionNumber}'s learner-facing Evidence ("${learnerFacingEvidence}") is an internal paragraph locator, not readable prose — add evidenceText or displayEvidence.`,
   );
 }
 
