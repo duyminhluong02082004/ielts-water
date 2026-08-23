@@ -170,9 +170,25 @@ function getManualSelectionLocationLabel(
 
   const { questionTarget } = selection;
 
-  return questionTarget.scope === "GROUP_OPTION"
-    ? "Question group"
-    : `Question ${questionTarget.questionId}`;
+  // Batch 7: GROUP_INSTRUCTION/QUESTION_EVIDENCE/QUESTION_GUIDANCE each
+  // need their own branch here — none of them carry a `questionId` the way
+  // QUESTION_STEM/ANSWER_OPTION do, so the old two-way
+  // GROUP_OPTION-vs-questionId ternary would have rendered a broken
+  // "Question undefined" label for any of them. Labels pair with the
+  // existing "Question group" (GROUP_OPTION) wording rather than
+  // reinventing a separate vocabulary.
+  if (questionTarget.scope === "GROUP_OPTION") return "Question group";
+  if (questionTarget.scope === "GROUP_INSTRUCTION") return "Group instruction";
+
+  if (questionTarget.scope === "QUESTION_EVIDENCE") {
+    return `Question ${questionTarget.questionId} · Evidence`;
+  }
+
+  if (questionTarget.scope === "QUESTION_GUIDANCE") {
+    return `How to answer this (${questionTarget.lang.toUpperCase()})`;
+  }
+
+  return `Question ${questionTarget.questionId}`;
 }
 
 // Manual selections have no level/type/highlight/priority metadata, so

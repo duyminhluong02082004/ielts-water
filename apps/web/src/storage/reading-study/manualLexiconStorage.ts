@@ -140,6 +140,19 @@ export function doesQuestionLexiconTargetMatch(
     return a.groupId === b.groupId && a.optionKey === b.optionKey;
   }
 
+  // Batch 7: reactivated/new scopes, same "same semantic target" rule.
+  if (a.scope === "GROUP_INSTRUCTION" && b.scope === "GROUP_INSTRUCTION") {
+    return a.groupId === b.groupId;
+  }
+
+  if (a.scope === "QUESTION_EVIDENCE" && b.scope === "QUESTION_EVIDENCE") {
+    return a.questionId === b.questionId;
+  }
+
+  if (a.scope === "QUESTION_GUIDANCE" && b.scope === "QUESTION_GUIDANCE") {
+    return a.groupId === b.groupId && a.lang === b.lang;
+  }
+
   return false;
 }
 

@@ -31,7 +31,15 @@ export type QuestionRegionDescriptor =
   // separate kind rather than an optional questionId on "option" below.
   | { kind: "group-option"; groupId: string; optionKey: string }
   | { kind: "stem"; questionId: number }
-  | { kind: "option"; questionId: number; optionKey: string };
+  | { kind: "option"; questionId: number; optionKey: string }
+  // Batch 7: the question's own Evidence quote (renderReviewBox's
+  // evidenceForDisplay). Owned by one question, keyed by questionId — see
+  // QUESTION_EVIDENCE's doc comment in types/learning.types.ts.
+  | { kind: "evidence"; questionId: number }
+  // Batch 7: one rendered Question-Type Guidance body. `lang` is required
+  // because bodyEn/bodyVi are two separate paragraphs with independent
+  // offsets — see QUESTION_GUIDANCE's doc comment in types/learning.types.ts.
+  | { kind: "guidance"; groupId: string; lang: "en" | "vi" };
 
 type AnnotationSelectionPayload = {
   annotationId: string;
@@ -144,10 +152,19 @@ type QuestionAnnotationTextProps = {
 // group instructions are deliberately excluded from Language Help
 // (locked scope, section 7) — printed task instructions stay covered by
 // the free "How to answer this" layer only.
+//
+// Batch 7: evidence and guidance are excluded for the same reason, plus a
+// second one — neither has a QuestionLanguageHelpTarget scope at all (see
+// QUESTION_EVIDENCE/QUESTION_GUIDANCE's doc comments in
+// types/learning.types.ts), so returning null here is also what keeps this
+// function type-safe against the final GROUP_OPTION fallback below, which
+// only holds for the "group-option" kind.
 function getLanguageHelpTargetForRegion(
   region: QuestionRegionDescriptor,
 ): QuestionLanguageHelpTarget | null {
   if (region.kind === "instruction") return null;
+  if (region.kind === "evidence") return null;
+  if (region.kind === "guidance") return null;
 
   if (region.kind === "stem") {
     return { scope: "QUESTION_STEM", questionId: region.questionId };
@@ -208,6 +225,18 @@ function doesTargetMatchRegion(
 
   if (region.kind === "stem") {
     return target.scope === "QUESTION_STEM" && target.questionId === region.questionId;
+  }
+
+  if (region.kind === "evidence") {
+    return target.scope === "QUESTION_EVIDENCE" && target.questionId === region.questionId;
+  }
+
+  if (region.kind === "guidance") {
+    return (
+      target.scope === "QUESTION_GUIDANCE" &&
+      target.groupId === region.groupId &&
+      target.lang === region.lang
+    );
   }
 
   return (
@@ -573,6 +602,14 @@ export function QuestionAnnotationText({
   } else if (region.kind === "group-option") {
     regionAttributes["data-question-group-id"] = region.groupId;
     regionAttributes["data-question-option-key"] = region.optionKey;
+  } else if (region.kind === "guidance") {
+    // Batch 7: groupId-keyed, like instruction/group-option above — a
+    // guidance instance has no questionId. `lang` is stamped separately so
+    // resolveQuestionSelectionTarget (Manual Lexicon) can recover which of
+    // the two independently-offset paragraphs (bodyEn/bodyVi) a selection
+    // landed in.
+    regionAttributes["data-question-group-id"] = region.groupId;
+    regionAttributes["data-question-guidance-lang"] = region.lang;
   } else {
     regionAttributes["data-question-id"] = String(region.questionId);
 
