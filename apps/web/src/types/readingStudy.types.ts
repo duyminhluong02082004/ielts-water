@@ -334,21 +334,24 @@ export type VocabReviewLog = {
 };
 
 /**
- * Batch 4: the locked-scope subset of QuestionAnnotationTarget a Manual
- * Lexicon occurrence may point at — QUESTION_STEM, ANSWER_OPTION, and
- * GROUP_OPTION only. GROUP_INSTRUCTION is deliberately excluded (Batch 4's
- * locked region scope defers group instructions), so this is a real,
- * type-level restriction, not just a runtime convention — a value with
- * scope "GROUP_INSTRUCTION" cannot satisfy this type. startOffset/endOffset
- * live inside each variant already (inherited from QuestionAnnotationTarget)
- * — never duplicated at the top level of QuestionManualLexiconSelection
- * below, so there is exactly one representation of "which exact sub-span"
- * per occurrence.
+ * Batch 4 / Batch 7: every scope in QuestionAnnotationTarget is a valid
+ * Manual Lexicon occurrence target — a plain alias, not a restriction.
+ * Batch 4 originally excluded GROUP_INSTRUCTION (locked region scope at the
+ * time); Batch 7 unlocks it (see the Batch 7 audit's Part C.4 — the region
+ * already rendered through QuestionAnnotationText and already had a proven
+ * groupId identity via Task 09's SelectionToolbar, so no new plumbing was
+ * needed, only removing this exclusion) and adds QUESTION_EVIDENCE /
+ * QUESTION_GUIDANCE directly to the base union rather than forking a
+ * second, parallel target type — one canonical discriminated union stays
+ * shared between AttemptAnnotation.questionTarget and
+ * QuestionManualLexiconSelection.questionTarget below, exactly as Batch 4's
+ * original design intended (see the import comment above). startOffset/
+ * endOffset live inside each variant already (inherited from
+ * QuestionAnnotationTarget) — never duplicated at the top level of
+ * QuestionManualLexiconSelection, so there is exactly one representation of
+ * "which exact sub-span" per occurrence.
  */
-export type QuestionLexiconTarget = Exclude<
-  QuestionAnnotationTarget,
-  { scope: "GROUP_INSTRUCTION" }
->;
+export type QuestionLexiconTarget = QuestionAnnotationTarget;
 
 /**
  * A learner-selected span from the passage — text, phrase, or short

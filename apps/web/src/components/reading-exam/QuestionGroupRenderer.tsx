@@ -393,7 +393,14 @@ function getFallbackTakeaway(question: ReadingQuestion) {
         {renderHintPanelToggle()}
 
         {gatedShowQuestionTypeGuidance && (
-          <QuestionTypeGuidanceDisclosure questionType={group.questionType} />
+          <QuestionTypeGuidanceDisclosure
+            questionType={group.questionType}
+            groupId={group.id}
+            annotations={annotations}
+            selectedAnnotationId={selectedAnnotationId}
+            onSelectAnnotation={onSelectAnnotation}
+            manualLexicon={manualLexicon}
+          />
         )}
       </>
     );
@@ -680,7 +687,24 @@ onClick={() => {
               className={`${styles.learningReviewBlock} ${styles.learningReviewEvidenceBlock}`}
             >
               <span className={styles.learningReviewKicker}>Evidence</span>
-              <p>{evidenceForDisplay}</p>
+              {/* Batch 7: QUESTION-source, keyed by this question's own id
+                  — never QUESTION_STEM, even though evidenceForDisplay can
+                  read like passage prose. See QUESTION_EVIDENCE's doc
+                  comment in types/learning.types.ts. No languageHelp prop:
+                  Evidence has no Question Language Help target on purpose
+                  (getLanguageHelpTargetForRegion returns null for this
+                  region), so passing gatedLanguageHelp here would be a
+                  no-op — omitted rather than threaded for a feature that
+                  can never activate. */}
+              <QuestionAnnotationText
+                as="p"
+                text={evidenceForDisplay}
+                region={{ kind: "evidence", questionId: question.id }}
+                annotations={annotations}
+                selectedAnnotationId={selectedAnnotationId}
+                onSelectAnnotation={onSelectAnnotation}
+                manualLexicon={manualLexicon}
+              />
             </section>
           )}
 
@@ -1063,7 +1087,14 @@ onClick={() => {
         {renderHintPanelToggle()}
 
         {gatedShowQuestionTypeGuidance && (
-          <QuestionTypeGuidanceDisclosure questionType={group.questionType} />
+          <QuestionTypeGuidanceDisclosure
+            questionType={group.questionType}
+            groupId={group.id}
+            annotations={annotations}
+            selectedAnnotationId={selectedAnnotationId}
+            onSelectAnnotation={onSelectAnnotation}
+            manualLexicon={manualLexicon}
+          />
         )}
 
         {renderGroupOptionBundleTrigger()}
@@ -1146,7 +1177,14 @@ onClick={() => {
         {renderHintPanelToggle()}
 
         {gatedShowQuestionTypeGuidance && (
-          <QuestionTypeGuidanceDisclosure questionType={group.questionType} />
+          <QuestionTypeGuidanceDisclosure
+            questionType={group.questionType}
+            groupId={group.id}
+            annotations={annotations}
+            selectedAnnotationId={selectedAnnotationId}
+            onSelectAnnotation={onSelectAnnotation}
+            manualLexicon={manualLexicon}
+          />
         )}
 
         {renderGroupOptionBundleTrigger()}
@@ -1231,7 +1269,14 @@ onClick={() => {
         {renderHintPanelToggle()}
 
         {gatedShowQuestionTypeGuidance && (
-          <QuestionTypeGuidanceDisclosure questionType={group.questionType} />
+          <QuestionTypeGuidanceDisclosure
+            questionType={group.questionType}
+            groupId={group.id}
+            annotations={annotations}
+            selectedAnnotationId={selectedAnnotationId}
+            onSelectAnnotation={onSelectAnnotation}
+            manualLexicon={manualLexicon}
+          />
         )}
 
         {renderGroupOptionBundleTrigger()}

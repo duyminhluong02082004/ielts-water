@@ -144,6 +144,42 @@ export type QuestionAnnotationTarget =
       optionKey: string;
       startOffset: number;
       endOffset: number;
+    }
+  // Batch 7: the question's own Evidence quote (post-submit Review only —
+  // see renderReviewBox's evidenceForDisplay). Owned by exactly one
+  // question, keyed by the same `questionId` QUESTION_STEM already uses, so
+  // it remaps identically under full-test composition. Deliberately its own
+  // scope, never QUESTION_STEM — Evidence text can diverge from the stem
+  // (it's `question.displayEvidence ?? question.evidence`, an authored
+  // display string, not the question prose) and lives in its own DOM
+  // region, so conflating the two would corrupt both regions' decoration
+  // pools and Language Help lookups. No Question Language Help target
+  // exists for this scope on purpose — see
+  // QuestionAnnotationText.getLanguageHelpTargetForRegion.
+  | {
+      scope: "QUESTION_EVIDENCE";
+      questionId: number;
+      startOffset: number;
+      endOffset: number;
+    }
+  // Batch 7: one rendered Question-Type Guidance ("How to answer this")
+  // instance. The authored CONTENT is sourced globally by questionType
+  // (lib/reading/questionTypeGuidance.ts — one constant reused by every
+  // lesson), but the rendered, selectable INSTANCE belongs to one group's
+  // disclosure widget, so identity is `groupId`, not `questionType` — two
+  // different groups of the same question type must never collide on one
+  // occurrence. `lang` is required because bodyEn/bodyVi render as two
+  // separate paragraphs with independent offsets; a selection is always
+  // relative to exactly one of them, never their concatenation. No Question
+  // Language Help target exists for this scope on purpose (same reason as
+  // QUESTION_EVIDENCE above) — Guidance already has its own, unrelated free
+  // disclosure mechanism.
+  | {
+      scope: "QUESTION_GUIDANCE";
+      groupId: string;
+      lang: "en" | "vi";
+      startOffset: number;
+      endOffset: number;
     };
 
 export type AttemptAnnotation = {
