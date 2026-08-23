@@ -188,6 +188,29 @@ function getManualSelectionLocationLabel(
     return `How to answer this (${questionTarget.lang.toUpperCase()})`;
   }
 
+  // Batch 9: same "explicit branch, never the generic fallback" discipline
+  // as Batch 7 above — SUMMARY_TEXT_BEFORE has no questionId at all (it
+  // would render "Question undefined" through the fallback below), and the
+  // rest are questionId-bearing but deserve their own readable label rather
+  // than the bare "Question N" every stem/option entry already uses.
+  if (questionTarget.scope === "SUMMARY_TEXT_BEFORE") return "Group summary";
+
+  if (questionTarget.scope === "SUMMARY_BLANK_TEXT_AFTER") {
+    return `Question ${questionTarget.questionId} · Summary`;
+  }
+
+  if (questionTarget.scope === "QUESTION_ANALYSIS") {
+    return `Question ${questionTarget.questionId} · Analysis`;
+  }
+
+  if (questionTarget.scope === "QUESTION_ANALYSIS_OPTION_CHECK") {
+    return `Question ${questionTarget.questionId} · Option check`;
+  }
+
+  if (questionTarget.scope === "QUESTION_ANALYSIS_KEYWORD_BRIDGE") {
+    return `Question ${questionTarget.questionId} · Keyword bridge`;
+  }
+
   return `Question ${questionTarget.questionId}`;
 }
 

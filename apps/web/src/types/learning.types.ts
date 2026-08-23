@@ -107,6 +107,35 @@ export type AttemptAnnotationType =
 // and optional: existing passage annotations never set this field, and
 // old persisted drafts/attempts with no questionTarget continue to load
 // exactly as before.
+// Batch 9: the closed set of learningReview scalar/singleton prose fields
+// that actually render in canonical Review (see renderReviewBox) — every
+// en/vi pair collapsed to two literal members rather than a nested shape,
+// matching QUESTION_GUIDANCE's `lang` discriminant precedent (one flat
+// field beats a second level of union nesting for a nine-field, closed
+// set). commonMistakeInsight has no member here on purpose: it is never
+// rendered anywhere in the app today, so there is no selectable surface to
+// give it an identity for — see the Batch 9 audit's Part C. Exported (not
+// inlined per-file like QUESTION_GUIDANCE's `lang`) because three files
+// need this exact 15-member union and hand-duplicating it three times
+// trades one real drift risk for a stylistic nicety the "en"|"vi" pattern
+// didn't have to weigh.
+export type AnalysisField =
+  | "questionFocus-en"
+  | "questionFocus-vi"
+  | "reason-en"
+  | "reason-vi"
+  | "answerLogic-en"
+  | "answerLogic-vi"
+  | "readingTakeaway-en"
+  | "readingTakeaway-vi"
+  | "whatFooledYou-en"
+  | "whatFooledYou-vi"
+  | "trapInsight-name"
+  | "trapInsight-explanationEn"
+  | "trapInsight-explanationVi"
+  | "trapInsight-tipEn"
+  | "trapInsight-tipVi";
+
 export type QuestionAnnotationTarget =
   | {
       scope: "GROUP_INSTRUCTION";
@@ -178,6 +207,67 @@ export type QuestionAnnotationTarget =
       scope: "QUESTION_GUIDANCE";
       groupId: string;
       lang: "en" | "vi";
+      startOffset: number;
+      endOffset: number;
+    }
+  // Batch 9: Summary Completion's group-owned lead-in prose (the text
+  // before the first blank). Owned by the group, not any one question —
+  // one group can have several blanks/questions, and this text belongs to
+  // none of them individually. Same identity shape as GROUP_INSTRUCTION.
+  | {
+      scope: "SUMMARY_TEXT_BEFORE";
+      groupId: string;
+      startOffset: number;
+      endOffset: number;
+    }
+  // Batch 9: the prose immediately after one Summary Completion blank.
+  // Owned by that blank's own questionId (SummaryCompletionData.blanks[].
+  // questionId) — never the group — since each blank's trailing text is
+  // specific to that one question, and questionId is already what full-test
+  // composition remaps (see complete-ielts-reading-exam.ts's remapGroup).
+  | {
+      scope: "SUMMARY_BLANK_TEXT_AFTER";
+      questionId: number;
+      startOffset: number;
+      endOffset: number;
+    }
+  // Batch 9: one Analysis/learningReview scalar prose field for one
+  // question. `field` is the closed AnalysisField union above — questionId
+  // + field is sufficient identity because every field here is a singleton
+  // (at most one occurrence per question), never an array.
+  | {
+      scope: "QUESTION_ANALYSIS";
+      questionId: number;
+      field: AnalysisField;
+      startOffset: number;
+      endOffset: number;
+    }
+  // Batch 9: one optionCheck[] item's prose. Keyed by `optionKey` —
+  // ReadingOptionCheck.option — the SAME natural key the existing renderer
+  // already uses as its React list key (`key={item.option}`), not array
+  // position, so reordering optionCheck entries never changes which
+  // question option a saved selection points at.
+  | {
+      scope: "QUESTION_ANALYSIS_OPTION_CHECK";
+      questionId: number;
+      optionKey: string;
+      field: "whyTempting" | "whyNotBest";
+      startOffset: number;
+      endOffset: number;
+    }
+  // Batch 9: one keywordBridge[] item's one side. Keyed by `itemKey` — the
+  // pair's own semantic value (questionSide+passageSide), not array
+  // position — deliberately weaker than optionCheck's authored-value key
+  // (a rewritten pair orphans its old captures rather than silently
+  // reattaching to a different pair), but still never positional. See the
+  // Batch 9 audit's Part I for why this is accepted: worst case is harmless
+  // orphaning, the same class of risk every offset-based Manual Lexicon
+  // capture already accepts when authored text changes.
+  | {
+      scope: "QUESTION_ANALYSIS_KEYWORD_BRIDGE";
+      questionId: number;
+      itemKey: string;
+      side: "questionSide" | "passageSide";
       startOffset: number;
       endOffset: number;
     };

@@ -153,6 +153,45 @@ export function doesQuestionLexiconTargetMatch(
     return a.groupId === b.groupId && a.lang === b.lang;
   }
 
+  // Batch 9: Summary Completion + Analysis scopes, same "same semantic
+  // target" rule as every scope above.
+  if (a.scope === "SUMMARY_TEXT_BEFORE" && b.scope === "SUMMARY_TEXT_BEFORE") {
+    return a.groupId === b.groupId;
+  }
+
+  if (
+    a.scope === "SUMMARY_BLANK_TEXT_AFTER" &&
+    b.scope === "SUMMARY_BLANK_TEXT_AFTER"
+  ) {
+    return a.questionId === b.questionId;
+  }
+
+  if (a.scope === "QUESTION_ANALYSIS" && b.scope === "QUESTION_ANALYSIS") {
+    return a.questionId === b.questionId && a.field === b.field;
+  }
+
+  if (
+    a.scope === "QUESTION_ANALYSIS_OPTION_CHECK" &&
+    b.scope === "QUESTION_ANALYSIS_OPTION_CHECK"
+  ) {
+    return (
+      a.questionId === b.questionId &&
+      a.optionKey === b.optionKey &&
+      a.field === b.field
+    );
+  }
+
+  if (
+    a.scope === "QUESTION_ANALYSIS_KEYWORD_BRIDGE" &&
+    b.scope === "QUESTION_ANALYSIS_KEYWORD_BRIDGE"
+  ) {
+    return (
+      a.questionId === b.questionId &&
+      a.itemKey === b.itemKey &&
+      a.side === b.side
+    );
+  }
+
   return false;
 }
 
