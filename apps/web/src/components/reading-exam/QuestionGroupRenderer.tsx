@@ -538,7 +538,19 @@ function getFallbackWhatFooledYou(question: ReadingQuestion) {
   }
 
 function renderReviewBox(question: ReadingQuestion, userAnswer: string) {
-  const evidenceForDisplay = question.displayEvidence ?? question.evidence;
+  // Batch 8: the learner-facing contract is displayEvidence -> evidenceText
+  // -> evidence, not displayEvidence -> evidence. Some lessons (Urban
+  // Farming/Urban Noise/Expertise) put a paragraph-locator token in
+  // `evidence` and the real quote in `evidenceText`; skipping straight from
+  // `displayEvidence` to `evidence` leaked that token ("expertise-p3" etc.)
+  // into Review. Kakapo's older convention (real prose directly in
+  // `evidence`, no `evidenceText`) still falls through correctly, since the
+  // legacy `evidence` fallback is preserved as the last resort. This is
+  // display-only — `evidenceForSearch` below (passage highlighting) and the
+  // raw `question.evidence` value itself (e.g. Matching Headings' paragraph
+  // lookup in validateReadingLesson.ts) are unchanged.
+  const evidenceForDisplay =
+    question.displayEvidence ?? question.evidenceText ?? question.evidence;
   const evidenceForSearch = question.evidenceText ?? question.evidence;
 
   const reviewData = question.learningReview;
