@@ -555,6 +555,14 @@ function renderReviewBox(question: ReadingQuestion, userAnswer: string) {
 
   const reviewData = question.learningReview;
 
+  // Batch 9: unlike reason/answerLogic/readingTakeaway/whatFooledYou below,
+  // questionFocus has only ever rendered ONE merged value (en preferred,
+  // vi as fallback) — never both lines at once. Preserved exactly as-is;
+  // only the capture identity needs to track which language is actually
+  // on screen, so a saved selection's field always matches what's really
+  // rendered rather than assuming "en" unconditionally.
+  const questionFocusField: "questionFocus-en" | "questionFocus-vi" =
+    reviewData?.questionFocus?.en ? "questionFocus-en" : "questionFocus-vi";
   const questionFocus =
     reviewData?.questionFocus?.en ?? reviewData?.questionFocus?.vi ?? "";
 
@@ -725,7 +733,15 @@ onClick={() => {
   className={`${styles.learningReviewBlock} ${styles.learningReviewCoreBlock}`}
 >
   <span className={styles.learningReviewKicker}>Question focus</span>
-  <p>{questionFocus}</p>
+  <QuestionAnnotationText
+    as="p"
+    text={questionFocus}
+    region={{ kind: "analysis", questionId: question.id, field: questionFocusField }}
+    annotations={annotations}
+    selectedAnnotationId={selectedAnnotationId}
+    onSelectAnnotation={onSelectAnnotation}
+    manualLexicon={manualLexicon}
+  />
 </section>
           )}
 
@@ -734,8 +750,28 @@ onClick={() => {
   className={`${styles.learningReviewBlock} ${styles.learningReviewCoreBlock}`}
 >
               <span className={styles.learningReviewKicker}>Reason</span>
-              {reasonEn && <p>{reasonEn}</p>}
-              {reasonVi && <p>{reasonVi}</p>}
+              {reasonEn && (
+                <QuestionAnnotationText
+                  as="p"
+                  text={reasonEn}
+                  region={{ kind: "analysis", questionId: question.id, field: "reason-en" }}
+                  annotations={annotations}
+                  selectedAnnotationId={selectedAnnotationId}
+                  onSelectAnnotation={onSelectAnnotation}
+                  manualLexicon={manualLexicon}
+                />
+              )}
+              {reasonVi && (
+                <QuestionAnnotationText
+                  as="p"
+                  text={reasonVi}
+                  region={{ kind: "analysis", questionId: question.id, field: "reason-vi" }}
+                  annotations={annotations}
+                  selectedAnnotationId={selectedAnnotationId}
+                  onSelectAnnotation={onSelectAnnotation}
+                  manualLexicon={manualLexicon}
+                />
+              )}
             </section>
           )}
 
@@ -744,8 +780,28 @@ onClick={() => {
   className={`${styles.learningReviewBlock} ${styles.learningReviewCoreBlock}`}
 >
               <span className={styles.learningReviewKicker}>Answer logic</span>
-              {answerLogicEn && <p>{answerLogicEn}</p>}
-              {answerLogicVi && <p>{answerLogicVi}</p>}
+              {answerLogicEn && (
+                <QuestionAnnotationText
+                  as="p"
+                  text={answerLogicEn}
+                  region={{ kind: "analysis", questionId: question.id, field: "answerLogic-en" }}
+                  annotations={annotations}
+                  selectedAnnotationId={selectedAnnotationId}
+                  onSelectAnnotation={onSelectAnnotation}
+                  manualLexicon={manualLexicon}
+                />
+              )}
+              {answerLogicVi && (
+                <QuestionAnnotationText
+                  as="p"
+                  text={answerLogicVi}
+                  region={{ kind: "analysis", questionId: question.id, field: "answerLogic-vi" }}
+                  annotations={annotations}
+                  selectedAnnotationId={selectedAnnotationId}
+                  onSelectAnnotation={onSelectAnnotation}
+                  manualLexicon={manualLexicon}
+                />
+              )}
             </section>
           )}
 
@@ -754,8 +810,28 @@ onClick={() => {
               <span className={styles.learningReviewKicker}>
                 Reading takeaway
               </span>
-              {readingTakeawayEn && <p>{readingTakeawayEn}</p>}
-              {readingTakeawayVi && <p>{readingTakeawayVi}</p>}
+              {readingTakeawayEn && (
+                <QuestionAnnotationText
+                  as="p"
+                  text={readingTakeawayEn}
+                  region={{ kind: "analysis", questionId: question.id, field: "readingTakeaway-en" }}
+                  annotations={annotations}
+                  selectedAnnotationId={selectedAnnotationId}
+                  onSelectAnnotation={onSelectAnnotation}
+                  manualLexicon={manualLexicon}
+                />
+              )}
+              {readingTakeawayVi && (
+                <QuestionAnnotationText
+                  as="p"
+                  text={readingTakeawayVi}
+                  region={{ kind: "analysis", questionId: question.id, field: "readingTakeaway-vi" }}
+                  annotations={annotations}
+                  selectedAnnotationId={selectedAnnotationId}
+                  onSelectAnnotation={onSelectAnnotation}
+                  manualLexicon={manualLexicon}
+                />
+              )}
             </section>
           )}
         </div>
@@ -775,15 +851,51 @@ onClick={() => {
               </span>
 
               <div className={styles.keywordBridgeList}>
-                {keywordBridge.map((item, index) => (
-                  <div
-                    key={`${item.questionSide}-${item.passageSide}-${index}`}
-                  >
-                    <span>{item.questionSide}</span>
-                    <b>→</b>
-                    <span>{item.passageSide}</span>
-                  </div>
-                ))}
+                {/* Batch 9: itemKey is the pair's own semantic value, never
+                    array position/index — see
+                    QUESTION_ANALYSIS_KEYWORD_BRIDGE's doc comment in
+                    types/learning.types.ts. The two sides are separate
+                    selection boundaries (two QuestionAnnotationText calls,
+                    two DOM elements), so a drag from one side into the
+                    other is rejected the same way any cross-region drag
+                    already is — no new logic needed. */}
+                {keywordBridge.map((item, index) => {
+                  const itemKey = `${item.questionSide}|${item.passageSide}`;
+
+                  return (
+                    <div
+                      key={`${item.questionSide}-${item.passageSide}-${index}`}
+                    >
+                      <QuestionAnnotationText
+                        text={item.questionSide}
+                        region={{
+                          kind: "analysis-keyword-bridge",
+                          questionId: question.id,
+                          itemKey,
+                          side: "questionSide",
+                        }}
+                        annotations={annotations}
+                        selectedAnnotationId={selectedAnnotationId}
+                        onSelectAnnotation={onSelectAnnotation}
+                        manualLexicon={manualLexicon}
+                      />
+                      <b>→</b>
+                      <QuestionAnnotationText
+                        text={item.passageSide}
+                        region={{
+                          kind: "analysis-keyword-bridge",
+                          questionId: question.id,
+                          itemKey,
+                          side: "passageSide",
+                        }}
+                        annotations={annotations}
+                        selectedAnnotationId={selectedAnnotationId}
+                        onSelectAnnotation={onSelectAnnotation}
+                        manualLexicon={manualLexicon}
+                      />
+                    </div>
+                  );
+                })}
               </div>
             </section>
           )}
@@ -798,11 +910,62 @@ onClick={() => {
 >
               <span className={styles.learningReviewKicker}>Trap insight</span>
 
-              {trapInsight.name && <strong>{trapInsight.name}</strong>}
-              {trapInsight.explanationEn && <p>{trapInsight.explanationEn}</p>}
-              {trapInsight.explanationVi && <p>{trapInsight.explanationVi}</p>}
-              {trapInsight.tipEn && <p>{trapInsight.tipEn}</p>}
-              {trapInsight.tipVi && <p>{trapInsight.tipVi}</p>}
+              {trapInsight.name && (
+                <strong>
+                  <QuestionAnnotationText
+                    text={trapInsight.name}
+                    region={{ kind: "analysis", questionId: question.id, field: "trapInsight-name" }}
+                    annotations={annotations}
+                    selectedAnnotationId={selectedAnnotationId}
+                    onSelectAnnotation={onSelectAnnotation}
+                    manualLexicon={manualLexicon}
+                  />
+                </strong>
+              )}
+              {trapInsight.explanationEn && (
+                <QuestionAnnotationText
+                  as="p"
+                  text={trapInsight.explanationEn}
+                  region={{ kind: "analysis", questionId: question.id, field: "trapInsight-explanationEn" }}
+                  annotations={annotations}
+                  selectedAnnotationId={selectedAnnotationId}
+                  onSelectAnnotation={onSelectAnnotation}
+                  manualLexicon={manualLexicon}
+                />
+              )}
+              {trapInsight.explanationVi && (
+                <QuestionAnnotationText
+                  as="p"
+                  text={trapInsight.explanationVi}
+                  region={{ kind: "analysis", questionId: question.id, field: "trapInsight-explanationVi" }}
+                  annotations={annotations}
+                  selectedAnnotationId={selectedAnnotationId}
+                  onSelectAnnotation={onSelectAnnotation}
+                  manualLexicon={manualLexicon}
+                />
+              )}
+              {trapInsight.tipEn && (
+                <QuestionAnnotationText
+                  as="p"
+                  text={trapInsight.tipEn}
+                  region={{ kind: "analysis", questionId: question.id, field: "trapInsight-tipEn" }}
+                  annotations={annotations}
+                  selectedAnnotationId={selectedAnnotationId}
+                  onSelectAnnotation={onSelectAnnotation}
+                  manualLexicon={manualLexicon}
+                />
+              )}
+              {trapInsight.tipVi && (
+                <QuestionAnnotationText
+                  as="p"
+                  text={trapInsight.tipVi}
+                  region={{ kind: "analysis", questionId: question.id, field: "trapInsight-tipVi" }}
+                  annotations={annotations}
+                  selectedAnnotationId={selectedAnnotationId}
+                  onSelectAnnotation={onSelectAnnotation}
+                  manualLexicon={manualLexicon}
+                />
+              )}
             </section>
           )}
 
@@ -814,8 +977,28 @@ onClick={() => {
                 What may have fooled you?
               </span>
 
-              {whatFooledYou.en && <p>{whatFooledYou.en}</p>}
-              {whatFooledYou.vi && <p>{whatFooledYou.vi}</p>}
+              {whatFooledYou.en && (
+                <QuestionAnnotationText
+                  as="p"
+                  text={whatFooledYou.en}
+                  region={{ kind: "analysis", questionId: question.id, field: "whatFooledYou-en" }}
+                  annotations={annotations}
+                  selectedAnnotationId={selectedAnnotationId}
+                  onSelectAnnotation={onSelectAnnotation}
+                  manualLexicon={manualLexicon}
+                />
+              )}
+              {whatFooledYou.vi && (
+                <QuestionAnnotationText
+                  as="p"
+                  text={whatFooledYou.vi}
+                  region={{ kind: "analysis", questionId: question.id, field: "whatFooledYou-vi" }}
+                  annotations={annotations}
+                  selectedAnnotationId={selectedAnnotationId}
+                  onSelectAnnotation={onSelectAnnotation}
+                  manualLexicon={manualLexicon}
+                />
+              )}
             </section>
           )}
 
@@ -826,18 +1009,50 @@ onClick={() => {
               <span className={styles.learningReviewKicker}>Option check</span>
 
               <div className={styles.optionCheckList}>
+                {/* Batch 9: optionKey is item.option itself — the SAME
+                    natural key this list already used as its own React key
+                    (key={item.option}) before this batch — never array
+                    position. item.option (the badge/label) stays plain
+                    text, unwrapped: only whyTempting/whyNotBest are
+                    learner-facing "prose" in the sense the audit scoped. */}
                 {optionCheck.map((item) => (
                   <div key={item.option} className={styles.optionCheckItem}>
                     <strong>{item.option}</strong>
 
                     {item.whyTempting && (
                       <p>
-                        <b>Why it may look tempting:</b> {item.whyTempting}
+                        <b>Why it may look tempting:</b>{" "}
+                        <QuestionAnnotationText
+                          text={item.whyTempting}
+                          region={{
+                            kind: "analysis-option-check",
+                            questionId: question.id,
+                            optionKey: item.option,
+                            field: "whyTempting",
+                          }}
+                          annotations={annotations}
+                          selectedAnnotationId={selectedAnnotationId}
+                          onSelectAnnotation={onSelectAnnotation}
+                          manualLexicon={manualLexicon}
+                        />
                       </p>
                     )}
 
                     <p>
-                      <b>Why it is not the best answer:</b> {item.whyNotBest}
+                      <b>Why it is not the best answer:</b>{" "}
+                      <QuestionAnnotationText
+                        text={item.whyNotBest}
+                        region={{
+                          kind: "analysis-option-check",
+                          questionId: question.id,
+                          optionKey: item.option,
+                          field: "whyNotBest",
+                        }}
+                        annotations={annotations}
+                        selectedAnnotationId={selectedAnnotationId}
+                        onSelectAnnotation={onSelectAnnotation}
+                        manualLexicon={manualLexicon}
+                      />
                     </p>
                   </div>
                 ))}
@@ -1013,12 +1228,42 @@ onClick={() => {
 
         <div className={styles.summaryBox}>
           <p>
-            {group.summary?.textBefore}
+            {/* Batch 9: group-owned lead-in prose — never any one question's,
+                since one group can have several blanks/questions. Rendered
+                everywhere renderSummaryCompletionGroup already was (pre- and
+                post-submit); Manual Lexicon capture stays gated the same way
+                every other region already is — manualLexicon is undefined on
+                every Practice/Exam call site, so no marks/capture appear
+                there regardless of this always rendering. */}
+            {group.summary?.textBefore && (
+              <QuestionAnnotationText
+                text={group.summary.textBefore}
+                region={{ kind: "summary-text-before", groupId: group.id }}
+                annotations={annotations}
+                selectedAnnotationId={selectedAnnotationId}
+                onSelectAnnotation={onSelectAnnotation}
+                manualLexicon={manualLexicon}
+              />
+            )}
 
             {group.summary?.blanks.map((blank) => (
               <span key={blank.questionId}>
                 {renderTextWithBlankTemplate(`{{${blank.questionId}}}`)}
-                {blank.textAfter}
+                {/* Batch 9: owned by this blank's own questionId, not the
+                    group — see SUMMARY_BLANK_TEXT_AFTER's doc comment. */}
+                {blank.textAfter && (
+                  <QuestionAnnotationText
+                    text={blank.textAfter}
+                    region={{
+                      kind: "summary-blank-text-after",
+                      questionId: blank.questionId,
+                    }}
+                    annotations={annotations}
+                    selectedAnnotationId={selectedAnnotationId}
+                    onSelectAnnotation={onSelectAnnotation}
+                    manualLexicon={manualLexicon}
+                  />
+                )}
               </span>
             ))}
           </p>

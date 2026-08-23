@@ -22,11 +22,24 @@
 // now recognized (Batch 4's audit found Group Instruction already fully
 // wired for highlight/note via SelectionToolbar, and Evidence/Guidance
 // gained their own QuestionAnnotationText regions — see
-// QuestionAnnotationText.tsx's QuestionRegionDescriptor). Any region kind
-// still NOT listed below (Analysis/learningReview, completion prose) falls
-// through to null exactly as before — a selection landing on one simply
-// produces no popover, the same silent-reject behavior as any other
+// QuestionAnnotationText.tsx's QuestionRegionDescriptor).
+//
+// Batch 9: Summary Completion (SUMMARY_TEXT_BEFORE/SUMMARY_BLANK_TEXT_AFTER)
+// and Analysis/learningReview (QUESTION_ANALYSIS and its two array-item
+// variants) are now recognized too. Any region kind still NOT listed below
+// (Table/Flow-chart Completion cells, commonMistakeInsight — neither has a
+// QuestionAnnotationText region at all, see the Batch 9 audit's Part F/G)
+// falls through to null exactly as before — a selection landing on one
+// simply produces no popover, the same silent-reject behavior as any other
 // unsupported/cross-boundary selection.
+
+// AnalysisField is imported (not re-declared) deliberately, unlike `lang`
+// above — it is a 15-member closed union, and duplicating it by hand across
+// this file, learning.types.ts, and QuestionAnnotationText.tsx would trade
+// one real drift risk for the "mirror, don't import" precedent's stylistic
+// benefit, which mattered there for a two-member union crossing a
+// Practice/Exam-vs-Review feature boundary — not the case here.
+import type { AnalysisField } from "../../types/learning.types";
 
 export type QuestionSelectionBoundaryTarget =
   | { scope: "QUESTION_STEM"; questionId: number }
@@ -34,7 +47,22 @@ export type QuestionSelectionBoundaryTarget =
   | { scope: "GROUP_OPTION"; groupId: string; optionKey: string }
   | { scope: "GROUP_INSTRUCTION"; groupId: string }
   | { scope: "QUESTION_EVIDENCE"; questionId: number }
-  | { scope: "QUESTION_GUIDANCE"; groupId: string; lang: "en" | "vi" };
+  | { scope: "QUESTION_GUIDANCE"; groupId: string; lang: "en" | "vi" }
+  | { scope: "SUMMARY_TEXT_BEFORE"; groupId: string }
+  | { scope: "SUMMARY_BLANK_TEXT_AFTER"; questionId: number }
+  | { scope: "QUESTION_ANALYSIS"; questionId: number; field: AnalysisField }
+  | {
+      scope: "QUESTION_ANALYSIS_OPTION_CHECK";
+      questionId: number;
+      optionKey: string;
+      field: "whyTempting" | "whyNotBest";
+    }
+  | {
+      scope: "QUESTION_ANALYSIS_KEYWORD_BRIDGE";
+      questionId: number;
+      itemKey: string;
+      side: "questionSide" | "passageSide";
+    };
 
 export function resolveQuestionSelectionTarget(
   boundary: HTMLElement,
@@ -44,6 +72,13 @@ export function resolveQuestionSelectionTarget(
   const groupId = boundary.dataset.questionGroupId;
   const optionKey = boundary.dataset.questionOptionKey;
   const guidanceLang = boundary.dataset.questionGuidanceLang;
+  const analysisField = boundary.dataset.questionAnalysisField as
+    | AnalysisField
+    | "whyTempting"
+    | "whyNotBest"
+    | undefined;
+  const itemKey = boundary.dataset.questionItemKey;
+  const bridgeSide = boundary.dataset.questionBridgeSide;
 
   if (regionKind === "stem" && questionIdRaw) {
     return { scope: "QUESTION_STEM", questionId: Number(questionIdRaw) };
@@ -75,6 +110,53 @@ export function resolveQuestionSelectionTarget(
     (guidanceLang === "en" || guidanceLang === "vi")
   ) {
     return { scope: "QUESTION_GUIDANCE", groupId, lang: guidanceLang };
+  }
+
+  if (regionKind === "summary-text-before" && groupId) {
+    return { scope: "SUMMARY_TEXT_BEFORE", groupId };
+  }
+
+  if (regionKind === "summary-blank-text-after" && questionIdRaw) {
+    return {
+      scope: "SUMMARY_BLANK_TEXT_AFTER",
+      questionId: Number(questionIdRaw),
+    };
+  }
+
+  if (regionKind === "analysis" && questionIdRaw && analysisField) {
+    return {
+      scope: "QUESTION_ANALYSIS",
+      questionId: Number(questionIdRaw),
+      field: analysisField as AnalysisField,
+    };
+  }
+
+  if (
+    regionKind === "analysis-option-check" &&
+    questionIdRaw &&
+    optionKey &&
+    (analysisField === "whyTempting" || analysisField === "whyNotBest")
+  ) {
+    return {
+      scope: "QUESTION_ANALYSIS_OPTION_CHECK",
+      questionId: Number(questionIdRaw),
+      optionKey,
+      field: analysisField,
+    };
+  }
+
+  if (
+    regionKind === "analysis-keyword-bridge" &&
+    questionIdRaw &&
+    itemKey &&
+    (bridgeSide === "questionSide" || bridgeSide === "passageSide")
+  ) {
+    return {
+      scope: "QUESTION_ANALYSIS_KEYWORD_BRIDGE",
+      questionId: Number(questionIdRaw),
+      itemKey,
+      side: bridgeSide,
+    };
   }
 
   return null;

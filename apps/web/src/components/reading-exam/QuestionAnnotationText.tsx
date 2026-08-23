@@ -1,5 +1,5 @@
 import type React from "react";
-import type { AttemptAnnotation } from "../../types/learning.types";
+import type { AnalysisField, AttemptAnnotation } from "../../types/learning.types";
 import type { QuestionLanguageHelpTarget } from "../../types/reading.types";
 import type { QuestionManualLexiconSelection } from "../../types/readingStudy.types";
 import { getQuestionLanguageHelpHintId } from "../../lib/reading/questionLanguageHelp";
@@ -39,7 +39,35 @@ export type QuestionRegionDescriptor =
   // Batch 7: one rendered Question-Type Guidance body. `lang` is required
   // because bodyEn/bodyVi are two separate paragraphs with independent
   // offsets — see QUESTION_GUIDANCE's doc comment in types/learning.types.ts.
-  | { kind: "guidance"; groupId: string; lang: "en" | "vi" };
+  | { kind: "guidance"; groupId: string; lang: "en" | "vi" }
+  // Batch 9: Summary Completion's group-owned lead-in prose. See
+  // SUMMARY_TEXT_BEFORE's doc comment in types/learning.types.ts.
+  | { kind: "summary-text-before"; groupId: string }
+  // Batch 9: the prose after one Summary Completion blank, owned by that
+  // blank's own questionId. See SUMMARY_BLANK_TEXT_AFTER's doc comment in
+  // types/learning.types.ts.
+  | { kind: "summary-blank-text-after"; questionId: number }
+  // Batch 9: one Analysis/learningReview scalar prose field. See
+  // QUESTION_ANALYSIS's doc comment in types/learning.types.ts.
+  | { kind: "analysis"; questionId: number; field: AnalysisField }
+  // Batch 9: one optionCheck[] item's prose, keyed by its own natural
+  // `option` value (the answer letter/value) — never array position. See
+  // QUESTION_ANALYSIS_OPTION_CHECK's doc comment in types/learning.types.ts.
+  | {
+      kind: "analysis-option-check";
+      questionId: number;
+      optionKey: string;
+      field: "whyTempting" | "whyNotBest";
+    }
+  // Batch 9: one keywordBridge[] item's one side, keyed by the pair's own
+  // semantic value — never array position. See
+  // QUESTION_ANALYSIS_KEYWORD_BRIDGE's doc comment in types/learning.types.ts.
+  | {
+      kind: "analysis-keyword-bridge";
+      questionId: number;
+      itemKey: string;
+      side: "questionSide" | "passageSide";
+    };
 
 type AnnotationSelectionPayload = {
   annotationId: string;
@@ -159,12 +187,22 @@ type QuestionAnnotationTextProps = {
 // types/learning.types.ts), so returning null here is also what keeps this
 // function type-safe against the final GROUP_OPTION fallback below, which
 // only holds for the "group-option" kind.
+//
+// Batch 9: Summary Completion and Analysis regions are excluded for the
+// same reason — none of the five new kinds has a QuestionLanguageHelpTarget
+// scope, and this file's Language Help system was never extended to cover
+// them (out of scope for Batch 9 — see the audit's Part C).
 function getLanguageHelpTargetForRegion(
   region: QuestionRegionDescriptor,
 ): QuestionLanguageHelpTarget | null {
   if (region.kind === "instruction") return null;
   if (region.kind === "evidence") return null;
   if (region.kind === "guidance") return null;
+  if (region.kind === "summary-text-before") return null;
+  if (region.kind === "summary-blank-text-after") return null;
+  if (region.kind === "analysis") return null;
+  if (region.kind === "analysis-option-check") return null;
+  if (region.kind === "analysis-keyword-bridge") return null;
 
   if (region.kind === "stem") {
     return { scope: "QUESTION_STEM", questionId: region.questionId };
@@ -236,6 +274,45 @@ function doesTargetMatchRegion(
       target.scope === "QUESTION_GUIDANCE" &&
       target.groupId === region.groupId &&
       target.lang === region.lang
+    );
+  }
+
+  if (region.kind === "summary-text-before") {
+    return (
+      target.scope === "SUMMARY_TEXT_BEFORE" && target.groupId === region.groupId
+    );
+  }
+
+  if (region.kind === "summary-blank-text-after") {
+    return (
+      target.scope === "SUMMARY_BLANK_TEXT_AFTER" &&
+      target.questionId === region.questionId
+    );
+  }
+
+  if (region.kind === "analysis") {
+    return (
+      target.scope === "QUESTION_ANALYSIS" &&
+      target.questionId === region.questionId &&
+      target.field === region.field
+    );
+  }
+
+  if (region.kind === "analysis-option-check") {
+    return (
+      target.scope === "QUESTION_ANALYSIS_OPTION_CHECK" &&
+      target.questionId === region.questionId &&
+      target.optionKey === region.optionKey &&
+      target.field === region.field
+    );
+  }
+
+  if (region.kind === "analysis-keyword-bridge") {
+    return (
+      target.scope === "QUESTION_ANALYSIS_KEYWORD_BRIDGE" &&
+      target.questionId === region.questionId &&
+      target.itemKey === region.itemKey &&
+      target.side === region.side
     );
   }
 
@@ -610,7 +687,23 @@ export function QuestionAnnotationText({
     // landed in.
     regionAttributes["data-question-group-id"] = region.groupId;
     regionAttributes["data-question-guidance-lang"] = region.lang;
+  } else if (region.kind === "summary-text-before") {
+    // Batch 9: groupId-keyed, like instruction/group-option/guidance above
+    // — this segment has no questionId either.
+    regionAttributes["data-question-group-id"] = region.groupId;
+  } else if (region.kind === "analysis") {
+    regionAttributes["data-question-id"] = String(region.questionId);
+    regionAttributes["data-question-analysis-field"] = region.field;
+  } else if (region.kind === "analysis-option-check") {
+    regionAttributes["data-question-id"] = String(region.questionId);
+    regionAttributes["data-question-option-key"] = region.optionKey;
+    regionAttributes["data-question-analysis-field"] = region.field;
+  } else if (region.kind === "analysis-keyword-bridge") {
+    regionAttributes["data-question-id"] = String(region.questionId);
+    regionAttributes["data-question-item-key"] = region.itemKey;
+    regionAttributes["data-question-bridge-side"] = region.side;
   } else {
+    // stem | option | evidence | summary-blank-text-after
     regionAttributes["data-question-id"] = String(region.questionId);
 
     if (region.kind === "option") {
