@@ -55,6 +55,13 @@ onToggleEvidence: (evidence: string, questionId?: number) => void;
   // all (pre-submit Strict Exam).
   languageHelp?: QuestionLanguageHelpContext;
 
+  // RD-08: passage-side "Show/Hide Hint Locations" (Practice only). See
+  // QuestionGroupRenderer's prop of the same name — omit entirely (as
+  // every non-Practice call site already does) to leave each group's own
+  // local hint-panel toggle fully independent, exactly as before this
+  // feature existed.
+  isPassageAssistModeActive?: boolean;
+
   // Batch 4. See QuestionGroupRenderer's prop of the same name — omit
   // entirely to render no Manual Lexicon marks (Practice, Exam, or Review
   // with My Lexicon mode off).
@@ -86,6 +93,7 @@ export function QuestionPanel({
   onSelectAnnotation,
   showQuestionTypeGuidance,
   languageHelp,
+  isPassageAssistModeActive,
   manualLexicon,
   historicalResults,
   paragraphIds,
@@ -119,6 +127,7 @@ export function QuestionPanel({
             onSelectAnnotation={onSelectAnnotation}
             showQuestionTypeGuidance={showQuestionTypeGuidance}
             languageHelp={languageHelp}
+            isPassageAssistModeActive={isPassageAssistModeActive}
             manualLexicon={manualLexicon}
             historicalResults={historicalResults}
             paragraphIds={paragraphIds}

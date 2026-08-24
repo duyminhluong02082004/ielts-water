@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type React from "react";
 import type { AttemptAnnotation } from "../../types/learning.types";
 import {
@@ -797,6 +797,11 @@ function renderLexiconOnlyMark(
       tabIndex={0}
       aria-expanded={isRegionVisible}
       aria-controls={`teacher-lexicon-strip-${hint.id}`}
+      // RD-08: not unique — a multi-span term (see this function's own
+      // doc comment) renders more than one <mark> for the same hint.id,
+      // and the Cancel-return lookup only needs any one of them, so a
+      // data attribute (not `id`) is deliberate here.
+      data-hint-trigger-id={hint.id}
       // Deliberately NOT data-annotation-ui — this span carries real,
       // meaningful passage text, so it must stay part of the plain-text
       // walk SelectionToolbar uses to compute selection offsets.
@@ -1275,6 +1280,56 @@ export function PassagePanel({
     };
   }, [activeEvidence]);
 
+  // RD-08: bring a hint's unlock confirmation into clear view when it
+  // opens, and — on Cancel only — return to the trigger that opened it.
+  // Reuses the exact scrollIntoView({block:"center"}) pattern the
+  // activeEvidence effect above already establishes for this same panel,
+  // just keyed on pendingHintId instead. A successful Unlock also clears
+  // pendingHintId, but must NOT re-scroll (the revealed content already
+  // replaces the confirm prompt in the same strip the learner is already
+  // looking at) — the only way to tell the two apart from here is whether
+  // the hint that WAS pending ended up revealed, since PassagePanel isn't
+  // otherwise told which of Unlock/Cancel fired.
+  const previousPendingHintIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const previousPendingHintId = previousPendingHintIdRef.current;
+    previousPendingHintIdRef.current = pendingHintId ?? null;
+
+    if (pendingHintId) {
+      const timeoutId = window.setTimeout(() => {
+        document
+          .querySelector(`[data-hint-strip-id="${pendingHintId}"]`)
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 80);
+
+      return () => window.clearTimeout(timeoutId);
+    }
+
+    if (!previousPendingHintId) return;
+
+    const wasRevealed =
+      paragraphGistHints?.some(
+        (hint) => hint.id === previousPendingHintId && hint.isRevealed,
+      ) ||
+      sentenceHelpHints?.some(
+        (hint) => hint.id === previousPendingHintId && hint.isRevealed,
+      ) ||
+      teacherLexiconHints?.some(
+        (hint) => hint.id === previousPendingHintId && hint.isRevealed,
+      );
+
+    if (wasRevealed) return;
+
+    const timeoutId = window.setTimeout(() => {
+      document
+        .querySelector(`[data-hint-trigger-id="${previousPendingHintId}"]`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 80);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [pendingHintId, paragraphGistHints, sentenceHelpHints, teacherLexiconHints]);
+
   return (
     <section className={styles.panel}>
       <div className={styles.panelHeader}>
@@ -1434,6 +1489,7 @@ export function PassagePanel({
                     onClick={() => onSelectParagraphGist?.(paragraph.id)}
                     aria-expanded={isGistRegionVisible}
                     aria-controls={`paragraph-gist-strip-${paragraph.id}`}
+                    data-hint-trigger-id={gistHint.id}
                     data-annotation-ui="true"
                     title={
                       gistHint.isRevealed
@@ -1459,6 +1515,7 @@ export function PassagePanel({
               {gistHint ? (
                 <div
                   id={`paragraph-gist-strip-${paragraph.id}`}
+                  data-hint-strip-id={gistHint.id}
                   hidden={!isGistRegionVisible}
                   className={styles.paragraphGistStrip}
                 >
@@ -1526,7 +1583,11 @@ export function PassagePanel({
                       {row.hint ? (
                         <button
                           type="button"
-                          className={styles.sentenceRowTrigger}
+                          className={
+                            row.hint.isRevealed
+                              ? `${styles.sentenceRowTrigger} ${styles.sentenceRowTriggerRevealed}`
+                              : styles.sentenceRowTrigger
+                          }
                           onClick={() => onSelectSentenceHelp?.(row.hint!.id)}
                           aria-expanded={isSentenceHintRegionVisible(
                             row.hint,
@@ -1534,10 +1595,15 @@ export function PassagePanel({
                             pendingHintId,
                           )}
                           aria-controls={`sentence-help-strip-${row.hint.id}`}
+                          data-hint-trigger-id={row.hint.id}
                           data-annotation-ui="true"
                           title={getSentenceTriggerTitle(row.hint)}
                         >
-                          💬
+                          {row.hint.isRevealed
+                            ? row.hint.isExpanded
+                              ? "▲"
+                              : "▼"
+                            : "💬"}
                         </button>
                       ) : null}
                       <span className={styles.sentenceRowText}>
@@ -1596,6 +1662,7 @@ export function PassagePanel({
                         onClick={() => onSelectTeacherLexiconHint?.(hint.id)}
                         aria-expanded={isRegionVisible}
                         aria-controls={`teacher-lexicon-strip-${hint.id}`}
+                        data-hint-trigger-id={hint.id}
                         data-annotation-ui="true"
                         title={
                           isLocked
@@ -1629,6 +1696,7 @@ export function PassagePanel({
                       <div
                         key={hint.id}
                         id={`sentence-help-strip-${hint.id}`}
+                        data-hint-strip-id={hint.id}
                         hidden={!isRegionVisible}
                         className={styles.sentenceHintStrip}
                       >
@@ -1699,6 +1767,7 @@ export function PassagePanel({
                       <div
                         key={hint.id}
                         id={`teacher-lexicon-strip-${hint.id}`}
+                        data-hint-strip-id={hint.id}
                         hidden={!isRegionVisible}
                         className={styles.teacherLexiconStrip}
                       >
