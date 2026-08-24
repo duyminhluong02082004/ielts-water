@@ -63,6 +63,13 @@ onToggleEvidence: (evidence: string, questionId?: number) => void;
   // Historical Attempt Review only — see QuestionGroupRenderer's prop of
   // the same name. Undefined in every live context.
   historicalResults?: Record<number, ReadingHistoricalAnswerResult>;
+
+  // Original Task #2 (Review Learning Flow Cleanup). See
+  // QuestionGroupRenderer's props of the same names — both omitted (as
+  // every Practice/Exam call site already does by simply not passing them)
+  // renders no "Study this paragraph" link anywhere.
+  paragraphIds?: ReadonlySet<string>;
+  onStudyParagraph?: (paragraphId: string) => void;
 };
 
 export function QuestionPanel({
@@ -81,6 +88,8 @@ export function QuestionPanel({
   languageHelp,
   manualLexicon,
   historicalResults,
+  paragraphIds,
+  onStudyParagraph,
 }: QuestionPanelProps) {
   return (
     <section className={styles.panel}>
@@ -112,6 +121,8 @@ export function QuestionPanel({
             languageHelp={languageHelp}
             manualLexicon={manualLexicon}
             historicalResults={historicalResults}
+            paragraphIds={paragraphIds}
+            onStudyParagraph={onStudyParagraph}
           />
         ))}
       </div>

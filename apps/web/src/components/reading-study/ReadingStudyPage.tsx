@@ -2162,6 +2162,23 @@ export function ReadingStudyPage({
     "paragraph",
   );
 
+  // Original Task #2 follow-up: the paragraph the deep link resolves to, and
+  // the passage it belongs to — computed here (render time), not inside the
+  // effect below, so activePassageNumber further down can derive the
+  // correct starting passage directly instead of the effect calling
+  // setSelectedPassageNumber. Previously this effect only scrolled, which
+  // silently no-op'd for any multi-passage lesson (the composed 3-passage
+  // exam) whenever the requested paragraph wasn't already in the
+  // default-active first passage — focusStudyParagraph's getElementById can
+  // only find an element that's actually rendered, and paragraphs outside
+  // the active passage aren't.
+  const requestedStudyParagraph = lesson.paragraphs.find(
+    (paragraph) => paragraph.id === requestedStudyParagraphId,
+  );
+  const requestedStudyPassageNumber = requestedStudyParagraph
+    ? getParagraphPassageNumber(requestedStudyParagraph)
+    : null;
+
   useEffect(() => {
     if (!requestedStudyParagraphId) return;
 
@@ -2199,10 +2216,18 @@ export function ReadingStudyPage({
     ),
   );
 
+  // Original Task #2 follow-up: a pending "Study this paragraph" deep link
+  // determines the starting passage whenever the learner hasn't manually
+  // picked one yet (selectedPassageNumber is still null) — see
+  // requestedStudyPassageNumber above. A manual passage-chip click always
+  // wins once it happens, same as before this change.
   const activePassageNumber =
     selectedPassageNumber && passageNumbers.includes(selectedPassageNumber)
       ? selectedPassageNumber
-      : passageNumbers[0] ?? 1;
+      : requestedStudyPassageNumber &&
+          passageNumbers.includes(requestedStudyPassageNumber)
+        ? requestedStudyPassageNumber
+        : passageNumbers[0] ?? 1;
 
   const activeParagraphs = visibleParagraphs.filter(
     (paragraph) => getParagraphPassageNumber(paragraph) === activePassageNumber,
