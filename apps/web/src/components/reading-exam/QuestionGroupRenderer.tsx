@@ -82,6 +82,16 @@ onToggleEvidence: (evidence: string, questionId?: number) => void;
   // Undefined in every live (in-progress or just-submitted) context, where
   // existing live-scoring behavior is unchanged.
   historicalResults?: Record<number, ReadingHistoricalAnswerResult>;
+
+  // Original Task #2 (Review Learning Flow Cleanup): powers the contextual
+  // "Study this paragraph" link on a question's Evidence block. `evidence`
+  // is only ever treated as a real paragraph locator when it exactly
+  // matches one of these ids (the same reused-not-inferred technique
+  // Batch 8's validator used) — never inferred from the displayed evidence
+  // text. Both omitted (as every Practice/Exam call site already does)
+  // renders no link anywhere; Evidence never renders pre-submit regardless.
+  paragraphIds?: ReadonlySet<string>;
+  onStudyParagraph?: (paragraphId: string) => void;
 };
 
 type LearningReviewData = {
@@ -132,6 +142,8 @@ export function QuestionGroupRenderer({
   languageHelp,
   manualLexicon,
   historicalResults,
+  paragraphIds,
+  onStudyParagraph,
 }: QuestionGroupRendererProps) {
   const groupQuestions = group.questionIds
     .map((questionId) => questions.find((question) => question.id === questionId))
@@ -725,6 +737,23 @@ onClick={() => {
                 onSelectAnnotation={onSelectAnnotation}
                 manualLexicon={manualLexicon}
               />
+
+              {/* Original Task #2: only ever rendered when question.evidence
+                  itself exactly names a real paragraph in this lesson's
+                  scope — never inferred from evidenceForDisplay/evidenceText.
+                  A question whose evidence is authored as prose (not a
+                  paragraph id — e.g. most of Kakapo's questions, see the
+                  Batch 8 audit) correctly gets no link here rather than a
+                  guessed one. */}
+              {onStudyParagraph && paragraphIds?.has(question.evidence) && (
+                <button
+                  type="button"
+                  className={styles.evidenceStudyParagraphLink}
+                  onClick={() => onStudyParagraph(question.evidence)}
+                >
+                  Study this paragraph →
+                </button>
+              )}
             </section>
           )}
 

@@ -2562,6 +2562,46 @@ input:disabled {
   align-items: flex-start;
 }
 
+/* Task #2 (Review toolbar layout): compact retake action moved from the
+   toolbar into the header, beside the score card. Deliberately small and
+   muted (icon above, label below) so it reads as secondary to the score —
+   its own height must stay well under the score card's so header height
+   is still governed by the score card, unchanged. */
+.attemptReviewRetakeAction {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 10px;
+  border-radius: 14px;
+  color: #64748b;
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition:
+    color 0.16s ease,
+    background 0.16s ease,
+    border-color 0.16s ease;
+}
+
+.attemptReviewRetakeAction:hover {
+  color: #0e7490;
+  background: rgba(14, 165, 233, 0.08);
+  border-color: rgba(14, 165, 233, 0.24);
+}
+
+.attemptReviewRetakeIcon {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.attemptReviewRetakeLabel {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
 .attemptReviewScore {
   font-size: 34px;
   font-weight: 950;
@@ -2576,15 +2616,20 @@ input:disabled {
   font-weight: 850;
 }
 
-/* Header-level review controls. Always visible. */
+/* Header-level review controls. Always visible.
+   Task #2 (Review toolbar layout): three whitespace-separated clusters via
+   CSS Grid (1fr auto 1fr) rather than a two-child flex row — the center
+   (auto-sized) column stays truly centered regardless of how much content
+   the two 1fr side columns hold, since equal fr values always resolve to
+   equal track widths. No visible dividers; separation is spacing only. */
 .attemptReviewActionBar {
   width: min(1880px, calc(100vw - 18px));
   margin: 0 auto 12px;
   flex-shrink: 0;
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: space-between;
-  gap: 14px;
+  gap: 18px;
   padding: 10px 12px;
   border-radius: 18px;
   background: rgba(255, 255, 255, 0.96);
@@ -2596,7 +2641,17 @@ input:disabled {
 .attemptReviewActionLeft {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   min-width: 0;
+}
+
+.attemptReviewActionCenter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .attemptReviewActionLabel {
@@ -3269,6 +3324,16 @@ input:disabled {
   color: #bae6fd;
 }
 
+.attemptReviewDark .attemptReviewRetakeAction {
+  color: #94a3b8;
+}
+
+.attemptReviewDark .attemptReviewRetakeAction:hover {
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.3);
+}
+
 .attemptReviewDark .questionNavigator {
   background:
     linear-gradient(135deg, rgba(15, 23, 42, 0.98), rgba(15, 23, 42, 0.92)),
@@ -3907,6 +3972,23 @@ input:disabled {
   .navigatorQuickButton {
     min-width: 38px;
     padding-inline: 10px;
+  }
+
+  /* Task #2 (Review toolbar layout): below the same breakpoint the rest of
+     this toolbar already uses, stack the three clusters into full-width
+     rows instead of squeezing three side-by-side grid columns — guarantees
+     no clipping/overlap regardless of viewport width, while each cluster's
+     own flex-wrap still keeps it individually reflow-safe. */
+  .attemptReviewActionBar {
+    grid-template-columns: 1fr;
+    row-gap: 10px;
+  }
+
+  .attemptReviewActionLeft,
+  .attemptReviewActionCenter,
+  .attemptReviewActionButtons {
+    justify-content: center;
+    width: 100%;
   }
 }
 
@@ -6305,6 +6387,29 @@ input:disabled {
   font-weight: 950;
 }
 
+/* Original Task #2 (Review Learning Flow Cleanup): the contextual
+   "Study this paragraph" link on a question's Evidence block. Deliberately
+   the same visual language (color, weight, arrow) as StudyAssistDrawer's
+   own inline-styled "Study this paragraph →" action, reimplemented as a
+   module class since this file — unlike StudyAssistDrawer.tsx — styles
+   everything through CSS Modules rather than inline styles. */
+.evidenceStudyParagraphLink {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 6px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: #4f46e5;
+  font-size: 0.82em;
+  font-weight: 850;
+  cursor: pointer;
+}
+
+.evidenceStudyParagraphLink:hover {
+  text-decoration: underline;
+}
+
 .keywordBridgeList {
   display: grid;
   gap: 7px;
@@ -6388,6 +6493,11 @@ input:disabled {
   background: rgba(30, 64, 175, 0.24);
   border-color: rgba(96, 165, 250, 0.24);
   color: #dbeafe;
+}
+
+.readingExamDark .evidenceStudyParagraphLink,
+.attemptReviewDark .evidenceStudyParagraphLink {
+  color: #93c5fd;
 }
 
 .readingExamDark .learningReviewTakeaway,
