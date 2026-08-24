@@ -1139,7 +1139,7 @@ function renderComposedWindow(
           id="active-evidence-hit"
           className={styles.activeEvidenceHighlight}
         >
-          <span className={styles.activeEvidenceBadge}>
+          <span className={styles.activeEvidenceBadge} data-annotation-ui="true">
             Evidence for Q{context.activeEvidence?.questionNumber}
           </span>
           {segText}

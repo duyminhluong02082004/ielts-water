@@ -1220,9 +1220,14 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
           <button
             type="button"
             className={styles.reviewToolToggleButton}
-            onClick={() =>
-              setIsAttemptHistoryVisible((current) => !current)
-            }
+            onClick={() => {
+              if (isAttemptHistoryVisible) {
+                setIsAttemptHistoryVisible(false);
+                return;
+              }
+
+              handleShowAttemptHistory();
+            }}
             title={
               isAttemptHistoryVisible
                 ? "Hide attempt history"
