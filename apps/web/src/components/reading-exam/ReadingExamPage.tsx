@@ -2572,18 +2572,27 @@ function handleJumpToQuestion(item: QuestionNavigatorItem) {
 
   const questionsScrollArea = document.getElementById("question-column-scroll");
 
-  const targetId =
-    submitted && item.highlightQuestionId
-      ? `question-${item.highlightQuestionId}`
-      : item.targetId;
-
   window.requestAnimationFrame(() => {
-    const targetQuestionElement = document.getElementById(targetId);
+    // RD-10: resolve by DOM presence, not by `submitted` — the exact
+    // question-{id} anchor exists pre-submit for some group types (owned by
+    // the inline blank) and post-submit for others (owned by the review
+    // card), so trying it first and falling back to the group's targetId
+    // only when it's actually absent stays correct across both phases and
+    // every group type, without the caller needing to know which owns it.
+    const exactTargetElement = item.highlightQuestionId
+      ? document.getElementById(`question-${item.highlightQuestionId}`)
+      : null;
+
+    const targetQuestionElement =
+      exactTargetElement ?? document.getElementById(item.targetId);
+    const resolvedTargetId = exactTargetElement
+      ? exactTargetElement.id
+      : item.targetId;
 
     if (!questionsScrollArea || !targetQuestionElement) {
       console.warn("Cannot find target:", {
         ...item,
-        resolvedTargetId: targetId,
+        resolvedTargetId,
       });
       return;
     }

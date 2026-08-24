@@ -515,8 +515,26 @@ function getFallbackWhatFooledYou(question: ReadingQuestion) {
 
       if (!question) return null;
 
+      // RD-10: pre-submit, this inline blank is the ONLY DOM anchor for
+      // this question, so it owns id="question-{id}" (and the active
+      // highlight) for the navigator to target. Post-submit,
+      // renderCompletionQuestion's own review card (rendered separately,
+      // further down the same group) owns that same id instead — never
+      // both at once, so getElementById stays unambiguous and the current
+      // post-submit layout (both blocks visible) is unchanged.
+      const isBlankActive = !submitted && activeQuestionId === questionId;
+
       return (
-        <span key={`blank-${questionId}`} className={styles.inlineBlankWrap}>
+        <span
+          key={`blank-${questionId}`}
+          id={!submitted ? `question-${questionId}` : undefined}
+          data-question-id={!submitted ? questionId : undefined}
+          className={
+            isBlankActive
+              ? `${styles.inlineBlankWrap} ${styles.questionCardActivePlain}`
+              : styles.inlineBlankWrap
+          }
+        >
           <span className={styles.examQuestionNumber}>
             {question.questionNumber}.
           </span>
