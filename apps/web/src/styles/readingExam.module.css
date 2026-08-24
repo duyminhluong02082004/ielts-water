@@ -360,6 +360,25 @@
   background: #fef3c7;
 }
 
+/* RD-08: revealed-state variant, layered on top of .sentenceRowTrigger
+   (same geometry/shape — only the fill/border/text color change) so an
+   already-unlocked Sentence Help item reads as visibly different from a
+   still-locked one without hovering/opening it, the same two-distinct-
+   treatment grammar Paragraph Gist already uses (not just an opacity/
+   underline-weight shift like Teacher Lexicon). Stays within Sentence
+   Help's own amber identity — reuses the same stronger amber tone
+   .hintConfirmButton's gradient already establishes as "activated" in
+   this file, rather than borrowing Gist's indigo/green hues. */
+.sentenceRowTriggerRevealed {
+  border-color: #f59e0b;
+  background: #f59e0b;
+  color: #451a03;
+}
+
+.sentenceRowTriggerRevealed:hover {
+  background: #d97706;
+}
+
 .sentenceRowText {
   flex: 1;
 }
@@ -469,6 +488,16 @@
   background: rgba(217, 119, 6, 0.24);
   border-color: rgba(251, 191, 36, 0.4);
   color: #fde68a;
+}
+
+.readingExamDark .sentenceRowTriggerRevealed {
+  background: rgba(217, 119, 6, 0.68);
+  border-color: rgba(251, 191, 36, 0.9);
+  color: #fffbeb;
+}
+
+.readingExamDark .sentenceRowTriggerRevealed:hover {
+  background: rgba(217, 119, 6, 0.85);
 }
 
 .readingExamDark .sentenceHintStrip {

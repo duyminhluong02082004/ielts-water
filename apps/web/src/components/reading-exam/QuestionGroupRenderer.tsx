@@ -67,6 +67,15 @@ onToggleEvidence: (evidence: string, questionId?: number) => void;
   // affordances anywhere in this group (pre-submit Strict Exam).
   languageHelp?: QuestionLanguageHelpContext;
 
+  // RD-08: passage-side "Show/Hide Hint Locations" (Practice only, see
+  // ReadingExamPage's isAssistModeActive). Purely a visibility signal —
+  // never read for anything wallet-related. Omit entirely (every non-
+  // Practice call site already does, via QuestionPanel) to leave this
+  // group's own local isHintPanelOpen fully independent, exactly as
+  // before this coordination existed. See the sync effect below for the
+  // exact transition semantics.
+  isPassageAssistModeActive?: boolean;
+
   // Batch 4: saved question-side Manual Lexicon marks. Deliberately NOT
   // gated by isHintPanelOpen below — unlike Question-Type Guidance/Language
   // Help, Manual Lexicon visibility follows the existing consolidated My
@@ -140,6 +149,7 @@ export function QuestionGroupRenderer({
   onSelectAnnotation,
   showQuestionTypeGuidance,
   languageHelp,
+  isPassageAssistModeActive,
   manualLexicon,
   historicalResults,
   paragraphIds,
@@ -174,18 +184,49 @@ export function QuestionGroupRenderer({
   // Question Help progressive disclosure (UX calibration pass). One local,
   // unpersisted toggle per group instance (QuestionPanel mounts one
   // QuestionGroupRenderer per group, keyed by group.id, so this state is
-  // already naturally per-group and independent across groups — no lifted/
-  // shared state needed, and no accordion auto-close). Gates BOTH
-  // Question-Type Guidance and Question Language Help behind the same
-  // control: Guidance is authored per question TYPE (see
-  // lib/reading/questionTypeGuidance.ts), not per lesson, so it exists for
-  // every group whenever the outer mode gate (showQuestionTypeGuidance)
-  // allows it at all — that flag alone is therefore also correct as the
-  // toggle's own visibility gate, with no separate "does this group have
-  // content" check needed. Reload/resume must never restore this open —
-  // same reset-on-mount category as expandedGistIds/isAssistModeActive in
-  // ReadingExamPage.tsx, not attempt data.
+  // already naturally per-group and independent across groups, and no
+  // accordion auto-close). Gates BOTH Question-Type Guidance and Question
+  // Language Help behind the same control: Guidance is authored per
+  // question TYPE (see lib/reading/questionTypeGuidance.ts), not per
+  // lesson, so it exists for every group whenever the outer mode gate
+  // (showQuestionTypeGuidance) allows it at all — that flag alone is
+  // therefore also correct as the toggle's own visibility gate, with no
+  // separate "does this group have content" check needed. Reload/resume
+  // must never restore this open — same reset-on-mount category as
+  // expandedGistIds/isAssistModeActive in ReadingExamPage.tsx, not attempt
+  // data.
   const [isHintPanelOpen, setIsHintPanelOpen] = useState(false);
+
+  // RD-08: coordinated with the passage-side "Show/Hide Hint Locations"
+  // toggle (isPassageAssistModeActive), without lifting this state or
+  // simulating a click on the toggle below. Each ON/OFF TRANSITION of the
+  // passage flag forces every group's panel to match it; in between
+  // transitions, the local toggle (setIsHintPanelOpen via
+  // renderHintPanelToggle) is free to diverge per group, so a learner can
+  // manually collapse one group while global stays ON and it stays
+  // collapsed until the next global transition overrides it again — never
+  // persisted, and never touching gatedLanguageHelp's wallet inputs below
+  // (isRevealed/canAfford/cost are computed from assistUsage upstream in
+  // ReadingExamPage regardless of this sync; it only ever changes whether
+  // that already-computed data gets rendered here at all).
+  //
+  // Adjusted during render, not inside a useEffect — the React-documented
+  // "adjust state when a prop changes" pattern (comparing against a
+  // mirrored previous-prop state and calling setState conditionally in
+  // the render body) rather than an effect, so this stays a single
+  // synchronous render instead of an extra commit-then-effect-then-
+  // re-render pass for every global transition.
+  const [lastSyncedAssistModeActive, setLastSyncedAssistModeActive] = useState(
+    isPassageAssistModeActive,
+  );
+
+  if (
+    isPassageAssistModeActive !== undefined &&
+    isPassageAssistModeActive !== lastSyncedAssistModeActive
+  ) {
+    setLastSyncedAssistModeActive(isPassageAssistModeActive);
+    setIsHintPanelOpen(isPassageAssistModeActive);
+  }
 
   const gatedShowQuestionTypeGuidance = isHintPanelOpen && showQuestionTypeGuidance;
   // Omitting languageHelp entirely (not just hiding it visually) reuses the

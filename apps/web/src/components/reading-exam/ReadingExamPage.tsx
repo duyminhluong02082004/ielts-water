@@ -3247,6 +3247,7 @@ const layoutStyle = {
     onSelectAnnotation={submitted ? undefined : handleSelectAnnotation}
     showQuestionTypeGuidance={showQuestionTypeGuidance}
     languageHelp={questionLanguageHelpContext}
+    isPassageAssistModeActive={isAssistModeActive}
   />
 </div>
       </section>
