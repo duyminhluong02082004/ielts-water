@@ -50,12 +50,23 @@ import {
   type TeacherLexiconHint,
 } from "../../../../../lib/reading-exam/practiceAssistEconomy";
 import { resolveSentenceBreakdownTarget } from "../../../../../lib/reading/sentenceBreakdownIntegrity";
+import { getSentenceHelpReadiness } from "../../../../../lib/reading/sentenceHelpReadiness";
+import { formatParagraphLabel } from "../../../../../lib/reading/paragraphLabel";
 import type {
   QuestionLanguageHelpContext,
   QuestionLanguageHelpRenderUnit,
   QuestionManualLexiconRenderContext,
 } from "../../../../../components/reading-exam/QuestionAnnotationText";
-import { isQuestionManualLexiconSelection } from "../../../../../types/readingStudy.types";
+import {
+  isQuestionManualLexiconSelection,
+  type QuestionLexiconTarget,
+} from "../../../../../types/readingStudy.types";
+import {
+  listSavedLexiconItemsByLesson,
+  removeSavedLexiconItem,
+  upsertSavedLexiconItem,
+} from "../../../../../storage/reading-study/vocabPackStorage";
+import type { QuestionLanguageHelpTarget } from "../../../../../types/reading.types";
 import Link from "next/link";
 
 type QuestionNavigatorItem = {
@@ -222,6 +233,34 @@ export default function AttemptReviewPage() {
   // marks) and ReviewVocabularySelection (captures new selections) below.
   const [isMyLexiconOn, setIsMyLexiconOn] = useState(false);
   const manualLexicon = useReviewManualLexiconSelections(testId);
+
+  // RD-09: the one small refresh path for everything that isn't a
+  // ManualLexiconSelection — manualLexicon.selections (above) is already
+  // reactive for Manual/Sentence-Help/Question-Language-Help saves via its
+  // own refresh(); this Set covers the other saved-item family, entries
+  // referenced directly by a canonical LexiconEntry.id (Teacher Lexicon,
+  // and the bulk Essential Pack save) — both write straight to
+  // SavedLexiconItem via upsertSavedLexiconItem/removeSavedLexiconItem, so
+  // re-reading it here after either is all "refresh" ever means.
+  const [savedLexiconEntryIds, setSavedLexiconEntryIds] = useState<
+    Set<string>
+  >(() => new Set(listSavedLexiconItemsByLesson(testId).map((item) => item.entryId)));
+
+  function refreshSavedLexiconEntryIds() {
+    setSavedLexiconEntryIds(
+      new Set(listSavedLexiconItemsByLesson(testId).map((item) => item.entryId)),
+    );
+  }
+
+  function handleToggleSaveLexiconEntry(entryId: string) {
+    if (savedLexiconEntryIds.has(entryId)) {
+      removeSavedLexiconItem(entryId);
+    } else {
+      upsertSavedLexiconItem({ entryId, lessonId: testId });
+    }
+
+    refreshSavedLexiconEntryIds();
+  }
 
 
   const attemptScopeConfig = attempt?.scopeConfig ?? null;
@@ -404,8 +443,47 @@ const questionLanguageHelpContext = useMemo(():
     });
   }
 
-  return { unitsByHintId };
-}, [activeQuestionLanguageHelpEntries]);
+  // RD-09: reuses the existing QUESTION ManualLexiconSelection pipeline
+  // and its exact-question duplicate semantics (doesQuestionLexiconTargetMatch,
+  // via findExactQuestionMatch) unmodified. QuestionLexiconTarget's offset
+  // fields are required (unlike PassageManualLexiconSelection's, which are
+  // optional) — 0/resolvedText.length is the deterministic "the whole
+  // resolved unit" encoding, the same values a genuine select-all drag over
+  // that exact text would itself produce, not a fabricated placeholder.
+  function buildFullTarget(
+    target: QuestionLanguageHelpTarget,
+    resolvedText: string,
+  ): QuestionLexiconTarget {
+    return { ...target, startOffset: 0, endOffset: resolvedText.length };
+  }
+
+  return {
+    unitsByHintId,
+    isUnitSaved: (target, resolvedText) =>
+      Boolean(
+        manualLexicon.findExactQuestionMatch(
+          buildFullTarget(target, resolvedText),
+        ),
+      ),
+    onToggleSaveUnit: ({ target, resolvedText, meaningVi }) => {
+      const fullTarget = buildFullTarget(target, resolvedText);
+      const existing = manualLexicon.findExactQuestionMatch(fullTarget);
+
+      if (existing) {
+        manualLexicon.deleteSelection(existing);
+        return;
+      }
+
+      manualLexicon.addSelection({
+        source: "QUESTION",
+        questionTarget: fullTarget,
+        selectedText: resolvedText,
+        contextSentence: resolvedText,
+        note: meaningVi,
+      });
+    },
+  };
+}, [activeQuestionLanguageHelpEntries, manualLexicon]);
 
 // Batch 4: saved question-side Manual Lexicon marks — gated on the exact
 // same consolidated My Lexicon toggle (isMyLexiconOn) PassagePanel already
@@ -555,6 +633,30 @@ const questionManualLexiconContext = useMemo(():
     });
   }
 
+  // RD-09: same canonical sentence-position source Practice's
+  // activeSentenceHelpHints already reads (ReadingExamPage.tsx) — computed
+  // fresh here since this page never shared that memo with Practice. Only
+  // sentenceOrdinalsById is consumed below; isReady is deliberately NOT
+  // used as a gate (that "coverage-complete-or-nothing" rule exists solely
+  // to stop Practice's mere presence/absence of a hint from leaking which
+  // sentences matter — a Practice-only concern, same reasoning as the
+  // risk-filtering already dropped below). A paragraph that isn't fully
+  // covered just has no entry in the map, and getSentenceLabel already
+  // fails safe to the generic "Sentence" text for that case.
+  const reviewSentenceHelpReadiness = useMemo(
+    () =>
+      getSentenceHelpReadiness({
+        passageMaps: activeStudyAssistPassageMapItems,
+        sentenceBreakdowns: activeStudyAssistSentenceBreakdowns,
+        paragraphs: activeReviewParagraphs,
+      }),
+    [
+      activeStudyAssistPassageMapItems,
+      activeStudyAssistSentenceBreakdowns,
+      activeReviewParagraphs,
+    ],
+  );
+
   // Task #2 (contextual Review Assist): Sentence Help, always free/
   // revealed, anchored to the exact authored sentence via the same
   // resolveSentenceBreakdownTarget lookup Practice uses — no risk-filtering
@@ -593,6 +695,15 @@ const questionManualLexiconContext = useMemo(():
           isRevealed: true,
           isExpanded: reviewExpandedSentenceHelpIds.has(hintId),
           canAfford: true,
+          sentenceOrdinal:
+            reviewSentenceHelpReadiness.sentenceOrdinalsById.get(breakdown.id),
+          breakdownId: breakdown.id,
+          isSavedToMyLexicon: Boolean(
+            manualLexicon.findExactSentenceMatch(
+              breakdown.paragraphId,
+              breakdown.id,
+            ),
+          ),
         });
 
         return hints;
@@ -603,6 +714,8 @@ const questionManualLexiconContext = useMemo(():
     activeReviewParagraphs,
     activeStudyAssistSentenceBreakdowns,
     reviewExpandedSentenceHelpIds,
+    reviewSentenceHelpReadiness,
+    manualLexicon,
   ]);
 
   function handleSelectReviewSentenceHelp(hintId: string) {
@@ -616,6 +729,54 @@ const questionManualLexiconContext = useMemo(():
       }
 
       return next;
+    });
+  }
+
+  // RD-09: reuses the same PASSAGE ManualLexiconSelection pipeline every
+  // free-text Manual Selection already goes through (addSelection already
+  // upserts the matching SavedLexiconItem and refreshes selections) —
+  // startOffset/endOffset are deliberately omitted (see
+  // PassageManualLexiconSelection's own doc comment: they're optional, and
+  // a whole-sentence selectedText has no meaningful sub-span to
+  // disambiguate) rather than derived, since resolveSentenceBreakdownTarget
+  // only exposes a sentence INDEX, never a character offset, and re-
+  // deriving one via a fresh paragraphText.indexOf search is exactly the
+  // "re-derived by re-searching paragraph text" pattern this same file's
+  // Manual Lexicon rendering (computeManualLexiconDecorations) was built to
+  // avoid. sentenceId + paragraphId is the exact-occurrence identity
+  // instead — see findExactSentenceMatch.
+  function handleToggleSaveSentenceHelpHint(hint: SentenceHelpHint) {
+    if (!hint.breakdownId) return;
+
+    const existing = manualLexicon.findExactSentenceMatch(
+      hint.paragraphId,
+      hint.breakdownId,
+    );
+
+    if (existing) {
+      manualLexicon.deleteSelection(existing);
+      return;
+    }
+
+    const paragraphIndex = activeParagraphs.findIndex(
+      (candidate) => candidate.id === hint.paragraphId,
+    );
+    const passageNumber =
+      paragraphIndex !== -1
+        ? getParagraphPassageNumber(
+            activeParagraphs[paragraphIndex],
+            paragraphIndex,
+          )
+        : 1;
+
+    manualLexicon.addSelection({
+      source: "PASSAGE",
+      passageNumber,
+      paragraphId: hint.paragraphId,
+      sentenceId: hint.breakdownId,
+      selectedText: hint.text,
+      contextSentence: hint.text,
+      note: [hint.contentVi, hint.contentEn].filter(Boolean).join(" — "),
     });
   }
 
@@ -661,6 +822,7 @@ const questionManualLexiconContext = useMemo(():
           isRevealed: true,
           isExpanded: reviewExpandedTeacherLexiconIds.has(hintId),
           canAfford: true,
+          isSavedToMyLexicon: savedLexiconEntryIds.has(candidate.entryId),
         },
       ];
     });
@@ -668,6 +830,7 @@ const questionManualLexiconContext = useMemo(():
     reviewTeacherLexiconCandidates,
     reviewTeacherLexiconEntryById,
     reviewExpandedTeacherLexiconIds,
+    savedLexiconEntryIds,
   ]);
 
   function handleSelectReviewTeacherLexiconHint(hintId: string) {
@@ -682,6 +845,16 @@ const questionManualLexiconContext = useMemo(():
 
       return next;
     });
+  }
+
+  // RD-09: reuses the exact same entryId-only reference SavedLexiconItem
+  // already establishes for Teacher Lexicon (see handleToggleSaveLexiconEntry
+  // above, the same function the reframed Lexicon workspace's LexiconEntry
+  // cards call) — a LexiconEntry is already fully self-contained canonical
+  // content, so saving it is just an id reference, never a captured-text
+  // record like Sentence Help/Question Language Help need.
+  function handleToggleSaveTeacherLexiconHint(hint: TeacherLexiconHint) {
+    handleToggleSaveLexiconEntry(hint.entryId);
   }
 
   // Owner UI preference: opening Study Help (OFF -> ON) turns Marks off
@@ -728,6 +901,20 @@ const questionManualLexiconContext = useMemo(():
 
   function handleStudyParagraph(paragraphId: string) {
     router.push(getStudyHref(paragraphId));
+  }
+
+  // RD-09: the Lexicon workspace's My Lexicon section needs a paragraph
+  // label for both saved LexiconEntry occurrences and saved passage-side
+  // Manual/Sentence-Help selections — looked up against the full,
+  // unfiltered activeParagraphs (not the current-passage-only
+  // activeReviewParagraphs) since a saved item can belong to any passage
+  // in the lesson, same reasoning as allLexiconEntries above.
+  function getReviewParagraphLabel(paragraphId: string): string {
+    const paragraph = activeParagraphs.find(
+      (candidate) => candidate.id === paragraphId,
+    );
+
+    return paragraph ? formatParagraphLabel(paragraph.label) : paragraphId;
   }
 
   const score = attempt?.score ?? 0;
@@ -1164,22 +1351,22 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
             infoText="Free Paragraph Gist, Sentence Help and Teacher Lexicon appear right where you're reading. Turning this on hides your saved Marks once — you can turn Marks back on any time."
           />
 
-          {/* The one capability that genuinely doesn't fit the inline
-              pattern above: bulk-saving an Essential Vocabulary Pack (with
-              this attempt's mistake-linked/answer-critical framing) and
-              per-entry "Save to My Lexicon" for authored Teacher Lexicon
-              entries. Practice's inline hint pattern has no save action at
-              all (Practice's My Lexicon capture is Manual Selection only),
-              so this stays on the existing drawer rather than being
-              invented as new inline UI. */}
+          {/* RD-09: reframed from "Vocabulary pack" into the Lexicon
+              workspace — everything Study Help's inline surfaces
+              structurally can't offer: the bulk Essential Pack save, and a
+              browsable "everything saved so far" view spanning every save
+              source (Teacher Lexicon, Manual Selections, Sentence Help,
+              Question Language Help). Inline saving itself now lives on
+              Study Help's own hints (see PassagePanel/QuestionAnnotationText),
+              so this drawer is revisit-only, not a second save surface. */}
           <button
             type="button"
             className={styles.reviewToolToggleButton}
             onClick={() => setIsStudyAssistVisible(true)}
-            title="Save an Essential Vocabulary Pack or individual Teacher Lexicon entries to My Lexicon"
+            title="Open your saved Lexicon — Teacher Lexicon, Sentence Help, Question Language Help, and Manual Selections, plus the bulk Essential Pack save"
           >
             <span aria-hidden>🔖</span>
-            <span className={styles.reviewToolButtonText}>Vocabulary pack</span>
+            <span className={styles.reviewToolButtonText}>Lexicon</span>
           </button>
         </div>
 
@@ -1353,8 +1540,10 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
             onSelectParagraphGist={handleSelectReviewParagraphGist}
             sentenceHelpHints={reviewSentenceHelpHints}
             onSelectSentenceHelp={handleSelectReviewSentenceHelp}
+            onToggleSaveSentenceHelpHint={handleToggleSaveSentenceHelpHint}
             teacherLexiconHints={reviewTeacherLexiconHints}
             onSelectTeacherLexiconHint={handleSelectReviewTeacherLexiconHint}
+            onToggleSaveTeacherLexiconHint={handleToggleSaveTeacherLexiconHint}
             // RD-06 UX polish: gated on the consolidated My Lexicon
             // toggle — this route is always post-submit already, but the
             // toggle now also governs whether previously saved marks
@@ -1524,16 +1713,23 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
         attemptMode="EXAM"
         scopeLabel={scopeLabel}
         activePassageNumber={activeReviewPassageNumber}
-        passageMapItems={activeStudyAssistPassageMapItems}
         lexiconEntries={activeStudyAssistLexiconEntries}
-        sentenceBreakdowns={activeStudyAssistSentenceBreakdowns}
         mistakeLinkedLexiconEntries={
           resolvedStudyAssist?.mistakeLinkedLexiconEntries ?? []
         }
         answerCriticalLexiconEntries={
           resolvedStudyAssist?.answerCriticalLexiconEntries ?? []
         }
-        onStudyParagraph={handleStudyParagraph}
+        reviewLexicon={{
+          allLexiconEntries: resolvedStudyAssist?.visibleLexiconEntries ?? [],
+          savedLexiconEntryIds,
+          onToggleSaveLexiconEntry: handleToggleSaveLexiconEntry,
+          manualSelections: manualLexicon.selections,
+          onDeleteManualSelection: manualLexicon.deleteSelection,
+          onUpdateManualSelectionNote: manualLexicon.updateSelectionNote,
+          getParagraphLabel: getReviewParagraphLabel,
+          onLexiconChanged: refreshSavedLexiconEntryIds,
+        }}
       />
 
       <ReviewVocabularySelection

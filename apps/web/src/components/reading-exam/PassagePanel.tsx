@@ -73,6 +73,15 @@ export type SentenceHelpHint = {
   // match (should never happen once readiness passes) fails safe instead
   // of asserting a wrong number — see getSentenceLabel below.
   sentenceOrdinal?: number;
+  // RD-09: Review-only — the canonical sentence-breakdown id (never the
+  // namespaced hint id above), needed as PassageManualLexiconSelection's
+  // sentenceId when saving this sentence to My Lexicon. Undefined in every
+  // Practice call site, same convention as isSavedToMyLexicon below.
+  breakdownId?: string;
+  // RD-09: Review-only — whether this sentence already has a matching
+  // PASSAGE ManualLexiconSelection (paragraphId + sentenceId). Undefined in
+  // every Practice call site (no My Lexicon save affordance pre-submit).
+  isSavedToMyLexicon?: boolean;
 };
 
 type PassagePanelProps = {
@@ -102,6 +111,11 @@ type PassagePanelProps = {
   sentenceHelpHints?: SentenceHelpHint[];
   onSelectSentenceHelp?: (hintId: string) => void;
   onConfirmSentenceHelp?: (hintId: string) => void;
+  // RD-09: Review-only Save/Saved toggle for a revealed Sentence Help item.
+  // Omit entirely (as every Practice call site already does) to render no
+  // save affordance at all — the same "no prop, no UI" convention every
+  // other optional Assist capability in this file already follows.
+  onToggleSaveSentenceHelpHint?: (hint: SentenceHelpHint) => void;
   // Practice Assist Credits (Teacher Lexicon). Each hint's `spans` are
   // pre-resolved by getTeacherLexiconStaticCandidates/
   // deriveTeacherLexiconRenderSpans — PassagePanel highlights those exact
@@ -114,6 +128,10 @@ type PassagePanelProps = {
   teacherLexiconHints?: TeacherLexiconHint[];
   onSelectTeacherLexiconHint?: (hintId: string) => void;
   onConfirmTeacherLexiconHint?: (hintId: string) => void;
+  // RD-09: Review-only Save/Saved toggle for a revealed Teacher Lexicon
+  // entry — same "omit the prop, get no UI" convention as
+  // onToggleSaveSentenceHelpHint above. Practice never passes this.
+  onToggleSaveTeacherLexiconHint?: (hint: TeacherLexiconHint) => void;
   onCancelPendingHint?: () => void;
   // RD-06: post-submit-only Manual Lexicon Selection annotations. Every
   // existing caller (active Practice/Exam attempts) simply never passes
@@ -1254,9 +1272,11 @@ export function PassagePanel({
   sentenceHelpHints,
   onSelectSentenceHelp,
   onConfirmSentenceHelp,
+  onToggleSaveSentenceHelpHint,
   teacherLexiconHints,
   onSelectTeacherLexiconHint,
   onConfirmTeacherLexiconHint,
+  onToggleSaveTeacherLexiconHint,
   onCancelPendingHint,
   manualLexiconSelections = [],
   onSelectManualLexiconSelection,
@@ -1746,6 +1766,24 @@ export function PassagePanel({
                             <p className={styles.sentenceHintStripEn}>
                               {hint.contentEn}
                             </p>
+                            {onToggleSaveSentenceHelpHint ? (
+                              <button
+                                type="button"
+                                className={
+                                  hint.isSavedToMyLexicon
+                                    ? styles.hintSaveButtonActive
+                                    : styles.hintSaveButton
+                                }
+                                onClick={() =>
+                                  onToggleSaveSentenceHelpHint(hint)
+                                }
+                                data-annotation-ui="true"
+                              >
+                                {hint.isSavedToMyLexicon
+                                  ? "Saved to My Lexicon ✓"
+                                  : "Save to My Lexicon"}
+                              </button>
+                            ) : null}
                           </>
                         ) : null}
                       </div>
@@ -1824,6 +1862,24 @@ export function PassagePanel({
                             <p className={styles.teacherLexiconStripVi}>
                               {hint.meaningVi}
                             </p>
+                            {onToggleSaveTeacherLexiconHint ? (
+                              <button
+                                type="button"
+                                className={
+                                  hint.isSavedToMyLexicon
+                                    ? styles.hintSaveButtonActive
+                                    : styles.hintSaveButton
+                                }
+                                onClick={() =>
+                                  onToggleSaveTeacherLexiconHint(hint)
+                                }
+                                data-annotation-ui="true"
+                              >
+                                {hint.isSavedToMyLexicon
+                                  ? "Saved to My Lexicon ✓"
+                                  : "Save to My Lexicon"}
+                              </button>
+                            ) : null}
                           </>
                         ) : null}
                       </div>
