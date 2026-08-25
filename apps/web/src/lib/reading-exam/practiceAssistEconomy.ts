@@ -422,6 +422,11 @@ export type TeacherLexiconHint = {
   isRevealed: boolean;
   isExpanded: boolean;
   canAfford: boolean;
+  // RD-09: Review-only — whether entryId already has a SavedLexiconItem.
+  // Undefined in every Practice call site (there is no My Lexicon save
+  // affordance pre-submit), so PassagePanel's save button renders only
+  // where this is actually populated.
+  isSavedToMyLexicon?: boolean;
 };
 
 // ---------------------------------------------------------------------------

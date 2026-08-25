@@ -117,9 +117,28 @@ export type QuestionLanguageHelpBundleRenderState = {
 // content type. bundlesByPoolId is undefined entirely in free mode
 // (post-submit Review never shows bundle actions — see
 // QuestionLanguageHelpBundleTrigger's doc comment).
+//
+// RD-09: onToggleSaveUnit/isUnitSaved are Review-only and deliberately
+// resolved here (render time), not precomputed alongside unitsByHintId —
+// QuestionLanguageHelpEntry carries no English text of its own (see its
+// own doc comment: it's resolved live from the region's canonical
+// questionText/option string), and QuestionLexiconTarget's offsets can
+// only be known once that resolved text's length is known. `text` below
+// is exactly that already-resolved string, already in scope at this
+// render, so isUnitSaved/onToggleSaveUnit both take it as a parameter
+// instead of requiring the caller to duplicate text resolution just to
+// pre-populate a per-unit flag. Omit both (as every Practice call site
+// already omits `languageHelp` entirely, or passes paid units only) to
+// render no save affordance at all.
 export type QuestionLanguageHelpContext = {
   unitsByHintId: Map<string, QuestionLanguageHelpRenderUnit>;
   bundlesByPoolId?: Map<string, QuestionLanguageHelpBundleRenderState>;
+  isUnitSaved?: (target: QuestionLanguageHelpTarget, resolvedText: string) => boolean;
+  onToggleSaveUnit?: (params: {
+    target: QuestionLanguageHelpTarget;
+    resolvedText: string;
+    meaningVi: string;
+  }) => void;
 };
 
 // Batch 4: saved question-side Manual Lexicon marks. `selections` is the
@@ -723,6 +742,24 @@ export function QuestionAnnotationText({
       )
     : undefined;
 
+  // RD-09: save is only ever meaningful in free (Review) mode — a `paid`
+  // unit is Practice, which must never gain a save affordance. Resolved
+  // here (not in the render unit) since it needs this exact call's
+  // already-resolved `text` — see QuestionLanguageHelpContext's doc
+  // comment for why.
+  const languageHelpSave =
+    languageHelpTarget && languageHelpUnit && !languageHelpUnit.paid && languageHelp?.onToggleSaveUnit
+      ? {
+          isSaved: languageHelp.isUnitSaved?.(languageHelpTarget, text) ?? false,
+          onToggleSave: () =>
+            languageHelp.onToggleSaveUnit?.({
+              target: languageHelpTarget,
+              resolvedText: text,
+              meaningVi: languageHelpUnit.meaningVi,
+            }),
+        }
+      : undefined;
+
   return (
     <Tag className={className} {...regionAttributes}>
       {renderDecoratedText(
@@ -737,6 +774,7 @@ export function QuestionAnnotationText({
         <QuestionLanguageHelpUnit
           meaningVi={languageHelpUnit.meaningVi}
           paid={languageHelpUnit.paid}
+          save={languageHelpSave}
         />
       )}
     </Tag>

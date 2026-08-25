@@ -31,9 +31,18 @@ export type QuestionLanguageHelpUnitPaidState = {
   onCancel: () => void;
 };
 
+// RD-09: Review-only Save/Saved toggle, populated only alongside free
+// (Review) rendering — never alongside `paid`, so Practice can never
+// receive a save affordance regardless of what the caller passes.
+export type QuestionLanguageHelpUnitSaveState = {
+  isSaved: boolean;
+  onToggleSave: () => void;
+};
+
 type QuestionLanguageHelpUnitProps = {
   meaningVi: string;
   paid?: QuestionLanguageHelpUnitPaidState;
+  save?: QuestionLanguageHelpUnitSaveState;
 };
 
 function getCreditLabel(cost: number): string {
@@ -45,6 +54,7 @@ function getCreditLabel(cost: number): string {
 export function QuestionLanguageHelpUnit({
   meaningVi,
   paid,
+  save,
 }: QuestionLanguageHelpUnitProps) {
   const [isFreeOpen, setIsFreeOpen] = useState(false);
 
@@ -68,6 +78,21 @@ export function QuestionLanguageHelpUnit({
             {meaningVi}
           </span>
         )}
+
+        {isFreeOpen && save ? (
+          <button
+            type="button"
+            className={
+              save.isSaved
+                ? styles.hintSaveButtonActive
+                : styles.hintSaveButton
+            }
+            onClick={save.onToggleSave}
+            data-annotation-ui="true"
+          >
+            {save.isSaved ? "Saved to My Lexicon ✓" : "Save to My Lexicon"}
+          </button>
+        ) : null}
       </span>
     );
   }

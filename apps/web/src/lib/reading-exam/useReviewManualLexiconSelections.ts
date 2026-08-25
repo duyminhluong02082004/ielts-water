@@ -91,6 +91,28 @@ export function useReviewManualLexiconSelections(lessonId: string) {
     [selections],
   );
 
+  // RD-09: the Sentence Help counterpart to findExactMatch/findExactQuestionMatch
+  // above — a Sentence-Help-sourced save never carries startOffset/endOffset
+  // (see PassageManualLexiconSelection's doc comment: a whole-sentence
+  // selection has no sub-span to disambiguate, so offsets are deliberately
+  // omitted rather than derived), so findExactMatch's offset-equality check
+  // cannot identify one — two offset-less records would either always
+  // "match" (undefined === undefined) or never match (if a sentinel like
+  // NaN were used instead). paragraphId + sentenceId (the canonical
+  // sentence-breakdown id) is the exact-occurrence identity for this source
+  // instead — sentenceId is otherwise unused by any renderer, so this is
+  // the one place its value is load-bearing.
+  const findExactSentenceMatch = useCallback(
+    (paragraphId: string, sentenceId: string) =>
+      selections.find(
+        (selection) =>
+          isPassageManualLexiconSelection(selection) &&
+          selection.paragraphId === paragraphId &&
+          selection.sentenceId === sentenceId,
+      ),
+    [selections],
+  );
+
   const openSelectionPopover = useCallback(
     (selection: ManualLexiconSelection, anchorRect: PopoverAnchorRect) => {
       setViewingSelectionId(selection.id);
@@ -138,6 +160,7 @@ export function useReviewManualLexiconSelections(lessonId: string) {
     selections,
     findExactMatch,
     findExactQuestionMatch,
+    findExactSentenceMatch,
     viewingSelection,
     viewingPlacement,
     openSelectionPopover,
