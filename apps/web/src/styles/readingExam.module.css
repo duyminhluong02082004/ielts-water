@@ -4780,6 +4780,37 @@ input:disabled {
   font-size: var(--reading-option-font-size, 16px) !important;
 }
 
+/* RD-11: Study Help learning text (Gist/Sentence Help/Teacher Lexicon)
+   scales independently of the passage/question baselines above, anchored
+   to its own 13px/15px baseline rather than reusing --reading-body-font-size.
+   The `>` combinators are intentional: each strip's confirm/unlock prompt
+   text is nested one level deeper (inside .hintConfirmPrompt), so a direct
+   child selector excludes that chrome text without needing :not() for it. */
+#exam-reading-root .paragraphGistStrip > p,
+#exam-reading-root .sentenceHintStrip > p:not(.sentenceHintStripLabel),
+#exam-reading-root .teacherLexiconStripEn,
+#exam-reading-root .teacherLexiconStripVi {
+  font-size: calc(13px * var(--reading-font-scale, 1)) !important;
+}
+
+#exam-reading-root .teacherLexiconStripTerm {
+  font-size: calc(15px * var(--reading-font-scale, 1)) !important;
+}
+
+/* RD-11: Question-Type Guidance ("How to answer this") learning content —
+   same mechanism, each class keeps its own pre-existing baseline (14px/13px)
+   rather than being coupled to the Study Help strips' 13px/15px, which is
+   a separate, coincidentally-similar baseline. The trigger/panel chrome
+   (.questionTypeGuidance, .questionTypeGuidanceTrigger, .questionTypeGuidancePanel)
+   is deliberately excluded. */
+#exam-reading-root .questionTypeGuidancePanelVi {
+  font-size: calc(14px * var(--reading-font-scale, 1)) !important;
+}
+
+#exam-reading-root .questionTypeGuidancePanelEn {
+  font-size: calc(13px * var(--reading-font-scale, 1)) !important;
+}
+
 /* =========================
    Reading Exam Midnight - Remaining White Task Blocks Fix
    This mirrors the previous Attempt Review dark fixes, but scoped to live ReadingExamPage.
@@ -4958,6 +4989,30 @@ input:disabled {
 .readingExamFontScaled .examSelect,
 .readingExamFontScaled .smallSelect {
   font-size: var(--reading-input-font-size, 17px) !important;
+}
+
+/* RD-11: Study Help learning text, Review counterpart of the
+   #exam-reading-root rules above — see that comment for why the `>`
+   combinator is intentional. */
+.readingExamFontScaled .paragraphGistStrip > p,
+.readingExamFontScaled .sentenceHintStrip > p:not(.sentenceHintStripLabel),
+.readingExamFontScaled .teacherLexiconStripEn,
+.readingExamFontScaled .teacherLexiconStripVi {
+  font-size: calc(13px * var(--reading-font-scale, 1)) !important;
+}
+
+.readingExamFontScaled .teacherLexiconStripTerm {
+  font-size: calc(15px * var(--reading-font-scale, 1)) !important;
+}
+
+/* RD-11: Question-Type Guidance, Review counterpart of the
+   #exam-reading-root rules above. */
+.readingExamFontScaled .questionTypeGuidancePanelVi {
+  font-size: calc(14px * var(--reading-font-scale, 1)) !important;
+}
+
+.readingExamFontScaled .questionTypeGuidancePanelEn {
+  font-size: calc(13px * var(--reading-font-scale, 1)) !important;
 }
 
 /* =========================
