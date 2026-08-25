@@ -1318,9 +1318,17 @@ export function PassagePanel({
 
     if (pendingHintId) {
       const timeoutId = window.setTimeout(() => {
+        // RD-13: "nearest" (not "center") — a prompt near the end of a
+        // passage has too little content below it for the container to
+        // scroll enough to truly center it, so "center" was leaving it
+        // partially outside #passage-scroll-area. "nearest" guarantees full
+        // visibility with the smallest possible scroll, which also keeps
+        // more surrounding paragraph text in view than a forced re-center.
+        // Cancel-return below is untouched — that behavior is unaffected by
+        // this end-of-passage clipping and stays at "center".
         document
           .querySelector(`[data-hint-strip-id="${pendingHintId}"]`)
-          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+          ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
       }, 80);
 
       return () => window.clearTimeout(timeoutId);
@@ -1390,14 +1398,45 @@ export function PassagePanel({
             (gistHint?.id === pendingHintId ||
               (gistHint?.isRevealed && gistHint?.isExpanded));
 
-          const sentenceHintsForParagraph = (sentenceHelpHints ?? []).filter(
-            (hint) => hint.paragraphId === paragraph.id,
-          );
+          // RD-13: markers (computeSentenceRows) and the Sentence N label
+          // already use canonical reading-order position; this strip list is
+          // the one remaining place that still followed raw authored
+          // sentenceBreakdowns order. Sorting by the same sentenceOrdinal
+          // the label already displays — never re-deriving position via
+          // text search — keeps the two in agreement. A hint with no
+          // resolved ordinal sorts after every ordinal-bearing one instead
+          // of collapsing to the front, since 0 would incorrectly outrank
+          // "Sentence 1".
+          const sentenceHintsForParagraph = (sentenceHelpHints ?? [])
+            .filter((hint) => hint.paragraphId === paragraph.id)
+            .sort(
+              (a, b) =>
+                (a.sentenceOrdinal ?? Number.POSITIVE_INFINITY) -
+                (b.sentenceOrdinal ?? Number.POSITIVE_INFINITY),
+            );
 
+          // RD-13: same reasoning as sentenceHintsForParagraph above —
+          // computeLexiconDecorations already sorts by span start for inline
+          // marker placement (order-independent input), but this strip list
+          // rendered straight from authored lexiconEntries/occurrence order
+          // until now. Uses the earliest already-computed span start per
+          // hint (never re-searches paragraph text); a hint with no spans
+          // sorts after every positioned hint rather than the front.
           const teacherLexiconHintsForParagraph = isAssistModeActive
-            ? (teacherLexiconHints ?? []).filter(
-                (hint) => hint.paragraphId === paragraph.id,
-              )
+            ? (teacherLexiconHints ?? [])
+                .filter((hint) => hint.paragraphId === paragraph.id)
+                .sort((a, b) => {
+                  const aStart =
+                    a.spans.length > 0
+                      ? Math.min(...a.spans.map((span) => span.start))
+                      : Number.POSITIVE_INFINITY;
+                  const bStart =
+                    b.spans.length > 0
+                      ? Math.min(...b.spans.map((span) => span.start))
+                      : Number.POSITIVE_INFINITY;
+
+                  return aStart - bStart;
+                })
             : [];
 
           // RD-06 correction pass: strict computation order — Evidence,
