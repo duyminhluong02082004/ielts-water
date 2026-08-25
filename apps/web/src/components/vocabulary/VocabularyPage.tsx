@@ -1,0 +1,170 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { ProductShell } from "../layout/ProductShell";
+import { VocabularyStatsHero } from "./VocabularyStatsHero";
+import { VocabularyFilterBar } from "./VocabularyFilterBar";
+import { VocabularyCard } from "./VocabularyCard";
+import {
+  calculateVocabularyStats,
+  filterAndSortVocabularyItems,
+  getLessonTitleMap,
+  loadAllSavedVocabularyItems,
+  buildGlobalVocabQuizPool,
+  type UnifiedVocabularyItem,
+  type VocabularyFilterQuery,
+} from "../../lib/vocabulary/vocabularyData";
+import { canStartVocabQuiz } from "../../lib/reading-study/vocabQuizBuilder";
+import { VocabQuizModal } from "../reading-study/VocabQuizModal";
+
+export function VocabularyPage() {
+  const [items, setItems] = useState<UnifiedVocabularyItem[]>([]);
+  const [isLoaded, setIsLoaded] = useState(false);
+  const [query, setQuery] = useState<VocabularyFilterQuery>({
+    status: "all",
+    lessonId: "all",
+    level: "all",
+    sourceKind: "all",
+    sort: "newest",
+    searchQuery: "",
+  });
+  const [isQuizOpen, setIsQuizOpen] = useState(false);
+
+  function reloadItems() {
+    const loaded = loadAllSavedVocabularyItems();
+    setItems(loaded);
+    setIsLoaded(true);
+  }
+
+  useEffect(() => {
+    // Client-side deferred read to prevent hydration mismatch
+    const timer = setTimeout(() => {
+      reloadItems();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const stats = useMemo(() => calculateVocabularyStats(items), [items]);
+
+  const lessonOptions = useMemo(() => {
+    const titleMap = getLessonTitleMap();
+    const uniqueLessonIds = Array.from(new Set(items.map((i) => i.lessonId))).filter(Boolean);
+    return uniqueLessonIds.map((id) => ({
+      id,
+      title: titleMap.get(id) || id,
+    }));
+  }, [items]);
+
+  const filteredItems = useMemo(
+    () => filterAndSortVocabularyItems(items, query),
+    [items, query],
+  );
+
+  const quizPool = useMemo(() => buildGlobalVocabQuizPool(items), [items]);
+  const quizGate = useMemo(() => canStartVocabQuiz(quizPool), [quizPool]);
+
+  function handleQueryChange(partial: Partial<VocabularyFilterQuery>) {
+    setQuery((prev) => ({ ...prev, ...partial }));
+  }
+
+  return (
+    <ProductShell>
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12">
+        {/* Top Hero with stats */}
+        <VocabularyStatsHero
+          stats={stats}
+          onStartQuiz={() => setIsQuizOpen(true)}
+          canQuiz={quizGate.canStart}
+        />
+
+        {/* Filters */}
+        <VocabularyFilterBar
+          query={query}
+          onQueryChange={handleQueryChange}
+          lessonOptions={lessonOptions}
+          totalResults={filteredItems.length}
+        />
+
+        {/* Content list or Empty states */}
+        {!isLoaded ? (
+          <div className="py-20 text-center text-slate-400">
+            <div className="inline-block animate-spin w-8 h-8 border-4 border-cyan-600 border-t-transparent rounded-full mb-3" />
+            <p className="text-sm font-medium">Đang tải sổ từ vựng của bạn...</p>
+          </div>
+        ) : items.length === 0 ? (
+          /* Empty State: No vocabulary saved at all */
+          <div className="bg-white rounded-3xl border border-slate-200/80 p-8 md:p-14 text-center max-w-2xl mx-auto shadow-sm my-6">
+            <div className="w-16 h-16 bg-cyan-50 rounded-2xl flex items-center justify-center text-3xl mx-auto mb-4 border border-cyan-100">
+              🔤
+            </div>
+            <h2 className="text-xl font-bold text-slate-900 mb-2">
+              Sổ từ vựng của bạn đang trống
+            </h2>
+            <p className="text-slate-600 text-sm leading-relaxed mb-6">
+              Khi làm bài tập Reading, bạn có thể bấm <strong>"Lưu từ"</strong> trong danh sách Teacher Lexicon hoặc <strong>bôi đen trực tiếp</strong> câu chữ trong bài đọc để lưu vào sổ từ vựng này.
+            </p>
+            <div className="flex flex-wrap justify-center gap-3">
+              <Link
+                href="/reading"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white font-bold text-sm shadow-md transition-all"
+              >
+                <span>📖 Khám phá bài đọc ngay</span>
+              </Link>
+            </div>
+          </div>
+        ) : filteredItems.length === 0 ? (
+          /* Empty State: No search/filter results */
+          <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center my-6">
+            <div className="text-3xl mb-2">🔍</div>
+            <h3 className="text-base font-bold text-slate-800 mb-1">
+              Không tìm thấy từ vựng phù hợp
+            </h3>
+            <p className="text-xs text-slate-500 mb-4">
+              Hãy thử đổi từ khóa tìm kiếm hoặc bỏ chọn một số bộ lọc bên trên.
+            </p>
+            <button
+              type="button"
+              onClick={() =>
+                setQuery({
+                  status: "all",
+                  lessonId: "all",
+                  level: "all",
+                  sourceKind: "all",
+                  sort: "newest",
+                  searchQuery: "",
+                })
+              }
+              className="text-xs font-semibold px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors"
+            >
+              Đặt lại toàn bộ bộ lọc
+            </button>
+          </div>
+        ) : (
+          /* Cards Grid */
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-5">
+            {filteredItems.map((item) => (
+              <VocabularyCard
+                key={`${item.sourceKind}-${item.lessonId}-${item.id}`}
+                item={item}
+                onItemUpdated={reloadItems}
+              />
+            ))}
+          </div>
+        )}
+
+        {/* Global Vocab Quiz Modal */}
+        {isQuizOpen && (
+          <VocabQuizModal
+            isOpen={isQuizOpen}
+            quizTitle="Ôn tập Từ vựng Tổng hợp"
+            scopeLabel="Tất cả bài học"
+            poolItems={quizPool}
+            onClose={() => setIsQuizOpen(false)}
+            onSessionComplete={reloadItems}
+          />
+        )}
+      </div>
+    </ProductShell>
+  );
+}
