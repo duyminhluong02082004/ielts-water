@@ -5,8 +5,6 @@ import { useMemo, useState } from "react";
 import type {
   LexiconEntry,
   ManualLexiconSelection,
-  PassageMapItemV2,
-  SentenceBreakdownV2,
   UserVocabPackSource,
 } from "../../types/readingStudy.types";
 import {
@@ -15,9 +13,7 @@ import {
 } from "../../lib/reading-study/vocabPackBuilder";
 import {
   findMatchingUserVocabPack,
-  listSavedLexiconItemsByLesson,
   saveUserVocabPackWithLexiconItems,
-  upsertSavedLexiconItem,
 } from "../../storage/reading-study/vocabPackStorage";
 import {
   LexiconEntryCard,
@@ -25,23 +21,14 @@ import {
   getManualSelectionLocationLabel,
 } from "../reading-study/LexiconCards";
 
-type StudyAssistTab = "gist" | "vocab" | "sentence";
-
-// RD-09: this component now has two independent rendering paths, chosen by
-// whether the caller passes `reviewLexicon`:
-//
-//   - reviewLexicon present (submitted Review only, see the attempts
-//     review page): the reframed Lexicon workspace — Essential Pack +
-//     My Lexicon (every save source: Teacher Lexicon, Manual Selections,
-//     Sentence Help, Question Language Help). Gist/Sentence content is
-//     dropped here — both are fully duplicated, with strictly less
-//     capability, by Study Help's own inline surfaces in PassagePanel.
-//
-//   - reviewLexicon absent: the original 3-tab Gist/Vocab/Sentence drawer,
-//     byte-for-byte unchanged — this is the path ReadingExamPage.tsx's own
-//     "🧠 Assist" button still uses for pre-submit Practice and Study
-//     Mode, where no inline Study Help surface or My Lexicon save exists
-//     to make Gist/Sentence redundant. Never touched by this reframe.
+// RD-09 introduced this as the reframed Lexicon workspace — Essential Pack +
+// My Lexicon (every save source: Teacher Lexicon, Manual Selections,
+// Sentence Help, Question Language Help) — used only by the submitted
+// Review page. RD-12 retired this component's other rendering path (the
+// original 3-tab Gist/Vocab/Sentence "Quick learning layer" drawer, reached
+// only through the legacy attemptMode === "STUDY" / ?mode=study path on
+// ReadingExamPage.tsx, which had no live creation flow in the current
+// product — see the RD-12 audit). This is now the component's only path.
 type StudyAssistDrawerProps = {
   isOpen: boolean;
   onClose: () => void;
@@ -62,25 +49,13 @@ type StudyAssistDrawerProps = {
   // omitted, so current callers are unaffected.
   vocabPackSource?: UserVocabPackSource;
 
-  // Passage/attempt-scoped — feeds the Essential Pack preview (both
-  // rendering paths) and the original Vocab tab's browsable list (legacy
-  // path only).
+  // Passage/attempt-scoped — feeds the Essential Pack preview.
   lexiconEntries: LexiconEntry[];
 
   mistakeLinkedLexiconEntries: LexiconEntry[];
   answerCriticalLexiconEntries: LexiconEntry[];
 
-  // Legacy 3-tab path only (see the type's own doc comment above). Omit
-  // entirely — as the Review caller now does — to skip straight to the
-  // reframed workspace below.
-  passageMapItems?: PassageMapItemV2[];
-  sentenceBreakdowns?: SentenceBreakdownV2[];
-  onStudyParagraph?: (paragraphId: string) => void;
-
-  // RD-09: Lexicon workspace path (submitted Review only). Presence of
-  // this one object is what selects the reframed rendering — see the
-  // type's own doc comment above.
-  reviewLexicon?: {
+  reviewLexicon: {
     // Lesson-wide, unlike lexiconEntries above — My Lexicon must show a
     // saved word regardless of which passage is currently on screen, the
     // same reason LexiconOverviewModal's own "my" tab deliberately reads
@@ -122,13 +97,6 @@ function getModeLabel({
   if (attemptMode === "STUDY") return "Study support";
 
   return "Locked in timed test";
-}
-
-function getTabLabel(tab: StudyAssistTab) {
-  if (tab === "gist") return "Paragraph Gist";
-  if (tab === "vocab") return "Vocab";
-
-  return "Sentence Help";
 }
 
 function EmptyState({ children }: { children: React.ReactNode }) {
@@ -279,35 +247,10 @@ export function StudyAssistDrawer({
   lexiconEntries,
   mistakeLinkedLexiconEntries,
   answerCriticalLexiconEntries,
-  passageMapItems,
-  sentenceBreakdowns,
-  onStudyParagraph,
   reviewLexicon,
 }: StudyAssistDrawerProps) {
-  const [activeTab, setActiveTab] = useState<StudyAssistTab>("gist");
   const [savedPackId, setSavedPackId] = useState<string | null>(null);
   const [saveFeedback, setSaveFeedback] = useState("");
-  // Legacy path only. Bumped on every individual entry save to force
-  // savedEntryIds below to re-read storage — localStorage writes don't
-  // trigger re-renders on their own. Reading directly from storage (rather
-  // than useState-ing the set) matches the existing matchingSavedPack
-  // pattern just below, and is safe here for the same reason: this whole
-  // component only ever mounts once isOpen is true (a post-hydration user
-  // action), so there's no SSR/hydration mismatch risk from reading
-  // localStorage during render.
-  const [savedEntryVersion, setSavedEntryVersion] = useState(0);
-
-  const legacySavedEntryIds = useMemo(() => {
-    return new Set(
-      listSavedLexiconItemsByLesson(lessonId).map((item) => item.entryId),
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lessonId, savedEntryVersion]);
-
-  function handleSaveEntry(entryId: string) {
-    upsertSavedLexiconItem({ entryId, lessonId });
-    setSavedEntryVersion((version) => version + 1);
-  }
 
   const essentialPackPreview = useMemo(
     () =>
@@ -327,29 +270,14 @@ export function StudyAssistDrawer({
 
   const hasSavedEssentialPack = Boolean(matchingSavedPack || savedPackId);
 
-  const showVocabTab = attemptMode !== "PRACTICE" || submitted;
-
-  // Purely derived, not synced via an effect — showVocabTab flipping false
-  // must never leave "vocab" selected with no matching tab button, but
-  // there's nothing here to synchronize with an external system, so this
-  // is a plain render-time computation rather than a setState-in-effect.
-  // activeTab itself is left untouched, so if showVocabTab later flips
-  // back true, the previously-selected tab reappears rather than staying
-  // reset to "gist".
-  const effectiveActiveTab: StudyAssistTab =
-    !showVocabTab && activeTab === "vocab" ? "gist" : activeTab;
-
   const myLexiconAuthoredEntries = useMemo(() => {
-    if (!reviewLexicon) return [];
-
     return reviewLexicon.allLexiconEntries.filter((entry) =>
       reviewLexicon.savedLexiconEntryIds.has(entry.id),
     );
   }, [reviewLexicon]);
 
-  const myLexiconCount = reviewLexicon
-    ? myLexiconAuthoredEntries.length + reviewLexicon.manualSelections.length
-    : 0;
+  const myLexiconCount =
+    myLexiconAuthoredEntries.length + reviewLexicon.manualSelections.length;
 
   if (!isOpen) return null;
 
@@ -391,7 +319,7 @@ export function StudyAssistDrawer({
     setSaveFeedback(
       `Saved ${savedPack.stats.totalItems} items to your vocabulary.`,
     );
-    reviewLexicon?.onLexiconChanged?.();
+    reviewLexicon.onLexiconChanged?.();
   }
 
   const essentialPackCard = (
@@ -557,229 +485,18 @@ export function StudyAssistDrawer({
     </div>
   );
 
-  // RD-09: reframed Lexicon workspace — Essential Pack + My Lexicon, no
-  // tab bar (never a single surviving tab), used only when the caller
-  // passes reviewLexicon.
-  if (reviewLexicon) {
-    return (
-      <DrawerShell
-        title="Lexicon"
-        kicker="IELTS Water · Lexicon"
-        subtitle={`${getModeLabel({ submitted, attemptMode })} · ${passageLabel} · ${scopeLabel}`}
-        onClose={onClose}
-        closeLabel="Close Lexicon"
-      >
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-            gap: 8,
-            padding: 14,
-            borderBottom: "1px solid #e2e8f0",
-            background: "#f8fafc",
-          }}
-        >
-          <div
-            style={{
-              borderRadius: 16,
-              background: "#ffffff",
-              border: "1px solid #e2e8f0",
-              padding: 12,
-            }}
-          >
-            <strong>{lexiconEntries.length}</strong>
-            <p style={{ margin: "3px 0 0", fontSize: 12, color: "#64748b" }}>
-              vocab items
-            </p>
-          </div>
-
-          <div
-            style={{
-              borderRadius: 16,
-              background: "#ffffff",
-              border: "1px solid #e2e8f0",
-              padding: 12,
-            }}
-          >
-            <strong>{myLexiconCount}</strong>
-            <p style={{ margin: "3px 0 0", fontSize: 12, color: "#64748b" }}>
-              saved to My Lexicon
-            </p>
-          </div>
-        </div>
-
-        <div
-          style={{
-            padding: 18,
-            overflow: "auto",
-            display: "grid",
-            gap: 22,
-            alignContent: "start",
-          }}
-        >
-          {submitted ? (
-            <div
-              style={{
-                borderRadius: 18,
-                border: "1px solid #bae6fd",
-                background: "#ecfeff",
-                padding: 14,
-                color: "#155e75",
-                fontSize: 13,
-                lineHeight: 1.55,
-                fontWeight: 750,
-              }}
-            >
-              Review unlocked: {mistakeLinkedLexiconEntries.length}{" "}
-              mistake-linked vocab items · {answerCriticalLexiconEntries.length}{" "}
-              answer-critical items.
-            </div>
-          ) : null}
-
-          <section style={{ display: "grid", gap: 12 }}>
-            <h3
-              style={{
-                margin: 0,
-                fontSize: 13,
-                fontWeight: 950,
-                letterSpacing: "0.1em",
-                textTransform: "uppercase",
-                color: "#4f46e5",
-              }}
-            >
-              Essential Pack
-            </h3>
-
-            {essentialPackCard}
-          </section>
-
-          <section style={{ display: "grid", gap: 12 }}>
-            <h3
-              style={{
-                margin: 0,
-                fontSize: 13,
-                fontWeight: 950,
-                letterSpacing: "0.1em",
-                textTransform: "uppercase",
-                color: "#4f46e5",
-              }}
-            >
-              My Lexicon ({myLexiconCount})
-            </h3>
-
-            {myLexiconCount === 0 ? (
-              <EmptyState>
-                Nothing saved yet. Turn on Study Help and use &ldquo;Save to
-                My Lexicon&rdquo; on a Teacher Lexicon term, Sentence Help
-                explanation, or Question Language Help meaning — or save the
-                Essential Pack above.
-              </EmptyState>
-            ) : (
-              <div style={{ display: "grid", gap: 12 }}>
-                {myLexiconAuthoredEntries.map((entry) => {
-                  const paragraphId = entry.occurrences[0]?.paragraphId;
-
-                  return (
-                    <LexiconEntryCard
-                      key={entry.id}
-                      entry={entry}
-                      isSaved
-                      paragraphLabel={
-                        paragraphId
-                          ? reviewLexicon.getParagraphLabel(paragraphId)
-                          : null
-                      }
-                      passageNumber={entry.occurrences[0]?.passageNumber}
-                      showRemoveAction
-                      showSavedStatusBadge={false}
-                      onToggleSave={(nextEntry) =>
-                        reviewLexicon.onToggleSaveLexiconEntry(nextEntry.id)
-                      }
-                    />
-                  );
-                })}
-
-                {reviewLexicon.manualSelections.map((selection) => (
-                  <ManualSelectionCard
-                    key={selection.id}
-                    selection={selection}
-                    isSaved
-                    sourceLabel="Saved language"
-                    paragraphLabel={getManualSelectionLocationLabel(
-                      selection,
-                      reviewLexicon.getParagraphLabel,
-                    )}
-                    showDeleteAction={false}
-                    showEditNoteAction={Boolean(
-                      reviewLexicon.onUpdateManualSelectionNote,
-                    )}
-                    onToggleSave={(nextSelection) =>
-                      reviewLexicon.onDeleteManualSelection(nextSelection)
-                    }
-                    onUpdateNote={reviewLexicon.onUpdateManualSelectionNote}
-                  />
-                ))}
-              </div>
-            )}
-          </section>
-        </div>
-      </DrawerShell>
-    );
-  }
-
-  // Legacy path — byte-equivalent to the pre-RD-09 3-tab drawer, used only
-  // by ReadingExamPage.tsx's pre-submit Practice/Study "🧠 Assist" button.
-  // Never reached when reviewLexicon is provided (the branch above always
-  // returns first).
-  const visibleTabs: StudyAssistTab[] = showVocabTab
-    ? ["gist", "vocab", "sentence"]
-    : ["gist", "sentence"];
-
   return (
     <DrawerShell
-      title="Quick learning layer"
-      kicker="IELTS Water · Study Assist"
+      title="Lexicon"
+      kicker="IELTS Water · Lexicon"
       subtitle={`${getModeLabel({ submitted, attemptMode })} · ${passageLabel} · ${scopeLabel}`}
       onClose={onClose}
-      closeLabel="Close Study Assist"
+      closeLabel="Close Lexicon"
     >
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: `repeat(${visibleTabs.length}, minmax(0, 1fr))`,
-          gap: 8,
-          padding: "0 20px 20px",
-        }}
-      >
-        {visibleTabs.map((tab) => {
-          const isActive = tab === effectiveActiveTab;
-
-          return (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => setActiveTab(tab)}
-              style={{
-                border: isActive ? "1px solid #4f46e5" : "1px solid #e2e8f0",
-                background: isActive ? "#4f46e5" : "#ffffff",
-                color: isActive ? "#ffffff" : "#475569",
-                borderRadius: 16,
-                padding: "10px 8px",
-                fontSize: 12,
-                fontWeight: 950,
-                cursor: "pointer",
-              }}
-            >
-              {getTabLabel(tab)}
-            </button>
-          );
-        })}
-      </div>
-
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: `repeat(${showVocabTab ? 3 : 2}, minmax(0, 1fr))`,
+          gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
           gap: 8,
           padding: 14,
           borderBottom: "1px solid #e2e8f0",
@@ -794,27 +511,11 @@ export function StudyAssistDrawer({
             padding: 12,
           }}
         >
-          <strong>{passageMapItems?.length ?? 0}</strong>
+          <strong>{lexiconEntries.length}</strong>
           <p style={{ margin: "3px 0 0", fontSize: 12, color: "#64748b" }}>
-            gist items
+            vocab items
           </p>
         </div>
-
-        {showVocabTab ? (
-          <div
-            style={{
-              borderRadius: 16,
-              background: "#ffffff",
-              border: "1px solid #e2e8f0",
-              padding: 12,
-            }}
-          >
-            <strong>{lexiconEntries.length}</strong>
-            <p style={{ margin: "3px 0 0", fontSize: 12, color: "#64748b" }}>
-              vocab items
-            </p>
-          </div>
-        ) : null}
 
         <div
           style={{
@@ -824,9 +525,9 @@ export function StudyAssistDrawer({
             padding: 12,
           }}
         >
-          <strong>{sentenceBreakdowns?.length ?? 0}</strong>
+          <strong>{myLexiconCount}</strong>
           <p style={{ margin: "3px 0 0", fontSize: 12, color: "#64748b" }}>
-            breakdowns
+            saved to My Lexicon
           </p>
         </div>
       </div>
@@ -835,12 +536,14 @@ export function StudyAssistDrawer({
         style={{
           padding: 18,
           overflow: "auto",
+          display: "grid",
+          gap: 22,
+          alignContent: "start",
         }}
       >
         {submitted ? (
           <div
             style={{
-              marginBottom: 14,
               borderRadius: 18,
               border: "1px solid #bae6fd",
               background: "#ecfeff",
@@ -851,282 +554,98 @@ export function StudyAssistDrawer({
               fontWeight: 750,
             }}
           >
-            Review unlocked: {mistakeLinkedLexiconEntries.length} mistake-linked
-            vocab items · {answerCriticalLexiconEntries.length} answer-critical
-            items.
+            Review unlocked: {mistakeLinkedLexiconEntries.length}{" "}
+            mistake-linked vocab items · {answerCriticalLexiconEntries.length}{" "}
+            answer-critical items.
           </div>
         ) : null}
 
-        {effectiveActiveTab === "gist" ? (
-          <div style={{ display: "grid", gap: 12 }}>
-            {!passageMapItems || passageMapItems.length === 0 ? (
-              <EmptyState>
-                No paragraph gist data yet. Later, AI-generated lesson files
-                should fill <strong>study.passageMaps</strong> so this tab can
-                explain paragraph flow automatically.
-              </EmptyState>
-            ) : (
-              passageMapItems.map((item) => (
-                <article
-                  key={item.id}
-                  style={{
-                    borderRadius: 18,
-                    border: "1px solid #e2e8f0",
-                    background: "#ffffff",
-                    padding: 15,
-                  }}
-                >
-                  <p
-                    style={{
-                      margin: "0 0 5px",
-                      fontSize: 12,
-                      fontWeight: 950,
-                      color: "#4f46e5",
-                    }}
-                  >
-                    {item.paragraphId}
-                  </p>
+        <section style={{ display: "grid", gap: 12 }}>
+          <h3
+            style={{
+              margin: 0,
+              fontSize: 13,
+              fontWeight: 950,
+              letterSpacing: "0.1em",
+              textTransform: "uppercase",
+              color: "#4f46e5",
+            }}
+          >
+            Essential Pack
+          </h3>
 
-                  <h3
-                    style={{
-                      margin: "0 0 8px",
-                      color: "#0f172a",
-                      fontSize: 18,
-                    }}
-                  >
-                    {item.titleEn}
-                  </h3>
+          {essentialPackCard}
+        </section>
 
-                  <p
-                    style={{
-                      margin: "0 0 8px",
-                      color: "#334155",
-                      lineHeight: 1.55,
-                      fontSize: 14,
-                    }}
-                  >
-                    {item.mainIdeaVi || item.mainIdeaEn}
-                  </p>
+        <section style={{ display: "grid", gap: 12 }}>
+          <h3
+            style={{
+              margin: 0,
+              fontSize: 13,
+              fontWeight: 950,
+              letterSpacing: "0.1em",
+              textTransform: "uppercase",
+              color: "#4f46e5",
+            }}
+          >
+            My Lexicon ({myLexiconCount})
+          </h3>
 
-                  {item.writerMoveVi || item.writerMove ? (
-                    <p
-                      style={{
-                        margin: "0 0 8px",
-                        color: "#64748b",
-                        lineHeight: 1.5,
-                        fontSize: 13,
-                      }}
-                    >
-                      <strong>Writer move:</strong>{" "}
-                      {item.writerMoveVi || item.writerMove}
-                    </p>
-                  ) : null}
-
-                  {onStudyParagraph ? (
-                    <button
-                      type="button"
-                      onClick={() => onStudyParagraph(item.paragraphId)}
-                      style={{
-                        border: "none",
-                        background: "none",
-                        color: "#4f46e5",
-                        fontSize: 12,
-                        fontWeight: 850,
-                        cursor: "pointer",
-                        padding: 0,
-                      }}
-                    >
-                      Study this paragraph →
-                    </button>
-                  ) : null}
-                </article>
-              ))
-            )}
-          </div>
-        ) : null}
-
-        {showVocabTab && effectiveActiveTab === "vocab" ? (
-          <div style={{ display: "grid", gap: 12 }}>
-            {essentialPackCard}
-
-            {lexiconEntries.length === 0 ? (
-              <EmptyState>
-                No vocab data yet. Later, AI-generated lesson files should fill{" "}
-                <strong>study.lexicon</strong> with passage occurrences,
-                priority, transfer value, and question links.
-              </EmptyState>
-            ) : (
-              lexiconEntries.slice(0, 24).map((entry) => {
-                const isEntrySaved = legacySavedEntryIds.has(entry.id);
+          {myLexiconCount === 0 ? (
+            <EmptyState>
+              Nothing saved yet. Turn on Study Help and use &ldquo;Save to
+              My Lexicon&rdquo; on a Teacher Lexicon term, Sentence Help
+              explanation, or Question Language Help meaning — or save the
+              Essential Pack above.
+            </EmptyState>
+          ) : (
+            <div style={{ display: "grid", gap: 12 }}>
+              {myLexiconAuthoredEntries.map((entry) => {
+                const paragraphId = entry.occurrences[0]?.paragraphId;
 
                 return (
-                  <article
+                  <LexiconEntryCard
                     key={entry.id}
-                    style={{
-                      borderRadius: 18,
-                      border: "1px solid #e2e8f0",
-                      background: "#ffffff",
-                      padding: 15,
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        gap: 12,
-                        alignItems: "flex-start",
-                      }}
-                    >
-                      <div>
-                        <h3
-                          style={{
-                            margin: 0,
-                            color: "#0f172a",
-                            fontSize: 19,
-                          }}
-                        >
-                          {entry.text}
-                        </h3>
-
-                        <p
-                          style={{
-                            margin: "5px 0 0",
-                            color: "#64748b",
-                            fontSize: 12,
-                            fontWeight: 850,
-                          }}
-                        >
-                          {entry.type} · {entry.level ?? "level pending"}
-                        </p>
-                      </div>
-
-                      <span
-                        style={{
-                          borderRadius: 999,
-                          background: entry.isAnswerCritical
-                            ? "#fee2e2"
-                            : "#ede9fe",
-                          color: entry.isAnswerCritical ? "#991b1b" : "#5b21b6",
-                          padding: "4px 8px",
-                          fontSize: 11,
-                          fontWeight: 950,
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        {entry.learningPriority}
-                      </span>
-                    </div>
-
-                    <p
-                      style={{
-                        margin: "10px 0 0",
-                        color: "#334155",
-                        lineHeight: 1.55,
-                        fontSize: 14,
-                      }}
-                    >
-                      {entry.meaningVi}
-                    </p>
-
-                    {entry.simpleMeaningEn ? (
-                      <p
-                        style={{
-                          margin: "6px 0 0",
-                          color: "#64748b",
-                          lineHeight: 1.5,
-                          fontSize: 13,
-                        }}
-                      >
-                        {entry.simpleMeaningEn}
-                      </p>
-                    ) : null}
-
-                    <button
-                      type="button"
-                      onClick={() => handleSaveEntry(entry.id)}
-                      disabled={isEntrySaved}
-                      style={{
-                        marginTop: 10,
-                        border: "1px solid #4f46e5",
-                        background: isEntrySaved ? "#e2e8f0" : "#ffffff",
-                        color: isEntrySaved ? "#475569" : "#4f46e5",
-                        borderColor: isEntrySaved ? "#cbd5e1" : "#4f46e5",
-                        borderRadius: 14,
-                        padding: "6px 12px",
-                        fontSize: 12,
-                        fontWeight: 850,
-                        cursor: isEntrySaved ? "not-allowed" : "pointer",
-                      }}
-                    >
-                      {isEntrySaved ? "Saved to My Lexicon ✓" : "Save to My Lexicon"}
-                    </button>
-                  </article>
+                    entry={entry}
+                    isSaved
+                    paragraphLabel={
+                      paragraphId
+                        ? reviewLexicon.getParagraphLabel(paragraphId)
+                        : null
+                    }
+                    passageNumber={entry.occurrences[0]?.passageNumber}
+                    showRemoveAction
+                    showSavedStatusBadge={false}
+                    onToggleSave={(nextEntry) =>
+                      reviewLexicon.onToggleSaveLexiconEntry(nextEntry.id)
+                    }
+                  />
                 );
-              })
-            )}
-          </div>
-        ) : null}
+              })}
 
-        {effectiveActiveTab === "sentence" ? (
-          <div style={{ display: "grid", gap: 12 }}>
-            {!sentenceBreakdowns || sentenceBreakdowns.length === 0 ? (
-              <EmptyState>
-                No sentence breakdowns yet. Later, AI-generated lesson files
-                should fill <strong>study.sentenceBreakdowns</strong> with
-                original sentence, simple English, Vietnamese, chunks, and
-                grammar skeleton.
-              </EmptyState>
-            ) : (
-              sentenceBreakdowns.slice(0, 16).map((item) => (
-                <article
-                  key={item.id}
-                  style={{
-                    borderRadius: 18,
-                    border: "1px solid #e2e8f0",
-                    background: "#ffffff",
-                    padding: 15,
-                  }}
-                >
-                  <p
-                    style={{
-                      margin: "0 0 8px",
-                      color: "#0f172a",
-                      fontWeight: 850,
-                      lineHeight: 1.55,
-                      fontSize: 14,
-                    }}
-                  >
-                    {item.original}
-                  </p>
-
-                  <p
-                    style={{
-                      margin: "0 0 8px",
-                      color: "#475569",
-                      lineHeight: 1.55,
-                      fontSize: 14,
-                    }}
-                  >
-                    {item.vietnamese}
-                  </p>
-
-                  {item.simpleEnglish ? (
-                    <p
-                      style={{
-                        margin: 0,
-                        color: "#64748b",
-                        lineHeight: 1.5,
-                        fontSize: 13,
-                      }}
-                    >
-                      <strong>Simple English:</strong> {item.simpleEnglish}
-                    </p>
-                  ) : null}
-                </article>
-              ))
-            )}
-          </div>
-        ) : null}
+              {reviewLexicon.manualSelections.map((selection) => (
+                <ManualSelectionCard
+                  key={selection.id}
+                  selection={selection}
+                  isSaved
+                  sourceLabel="Saved language"
+                  paragraphLabel={getManualSelectionLocationLabel(
+                    selection,
+                    reviewLexicon.getParagraphLabel,
+                  )}
+                  showDeleteAction={false}
+                  showEditNoteAction={Boolean(
+                    reviewLexicon.onUpdateManualSelectionNote,
+                  )}
+                  onToggleSave={(nextSelection) =>
+                    reviewLexicon.onDeleteManualSelection(nextSelection)
+                  }
+                  onUpdateNote={reviewLexicon.onUpdateManualSelectionNote}
+                />
+              ))}
+            </div>
+          )}
+        </section>
       </div>
     </DrawerShell>
   );
