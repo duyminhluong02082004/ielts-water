@@ -2907,6 +2907,7 @@ const layoutStyle = {
   "--reading-instruction-font-size": readingInstructionFontSize,
   "--reading-question-title-font-size": readingQuestionTitleFontSize,
   "--reading-option-font-size": readingOptionFontSize,
+  "--reading-font-scale": String(readingFontScale),
 } as CSSProperties;
 
   return (
