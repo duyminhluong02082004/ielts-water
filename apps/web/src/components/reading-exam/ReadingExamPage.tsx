@@ -106,7 +106,6 @@ import type {
 } from "../../types/learning.types";
 
 import { NoteDrawer } from "./NoteDrawer";
-import { StudyAssistDrawer } from "./StudyAssistDrawer";
 import { PracticeAssistRail } from "./PracticeAssistRail";
 import {
   getReadingStudyData,
@@ -622,7 +621,6 @@ useEffect(() => {
   setAnnotations([]);
   setSubmitted(false);
   submissionLockRef.current = false;
-  setIsStudyAssistVisible(false);
   setIsTimerChipCollapsed(false);
   // Cleared (not set true) here — the draft-discovery effect below
   // re-runs against the new scope/mode (its currentDraftKeyParams
@@ -746,7 +744,6 @@ useEffect(() => {
 // back for display now.
 const attemptsStorageKey = `ielts-water-reading-attempts-${lesson.testId}`;
 
-const [isStudyAssistVisible, setIsStudyAssistVisible] = useState(false);
 const [reviewTheme, setReviewTheme] = useState<"paper" | "midnight">("paper");
 const [readingFontScale, setReadingFontScale] = useState(1);
 
@@ -1023,16 +1020,12 @@ const resolvedStudyAssist = useMemo(
   [lesson, scopeConfig, studyAssistAttempt],
 );
 
-const isStudyAssistUnlocked =
-  submitted || attemptMode === "PRACTICE" || attemptMode === "STUDY";
-
 // Question-Type Guidance (Task 09, Layer 1) mode policy: hidden only in
 // pre-submit Strict Exam, for exam realism — free everywhere else
 // (Practice, Study, and any submitted state, including a submitted EXAM
-// attempt). Deliberately not folded into isStudyAssistUnlocked above —
-// that flag also governs the credit-adjacent Study Assist drawer surface,
-// while Question-Type Guidance is never charged and has its own, simpler
-// policy (see the Task 09 final report's mode-policy matrix).
+// attempt). A standalone policy — Question-Type Guidance is never charged
+// and has its own, simpler gate than the Practice Assist Credits hints
+// (see the Task 09 final report's mode-policy matrix).
 const showQuestionTypeGuidance = submitted || attemptMode !== "EXAM";
 
 // Question Language Help (V1): authored entries scoped to the active
@@ -1066,8 +1059,8 @@ const questionLanguageHelpPools = useMemo(
 // products that only happen to share a mode policy today). Paid mode
 // additionally requires an actual wallet to charge against — pre-submit
 // EXAM and STUDY never have one (assistUsage is only created for
-// PRACTICE), so both already fall back to the free StudyAssistDrawer path
-// for Gist/Sentence Help/Teacher Lexicon; Language Help follows the same
+// PRACTICE), so both are free by the same wallet-absence logic Practice
+// Assist Credits hints already use; Language Help follows the same
 // precedent rather than inventing a third policy.
 const isQuestionLanguageHelpVisible = submitted || attemptMode !== "EXAM";
 const isQuestionLanguageHelpPaid =
@@ -1304,19 +1297,6 @@ function handleConfirmParagraphGist(paragraphId: string) {
 
   setPendingHintId(null);
 }
-
-const activeStudyAssistLexiconEntries = useMemo(() => {
-  if (studyAssistActivePassageNumber === null) {
-    return resolvedStudyAssist.visibleLexiconEntries;
-  }
-
-  return resolvedStudyAssist.visibleLexiconEntries.filter((entry) =>
-    entry.occurrences.some(
-      (occurrence) =>
-        occurrence.passageNumber === studyAssistActivePassageNumber,
-    ),
-  );
-}, [resolvedStudyAssist.visibleLexiconEntries, studyAssistActivePassageNumber]);
 
 const activeStudyAssistSentenceBreakdowns = useMemo(() => {
   if (studyAssistActivePassageNumber === null) {
@@ -2140,44 +2120,6 @@ function handlePauseAndStudy() {
       ? `/reading/${lesson.testId}/study?${queryString}`
       : `/reading/${lesson.testId}/study`,
   );
-}
-
-function getStudyHref(paragraphId?: string) {
-  const scopeParam = getScopeParamFromScopeConfig(scopeConfig);
-  const params = new URLSearchParams();
-
-  if (scopeParam !== "full") {
-    params.set("scope", scopeParam);
-  }
-
-  if (paragraphId) {
-    params.set("paragraph", paragraphId);
-  }
-
-  const queryString = params.toString();
-
-  return queryString
-    ? `/reading/${lesson.testId}/study?${queryString}`
-    : `/reading/${lesson.testId}/study`;
-}
-
-// /exam now represents an active, in-progress attempt — submission hands
-// off to the canonical Review route (see handleSubmit's router.replace)
-// instead of toggling this component into a post-submit display mode, so
-// in practice this always takes the !submitted (save-then-push) branch.
-// The submitted branch below is kept as a defensive fallback only, for
-// the narrow in-flight window between setSubmitted(true) and the
-// redirect actually completing — Study from an already-submitted attempt
-// otherwise belongs to the canonical Review route's own
-// handleStudyThisLesson.
-function handleStudyParagraph(paragraphId: string) {
-  if (!submitted) {
-    saveCurrentDraftNow();
-    router.push(getStudyHref(paragraphId));
-    return;
-  }
-
-  router.replace(getStudyHref(paragraphId));
 }
 
   function handleAnswerChange(questionId: number, value: string) {
@@ -3168,17 +3110,6 @@ const layoutStyle = {
             onToggleAssistMode={handleToggleAssistMode}
             onPauseAndStudy={handlePauseAndStudy}
           />
-        ) : isStudyAssistUnlocked ? (
-          <button
-            type="button"
-            className={`${styles.reviewToolToggleButton} ${styles.iconToolButton}`}
-            onClick={() => setIsStudyAssistVisible(true)}
-            title="Open Study Assist"
-            aria-label="Open Study Assist"
-          >
-            🧠
-            <span>Assist</span>
-          </button>
         ) : null}
         </div>
       </div>
@@ -3252,26 +3183,6 @@ const layoutStyle = {
   />
 </div>
       </section>
-
-      <StudyAssistDrawer
-        lessonId={lesson.testId}
-        isOpen={isStudyAssistVisible}
-        onClose={() => setIsStudyAssistVisible(false)}
-        submitted={submitted}
-        attemptMode={attemptMode}
-        scopeLabel={scopeConfig.scopeLabel}
-        activePassageNumber={studyAssistActivePassageNumber}
-        passageMapItems={activeStudyAssistPassageMapItems}
-        lexiconEntries={activeStudyAssistLexiconEntries}
-        sentenceBreakdowns={activeStudyAssistSentenceBreakdowns}
-        mistakeLinkedLexiconEntries={
-          resolvedStudyAssist.mistakeLinkedLexiconEntries
-        }
-        answerCriticalLexiconEntries={
-          resolvedStudyAssist.answerCriticalLexiconEntries
-        }
-        onStudyParagraph={handleStudyParagraph}
-      />
 
 <SelectionToolbar
   lessonId={lesson.testId}
