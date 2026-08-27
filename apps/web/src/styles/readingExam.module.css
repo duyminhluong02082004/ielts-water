@@ -292,28 +292,38 @@
   font-style: italic;
 }
 
-.readingExamDark .paragraphGistTrigger {
+/* RD-15: Study Help's dark styling (Gist/Sentence Help/Teacher Lexicon,
+   through .hintSaveButton below) is shared between Practice's
+   .readingExamDark and Review's Midnight-mode .attemptReviewDark — same
+   PassagePanel markup, same convention, so every such rule below is scoped
+   to both parents rather than duplicated. */
+.readingExamDark .paragraphGistTrigger,
+.attemptReviewDark .paragraphGistTrigger {
   background: rgba(79, 70, 229, 0.24);
   border-color: rgba(129, 140, 248, 0.4);
   color: #e0e7ff;
 }
 
-.readingExamDark .paragraphGistToggle {
+.readingExamDark .paragraphGistToggle,
+.attemptReviewDark .paragraphGistToggle {
   background: rgba(5, 150, 105, 0.24);
   border-color: rgba(52, 211, 153, 0.4);
   color: #d1fae5;
 }
 
-.readingExamDark .paragraphGistStrip {
+.readingExamDark .paragraphGistStrip,
+.attemptReviewDark .paragraphGistStrip {
   background: rgba(5, 150, 105, 0.14);
   border-color: rgba(52, 211, 153, 0.3);
 }
 
-.readingExamDark .paragraphGistStrip p {
+.readingExamDark .paragraphGistStrip p,
+.attemptReviewDark .paragraphGistStrip p {
   color: #d1fae5;
 }
 
-.readingExamDark .paragraphGistStripEn {
+.readingExamDark .paragraphGistStripEn,
+.attemptReviewDark .paragraphGistStripEn {
   color: #a7f3d0 !important;
 }
 
@@ -531,70 +541,85 @@
   background: #4338ca;
 }
 
-.readingExamDark .hintSaveButton {
+.readingExamDark .hintSaveButton,
+.attemptReviewDark .hintSaveButton {
   border-color: rgba(129, 140, 248, 0.5);
   color: #c7d2fe;
   background: transparent;
 }
 
-.readingExamDark .hintSaveButton:hover {
+.readingExamDark .hintSaveButton:hover,
+.attemptReviewDark .hintSaveButton:hover {
   background: rgba(79, 70, 229, 0.18);
 }
 
-.readingExamDark .hintSaveButtonActive {
+.readingExamDark .hintSaveButtonActive,
+.attemptReviewDark .hintSaveButtonActive {
   border-color: rgba(129, 140, 248, 0.7);
   color: #ffffff;
   background: rgba(79, 70, 229, 0.75);
 }
 
-.readingExamDark .hintSaveButtonActive:hover {
+.readingExamDark .hintSaveButtonActive:hover,
+.attemptReviewDark .hintSaveButtonActive:hover {
   background: rgba(79, 70, 229, 0.9);
 }
 
-.readingExamDark .sentenceRowTrigger {
+.readingExamDark .sentenceRowTrigger,
+.attemptReviewDark .sentenceRowTrigger {
   background: rgba(217, 119, 6, 0.24);
   border-color: rgba(251, 191, 36, 0.4);
   color: #fde68a;
 }
 
-.readingExamDark .sentenceRowTriggerRevealed {
+.readingExamDark .sentenceRowTriggerRevealed,
+.attemptReviewDark .sentenceRowTriggerRevealed {
   background: rgba(217, 119, 6, 0.68);
   border-color: rgba(251, 191, 36, 0.9);
   color: #fffbeb;
 }
 
-.readingExamDark .sentenceRowTriggerRevealed:hover {
+.readingExamDark .sentenceRowTriggerRevealed:hover,
+.attemptReviewDark .sentenceRowTriggerRevealed:hover {
   background: rgba(217, 119, 6, 0.85);
 }
 
-.readingExamDark .sentenceHintStrip {
+.readingExamDark .sentenceHintStrip,
+.attemptReviewDark .sentenceHintStrip {
   background: rgba(217, 119, 6, 0.14);
   border-color: rgba(251, 191, 36, 0.3);
 }
 
 .readingExamDark .sentenceHintStrip p,
-.readingExamDark .sentenceHintStripLabel {
+.readingExamDark .sentenceHintStripLabel,
+.attemptReviewDark .sentenceHintStrip p,
+.attemptReviewDark .sentenceHintStripLabel {
   color: #fde68a;
 }
 
-.readingExamDark .sentenceHintStripEn {
+.readingExamDark .sentenceHintStripEn,
+.attemptReviewDark .sentenceHintStripEn {
   color: #fcd34d !important;
 }
 
-.readingExamDark .hintConfirmPromptText {
+.readingExamDark .hintConfirmPromptText,
+.attemptReviewDark .hintConfirmPromptText {
   color: #fde68a;
 }
 
-.readingExamDark .hintCancelButton {
+.readingExamDark .hintCancelButton,
+.attemptReviewDark .hintCancelButton {
   border-color: rgba(253, 230, 138, 0.35);
   color: #fde68a;
 }
 
-.readingExamDark .hintCancelButton:hover {
+.readingExamDark .hintCancelButton:hover,
+.attemptReviewDark .hintCancelButton:hover {
   background: rgba(253, 230, 138, 0.1);
 }
 
-.readingExamDark .hintConfirmInsufficient {
+.readingExamDark .hintConfirmInsufficient,
+.attemptReviewDark .hintConfirmInsufficient {
   color: #fbbf24 !important;
 }
 
@@ -716,46 +741,56 @@
   color: #6b21a8;
 }
 
-.readingExamDark .teacherLexiconTerm:focus-visible {
+.readingExamDark .teacherLexiconTerm:focus-visible,
+.attemptReviewDark .teacherLexiconTerm:focus-visible {
   outline-color: #d8b4fe;
 }
 
-.readingExamDark .teacherLexiconTermLocked {
+.readingExamDark .teacherLexiconTermLocked,
+.attemptReviewDark .teacherLexiconTermLocked {
   background: rgba(192, 132, 252, 0.18) !important;
   border-bottom-color: rgba(216, 180, 254, 0.55);
 }
 
-.readingExamDark .teacherLexiconTermUnlocked {
+.readingExamDark .teacherLexiconTermUnlocked,
+.attemptReviewDark .teacherLexiconTermUnlocked {
   background: rgba(192, 132, 252, 0.36) !important;
   border-bottom-color: rgba(233, 213, 255, 0.92);
   box-shadow: 0 0 0 1px rgba(192, 132, 252, 0.28);
 }
 
-.readingExamDark .teacherLexiconFallbackButton.teacherLexiconTermLocked {
+.readingExamDark .teacherLexiconFallbackButton.teacherLexiconTermLocked,
+.attemptReviewDark .teacherLexiconFallbackButton.teacherLexiconTermLocked {
   background: rgba(192, 132, 252, 0.22) !important;
   color: #f3e8ff !important;
 }
 
-.readingExamDark .teacherLexiconFallbackButton.teacherLexiconTermUnlocked {
+.readingExamDark .teacherLexiconFallbackButton.teacherLexiconTermUnlocked,
+.attemptReviewDark .teacherLexiconFallbackButton.teacherLexiconTermUnlocked {
   background: rgba(192, 132, 252, 0.38) !important;
   color: #faf5ff !important;
 }
 
-.readingExamDark .teacherLexiconStrip {
+.readingExamDark .teacherLexiconStrip,
+.attemptReviewDark .teacherLexiconStrip {
   background: rgba(168, 85, 247, 0.14);
   border-color: rgba(192, 132, 252, 0.3);
 }
 
-.readingExamDark .teacherLexiconStripTerm {
+.readingExamDark .teacherLexiconStripTerm,
+.attemptReviewDark .teacherLexiconStripTerm {
   color: #faf5ff;
 }
 
-.readingExamDark .teacherLexiconStripLabel {
+.readingExamDark .teacherLexiconStripLabel,
+.attemptReviewDark .teacherLexiconStripLabel {
   color: #d8b4fe;
 }
 
 .readingExamDark .teacherLexiconStripEn,
-.readingExamDark .teacherLexiconStripVi {
+.readingExamDark .teacherLexiconStripVi,
+.attemptReviewDark .teacherLexiconStripEn,
+.attemptReviewDark .teacherLexiconStripVi {
   color: #e9d5ff;
 }
 
