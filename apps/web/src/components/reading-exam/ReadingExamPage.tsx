@@ -37,6 +37,9 @@ import {
   getTeacherLexiconHintId,
   getTeacherLexiconStaticCandidates,
   hasRevealedHint,
+  isParagraphGistHintId,
+  isSentenceHelpHintId,
+  isTeacherLexiconHintId,
   PARAGRAPH_GIST_COST,
   SENTENCE_HELP_COST,
   spendPoints,
@@ -1717,8 +1720,33 @@ function handleConfirmQuestionLanguageHelpBundle(poolId: string) {
   setPendingHintId(null);
 }
 
+// RD-16: Hide -> Show no longer preserves exactly what was expanded before
+// Hide. OFF -> ON rebuilds all three expanded Sets from scratch out of the
+// currently persisted revealedHintIds, so every already-unlocked hint
+// (including one the learner manually collapsed before Hide, or one
+// unlocked in a resumed draft) comes back expanded. ON -> OFF is untouched
+// — it only flips the visibility gate; nothing needs clearing since Show
+// always rebuilds the Sets from entitlement rather than trusting whatever
+// they still contain. assistUsage itself (the entitlement/credits) is never
+// read here for anything but enumeration — this never charges or revokes.
 function handleToggleAssistMode() {
-  setIsAssistModeActive((previous) => !previous);
+  setIsAssistModeActive((previous) => {
+    const next = !previous;
+
+    if (next && assistUsage) {
+      const revealedIds = assistUsage.revealedHintIds;
+
+      setExpandedGistIds(new Set(revealedIds.filter(isParagraphGistHintId)));
+      setExpandedSentenceHelpIds(
+        new Set(revealedIds.filter(isSentenceHelpHintId)),
+      );
+      setExpandedTeacherLexiconIds(
+        new Set(revealedIds.filter(isTeacherLexiconHintId)),
+      );
+    }
+
+    return next;
+  });
 }
 
 // Practice Assist Credits: the "Show hint locations" toggle only renders
