@@ -847,6 +847,59 @@ const questionManualLexiconContext = useMemo(():
     });
   }
 
+  // RD-16: paragraph-scoped "Collapse help", Review's counterpart to
+  // Practice's handleCollapseParagraphHelp (ReadingExamPage.tsx) — same
+  // paragraphId-filtered removal from the three local expanded Sets, no
+  // entitlement to preserve since Review's isRevealed is unconditionally
+  // true already. Deliberately does NOT touch isStudyHelpActive — this is
+  // the quick-collapse action, not the separate (Practice-only) Show/Hide
+  // reset semantics, which intentionally do not apply to Review at all.
+  function handleCollapseReviewParagraphHelp(paragraphId: string) {
+    const gistHintId = getParagraphGistHintId(paragraphId);
+
+    setReviewExpandedGistIds((previous) => {
+      if (!previous.has(gistHintId)) return previous;
+
+      const next = new Set(previous);
+      next.delete(gistHintId);
+      return next;
+    });
+
+    const sentenceHintIdsInParagraph = new Set(
+      reviewSentenceHelpHints
+        .filter((hint) => hint.paragraphId === paragraphId)
+        .map((hint) => hint.id),
+    );
+
+    setReviewExpandedSentenceHelpIds((previous) => {
+      if (![...sentenceHintIdsInParagraph].some((id) => previous.has(id))) {
+        return previous;
+      }
+
+      const next = new Set(previous);
+      sentenceHintIdsInParagraph.forEach((id) => next.delete(id));
+      return next;
+    });
+
+    const teacherLexiconHintIdsInParagraph = new Set(
+      reviewTeacherLexiconHints
+        .filter((hint) => hint.paragraphId === paragraphId)
+        .map((hint) => hint.id),
+    );
+
+    setReviewExpandedTeacherLexiconIds((previous) => {
+      if (
+        ![...teacherLexiconHintIdsInParagraph].some((id) => previous.has(id))
+      ) {
+        return previous;
+      }
+
+      const next = new Set(previous);
+      teacherLexiconHintIdsInParagraph.forEach((id) => next.delete(id));
+      return next;
+    });
+  }
+
   // RD-09: reuses the exact same entryId-only reference SavedLexiconItem
   // already establishes for Teacher Lexicon (see handleToggleSaveLexiconEntry
   // above, the same function the reframed Lexicon workspace's LexiconEntry
@@ -1544,6 +1597,7 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
             teacherLexiconHints={reviewTeacherLexiconHints}
             onSelectTeacherLexiconHint={handleSelectReviewTeacherLexiconHint}
             onToggleSaveTeacherLexiconHint={handleToggleSaveTeacherLexiconHint}
+            onCollapseParagraphHelp={handleCollapseReviewParagraphHelp}
             // RD-06 UX polish: gated on the consolidated My Lexicon
             // toggle — this route is always post-submit already, but the
             // toggle now also governs whether previously saved marks

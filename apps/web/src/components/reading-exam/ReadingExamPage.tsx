@@ -1749,6 +1749,58 @@ function handleToggleAssistMode() {
   });
 }
 
+// RD-16: paragraph-scoped "Collapse help". Collapses every currently
+// expanded Gist/Sentence Help/Teacher Lexicon item belonging to ONE
+// paragraph, using each hint's own paragraphId — never touches
+// assistUsage/revealedHintIds (entitlement/credits), pendingHintId, or
+// isAssistModeActive, and never reaches into any other paragraph's ids.
+// Paragraph Gist has at most one entry per paragraph (getParagraphGistHintId
+// is keyed 1:1 on paragraphId), so it's removed directly rather than
+// filtered from a list.
+function handleCollapseParagraphHelp(paragraphId: string) {
+  const gistHintId = getParagraphGistHintId(paragraphId);
+
+  setExpandedGistIds((previous) => {
+    if (!previous.has(gistHintId)) return previous;
+
+    const next = new Set(previous);
+    next.delete(gistHintId);
+    return next;
+  });
+
+  const sentenceHintIdsInParagraph = new Set(
+    (activeSentenceHelpHints ?? [])
+      .filter((hint) => hint.paragraphId === paragraphId)
+      .map((hint) => hint.id),
+  );
+
+  setExpandedSentenceHelpIds((previous) => {
+    if (![...sentenceHintIdsInParagraph].some((id) => previous.has(id))) {
+      return previous;
+    }
+
+    const next = new Set(previous);
+    sentenceHintIdsInParagraph.forEach((id) => next.delete(id));
+    return next;
+  });
+
+  const teacherLexiconHintIdsInParagraph = new Set(
+    (activeTeacherLexiconHints ?? [])
+      .filter((hint) => hint.paragraphId === paragraphId)
+      .map((hint) => hint.id),
+  );
+
+  setExpandedTeacherLexiconIds((previous) => {
+    if (![...teacherLexiconHintIdsInParagraph].some((id) => previous.has(id))) {
+      return previous;
+    }
+
+    const next = new Set(previous);
+    teacherLexiconHintIdsInParagraph.forEach((id) => next.delete(id));
+    return next;
+  });
+}
+
 // Practice Assist Credits: the "Show hint locations" toggle only renders
 // when there's at least one hint to offer in the current scope — derived
 // from data already computed for other purposes, not a lesson-ID check.
@@ -3169,6 +3221,7 @@ const layoutStyle = {
   onSelectTeacherLexiconHint={handleSelectTeacherLexiconHint}
   onConfirmTeacherLexiconHint={handleConfirmTeacherLexiconHint}
   onCancelPendingHint={handleCancelPendingHint}
+  onCollapseParagraphHelp={handleCollapseParagraphHelp}
   // Manual Lexicon vocabulary capture/display now lives solely on the
   // canonical attempts/[attemptId] Review route — this route only ever
   // shows an active, in-progress attempt, and a Manual Lexicon note is a

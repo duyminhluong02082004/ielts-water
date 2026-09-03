@@ -133,6 +133,14 @@ type PassagePanelProps = {
   // onToggleSaveSentenceHelpHint above. Practice never passes this.
   onToggleSaveTeacherLexiconHint?: (hint: TeacherLexiconHint) => void;
   onCancelPendingHint?: () => void;
+  // RD-16: paragraph-scoped "Collapse help" — collapses every currently
+  // expanded Gist/Sentence Help/Teacher Lexicon item belonging to this one
+  // paragraph. Never charges/refunds and never revokes isRevealed
+  // entitlement; the caller owns that distinction (see ReadingExamPage's/
+  // the Review page's handleCollapseParagraphHelp). Shared by both Practice
+  // and Review — both already own the same three local expanded Sets this
+  // ultimately clears a paragraph-scoped subset of.
+  onCollapseParagraphHelp?: (paragraphId: string) => void;
   // RD-06: post-submit-only Manual Lexicon Selection annotations. Every
   // existing caller (active Practice/Exam attempts) simply never passes
   // these, so this whole path stays inert there — additive only, nothing
@@ -1278,6 +1286,7 @@ export function PassagePanel({
   onConfirmTeacherLexiconHint,
   onToggleSaveTeacherLexiconHint,
   onCancelPendingHint,
+  onCollapseParagraphHelp,
   manualLexiconSelections = [],
   onSelectManualLexiconSelection,
 }: PassagePanelProps) {
@@ -1521,6 +1530,20 @@ export function PassagePanel({
               : "Sentence";
           }
 
+          // RD-16: paragraph-scoped "Collapse help" only renders while this
+          // paragraph actually has something expanded to collapse — reread
+          // on every render (not stored state) so it disappears the instant
+          // the last item in the paragraph collapses, whether that happened
+          // via this control or an individual trigger.
+          const hasExpandedHelpInParagraph =
+            Boolean(gistHint?.isRevealed && gistHint?.isExpanded) ||
+            sentenceHintsForParagraph.some(
+              (hint) => hint.isRevealed && hint.isExpanded,
+            ) ||
+            teacherLexiconHintsForParagraph.some(
+              (hint) => hint.isRevealed && hint.isExpanded,
+            );
+
           return (
             <article
               key={paragraph.id}
@@ -1570,6 +1593,20 @@ export function PassagePanel({
                   </button>
                 ) : null}
               </p>
+
+              {isAssistModeActive && hasExpandedHelpInParagraph ? (
+                <div className={styles.paragraphCollapseHelpRow}>
+                  <button
+                    type="button"
+                    className={styles.paragraphCollapseHelpButton}
+                    onClick={() => onCollapseParagraphHelp?.(paragraph.id)}
+                    title="Collapse expanded Study Help in this paragraph"
+                    data-annotation-ui="true"
+                  >
+                    Collapse help
+                  </button>
+                </div>
+              ) : null}
 
               {gistHint ? (
                 <div
