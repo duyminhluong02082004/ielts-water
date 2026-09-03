@@ -37,6 +37,9 @@ import {
   getTeacherLexiconHintId,
   getTeacherLexiconStaticCandidates,
   hasRevealedHint,
+  isParagraphGistHintId,
+  isSentenceHelpHintId,
+  isTeacherLexiconHintId,
   PARAGRAPH_GIST_COST,
   SENTENCE_HELP_COST,
   spendPoints,
@@ -1717,8 +1720,85 @@ function handleConfirmQuestionLanguageHelpBundle(poolId: string) {
   setPendingHintId(null);
 }
 
+// RD-16: Hide -> Show no longer preserves exactly what was expanded before
+// Hide. OFF -> ON rebuilds all three expanded Sets from scratch out of the
+// currently persisted revealedHintIds, so every already-unlocked hint
+// (including one the learner manually collapsed before Hide, or one
+// unlocked in a resumed draft) comes back expanded. ON -> OFF is untouched
+// — it only flips the visibility gate; nothing needs clearing since Show
+// always rebuilds the Sets from entitlement rather than trusting whatever
+// they still contain. assistUsage itself (the entitlement/credits) is never
+// read here for anything but enumeration — this never charges or revokes.
 function handleToggleAssistMode() {
-  setIsAssistModeActive((previous) => !previous);
+  setIsAssistModeActive((previous) => {
+    const next = !previous;
+
+    if (next && assistUsage) {
+      const revealedIds = assistUsage.revealedHintIds;
+
+      setExpandedGistIds(new Set(revealedIds.filter(isParagraphGistHintId)));
+      setExpandedSentenceHelpIds(
+        new Set(revealedIds.filter(isSentenceHelpHintId)),
+      );
+      setExpandedTeacherLexiconIds(
+        new Set(revealedIds.filter(isTeacherLexiconHintId)),
+      );
+    }
+
+    return next;
+  });
+}
+
+// RD-16: paragraph-scoped "Collapse help". Collapses every currently
+// expanded Gist/Sentence Help/Teacher Lexicon item belonging to ONE
+// paragraph, using each hint's own paragraphId — never touches
+// assistUsage/revealedHintIds (entitlement/credits), pendingHintId, or
+// isAssistModeActive, and never reaches into any other paragraph's ids.
+// Paragraph Gist has at most one entry per paragraph (getParagraphGistHintId
+// is keyed 1:1 on paragraphId), so it's removed directly rather than
+// filtered from a list.
+function handleCollapseParagraphHelp(paragraphId: string) {
+  const gistHintId = getParagraphGistHintId(paragraphId);
+
+  setExpandedGistIds((previous) => {
+    if (!previous.has(gistHintId)) return previous;
+
+    const next = new Set(previous);
+    next.delete(gistHintId);
+    return next;
+  });
+
+  const sentenceHintIdsInParagraph = new Set(
+    (activeSentenceHelpHints ?? [])
+      .filter((hint) => hint.paragraphId === paragraphId)
+      .map((hint) => hint.id),
+  );
+
+  setExpandedSentenceHelpIds((previous) => {
+    if (![...sentenceHintIdsInParagraph].some((id) => previous.has(id))) {
+      return previous;
+    }
+
+    const next = new Set(previous);
+    sentenceHintIdsInParagraph.forEach((id) => next.delete(id));
+    return next;
+  });
+
+  const teacherLexiconHintIdsInParagraph = new Set(
+    (activeTeacherLexiconHints ?? [])
+      .filter((hint) => hint.paragraphId === paragraphId)
+      .map((hint) => hint.id),
+  );
+
+  setExpandedTeacherLexiconIds((previous) => {
+    if (![...teacherLexiconHintIdsInParagraph].some((id) => previous.has(id))) {
+      return previous;
+    }
+
+    const next = new Set(previous);
+    teacherLexiconHintIdsInParagraph.forEach((id) => next.delete(id));
+    return next;
+  });
 }
 
 // Practice Assist Credits: the "Show hint locations" toggle only renders
@@ -3141,6 +3221,7 @@ const layoutStyle = {
   onSelectTeacherLexiconHint={handleSelectTeacherLexiconHint}
   onConfirmTeacherLexiconHint={handleConfirmTeacherLexiconHint}
   onCancelPendingHint={handleCancelPendingHint}
+  onCollapseParagraphHelp={handleCollapseParagraphHelp}
   // Manual Lexicon vocabulary capture/display now lives solely on the
   // canonical attempts/[attemptId] Review route — this route only ever
   // shows an active, in-progress attempt, and a Manual Lexicon note is a

@@ -139,6 +139,26 @@ export function getTeacherLexiconHintId(entryId: string): string {
   return `teacher-lexicon:${entryId}`;
 }
 
+// RD-16 (Show Hint Locations reset): revealedHintIds is one flat array
+// shared across every Practice Assist hint family, including Question
+// Language Help's own `question-language:` namespace (see
+// lib/reading/questionLanguageHelp.ts) — so rebuilding the three paragraph-
+// level expanded Sets from revealedHintIds must filter by namespace rather
+// than assume every id belongs to Gist/Sentence Help/Teacher Lexicon. Each
+// checker mirrors its matching getXHintId builder above so the prefix can
+// never drift out of sync between the two.
+export function isParagraphGistHintId(hintId: string): boolean {
+  return hintId.startsWith("paragraph-gist:");
+}
+
+export function isSentenceHelpHintId(hintId: string): boolean {
+  return hintId.startsWith("sentence-help:");
+}
+
+export function isTeacherLexiconHintId(hintId: string): boolean {
+  return hintId.startsWith("teacher-lexicon:");
+}
+
 // Required Practice payload: text + simpleMeaningEn + meaningVi. All three
 // are already required, non-optional LexiconEntry fields — this only
 // guards the empty-string edge case, not a new authoring gate. Every

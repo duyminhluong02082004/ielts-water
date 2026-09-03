@@ -189,6 +189,7 @@
 }
 
 .paragraph {
+  position: relative;
   border: 1px solid #e2e8f0;
   background: #ffffff;
   border-radius: 18px;
@@ -209,6 +210,62 @@
   color: #64748b;
   letter-spacing: 0;
   text-transform: none;
+}
+
+/* RD-16: paragraph-scoped "Collapse help". Sticky within its own paragraph
+   card only — same pattern as the existing "sticky bubble bar"
+   (.questionReviewActions below), not position: fixed and not JS-tracked.
+   .paragraph above is the position: relative anchor that bounds how far
+   this can stick: it stays pinned near the top of the Reading passage
+   scroll area while any part of its own paragraph is still in view, then
+   scrolls away with it — never drifts into a neighboring paragraph. Only
+   rendered while this paragraph has something expanded (see
+   hasExpandedHelpInParagraph in PassagePanel), so the sticky row itself is
+   absent — not just invisible — the rest of the time. z-index kept low,
+   well under the selection/annotation overlay scale documented near
+   .page .questionNavigator below (annotationEditBubble 120, selectionToolbar
+   1000, noteDrawer 1100). */
+.paragraphCollapseHelpRow {
+  position: sticky;
+  top: 6px;
+  z-index: 5;
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 8px;
+}
+
+.paragraphCollapseHelpButton {
+  appearance: none;
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  background: rgba(248, 250, 252, 0.96);
+  color: #334155;
+  padding: 4px 12px;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.1);
+}
+
+.paragraphCollapseHelpButton:hover {
+  background: #ffffff;
+  border-color: #94a3b8;
+}
+
+.readingExamDark .paragraphCollapseHelpButton,
+.attemptReviewDark .paragraphCollapseHelpButton {
+  background: rgba(15, 23, 42, 0.85);
+  border-color: rgba(148, 163, 184, 0.4);
+  color: #e2e8f0;
+}
+
+.readingExamDark .paragraphCollapseHelpButton:hover,
+.attemptReviewDark .paragraphCollapseHelpButton:hover {
+  background: rgba(30, 41, 59, 0.95);
+  border-color: rgba(203, 213, 225, 0.6);
 }
 
 .paragraphText {
