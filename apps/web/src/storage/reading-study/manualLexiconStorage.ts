@@ -43,6 +43,14 @@ function createManualLexiconSelectionId() {
     .slice(2, 8)}`;
 }
 
+export function listAllManualLexiconSelections(): ManualLexiconSelection[] {
+  return readManualLexiconSelections().sort(
+    (first, second) =>
+      new Date(second.createdAt).getTime() -
+      new Date(first.createdAt).getTime(),
+  );
+}
+
 export function listManualLexiconSelectionsByLesson(lessonId: string) {
   return readManualLexiconSelections()
     .filter((selection) => selection.lessonId === lessonId)

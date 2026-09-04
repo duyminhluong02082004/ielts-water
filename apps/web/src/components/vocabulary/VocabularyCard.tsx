@@ -1,0 +1,291 @@
+"use client";
+
+import { useState } from "react";
+import type { UnifiedVocabularyItem } from "../../lib/vocabulary/vocabularyData";
+import { speakEntryText } from "../../lib/reading-study/speech";
+import {
+  removeSavedLexiconItem,
+  updateSavedLexiconItemFields,
+  upsertSavedLexiconItem,
+} from "../../storage/reading-study/vocabPackStorage";
+import { removeManualLexiconSelection, updateManualLexiconSelectionNote } from "../../storage/reading-study/manualLexiconStorage";
+import type { SavedLexiconStatus } from "../../types/readingStudy.types";
+import { formatDueLabel } from "../../lib/vocabulary/reviewScheduler";
+import { isVocabularyItemDue } from "../../lib/vocabulary/reviewQueue";
+
+type VocabularyCardProps = {
+  item: UnifiedVocabularyItem;
+  onItemUpdated: () => void;
+};
+
+export function VocabularyCard({ item, onItemUpdated }: VocabularyCardProps) {
+  const [isEditingNote, setIsEditingNote] = useState(false);
+  const [noteValue, setNoteValue] = useState(item.userNote || "");
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  function handlePlayAudio() {
+    speakEntryText(item.term);
+  }
+
+  function handleStatusChange(nextStatus: SavedLexiconStatus) {
+    // Teacher entries browsed here may not have a saved record yet, so ensure
+    // one exists before patching the status onto it.
+    upsertSavedLexiconItem({
+      entryId: item.id,
+      lessonId: item.lessonId,
+    });
+    updateSavedLexiconItemFields({
+      lessonId: item.lessonId,
+      entryId: item.id,
+      status: nextStatus,
+    });
+    onItemUpdated();
+  }
+
+  function handleSaveNote() {
+    if (item.sourceKind === "manual") {
+      updateManualLexiconSelectionNote(item.id, noteValue);
+    } else {
+      updateSavedLexiconItemFields({
+        lessonId: item.lessonId,
+        entryId: item.id,
+        userNote: noteValue,
+      });
+    }
+    setIsEditingNote(false);
+    onItemUpdated();
+  }
+
+  function handleDelete() {
+    if (item.sourceKind === "manual") {
+      removeManualLexiconSelection(item.id);
+      removeSavedLexiconItem(item.id);
+    } else {
+      removeSavedLexiconItem(item.id);
+    }
+    setIsDeleting(false);
+    onItemUpdated();
+  }
+
+  const now = new Date();
+  const isDue = isVocabularyItemDue(item, now);
+  const dueLabel = formatDueLabel(item.nextReviewAt, now);
+
+  const statusBadge = {
+    new: { label: "Mới lưu", bg: "bg-blue-50 text-blue-700 border-blue-200" },
+    learning: { label: "Đang học", bg: "bg-amber-50 text-amber-700 border-amber-200" },
+    known: { label: "Đã thuộc", bg: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+    hidden: { label: "Ẩn", bg: "bg-slate-50 text-slate-500 border-slate-200" },
+  }[item.status];
+
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm hover:shadow-md transition-all duration-200 flex flex-col justify-between">
+      <div>
+        {/* Header: Term, Type, Level, Audio, Status */}
+        <div className="flex items-start justify-between gap-2 mb-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-xl font-bold text-slate-900">{item.term}</h3>
+
+            {item.type && (
+              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                {item.type}
+              </span>
+            )}
+
+            {item.level && (
+              <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-cyan-50 text-cyan-700 border border-cyan-200">
+                {item.level}
+              </span>
+            )}
+
+            <button
+              type="button"
+              onClick={handlePlayAudio}
+              className="inline-flex items-center justify-center w-7 h-7 rounded-full text-slate-500 hover:text-cyan-700 hover:bg-cyan-50 transition-colors"
+              title="Nghe phát âm"
+              aria-label={`Nghe phát âm từ ${item.term}`}
+            >
+              🔊
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <span className={`text-xs font-medium px-2.5 py-1 rounded-full border ${statusBadge.bg}`}>
+              {statusBadge.label}
+            </span>
+          </div>
+        </div>
+
+        {/* Phonetics */}
+        {(item.ipaUK || item.ipaUS) && (
+          <div className="text-xs text-slate-500 font-mono mb-2 flex gap-3">
+            {item.ipaUK && <span>UK: /{item.ipaUK}/</span>}
+            {item.ipaUS && <span>US: /{item.ipaUS}/</span>}
+          </div>
+        )}
+
+        {/* Meaning in Vietnamese */}
+        <div className="text-base font-semibold text-cyan-950 mb-2">
+          {item.meaningVi}
+        </div>
+
+        {/* English simple meaning if available */}
+        {item.simpleMeaningEn && (
+          <div className="text-sm text-slate-600 mb-3 italic">
+            &quot;{item.simpleMeaningEn}&quot;
+          </div>
+        )}
+
+        {/* Context Sentence */}
+        {item.contextSentence && (
+          <div className="bg-slate-50 rounded-xl p-3 border border-slate-100 text-xs text-slate-700 mb-3">
+            <div className="font-medium text-slate-500 mb-1">Ngữ cảnh bài đọc:</div>
+            <p className="italic text-slate-800 leading-relaxed">
+              &quot;{item.contextSentence}&quot;
+            </p>
+            {item.contextMeaningVi && (
+              <p className="text-slate-500 mt-1 border-t border-slate-200/60 pt-1">
+                {item.contextMeaningVi}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Collocations & Synonyms */}
+        {(item.collocations.length > 0 || item.synonyms.length > 0) && (
+          <div className="flex flex-wrap gap-2 text-xs mb-3">
+            {item.collocations.slice(0, 3).map((col, idx) => (
+              <span key={idx} className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md">
+                + {col}
+              </span>
+            ))}
+            {item.synonyms.slice(0, 2).map((syn, idx) => (
+              <span key={idx} className="bg-emerald-50 text-emerald-800 border border-emerald-100 px-2 py-0.5 rounded-md">
+                ≈ {syn}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* User Note */}
+        {isEditingNote ? (
+          <div className="mt-2 mb-3 bg-amber-50/50 p-2 rounded-xl border border-amber-200">
+            <textarea
+              className="w-full text-xs p-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-cyan-600 text-slate-800"
+              rows={2}
+              placeholder="Ghi chú cá nhân (ngữ cảnh, cách dùng, lưu ý)..."
+              value={noteValue}
+              onChange={(e) => setNoteValue(e.target.value)}
+            />
+            <div className="flex justify-end gap-2 mt-1">
+              <button
+                type="button"
+                onClick={() => setIsEditingNote(false)}
+                className="text-xs px-2 py-1 text-slate-600 hover:bg-slate-200 rounded"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveNote}
+                className="text-xs px-3 py-1 bg-cyan-700 text-white rounded font-medium hover:bg-cyan-800"
+              >
+                Lưu ghi chú
+              </button>
+            </div>
+          </div>
+        ) : (
+          item.userNote && (
+            <div
+              onClick={() => setIsEditingNote(true)}
+              className="text-xs bg-amber-50 text-amber-900 p-2 rounded-xl border border-amber-200/70 mb-3 cursor-pointer hover:bg-amber-100/70 transition-colors"
+              title="Nhấn để sửa ghi chú"
+            >
+              <span className="font-semibold">📝 Ghi chú:</span> {item.userNote}
+            </div>
+          )
+        )}
+      </div>
+
+      {/* Footer: Origin Lesson & Actions */}
+      <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
+        <div className="flex flex-col gap-0.5 min-w-0">
+          <span className="text-slate-500 truncate max-w-[180px]" title={item.lessonTitle}>
+            📍 {item.lessonTitle}
+          </span>
+          <span
+            className={`text-[11px] font-medium ${
+              isDue ? "text-cyan-700" : "text-slate-400"
+            }`}
+            title={`Số lần đã ôn: ${item.reviewCount}`}
+          >
+            🗓️ {dueLabel}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {!isEditingNote && !item.userNote && (
+            <button
+              type="button"
+              onClick={() => setIsEditingNote(true)}
+              className="text-slate-400 hover:text-slate-600 px-1.5 py-0.5 rounded hover:bg-slate-100 transition-colors"
+              title="Thêm ghi chú cá nhân"
+            >
+              + Ghi chú
+            </button>
+          )}
+
+          {/* Quick status toggle */}
+          {item.status !== "known" ? (
+            <button
+              type="button"
+              onClick={() => handleStatusChange("known")}
+              className="text-emerald-700 hover:bg-emerald-50 px-2 py-1 rounded font-medium transition-colors"
+              title="Đánh dấu đã thuộc từ này"
+            >
+              ✓ Đã thuộc
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => handleStatusChange("learning")}
+              className="text-amber-700 hover:bg-amber-50 px-2 py-1 rounded font-medium transition-colors"
+              title="Đánh dấu đang học lại"
+            >
+              ⟳ Ôn lại
+            </button>
+          )}
+
+          {isDeleting ? (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={handleDelete}
+                className="text-red-700 font-bold px-1.5 py-0.5 bg-red-50 rounded hover:bg-red-100"
+              >
+                Xóa?
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsDeleting(false)}
+                className="text-slate-500 px-1 hover:text-slate-700"
+              >
+                ✕
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setIsDeleting(true)}
+              className="text-slate-400 hover:text-red-600 px-1.5 py-1 rounded transition-colors"
+              title="Xóa khỏi sổ từ"
+              aria-label="Xóa từ"
+            >
+              🗑️
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

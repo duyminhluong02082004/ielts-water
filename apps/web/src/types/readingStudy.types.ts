@@ -308,6 +308,12 @@ export type SavedLexiconItem = {
   lastReviewedAt?: string;
   nextReviewAt?: string;
 
+  /**
+   * Days between lastReviewedAt and nextReviewAt, kept by the review queue so
+   * the scheduler does not have to re-derive its own previous interval.
+   */
+  reviewIntervalDays?: number;
+
   userNote?: string;
 };
 

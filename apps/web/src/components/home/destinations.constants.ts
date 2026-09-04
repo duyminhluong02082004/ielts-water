@@ -77,7 +77,8 @@ export const learningToolDestinations: Destination[] = [
   {
     id: "vocabulary",
     label: "Từ vựng",
-    status: "comingSoon",
+    status: "available",
+    href: "/vocabulary",
     description: "Lưu và ôn lại từ vựng từ mọi bài học ở một nơi duy nhất.",
     icon: "🔤",
   },
