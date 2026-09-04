@@ -6,7 +6,10 @@ import type { AttemptAnnotation } from "../../types/learning.types";
 import type { ReadingHistoricalAnswerResult } from "../../lib/reading/answerHistoricalResolution";
 import styles from "../../styles/readingExam.module.css";
 import { QuestionGroupRenderer } from "./QuestionGroupRenderer";
-import type { QuestionLanguageHelpContext } from "./QuestionAnnotationText";
+import type {
+  QuestionLanguageHelpContext,
+  QuestionManualLexiconRenderContext,
+} from "./QuestionAnnotationText";
 
 type QuestionAnnotationSelectionPayload = {
   annotationId: string;
@@ -52,9 +55,28 @@ onToggleEvidence: (evidence: string, questionId?: number) => void;
   // all (pre-submit Strict Exam).
   languageHelp?: QuestionLanguageHelpContext;
 
+  // RD-08: passage-side "Show/Hide Hint Locations" (Practice only). See
+  // QuestionGroupRenderer's prop of the same name — omit entirely (as
+  // every non-Practice call site already does) to leave each group's own
+  // local hint-panel toggle fully independent, exactly as before this
+  // feature existed.
+  isPassageAssistModeActive?: boolean;
+
+  // Batch 4. See QuestionGroupRenderer's prop of the same name — omit
+  // entirely to render no Manual Lexicon marks (Practice, Exam, or Review
+  // with My Lexicon mode off).
+  manualLexicon?: QuestionManualLexiconRenderContext;
+
   // Historical Attempt Review only — see QuestionGroupRenderer's prop of
   // the same name. Undefined in every live context.
   historicalResults?: Record<number, ReadingHistoricalAnswerResult>;
+
+  // Original Task #2 (Review Learning Flow Cleanup). See
+  // QuestionGroupRenderer's props of the same names — both omitted (as
+  // every Practice/Exam call site already does by simply not passing them)
+  // renders no "Study this paragraph" link anywhere.
+  paragraphIds?: ReadonlySet<string>;
+  onStudyParagraph?: (paragraphId: string) => void;
 };
 
 export function QuestionPanel({
@@ -71,7 +93,11 @@ export function QuestionPanel({
   onSelectAnnotation,
   showQuestionTypeGuidance,
   languageHelp,
+  isPassageAssistModeActive,
+  manualLexicon,
   historicalResults,
+  paragraphIds,
+  onStudyParagraph,
 }: QuestionPanelProps) {
   return (
     <section className={styles.panel}>
@@ -101,7 +127,11 @@ export function QuestionPanel({
             onSelectAnnotation={onSelectAnnotation}
             showQuestionTypeGuidance={showQuestionTypeGuidance}
             languageHelp={languageHelp}
+            isPassageAssistModeActive={isPassageAssistModeActive}
+            manualLexicon={manualLexicon}
             historicalResults={historicalResults}
+            paragraphIds={paragraphIds}
+            onStudyParagraph={onStudyParagraph}
           />
         ))}
       </div>

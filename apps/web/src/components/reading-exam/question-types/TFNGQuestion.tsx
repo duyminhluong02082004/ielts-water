@@ -3,6 +3,7 @@ import type { AttemptAnnotation } from "../../../types/learning.types";
 import {
   QuestionAnnotationText,
   type QuestionLanguageHelpContext,
+  type QuestionManualLexiconRenderContext,
 } from "../QuestionAnnotationText";
 
 type QuestionAnnotationSelectionPayload = {
@@ -32,6 +33,7 @@ type TFNGQuestionProps = {
   selectedAnnotationId?: string | null;
   onSelectAnnotation?: (payload: QuestionAnnotationSelectionPayload) => void;
   languageHelp?: QuestionLanguageHelpContext;
+  manualLexicon?: QuestionManualLexiconRenderContext;
 };
 
 export function TFNGQuestion({
@@ -46,6 +48,7 @@ export function TFNGQuestion({
   selectedAnnotationId,
   onSelectAnnotation,
   languageHelp,
+  manualLexicon,
 }: TFNGQuestionProps) {
   return (
     <div className={styles.examLineQuestion}>
@@ -73,6 +76,7 @@ export function TFNGQuestion({
         selectedAnnotationId={selectedAnnotationId}
         onSelectAnnotation={onSelectAnnotation}
         languageHelp={languageHelp}
+        manualLexicon={manualLexicon}
       />
     </div>
   );

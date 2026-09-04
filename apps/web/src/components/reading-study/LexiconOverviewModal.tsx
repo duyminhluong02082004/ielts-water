@@ -1,25 +1,18 @@
-"use client";
+﻿"use client";
 
-import type {
-  KeyboardEvent as ReactKeyboardEvent,
-  MouseEvent as ReactMouseEvent,
-  ReactNode,
-} from "react";
+import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import type {
-  LexiconEntry,
-  ManualLexiconSelection,
+import {
+  isPassageManualLexiconSelection,
+  type LexiconEntry,
+  type ManualLexiconSelection,
 } from "../../types/readingStudy.types";
 
 import {
   buildVocabPackPreview,
   createUserVocabPackFromPreview,
 } from "../../lib/reading-study/vocabPackBuilder";
-import {
-  isSpeechSynthesisSupported,
-  speakEntryText,
-} from "../../lib/reading-study/speech";
 import { listSessionLexiconEntriesByLesson } from "../../storage/reading-study/sessionLexiconStorage";
 import {
   listSavedLexiconItemsByLesson,
@@ -39,6 +32,13 @@ import {
   type VocabQuizGateReasonCode,
 } from "../../lib/reading-study/vocabQuizBuilder";
 import { VocabQuizModal } from "./VocabQuizModal";
+import {
+  getManualSelectionLocationLabel,
+  getManualSelectionParagraphId,
+  isEntryHighlighted,
+  LexiconEntryCard,
+  ManualSelectionCard,
+} from "./LexiconCards";
 
 import styles from "../../styles/readingStudy.module.css";
 
@@ -135,10 +135,6 @@ function matchesType(entry: LexiconEntry, type: string) {
   return entry.type === type;
 }
 
-function isEntryHighlighted(entry: LexiconEntry) {
-  return entry.isHighlighted !== false;
-}
-
 function matchesParagraph(paragraphId: string | undefined, filter: string) {
   if (filter === "all") return true;
 
@@ -175,31 +171,6 @@ function matchesSavedStatus(
   return filter === "saved" ? isSaved : !isSaved;
 }
 
-function Field({ label, children }: { label: string; children?: ReactNode }) {
-  if (!children) return null;
-
-  return (
-    <div className={styles.detailRow}>
-      <strong>{label}</strong>
-      <div>{children}</div>
-    </div>
-  );
-}
-
-function ChipList({ items }: { items: string[] }) {
-  if (items.length === 0) return null;
-
-  return (
-    <div className={styles.detailTagList}>
-      {items.map((item) => (
-        <span key={item} className={styles.detailTag}>
-          {item}
-        </span>
-      ))}
-    </div>
-  );
-}
-
 // Each source tab (Teacher Lexicon / Looked-up Words / Manual Selections)
 // gets one of these: a single compact context line on the left, an
 // optional small CTA pill on the right — kept above the filters so it's
@@ -221,382 +192,6 @@ function LexiconSourceBar({
         <div className={styles.lexiconSourceBarAction}>{action}</div>
       ) : null}
     </div>
-  );
-}
-
-// Small icon-only "listen" button reused across every LexiconEntryCard
-// (Teacher Lexicon, Looked-up Words, and My Lexicon's authored portion all
-// render entries through this same card). Speaks the entry's own text via
-// the Web Speech API — never derived from or implying IPA generates
-// audio. Renders nothing when speech synthesis isn't available, rather
-// than showing a dead button.
-function LexiconVoiceButton({ text }: { text: string }) {
-  if (!isSpeechSynthesisSupported()) return null;
-
-  function handleClick(event: ReactMouseEvent<HTMLButtonElement>) {
-    event.stopPropagation();
-    speakEntryText(text);
-  }
-
-  return (
-    <button
-      type="button"
-      className={styles.lexiconVoiceButton}
-      onClick={handleClick}
-      aria-label={`Listen to "${text}"`}
-      title="Listen"
-    >
-      🔊
-    </button>
-  );
-}
-
-const COPY_CONFIRMATION_DURATION_MS = 1500;
-
-// Small icon-only "copy" button reused across every vocabulary card in
-// this modal (LexiconEntryCard and ManualSelectionCard alike, covering
-// all 4 tabs). Copies only the main word/phrase/selected text — never the
-// whole card — and shows a brief inline "Copied" state rather than a
-// separate toast. Renders nothing when the Clipboard API isn't available,
-// same "hide, don't show a dead button" rule as the voice button above.
-function CopyTextButton({ text }: { text: string }) {
-  const [isCopied, setIsCopied] = useState(false);
-
-  const isClipboardSupported =
-    typeof navigator !== "undefined" && Boolean(navigator.clipboard?.writeText);
-
-  if (!isClipboardSupported) return null;
-
-  async function handleClick(event: ReactMouseEvent<HTMLButtonElement>) {
-    event.stopPropagation();
-
-    try {
-      await navigator.clipboard.writeText(text);
-      setIsCopied(true);
-      window.setTimeout(() => setIsCopied(false), COPY_CONFIRMATION_DURATION_MS);
-    } catch {
-      // Clipboard writes can fail (permissions, insecure context) — fail
-      // quietly rather than surfacing a scary error for a minor action.
-    }
-  }
-
-  return (
-    <button
-      type="button"
-      className={`${styles.lexiconCopyButton} ${
-        isCopied ? styles.lexiconCopyButtonCopied : ""
-      }`}
-      onClick={handleClick}
-      aria-label={isCopied ? "Copied" : `Copy "${text}"`}
-      title={isCopied ? "Copied" : "Copy"}
-    >
-      {isCopied ? "✓" : "📋"}
-    </button>
-  );
-}
-
-function LexiconEntryCard({
-  entry,
-  isSaved,
-  paragraphLabel,
-  passageNumber,
-  showRemoveAction,
-  showSavedStatusBadge,
-  onToggleSave,
-}: {
-  entry: LexiconEntry;
-  isSaved: boolean;
-  paragraphLabel: string | null;
-  /** Only passed in the My Lexicon tab, which (unlike Teacher Lexicon /
-   * Looked-up Words) now spans every passage in the lesson — a plain
-   * paragraph label alone can't tell the learner which passage a saved
-   * word came from, since getParagraphLabel only resolves paragraphs in
-   * the passage currently on screen. */
-  passageNumber?: number;
-  /** True in the My Lexicon tab: the main action becomes Remove, not Save. */
-  showRemoveAction: boolean;
-  /** True only in the Looked-up Words tab — a quick "Not saved" signal so
-   * the learner can scan for what's still missing from My Lexicon. Not
-   * shown in Teacher Lexicon (bulk Add Teacher Pack is the primary save
-   * action there) or My Lexicon (everything there is saved by definition). */
-  showSavedStatusBadge: boolean;
-  onToggleSave: (entry: LexiconEntry) => void;
-}) {
-  const highlighted = isEntryHighlighted(entry);
-
-  return (
-    <article className={styles.lexiconCard}>
-      <div className={styles.lexiconCardHeadRow}>
-        <div className={styles.lexiconCardTitleBlock}>
-          <h3 className={styles.detailTitle}>{entry.text}</h3>
-          <p className={styles.detailMeta}>
-            {entry.type} · {entry.level ?? "Level pending"}
-            {paragraphLabel ? ` · ${paragraphLabel}` : ""}
-            {passageNumber ? ` · Passage ${passageNumber}` : ""}
-          </p>
-        </div>
-
-        <div className={styles.lexiconCardActionCluster}>
-          <LexiconVoiceButton text={entry.text} />
-          <CopyTextButton text={entry.text} />
-
-          {showRemoveAction ? (
-            <button
-              type="button"
-              className={styles.lexiconRemoveButton}
-              onClick={() => onToggleSave(entry)}
-            >
-              Remove
-            </button>
-          ) : (
-            <button
-              type="button"
-              className={`${styles.lexiconSaveButton} ${
-                isSaved ? styles.lexiconSaveButtonActive : ""
-              }`}
-              onClick={() => onToggleSave(entry)}
-            >
-              {isSaved ? "Saved ✓" : "Save"}
-            </button>
-          )}
-        </div>
-      </div>
-
-      <div className={styles.lexiconCardHeadRow}>
-        <span
-          className={`${styles.lexiconHighlightBadge} ${
-            highlighted
-              ? styles.lexiconHighlightBadgeOn
-              : styles.lexiconHighlightBadgeOff
-          }`}
-        >
-          {highlighted ? "Highlighted in passage" : "Lexicon-only"}
-        </span>
-
-        {showSavedStatusBadge && !isSaved ? (
-          <span className={styles.notSavedBadge}>Not saved</span>
-        ) : null}
-
-        {entry.isAnswerCritical ? (
-          <span className={styles.answerCriticalBadge}>answer-critical</span>
-        ) : null}
-      </div>
-
-      {entry.ipaUK || entry.ipaUS ? (
-        <div className={styles.ipaRow}>
-          {entry.ipaUK ? (
-            <span className={styles.ipaBadge}>UK {entry.ipaUK}</span>
-          ) : null}
-          {entry.ipaUS ? (
-            <span className={styles.ipaBadge}>US {entry.ipaUS}</span>
-          ) : null}
-        </div>
-      ) : null}
-
-      <div className={styles.detailGrid}>
-        <Field label="Vietnamese">{entry.meaningVi}</Field>
-        <Field label="Simple English">{entry.simpleMeaningEn}</Field>
-        <Field label="Collocations">
-          <ChipList items={entry.collocations.slice(0, 4)} />
-        </Field>
-        <Field label="Synonyms">
-          <ChipList items={entry.synonyms.slice(0, 4)} />
-        </Field>
-      </div>
-
-      {entry.exampleBank.length > 0 ? (
-        <div className={styles.exampleBank}>
-          <strong>Example</strong>
-          <div className={styles.exampleItem}>
-            <p>{entry.exampleBank[0].en}</p>
-            <p>{entry.exampleBank[0].vi}</p>
-          </div>
-        </div>
-      ) : null}
-    </article>
-  );
-}
-
-// Manual selections are not LexiconEntry objects (no IPA/collocations/
-// synonyms/example bank — only what the learner captured), so they get
-// their own card rather than being forced through LexiconEntryCard.
-function ManualSelectionCard({
-  selection,
-  isSaved,
-  paragraphLabel,
-  passageNumber,
-  showDeleteAction,
-  showEditNoteAction,
-  onToggleSave,
-  onDelete,
-  onUpdateNote,
-}: {
-  selection: ManualLexiconSelection;
-  isSaved: boolean;
-  paragraphLabel: string | null;
-  /** Only passed in the My Lexicon tab — see the same prop on
-   * LexiconEntryCard for why. */
-  passageNumber?: number;
-  /** Delete is only ever offered from the Manual Selections source tab —
-   * never from My Lexicon, where the only action is Remove. */
-  showDeleteAction: boolean;
-  /** Same gating as showDeleteAction — editing a note is source-tab
-   * management, not something My Lexicon (a read-only view of the saved
-   * state) offers for MVP. */
-  showEditNoteAction: boolean;
-  onToggleSave: (selection: ManualLexiconSelection) => void;
-  onDelete?: (selection: ManualLexiconSelection) => void;
-  onUpdateNote?: (selection: ManualLexiconSelection, note: string) => void;
-}) {
-  const [isEditingNote, setIsEditingNote] = useState(false);
-  const [draftNote, setDraftNote] = useState(selection.note ?? "");
-
-  function handleDeleteClick() {
-    if (!onDelete) return;
-
-    const confirmed = window.confirm(
-      `Delete "${selection.selectedText}" from Manual Selections? This cannot be undone.`,
-    );
-
-    if (confirmed) onDelete(selection);
-  }
-
-  function handleStartEditingNote() {
-    setDraftNote(selection.note ?? "");
-    setIsEditingNote(true);
-  }
-
-  function handleSaveNoteClick() {
-    const trimmedNote = draftNote.trim();
-
-    if (!trimmedNote || !onUpdateNote) return;
-
-    onUpdateNote(selection, trimmedNote);
-    setIsEditingNote(false);
-  }
-
-  function handleNoteEditKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      handleSaveNoteClick();
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      // Stops the native event from reaching the modal's own window-level
-      // Escape handler — otherwise canceling a note edit would also close
-      // the whole Lexicon modal.
-      event.stopPropagation();
-      setIsEditingNote(false);
-    }
-  }
-
-  return (
-    <article className={styles.lexiconCard}>
-      <div className={styles.lexiconCardHeadRow}>
-        <div className={styles.lexiconCardTitleBlock}>
-          <h3 className={styles.detailTitle}>{selection.selectedText}</h3>
-          <p className={styles.detailMeta}>
-            Manual selection{paragraphLabel ? ` · ${paragraphLabel}` : ""}
-            {passageNumber ? ` · Passage ${passageNumber}` : ""}
-          </p>
-        </div>
-
-        <div className={styles.lexiconCardActionCluster}>
-          <CopyTextButton text={selection.selectedText} />
-
-          {isSaved ? (
-            <button
-              type="button"
-              className={styles.lexiconRemoveButton}
-              onClick={() => onToggleSave(selection)}
-            >
-              Remove
-            </button>
-          ) : (
-            <button
-              type="button"
-              className={styles.lexiconSaveButton}
-              onClick={() => onToggleSave(selection)}
-            >
-              Save
-            </button>
-          )}
-        </div>
-      </div>
-
-      <div className={styles.lexiconCardHeadRow}>
-        <span
-          className={`${styles.lexiconHighlightBadge} ${styles.manualSelectionBadge}`}
-        >
-          Manual Selection
-        </span>
-
-        {!isSaved ? (
-          <span className={styles.notSavedBadge}>Not saved</span>
-        ) : null}
-      </div>
-
-      <div className={styles.detailGrid}>
-        <Field label="Context sentence">{selection.contextSentence}</Field>
-        {!isEditingNote ? (
-          <Field label="Note">{selection.note || "No note yet"}</Field>
-        ) : null}
-      </div>
-
-      {isEditingNote ? (
-        <div className={styles.manualSelectionNoteEditRow}>
-          <input
-            type="text"
-            className={styles.manualSelectionNoteEditInput}
-            value={draftNote}
-            onChange={(event) => setDraftNote(event.target.value)}
-            onKeyDown={handleNoteEditKeyDown}
-            aria-label="Edit note or meaning"
-            autoFocus
-          />
-
-          <button
-            type="button"
-            className={styles.manualSelectionSaveNoteButton}
-            onClick={handleSaveNoteClick}
-            disabled={!draftNote.trim()}
-          >
-            Save note
-          </button>
-
-          <button
-            type="button"
-            className={styles.manualSelectionCancelNoteButton}
-            onClick={() => setIsEditingNote(false)}
-          >
-            Cancel
-          </button>
-        </div>
-      ) : null}
-
-      {showEditNoteAction || showDeleteAction ? (
-        <div className={styles.manualSelectionActionRow}>
-          {showEditNoteAction && !isEditingNote ? (
-            <button
-              type="button"
-              className={styles.manualSelectionEditNoteButton}
-              onClick={handleStartEditingNote}
-            >
-              Edit note
-            </button>
-          ) : null}
-
-          {showDeleteAction ? (
-            <button
-              type="button"
-              className={styles.manualSelectionDeleteButton}
-              onClick={handleDeleteClick}
-            >
-              Delete
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-    </article>
   );
 }
 
@@ -953,7 +548,10 @@ export function LexiconOverviewModal({
       manualSelections.filter(
         (selection) =>
           matchesManualSearch(selection, query) &&
-          matchesParagraph(selection.paragraphId, paragraphFilter) &&
+          matchesParagraph(
+            getManualSelectionParagraphId(selection),
+            paragraphFilter,
+          ) &&
           matchesSavedStatus(selection.id, savedStatusFilter, savedEntryIds),
       ),
     [manualSelections, query, paragraphFilter, savedStatusFilter, savedEntryIds],
@@ -997,7 +595,10 @@ export function LexiconOverviewModal({
     return savedManualSelections.filter(
       (selection) =>
         matchesManualSearch(selection, query) &&
-        matchesParagraph(selection.paragraphId, paragraphFilter),
+        matchesParagraph(
+          getManualSelectionParagraphId(selection),
+          paragraphFilter,
+        ),
     );
   }, [savedManualSelections, query, paragraphFilter, myLexiconSourceFilter]);
 
@@ -1400,7 +1001,10 @@ export function LexiconOverviewModal({
                     key={selection.id}
                     selection={selection}
                     isSaved={savedEntryIds.has(selection.id)}
-                    paragraphLabel={getParagraphLabel(selection.paragraphId)}
+                    paragraphLabel={getManualSelectionLocationLabel(
+                      selection,
+                      getParagraphLabel,
+                    )}
                     showDeleteAction
                     showEditNoteAction
                     onToggleSave={handleToggleSaveManualSelection}
@@ -1477,8 +1081,15 @@ export function LexiconOverviewModal({
                     key={selection.id}
                     selection={selection}
                     isSaved
-                    paragraphLabel={getParagraphLabel(selection.paragraphId)}
-                    passageNumber={selection.passageNumber}
+                    paragraphLabel={getManualSelectionLocationLabel(
+                      selection,
+                      getParagraphLabel,
+                    )}
+                    passageNumber={
+                      isPassageManualLexiconSelection(selection)
+                        ? selection.passageNumber
+                        : undefined
+                    }
                     showDeleteAction={false}
                     showEditNoteAction={false}
                     onToggleSave={handleToggleSaveManualSelection}

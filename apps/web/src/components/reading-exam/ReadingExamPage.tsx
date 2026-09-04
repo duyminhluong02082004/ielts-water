@@ -51,6 +51,7 @@ import {
   getQuestionLanguageHelpPoolId,
 } from "../../lib/reading/questionLanguageHelp";
 import { getScopeParamFromScopeConfig } from "../../lib/reading-exam/readingExamUrl";
+import { getAttemptReviewPath } from "../../lib/reading-exam/attemptReviewReturnTarget";
 import {
   addAnnotationWithOverlapResolution,
   convertAnnotationToNote,
@@ -76,7 +77,7 @@ import {
 } from "./QuestionNavigator";
 import { QuestionPanel } from "./QuestionPanel";
 import { SelectionToolbar } from "./SelectionToolbar";
-import { ReviewVocabularySelection } from "./ReviewVocabularySelection";
+import { PassageLayerControl } from "./PassageLayerControl";
 import type {
   QuestionLanguageHelpBundleRenderState,
   QuestionLanguageHelpContext,
@@ -87,7 +88,6 @@ import type {
   ReadingQuestionType,
   ReadingScopeConfig,
 } from "../../types/reading.types";
-import { ScoreRevealOverlay } from "./ScoreRevealOverlay";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getReadingRouteConfig } from "../../lib/reading-exam/readingRouteConfig";
 import {
@@ -105,10 +105,7 @@ import type {
   LearningAttempt,
 } from "../../types/learning.types";
 
-import { AttemptHistoryPanel } from "./AttemptHistoryPanel";
-import { ReviewSummaryBar } from "./ReviewSummaryBar";
 import { NoteDrawer } from "./NoteDrawer";
-import { StudyAssistDrawer } from "./StudyAssistDrawer";
 import { PracticeAssistRail } from "./PracticeAssistRail";
 import {
   getReadingStudyData,
@@ -119,7 +116,6 @@ import {
   buildReadingAttemptResponses,
   calculateReadingScore,
   getReadingBandEstimate,
-  getReadingReviewSummary,
 } from "../../lib/reading-exam/scoring";
 import { resolveSentenceBreakdownTarget } from "../../lib/reading/sentenceBreakdownIntegrity";
 import { areReadingAnswersEquivalent } from "../../lib/reading/answerScoring";
@@ -519,7 +515,6 @@ const getCurrentRemainingSeconds = useCallback(() => {
 } | null>(null);
 
   const layoutRef = useRef<HTMLElement | null>(null);
-  const [isScoreRevealOpen, setIsScoreRevealOpen] = useState(false);
   const draftLessonId = lesson.testId;
 
 
@@ -626,10 +621,11 @@ useEffect(() => {
   setAnnotations([]);
   setSubmitted(false);
   submissionLockRef.current = false;
-  setIsScoreRevealOpen(false);
-  setIsAttemptHistoryVisible(false);
-  setIsReviewSummaryVisible(false);
-  setIsStudyAssistVisible(false);
+  setIsTimerChipCollapsed(false);
+  // Cleared (not set true) here — the draft-discovery effect below
+  // re-runs against the new scope/mode (its currentDraftKeyParams
+  // dependency changes) and decides for itself whether this is fresh.
+  setIsFreshAttemptEntry(false);
 
   setAssistUsage(
     routeConfig.attemptMode === "PRACTICE"
@@ -654,7 +650,6 @@ useEffect(() => {
   setAnnotationToolbarPosition(null);
   setEditingAnnotationId(null);
   setEditingNoteValue("");
-  setShowSavedAnnotations(true);
 
   attemptStartedAtRef.current = new Date().toISOString();
   setTimerTick(Date.now());
@@ -742,18 +737,38 @@ useEffect(() => {
     window.clearInterval(intervalId);
   };
 }, [submitted]);
+// Still needed by saveSubmittedAttempt below — this route's own inline
+// Review UI (which used to also read the array back via
+// loadSubmittedAttempts/submittedAttempts) is gone; the canonical Review
+// route (attempts/[attemptId]) is the only place that reads this array
+// back for display now.
 const attemptsStorageKey = `ielts-water-reading-attempts-${lesson.testId}`;
-const [submittedAttempts, setSubmittedAttempts] = useState<LearningAttempt[]>([]);
 
-const [isAttemptHistoryVisible, setIsAttemptHistoryVisible] = useState(true);
-const [isReviewSummaryVisible, setIsReviewSummaryVisible] = useState(true);
-const [isStudyAssistVisible, setIsStudyAssistVisible] = useState(false);
 const [reviewTheme, setReviewTheme] = useState<"paper" | "midnight">("paper");
 const [readingFontScale, setReadingFontScale] = useState(1);
-const [showSavedAnnotations, setShowSavedAnnotations] = useState(true);
 
-const hasSavedAnnotations = annotations.length > 0;
+// Contextual timer rail chip (Batch 2 toolbar-integration correction):
+// purely a display preference for THIS attempt — never persisted (a new
+// attempt always starts expanded) and never a second source of timer
+// truth. The chip itself reads the same `timerText`/`shouldUseTimer`
+// already computed below and passed to ExamTopBar; this only toggles how
+// much of that same text is shown.
+const [isTimerChipCollapsed, setIsTimerChipCollapsed] = useState(false);
 
+// Whether ExamTopBar's own #exam-original-timer is currently intersecting
+// the viewport — the rail chip exists only while this is false. Starts
+// true (matches real initial layout: the header is on-screen at mount)
+// so the chip never flashes in before the observer's first callback
+// confirms otherwise.
+const [isOriginalTimerVisible, setIsOriginalTimerVisible] = useState(true);
+
+// Fresh-attempt entry transition (Batch 2 correction): sets to true only
+// from the specific lifecycle branches that mean "genuinely fresh, no
+// resume prompt involved" — see the draft-discovery effect and
+// handleStartFreshFromDraft below. Never set from handleContinueDraft or
+// handleFinalizeExpiredDraft. Purely in-memory, reset per mount/route
+// change — no localStorage/sessionStorage "have I shown this" flag.
+const [isFreshAttemptEntry, setIsFreshAttemptEntry] = useState(false);
 
 const selectedAnnotation =
   annotations.find((annotation) => annotation.id === selectedAnnotationId) ??
@@ -774,50 +789,23 @@ const pageClassName = `${styles.page} ${
   reviewTheme === "midnight" ? styles.readingExamDark : ""
 } ${styles.readingExamFontScaled}`;
 
-const loadSubmittedAttempts = useCallback(() => {
-    const existingAttemptsRaw = window.localStorage.getItem(attemptsStorageKey);
-
-    if (!existingAttemptsRaw) {
-      setSubmittedAttempts([]);
-      return;
-    }
-
-    try {
-      const existingAttempts = JSON.parse(
-        existingAttemptsRaw,
-      ) as LearningAttempt[];
-
-      setSubmittedAttempts(existingAttempts);
-    } catch {
-      setSubmittedAttempts([]);
-    }
-  }, [attemptsStorageKey]);
-
-  
-
-  
-useEffect(() => {
-  const timeoutId = window.setTimeout(() => {
-    loadSubmittedAttempts();
-  }, 0);
-
-  return () => {
-    window.clearTimeout(timeoutId);
-  };
-}, [loadSubmittedAttempts]);
-
-
 useEffect(() => {
   const parsedDraft = loadReadingAttemptDraft(currentDraftKeyParams);
 
   if (!parsedDraft) {
+    // Genuinely fresh: no draft ever existed for this lesson/mode/scope.
     hasLoadedDraftRef.current = true;
+    setIsFreshAttemptEntry(true);
     return;
   }
 
   if (!hasDraftProgressFromDraft(parsedDraft)) {
+    // A draft file exists but carries no real progress (e.g. only a
+    // timer ever started) — equally fresh from the learner's
+    // perspective; nothing to resume, no prompt will ever show.
     clearReadingAttemptDraft(currentDraftKeyParams);
     hasLoadedDraftRef.current = true;
+    setIsFreshAttemptEntry(true);
     return;
   }
 
@@ -895,16 +883,115 @@ const timerText = useMemo(() => {
 
 const hasTimerExpired = shouldUseTimer && isTimerExpired(remainingSeconds);
 
+// Tracks whether ExamTopBar's #exam-original-timer is on-screen — the
+// floating timer bubble's only visibility signal (see its render
+// condition above). No second timing source: this observer never reads
+// or computes a countdown, only whether the existing element with the
+// existing timerText is currently in view. Re-observes whenever the
+// timer stops being relevant (submitted, or an untimed attempt) so the
+// bubble correctly disappears rather than being left stuck.
+useEffect(() => {
+  if (!shouldUseTimer || submitted) {
+    // Deferred, same pattern used elsewhere in this file, to avoid
+    // calling setState synchronously within the effect body.
+    const timeoutId = window.setTimeout(() => {
+      setIsOriginalTimerVisible(true);
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }
+
+  const target = document.getElementById("exam-original-timer");
+
+  if (!target || typeof IntersectionObserver === "undefined") return;
+
+  const observer = new IntersectionObserver(
+    ([entry]) => setIsOriginalTimerVisible(entry.isIntersecting),
+    { threshold: 0 },
+  );
+
+  observer.observe(target);
+
+  return () => {
+    observer.disconnect();
+  };
+}, [shouldUseTimer, submitted]);
+
+// Fresh-attempt entry transition (Batch 2 correction): render at the
+// natural top of the page, give the learner a brief orientation window,
+// then smoothly bring the working area (passage + questions) into view.
+// Only ever runs when isFreshAttemptEntry was set true by a genuinely
+// fresh-start code path (see its declaration above) — never on resume.
+// Desktop/laptop only: a corresponding mobile scroll cue was explicitly
+// deferred (owner wants to see the corrected navigator layout on mobile
+// first), so this checks the same 980px breakpoint the rest of the
+// mobile layout already switches on rather than introducing a new one.
+useEffect(() => {
+  if (!isFreshAttemptEntry) return;
+
+  const prefersReducedMotion = window.matchMedia(
+    "(prefers-reduced-motion: reduce)",
+  ).matches;
+  const isDesktopViewport = window.matchMedia("(min-width: 981px)").matches;
+
+  if (prefersReducedMotion || !isDesktopViewport) {
+    // Reduced motion: skip the automatic viewport move entirely rather
+    // than substitute an instant jump — an unrequested viewport change
+    // is still a viewport change. The working area is already reachable
+    // through ordinary scrolling and the fixed navigator regardless.
+    // Mobile: deferred, not yet in scope (see comment above).
+    setIsFreshAttemptEntry(false);
+    return;
+  }
+
+  let cancelled = false;
+  let rafId = 0;
+
+  const timeoutId = window.setTimeout(() => {
+    function waitForLayoutStable(attemptsLeft: number) {
+      if (cancelled) return;
+
+      const target = document.getElementById("exam-reading-root");
+
+      // Real readiness check, not just "the timer fired": confirms the
+      // target has actually taken up layout space before scrolling to
+      // it, rather than assuming ~850ms was always enough.
+      if (target && target.getBoundingClientRect().height > 0) {
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+        setIsFreshAttemptEntry(false);
+        return;
+      }
+
+      if (attemptsLeft <= 0) {
+        setIsFreshAttemptEntry(false);
+        return;
+      }
+
+      rafId = window.requestAnimationFrame(() =>
+        waitForLayoutStable(attemptsLeft - 1),
+      );
+    }
+
+    waitForLayoutStable(10);
+  }, 850);
+
+  return () => {
+    cancelled = true;
+    window.clearTimeout(timeoutId);
+
+    if (rafId) {
+      window.cancelAnimationFrame(rafId);
+    }
+  };
+}, [isFreshAttemptEntry]);
+
 const correctAnswers = Object.fromEntries(
   activeQuestions.map((question) => [
     question.id,
     question.correctAnswer,
   ]),
-);
-
-const reviewSummary = getReadingReviewSummary(
-  activeQuestions,
-  answers,
 );
 
 
@@ -933,16 +1020,12 @@ const resolvedStudyAssist = useMemo(
   [lesson, scopeConfig, studyAssistAttempt],
 );
 
-const isStudyAssistUnlocked =
-  submitted || attemptMode === "PRACTICE" || attemptMode === "STUDY";
-
 // Question-Type Guidance (Task 09, Layer 1) mode policy: hidden only in
 // pre-submit Strict Exam, for exam realism — free everywhere else
 // (Practice, Study, and any submitted state, including a submitted EXAM
-// attempt). Deliberately not folded into isStudyAssistUnlocked above —
-// that flag also governs the credit-adjacent Study Assist drawer surface,
-// while Question-Type Guidance is never charged and has its own, simpler
-// policy (see the Task 09 final report's mode-policy matrix).
+// attempt). A standalone policy — Question-Type Guidance is never charged
+// and has its own, simpler gate than the Practice Assist Credits hints
+// (see the Task 09 final report's mode-policy matrix).
 const showQuestionTypeGuidance = submitted || attemptMode !== "EXAM";
 
 // Question Language Help (V1): authored entries scoped to the active
@@ -976,8 +1059,8 @@ const questionLanguageHelpPools = useMemo(
 // products that only happen to share a mode policy today). Paid mode
 // additionally requires an actual wallet to charge against — pre-submit
 // EXAM and STUDY never have one (assistUsage is only created for
-// PRACTICE), so both already fall back to the free StudyAssistDrawer path
-// for Gist/Sentence Help/Teacher Lexicon; Language Help follows the same
+// PRACTICE), so both are free by the same wallet-absence logic Practice
+// Assist Credits hints already use; Language Help follows the same
 // precedent rather than inventing a third policy.
 const isQuestionLanguageHelpVisible = submitted || attemptMode !== "EXAM";
 const isQuestionLanguageHelpPaid =
@@ -1214,19 +1297,6 @@ function handleConfirmParagraphGist(paragraphId: string) {
 
   setPendingHintId(null);
 }
-
-const activeStudyAssistLexiconEntries = useMemo(() => {
-  if (studyAssistActivePassageNumber === null) {
-    return resolvedStudyAssist.visibleLexiconEntries;
-  }
-
-  return resolvedStudyAssist.visibleLexiconEntries.filter((entry) =>
-    entry.occurrences.some(
-      (occurrence) =>
-        occurrence.passageNumber === studyAssistActivePassageNumber,
-    ),
-  );
-}, [resolvedStudyAssist.visibleLexiconEntries, studyAssistActivePassageNumber]);
 
 const activeStudyAssistSentenceBreakdowns = useMemo(() => {
   if (studyAssistActivePassageNumber === null) {
@@ -1821,31 +1891,86 @@ function restoreDraftAnswerState(draft: ReadingDraftSnapshot) {
   }
 }
 
+// Called only by handleFinalizeExpiredDraft, once the learner has
+// explicitly clicked "Finalize" on the expired-draft prompt. Submits the
+// SAVED answers exactly as they were when the attempt expired — it must
+// not resume the draft as an active, still-answerable attempt (that would
+// let the learner keep working on a timed test whose time is already
+// up). Restoring state here and then flagging isFinalizingExpiredDraft
+// (rather than calling handleSubmit directly) is deliberate: handleSubmit
+// reads answers/annotations/etc. from component state, and those setters
+// above have not committed yet within this same synchronous call — the
+// effect below runs on the next render, after they have.
+function finalizeExpiredDraft(
+  draft: ReadingDraftSnapshot,
+  resolution: Extract<
+    ReadingDraftResumeResolution,
+    { kind: "strict-exam-expired" }
+  >,
+) {
+  restoreDraftAnswerState(draft);
+
+  attemptStartedAtRef.current = resolution.startedAt;
+  setTimerConfig(resolution.timerConfig);
+
+  setTimerTick(Date.now());
+  setPendingDraft(null);
+  hasLoadedDraftRef.current = true;
+  setIsFinalizingExpiredDraft(true);
+}
+
 // Resumes a draft as a normal, still-answerable attempt. Only valid for
 // the resolutions that mean exactly that — Practice (always resumable,
-// pause model) and a Strict Exam draft that was NOT yet expired at
-// discovery time, plus Untimed/Study. An expired Strict Exam or an
-// unsupported legacy draft must never reach this function: they have
-// their own explicit actions (handleFinalizeExpiredDraft /
-// handleStartFreshFromDraft) precisely so this function is never the
-// thing that decides what an already-abandoned expired attempt means.
+// pause model) and a Strict Exam draft that is NOT expired, plus
+// Untimed/Study. An expired Strict Exam or an unsupported legacy draft
+// must never be resumed as active — the prompt is switched to that
+// state instead (see below) so the learner explicitly chooses
+// Finalize/Start Fresh, exactly as if it had been classified that way
+// from the start.
+//
+// Deliberately re-runs classifyReadingDraftResume against Date.now() HERE,
+// at the moment of the click, rather than trusting the memoized
+// pendingDraftResolution the prompt was rendered with. That memo is
+// intentionally frozen at discovery time so the prompt's wording can't
+// change out from under the learner while they're reading it (see its own
+// comment) — but real wall-clock time keeps passing for a Strict Exam
+// draft while the prompt sits open. Applying a stale "still active"
+// classification after the learner finally clicks Continue is exactly
+// what let a borderline-remaining draft resume with an already-expired
+// startedAt, which the live timer effect would then catch on its very
+// next tick and auto-submit — "resumed, then immediately auto-submitted,"
+// with no chance for the learner to see why or make a choice.
+//
+// Re-checking right before acting closes that window — but the fix is
+// NOT to auto-finalize here. A draft that has crossed into expired since
+// the prompt opened must surface the same explicit expired-draft prompt
+// (Finalize / Start Fresh) an already-expired draft would have shown from
+// the start, and wait for that separate click, rather than silently
+// submitting on the learner's behalf. Forcing a new pendingDraft object
+// reference (same underlying draft, new identity) re-triggers the
+// pendingDraftResolution memo above with a fresh Date.now(), which now
+// correctly reads "strict-exam-expired" and switches the rendered prompt
+// — the draft itself is preserved, not cleared, and no submission happens
+// until handleFinalizeExpiredDraft runs.
 function handleContinueDraft() {
-  if (!pendingDraft || !pendingDraftResolution) return;
+  if (!pendingDraft) return;
 
-  if (
-    pendingDraftResolution.kind === "unsupported" ||
-    pendingDraftResolution.kind === "strict-exam-expired"
-  ) {
+  const freshResolution = classifyReadingDraftResume(pendingDraft, Date.now());
+
+  if (freshResolution.kind === "unsupported") return;
+
+  if (freshResolution.kind === "strict-exam-expired") {
+    setPendingDraft({ ...pendingDraft });
     return;
   }
 
   restoreDraftAnswerState(pendingDraft);
 
-  if (pendingDraftResolution.kind === "practice") {
+  if (freshResolution.kind === "practice") {
     // Practice pauses while away: reconstruct a synthetic start time so
     // the restored countdown continues from the saved remaining seconds,
     // never from how long the learner was actually absent.
-    const { timerConfig, remainingSeconds } = pendingDraftResolution;
+    const { timerConfig, remainingSeconds } = freshResolution;
 
     const resumedStartedAt = new Date(
       Date.now() -
@@ -1858,7 +1983,7 @@ function handleContinueDraft() {
     // strict-exam-active or untimed: keep the real original start time —
     // an active Strict Exam keeps counting on true wall-clock time.
     attemptStartedAtRef.current = pendingDraft.startedAt;
-    setTimerConfig(pendingDraftResolution.timerConfig);
+    setTimerConfig(freshResolution.timerConfig);
   }
 
   setTimerTick(Date.now());
@@ -1866,32 +1991,20 @@ function handleContinueDraft() {
   hasLoadedDraftRef.current = true;
 }
 
-// The learner chose "Finalize attempt / View result" on an expired
-// Strict Exam draft. This submits the SAVED answers exactly as they were
-// when the attempt expired — it must not resume the draft as an active,
-// still-answerable attempt (that would let the learner keep working on a
-// timed test whose time is already up). Restoring state here and then
-// flagging isFinalizingExpiredDraft (rather than calling handleSubmit
-// directly) is deliberate: handleSubmit reads answers/annotations/etc.
-// from component state, and those setters above have not committed yet
-// within this same synchronous call — the effect below runs on the next
-// render, after they have.
+// The learner chose "Finalize attempt / View result" on an expired Strict
+// Exam draft. Re-checks fresh (see handleContinueDraft's comment) rather
+// than trusting the memoized pendingDraftResolution — expiry is monotonic
+// so this can only ever still read "strict-exam-expired" in practice, but
+// re-deriving keeps this function correct on its own rather than relying
+// on that invariant holding forever.
 function handleFinalizeExpiredDraft() {
-  if (!pendingDraft || pendingDraftResolution?.kind !== "strict-exam-expired") {
-    return;
-  }
+  if (!pendingDraft) return;
 
-  const { timerConfig, startedAt } = pendingDraftResolution;
+  const freshResolution = classifyReadingDraftResume(pendingDraft, Date.now());
 
-  restoreDraftAnswerState(pendingDraft);
+  if (freshResolution.kind !== "strict-exam-expired") return;
 
-  attemptStartedAtRef.current = startedAt;
-  setTimerConfig(timerConfig);
-
-  setTimerTick(Date.now());
-  setPendingDraft(null);
-  hasLoadedDraftRef.current = true;
-  setIsFinalizingExpiredDraft(true);
+  finalizeExpiredDraft(pendingDraft, freshResolution);
 }
 
 function handleStartFreshFromDraft() {
@@ -1934,11 +2047,11 @@ function handleStartFreshFromDraft() {
   setAnnotationToolbarPosition(null);
   setEditingAnnotationId(null);
   setEditingNoteValue("");
-  setShowSavedAnnotations(true);
 
   attemptStartedAtRef.current = new Date().toISOString();
   hasRestoredDraftScopeRef.current = false;
   hasLoadedDraftRef.current = true;
+  setIsFreshAttemptEntry(true);
   setActiveScopeConfig(freshRouteScope.scopeConfig);
   setTimerConfig(routeConfig.timerConfig);
   setAttemptMode(routeConfig.attemptMode);
@@ -2007,71 +2120,6 @@ function handlePauseAndStudy() {
       ? `/reading/${lesson.testId}/study?${queryString}`
       : `/reading/${lesson.testId}/study`,
   );
-}
-
-function getStudyHref(paragraphId?: string) {
-  const scopeParam = getScopeParamFromScopeConfig(scopeConfig);
-  const params = new URLSearchParams();
-
-  if (scopeParam !== "full") {
-    params.set("scope", scopeParam);
-  }
-
-  if (paragraphId) {
-    params.set("paragraph", paragraphId);
-  }
-
-  const queryString = params.toString();
-
-  return queryString
-    ? `/reading/${lesson.testId}/study?${queryString}`
-    : `/reading/${lesson.testId}/study`;
-}
-
-// Post-submit "Study this lesson" / "Study this paragraph". Unlike Pause &
-// Study, submitted is a plain, ephemeral useState(false) — not derived
-// from the URL or from checking whether a matching submitted attempt
-// already exists — so a remount of THIS SAME /exam URL (confirmed via
-// browser Back, and confirmed to persist across a hard reload too) renders
-// as a brand-new, fully re-answerable attempt: "Submit" re-enabled, inputs
-// enabled, and — since the draft was cleared on submit but the mount-time
-// autosave effect doesn't know that — a fresh empty draft gets recreated
-// the moment the page remounts. Resubmitting from there would create a
-// second LearningAttempt for what the learner experiences as "the same"
-// attempt. AttemptHistoryPanel already hit this exact problem for its own
-// links out of this route (see its openFromLiveAttempt/"a single
-// replace is the only mechanism proven to reliably remove /exam from
-// history" comment, Task 06) — same fix applies here: a single
-// router.replace() when leaving the already-submitted view removes /exam
-// from history outright, so Back skips straight to whatever safely
-// preceded it (this lesson's start page) instead of landing back on a
-// route this component can't safely resume into.
-//
-// isStudyAssistUnlocked also allows opening this same Assist drawer
-// pre-submit during Practice (a separate, pre-existing bypass — see the
-// Task 08 audit's "Pause & Study economy bypass" note, intentionally out
-// of scope here). Reached that way, /exam still represents a genuinely
-// resumable in-progress attempt, so route like Pause & Study instead:
-// save the draft first, then push (no history-removal concern — Back
-// landing on an in-progress, resumable attempt is fine).
-function handleStudyThisLesson() {
-  if (!submitted) {
-    saveCurrentDraftNow();
-    router.push(getStudyHref());
-    return;
-  }
-
-  router.replace(getStudyHref());
-}
-
-function handleStudyParagraph(paragraphId: string) {
-  if (!submitted) {
-    saveCurrentDraftNow();
-    router.push(getStudyHref(paragraphId));
-    return;
-  }
-
-  router.replace(getStudyHref(paragraphId));
 }
 
   function handleAnswerChange(questionId: number, value: string) {
@@ -2165,8 +2213,6 @@ function saveSubmittedAttempt(attempt: LearningAttempt) {
     attemptsStorageKey,
     JSON.stringify(updatedAttempts),
   );
-
-  setSubmittedAttempts(updatedAttempts);
 }
 
 
@@ -2308,10 +2354,20 @@ function handleSubmit(options?: { skipConfirm?: boolean }) {
   setEditingNoteValue("");
 
   setSubmitted(true);
-  setIsScoreRevealOpen(true);
-  setIsAttemptHistoryVisible(true);
-  setIsReviewSummaryVisible(true);
   clearReadingAttemptDraft(currentDraftKeyParams);
+
+  // Canonical review architecture: the attempt is fully persisted above
+  // (saveSubmittedAttempt already wrote it to the same localStorage array
+  // Attempt History/attempts/[attemptId] read), so this route's job is
+  // done — hand off to the one canonical Review surface via router.replace
+  // (never push) so /exam is removed from history outright rather than
+  // left reachable by browser Back. `justSubmitted=1` is a purely
+  // transient presentation flag the Review route reads once to trigger
+  // the score-reveal celebration and then strips from the URL — it is
+  // never treated as attempt data itself (see that route's handling).
+  router.replace(
+    `${getAttemptReviewPath(lesson.testId, submittedAttempt.id)}?justSubmitted=1`,
+  );
 }
 
 function handleTimerDurationChange(durationSeconds: number) {
@@ -2398,9 +2454,7 @@ function handleReset() {
   setActiveQuestionId(null);
   clearTeacherEvidence();
   setActiveEvidence(null);
-  setIsScoreRevealOpen(false);
   setAnnotations([]);
-  setShowSavedAnnotations(true);
   setSelectedAnnotationId(null);
   setAnnotationToolbarPosition(null);
   setEditingAnnotationId(null);
@@ -2460,18 +2514,27 @@ function handleJumpToQuestion(item: QuestionNavigatorItem) {
 
   const questionsScrollArea = document.getElementById("question-column-scroll");
 
-  const targetId =
-    submitted && item.highlightQuestionId
-      ? `question-${item.highlightQuestionId}`
-      : item.targetId;
-
   window.requestAnimationFrame(() => {
-    const targetQuestionElement = document.getElementById(targetId);
+    // RD-10: resolve by DOM presence, not by `submitted` — the exact
+    // question-{id} anchor exists pre-submit for some group types (owned by
+    // the inline blank) and post-submit for others (owned by the review
+    // card), so trying it first and falling back to the group's targetId
+    // only when it's actually absent stays correct across both phases and
+    // every group type, without the caller needing to know which owns it.
+    const exactTargetElement = item.highlightQuestionId
+      ? document.getElementById(`question-${item.highlightQuestionId}`)
+      : null;
+
+    const targetQuestionElement =
+      exactTargetElement ?? document.getElementById(item.targetId);
+    const resolvedTargetId = exactTargetElement
+      ? exactTargetElement.id
+      : item.targetId;
 
     if (!questionsScrollArea || !targetQuestionElement) {
       console.warn("Cannot find target:", {
         ...item,
-        resolvedTargetId: targetId,
+        resolvedTargetId,
       });
       return;
     }
@@ -2731,68 +2794,6 @@ setActiveEvidence({
   }
 
 
-//   function handleShowReviewTools() {
-//   setIsReviewSummaryVisible(true);
-
-//   window.setTimeout(() => {
-//     const reviewSummary = document.getElementById("review-summary-bar");
-
-//     if (reviewSummary) {
-//       reviewSummary.scrollIntoView({
-//         behavior: "smooth",
-//         block: "start",
-//       });
-//     }
-//   }, 0);
-// }
-
-function scrollQuestionColumnToElement(elementId: string) {
-  window.setTimeout(() => {
-    const scrollArea = document.getElementById("question-column-scroll");
-    const target = document.getElementById(elementId);
-
-    if (!scrollArea || !target) return;
-
-    const scrollAreaRect = scrollArea.getBoundingClientRect();
-    const targetRect = target.getBoundingClientRect();
-
-    const top = scrollArea.scrollTop + targetRect.top - scrollAreaRect.top - 14;
-
-    scrollArea.scrollTo({
-      top,
-      behavior: "smooth",
-    });
-  }, 0);
-}
-
-function handleShowReviewSummary() {
-  setIsReviewSummaryVisible(true);
-  scrollQuestionColumnToElement("review-summary-bar");
-}
-
-function handleShowAttemptHistory() {
-  setIsAttemptHistoryVisible(true);
-  scrollQuestionColumnToElement("attempt-history-panel");
-}
-
-function handleToggleAttemptHistory() {
-  if (isAttemptHistoryVisible) {
-    setIsAttemptHistoryVisible(false);
-    return;
-  }
-
-  handleShowAttemptHistory();
-}
-
-function handleToggleReviewSummary() {
-  if (isReviewSummaryVisible) {
-    setIsReviewSummaryVisible(false);
-    return;
-  }
-
-  handleShowReviewSummary();
-}
-
 function handleToggleReviewTheme() {
   setReviewTheme((currentTheme) =>
     currentTheme === "midnight" ? "paper" : "midnight",
@@ -2829,7 +2830,7 @@ function getAttemptModeSubtitle({
     return `Practice Mode · ${practiceMinutes} minutes · ${scopeLabel}`;
   }
 
-  return `Timed Test · 60 minutes · ${scopeLabel}`;
+  return `Exam Mode · 60 minutes · ${scopeLabel}`;
 }
 
 const attemptSubtitle = getAttemptModeSubtitle({
@@ -2848,6 +2849,7 @@ const layoutStyle = {
   "--reading-instruction-font-size": readingInstructionFontSize,
   "--reading-question-title-font-size": readingQuestionTitleFontSize,
   "--reading-option-font-size": readingOptionFontSize,
+  "--reading-font-scale": String(readingFontScale),
 } as CSSProperties;
 
   return (
@@ -2877,7 +2879,6 @@ const layoutStyle = {
       onSubmit={handleSubmit}
       onReset={handleReset}
     />
-
 
 
       {pendingDraft && pendingDraftResolution && (
@@ -3001,7 +3002,13 @@ const layoutStyle = {
 
       <div className={styles.examUtilityBar}>
         <div className={styles.examUtilityLabel}>
-          {submitted ? "Review tools" : "Exam tools"}
+          {submitted
+            ? "Review tools"
+            : attemptMode === "PRACTICE"
+              ? "Practice tools"
+              : attemptMode === "STUDY"
+                ? "Study tools"
+                : "Exam tools"}
         </div>
 
         {attemptMode === "PRACTICE" && !submitted && assistUsage ? (
@@ -3028,24 +3035,50 @@ const layoutStyle = {
         ) : null}
 
         <div className={styles.examUtilityActions}>
-          <button
-            type="button"
-            className={`${styles.reviewToolToggleButton} ${styles.iconToolButton}`}
-            onClick={handleToggleReviewTheme}
-            title={
+          {shouldUseTimer && !submitted && !isOriginalTimerVisible && (
+            // Contextual continuation of ExamTopBar's own
+            // #exam-original-timer: exists only while that element is
+            // NOT intersecting the viewport (see the IntersectionObserver
+            // effect below) — never while it's on-screen, at any
+            // viewport width. Mounting/unmounting via this condition
+            // (rather than a CSS display toggle) is what lets the CSS
+            // "enter" animation replay via a plain mount-time keyframe,
+            // no JS animation library. Lives inline in the tools rail
+            // (not a fixed overlay), so it never covers Passage/Question
+            // content and wraps for free wherever the rail already
+            // wraps. Deliberately just the timer: no Submit/Reset here —
+            // those stay in their one stable, deliberate location in
+            // ExamTopBar.
+            <button
+              type="button"
+              className={styles.railTimerChip}
+              onClick={() =>
+                setIsTimerChipCollapsed((current) => !current)
+              }
+              aria-expanded={!isTimerChipCollapsed}
+              aria-label={
+                isTimerChipCollapsed
+                  ? `Show timer, currently ${timerText}`
+                  : `Hide timer, currently ${timerText}`
+              }
+            >
+              <span aria-hidden="true">⏱</span>
+              {!isTimerChipCollapsed && <span>{timerText}</span>}
+            </button>
+          )}
+
+          <PassageLayerControl
+            icon="🌙"
+            label="Dark"
+            isOn={reviewTheme === "midnight"}
+            onToggle={handleToggleReviewTheme}
+            switchAriaLabel="Dark mode"
+            switchTitle={
               reviewTheme === "midnight"
-                ? "Switch to paper mode"
-                : "Switch to midnight mode"
+                ? "Dark mode is on — toggle off for Paper mode"
+                : "Paper mode is on — toggle on for Dark mode"
             }
-            aria-label={
-              reviewTheme === "midnight"
-                ? "Switch to paper mode"
-                : "Switch to midnight mode"
-            }
-          >
-            {reviewTheme === "midnight" ? "☀️" : "🌙"}
-            <span>{reviewTheme === "midnight" ? "Paper" : "Dark"}</span>
-          </button>
+          />
 
           <button
             type="button"
@@ -3077,99 +3110,7 @@ const layoutStyle = {
             onToggleAssistMode={handleToggleAssistMode}
             onPauseAndStudy={handlePauseAndStudy}
           />
-        ) : isStudyAssistUnlocked ? (
-          <button
-            type="button"
-            className={`${styles.reviewToolToggleButton} ${styles.iconToolButton}`}
-            onClick={() => setIsStudyAssistVisible(true)}
-            title="Open Study Assist"
-            aria-label="Open Study Assist"
-          >
-            🧠
-            <span>Assist</span>
-          </button>
         ) : null}
-
-          
-
-          {submitted && (
-            <>
-              <button
-                type="button"
-                className={`${styles.reviewToolToggleButton} ${styles.iconToolButton}`}
-                onClick={handleStudyThisLesson}
-                title="Open this lesson in Study Mode"
-                aria-label="Study this lesson"
-              >
-                📘
-                <span>Study this lesson</span>
-              </button>
-
-              <button
-                type="button"
-                className={`${styles.reviewToolToggleButton} ${styles.iconToolButton}`}
-                onClick={handleToggleAttemptHistory}
-                title={
-                  isAttemptHistoryVisible
-                    ? "Hide attempt history"
-                    : "Show attempt history"
-                }
-                aria-label={
-                  isAttemptHistoryVisible
-                    ? "Hide attempt history"
-                    : "Show attempt history"
-                }
-              >
-                🕘
-                <span>{isAttemptHistoryVisible ? "History" : "History"}</span>
-              </button>
-
-              <button
-                type="button"
-                className={`${styles.reviewToolToggleButton} ${styles.iconToolButton}`}
-                onClick={handleToggleReviewSummary}
-                title={
-                  isReviewSummaryVisible
-                    ? "Hide review summary"
-                    : "Show review summary"
-                }
-                aria-label={
-                  isReviewSummaryVisible
-                    ? "Hide review summary"
-                    : "Show review summary"
-                }
-              >
-                📊
-                <span>{isReviewSummaryVisible ? "Summary" : "Summary"}</span>
-              </button>
-
-              <button
-                type="button"
-                className={`${styles.reviewToolToggleButton} ${styles.iconToolButton}`}
-                onClick={() =>
-                  setShowSavedAnnotations((currentValue) => !currentValue)
-                }
-                disabled={!hasSavedAnnotations}
-                title={
-                  hasSavedAnnotations
-                    ? showSavedAnnotations
-                      ? "Hide passage highlights and notes"
-                      : "Show passage highlights and notes"
-                    : "No saved highlights or notes"
-                }
-                aria-label={
-                  hasSavedAnnotations
-                    ? showSavedAnnotations
-                      ? "Hide passage highlights and notes"
-                      : "Show passage highlights and notes"
-                    : "No saved highlights or notes"
-                }
-              >
-                🖍️
-                <span>{showSavedAnnotations ? "Marks" : "Show"}</span>
-              </button>
-            </>
-          )}
         </div>
       </div>
 
@@ -3184,7 +3125,7 @@ const layoutStyle = {
   activeEvidence={activeEvidence}
   readOnly={submitted}
   savedAnnotations={annotations}
-  showSavedAnnotations={submitted ? showSavedAnnotations : true}
+  showSavedAnnotations
   selectedAnnotationId={selectedAnnotationId}
   onSelectAnnotation={submitted ? undefined : handleSelectAnnotation}
   onClearSelectedAnnotation={clearSelectedAnnotation}
@@ -3200,6 +3141,16 @@ const layoutStyle = {
   onSelectTeacherLexiconHint={handleSelectTeacherLexiconHint}
   onConfirmTeacherLexiconHint={handleConfirmTeacherLexiconHint}
   onCancelPendingHint={handleCancelPendingHint}
+  // Manual Lexicon vocabulary capture/display now lives solely on the
+  // canonical attempts/[attemptId] Review route — this route only ever
+  // shows an active, in-progress attempt, and a Manual Lexicon note is a
+  // post-submit Review feature, not something that surfaces while a
+  // learner is actively answering. PassagePanel/
+  // computeManualLexiconDecorations already no-op on an empty array, so
+  // this fully starves the decoration/click pipeline rather than hiding
+  // already-rendered content with CSS.
+  manualLexiconSelections={[]}
+  onSelectManualLexiconSelection={undefined}
 />
 
         <button
@@ -3213,24 +3164,6 @@ const layoutStyle = {
 
 
         <div id="question-column-scroll" className={styles.questionColumn}>
-  {submitted && isAttemptHistoryVisible && (
-    <AttemptHistoryPanel
-      attempts={submittedAttempts}
-      latestAttemptId={submittedAttempts[0]?.id}
-      onClose={() => setIsAttemptHistoryVisible(false)}
-      openFromLiveAttempt
-    />
-  )}
-
-  {submitted && isReviewSummaryVisible && (
-    <ReviewSummaryBar
-      questions={activeQuestions}
-      answers={answers}
-      onJumpToQuestion={handleJumpToQuestionFromSummary}
-      onClose={() => setIsReviewSummaryVisible(false)}
-    />
-  )}
-
   <QuestionPanel
     questions={activePassageQuestions}
     questionGroups={activePassageQuestionGroups}
@@ -3246,29 +3179,10 @@ const layoutStyle = {
     onSelectAnnotation={submitted ? undefined : handleSelectAnnotation}
     showQuestionTypeGuidance={showQuestionTypeGuidance}
     languageHelp={questionLanguageHelpContext}
+    isPassageAssistModeActive={isAssistModeActive}
   />
 </div>
       </section>
-
-      <StudyAssistDrawer
-        lessonId={lesson.testId}
-        isOpen={isStudyAssistVisible}
-        onClose={() => setIsStudyAssistVisible(false)}
-        submitted={submitted}
-        attemptMode={attemptMode}
-        scopeLabel={scopeConfig.scopeLabel}
-        activePassageNumber={studyAssistActivePassageNumber}
-        passageMapItems={activeStudyAssistPassageMapItems}
-        lexiconEntries={activeStudyAssistLexiconEntries}
-        sentenceBreakdowns={activeStudyAssistSentenceBreakdowns}
-        mistakeLinkedLexiconEntries={
-          resolvedStudyAssist.mistakeLinkedLexiconEntries
-        }
-        answerCriticalLexiconEntries={
-          resolvedStudyAssist.answerCriticalLexiconEntries
-        }
-        onStudyParagraph={handleStudyParagraph}
-      />
 
 <SelectionToolbar
   lessonId={lesson.testId}
@@ -3283,15 +3197,6 @@ const layoutStyle = {
     );
   }}
 />
-
-{submitted && (
-  <ReviewVocabularySelection
-    lessonId={lesson.testId}
-    rootId="exam-reading-root"
-    paragraphs={activePassageParagraphs}
-  />
-)}
-
 
 {!submitted && selectedAnnotation && annotationToolbarPosition && (
   <div
@@ -3384,12 +3289,6 @@ const layoutStyle = {
   onClose={handleCloseEditNote}
 />
 
-      <ScoreRevealOverlay
-        isOpen={isScoreRevealOpen}
-        correct={reviewSummary.correct}
-        total={reviewSummary.total}
-        onClose={() => setIsScoreRevealOpen(false)}
-      />
     </main>
   );
 }

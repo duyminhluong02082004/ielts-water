@@ -10,7 +10,11 @@ import {
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { ExamTopBar } from "../../../../../components/reading-exam/ExamTopBar";
 import { getReadingLessonById } from "../../../../../data/reading/reading-lessons";
-import { PassagePanel } from "../../../../../components/reading-exam/PassagePanel";
+import {
+  PassagePanel,
+  type ParagraphGistHint,
+  type SentenceHelpHint,
+} from "../../../../../components/reading-exam/PassagePanel";
 import { QuestionPanel } from "../../../../../components/reading-exam/QuestionPanel";
 import {
   QuestionNavigator,
@@ -18,6 +22,7 @@ import {
 } from "../../../../../components/reading-exam/QuestionNavigator";
 import { ReviewSummaryBar } from "../../../../../components/reading-exam/ReviewSummaryBar";
 import { AttemptHistoryPanel } from "../../../../../components/reading-exam/AttemptHistoryPanel";
+import { ScoreRevealOverlay } from "../../../../../components/reading-exam/ScoreRevealOverlay";
 import {
   getFullReadingScope,
   resolveReadingScopeFromConfig,
@@ -30,15 +35,38 @@ import {
   isFullReadingBandEligible,
 } from "../../../../../lib/reading-exam/scoring";
 import { buildHistoricalAnswerResultsByQuestionId } from "../../../../../lib/reading/answerHistoricalResolution";
-import { resolveAttemptReviewReturnTarget } from "../../../../../lib/reading-exam/attemptReviewReturnTarget";
+import { getAttemptReviewPath } from "../../../../../lib/reading-exam/attemptReviewReturnTarget";
 import { resolveReadingStudyScope } from "../../../../../lib/reading-study/readingStudyResolver";
 import { StudyAssistDrawer } from "../../../../../components/reading-exam/StudyAssistDrawer";
 import { ReviewVocabularySelection } from "../../../../../components/reading-exam/ReviewVocabularySelection";
+import { PassageLayerControl } from "../../../../../components/reading-exam/PassageLayerControl";
+import { useReviewManualLexiconSelections } from "../../../../../lib/reading-exam/useReviewManualLexiconSelections";
 import { getQuestionLanguageHelpHintId } from "../../../../../lib/reading/questionLanguageHelp";
+import {
+  getParagraphGistHintId,
+  getSentenceHelpHintId,
+  getTeacherLexiconHintId,
+  getTeacherLexiconStaticCandidates,
+  type TeacherLexiconHint,
+} from "../../../../../lib/reading-exam/practiceAssistEconomy";
+import { resolveSentenceBreakdownTarget } from "../../../../../lib/reading/sentenceBreakdownIntegrity";
+import { getSentenceHelpReadiness } from "../../../../../lib/reading/sentenceHelpReadiness";
+import { formatParagraphLabel } from "../../../../../lib/reading/paragraphLabel";
 import type {
   QuestionLanguageHelpContext,
   QuestionLanguageHelpRenderUnit,
+  QuestionManualLexiconRenderContext,
 } from "../../../../../components/reading-exam/QuestionAnnotationText";
+import {
+  isQuestionManualLexiconSelection,
+  type QuestionLexiconTarget,
+} from "../../../../../types/readingStudy.types";
+import {
+  listSavedLexiconItemsByLesson,
+  removeSavedLexiconItem,
+  upsertSavedLexiconItem,
+} from "../../../../../storage/reading-study/vocabPackStorage";
+import type { QuestionLanguageHelpTarget } from "../../../../../types/reading.types";
 import Link from "next/link";
 
 type QuestionNavigatorItem = {
@@ -143,20 +171,6 @@ export default function AttemptReviewPage() {
   const testId = getParamValue(params.testId);
   const attemptId = getParamValue(params.attemptId);
 
-  // Explicit, validated return context — never trusted as raw browser
-  // history. resolveAttemptReviewReturnTarget only ever hands back a
-  // same-lesson start/attempts path, falling back to this lesson's start
-  // page for anything missing, malformed, or pointing outside that
-  // allowlist (including any /exam route).
-  const returnTarget = useMemo(
-    () =>
-      resolveAttemptReviewReturnTarget({
-        testId,
-        candidate: searchParams.get("returnTo"),
-      }),
-    [testId, searchParams],
-  );
-
   const readingLessonBundle = useMemo(() => {
     if (!testId) return null;
 
@@ -188,6 +202,65 @@ export default function AttemptReviewPage() {
   const [readingFontScale, setReadingFontScale] = useState(1);
   const [showSavedHighlights, setShowSavedHighlights] = useState(true);
   const [isStudyAssistVisible, setIsStudyAssistVisible] = useState(false);
+  // Task #2 (contextual Review Assist): Study Help is a pure visibility
+  // toggle over PassagePanel's existing Practice inline surfaces — no
+  // wallet, no PracticeAssistUsage, nothing persisted. Mirrors Practice's
+  // isAssistModeActive exactly (see ReadingExamPage.tsx), just owned here
+  // instead of read from a shared economy state.
+  const [isStudyHelpActive, setIsStudyHelpActive] = useState(false);
+  // Local expand/collapse state for the three free hint types, matching
+  // Practice's expandedGistIds/expandedSentenceHelpIds/
+  // expandedTeacherLexiconIds — the only piece of Practice's per-hint state
+  // that still applies once "isRevealed" is unconditionally true (there is
+  // no locked/unlock branch left to reach).
+  const [reviewExpandedGistIds, setReviewExpandedGistIds] = useState<
+    Set<string>
+  >(new Set());
+  const [reviewExpandedSentenceHelpIds, setReviewExpandedSentenceHelpIds] =
+    useState<Set<string>>(new Set());
+  const [reviewExpandedTeacherLexiconIds, setReviewExpandedTeacherLexiconIds] =
+    useState<Set<string>>(new Set());
+  // Transient presentation only — gates whether the score-reveal
+  // celebration plays on THIS mount. Set from the one-shot `justSubmitted`
+  // query param (see the effect below) and never read as, or derived
+  // into, attempt data: score/band/correctness always come from the
+  // persisted `attempt` object regardless of this flag.
+  const [isScoreRevealOpen, setIsScoreRevealOpen] = useState(false);
+  // RD-06 UX polish: "My Lexicon" is a single consolidated passage-layer
+  // mode, default OFF — governs BOTH whether saved Manual Lexicon marks
+  // render on the passage AND whether a new selection starts the capture
+  // flow. One hook instance shared by PassagePanel (renders the saved
+  // marks) and ReviewVocabularySelection (captures new selections) below.
+  const [isMyLexiconOn, setIsMyLexiconOn] = useState(false);
+  const manualLexicon = useReviewManualLexiconSelections(testId);
+
+  // RD-09: the one small refresh path for everything that isn't a
+  // ManualLexiconSelection — manualLexicon.selections (above) is already
+  // reactive for Manual/Sentence-Help/Question-Language-Help saves via its
+  // own refresh(); this Set covers the other saved-item family, entries
+  // referenced directly by a canonical LexiconEntry.id (Teacher Lexicon,
+  // and the bulk Essential Pack save) — both write straight to
+  // SavedLexiconItem via upsertSavedLexiconItem/removeSavedLexiconItem, so
+  // re-reading it here after either is all "refresh" ever means.
+  const [savedLexiconEntryIds, setSavedLexiconEntryIds] = useState<
+    Set<string>
+  >(() => new Set(listSavedLexiconItemsByLesson(testId).map((item) => item.entryId)));
+
+  function refreshSavedLexiconEntryIds() {
+    setSavedLexiconEntryIds(
+      new Set(listSavedLexiconItemsByLesson(testId).map((item) => item.entryId)),
+    );
+  }
+
+  function handleToggleSaveLexiconEntry(entryId: string) {
+    if (savedLexiconEntryIds.has(entryId)) {
+      removeSavedLexiconItem(entryId);
+    } else {
+      upsertSavedLexiconItem({ entryId, lessonId: testId });
+    }
+
+    refreshSavedLexiconEntryIds();
+  }
 
 
   const attemptScopeConfig = attempt?.scopeConfig ?? null;
@@ -209,6 +282,22 @@ const activeQuestions = resolvedScope?.visibleQuestions ?? [];
 const activeQuestionGroups = resolvedScope?.visibleQuestionGroups ?? [];
 const activeParagraphs = resolvedScope?.visibleParagraphs ?? [];
 const activeNavigatorItems = resolvedScope?.visibleNavigatorItems ?? [];
+
+// Original Task #2 (Review Learning Flow Cleanup): the set of real
+// paragraph ids in this attempt's scope — the same technique Batch 8's
+// validator used (paragraphIdSet.has(...)) to tell a genuine paragraph
+// locator apart from prose, reused here for the opposite purpose: a
+// question's raw `evidence` field is only ever treated as "the paragraph
+// this question is about" when it exactly matches one of these ids, never
+// inferred from displayed evidence text. See QuestionGroupRenderer.tsx's
+// "Study this paragraph" link. Not useMemo'd: activeParagraphs is itself
+// an unmemoized `resolvedScope?.visibleParagraphs ?? []` expression, so
+// memoizing on it would just add a hook without a stable dependency to
+// anchor to — a lesson's paragraph count is small enough (well under 20)
+// that rebuilding this Set every render is not worth that tradeoff.
+const evidenceParagraphIds = new Set(
+  activeParagraphs.map((paragraph) => paragraph.id),
+);
 const scopeLabel =
   resolvedScope?.scopeConfig.scopeLabel ?? lesson?.subtitle ?? "";
   
@@ -354,8 +443,75 @@ const questionLanguageHelpContext = useMemo(():
     });
   }
 
-  return { unitsByHintId };
-}, [activeQuestionLanguageHelpEntries]);
+  // RD-09: reuses the existing QUESTION ManualLexiconSelection pipeline
+  // and its exact-question duplicate semantics (doesQuestionLexiconTargetMatch,
+  // via findExactQuestionMatch) unmodified. QuestionLexiconTarget's offset
+  // fields are required (unlike PassageManualLexiconSelection's, which are
+  // optional) — 0/resolvedText.length is the deterministic "the whole
+  // resolved unit" encoding, the same values a genuine select-all drag over
+  // that exact text would itself produce, not a fabricated placeholder.
+  function buildFullTarget(
+    target: QuestionLanguageHelpTarget,
+    resolvedText: string,
+  ): QuestionLexiconTarget {
+    return { ...target, startOffset: 0, endOffset: resolvedText.length };
+  }
+
+  return {
+    unitsByHintId,
+    isUnitSaved: (target, resolvedText) =>
+      Boolean(
+        manualLexicon.findExactQuestionMatch(
+          buildFullTarget(target, resolvedText),
+        ),
+      ),
+    onToggleSaveUnit: ({ target, resolvedText, meaningVi }) => {
+      const fullTarget = buildFullTarget(target, resolvedText);
+      const existing = manualLexicon.findExactQuestionMatch(fullTarget);
+
+      if (existing) {
+        manualLexicon.deleteSelection(existing);
+        return;
+      }
+
+      manualLexicon.addSelection({
+        source: "QUESTION",
+        questionTarget: fullTarget,
+        selectedText: resolvedText,
+        contextSentence: resolvedText,
+        note: meaningVi,
+      });
+    },
+  };
+}, [activeQuestionLanguageHelpEntries, manualLexicon]);
+
+// Batch 4: saved question-side Manual Lexicon marks — gated on the exact
+// same consolidated My Lexicon toggle (isMyLexiconOn) PassagePanel already
+// uses above, not a second toggle and not showQuestionTypeGuidance's
+// isHintPanelOpen. Mirrors PassagePanel's own
+// manualLexiconSelections/onSelectManualLexiconSelection wiring — same
+// "click a mark -> find the selection -> openSelectionPopover" flow,
+// applied to the question side.
+const questionManualLexiconContext = useMemo(():
+  | QuestionManualLexiconRenderContext
+  | undefined => {
+  if (!isMyLexiconOn) return undefined;
+
+  return {
+    selections: manualLexicon.selections.filter(
+      isQuestionManualLexiconSelection,
+    ),
+    onSelectManualLexiconSelection: ({ selectionId, rect }) => {
+      const selection = manualLexicon.selections.find(
+        (item) => item.id === selectionId,
+      );
+
+      if (selection) {
+        manualLexicon.openSelectionPopover(selection, rect);
+      }
+    },
+  };
+}, [isMyLexiconOn, manualLexicon]);
 
   // Post-submit Assist (Task 08): free Gist / Sentence Help / Teacher
   // Lexicon access for historical Review, reusing the exact same
@@ -422,6 +578,305 @@ const questionLanguageHelpContext = useMemo(():
     );
   }, [resolvedStudyAssist, activeReviewPassageNumber]);
 
+  // Task #2 (contextual Review Assist): Paragraph Gist, always free/
+  // revealed. Content deliberately uses the FULLER Study/Review fields
+  // (titleEn/mainIdeaEn/mainIdeaVi/writerMove) already consumed by
+  // StudyAssistDrawer's Gist tab below — not Practice's spoiler-safe
+  // practiceGistEn/Vi, since spoiler protection has no purpose once the
+  // attempt is submitted and scored.
+  const reviewParagraphGistHints = useMemo((): ParagraphGistHint[] => {
+    return activeStudyAssistPassageMapItems.map((item) => {
+      const hintId = getParagraphGistHintId(item.paragraphId);
+      const writerMoveVi = item.writerMoveVi || item.writerMove;
+
+      const gistVi = [
+        item.mainIdeaVi || item.mainIdeaEn,
+        writerMoveVi ? `Writer move: ${writerMoveVi}` : null,
+      ]
+        .filter(Boolean)
+        .join(" ");
+
+      const gistEn = [
+        item.titleEn,
+        item.mainIdeaEn,
+        item.writerMove ? `Writer move: ${item.writerMove}` : null,
+      ]
+        .filter(Boolean)
+        .join(" — ");
+
+      return {
+        id: hintId,
+        paragraphId: item.paragraphId,
+        gistEn,
+        gistVi,
+        cost: 0,
+        isRevealed: true,
+        isExpanded: reviewExpandedGistIds.has(hintId),
+        canAfford: true,
+      };
+    });
+  }, [activeStudyAssistPassageMapItems, reviewExpandedGistIds]);
+
+  function handleSelectReviewParagraphGist(paragraphId: string) {
+    const hintId = getParagraphGistHintId(paragraphId);
+
+    setReviewExpandedGistIds((previous) => {
+      const next = new Set(previous);
+
+      if (next.has(hintId)) {
+        next.delete(hintId);
+      } else {
+        next.add(hintId);
+      }
+
+      return next;
+    });
+  }
+
+  // RD-09: same canonical sentence-position source Practice's
+  // activeSentenceHelpHints already reads (ReadingExamPage.tsx) — computed
+  // fresh here since this page never shared that memo with Practice. Only
+  // sentenceOrdinalsById is consumed below; isReady is deliberately NOT
+  // used as a gate (that "coverage-complete-or-nothing" rule exists solely
+  // to stop Practice's mere presence/absence of a hint from leaking which
+  // sentences matter — a Practice-only concern, same reasoning as the
+  // risk-filtering already dropped below). A paragraph that isn't fully
+  // covered just has no entry in the map, and getSentenceLabel already
+  // fails safe to the generic "Sentence" text for that case.
+  const reviewSentenceHelpReadiness = useMemo(
+    () =>
+      getSentenceHelpReadiness({
+        passageMaps: activeStudyAssistPassageMapItems,
+        sentenceBreakdowns: activeStudyAssistSentenceBreakdowns,
+        paragraphs: activeReviewParagraphs,
+      }),
+    [
+      activeStudyAssistPassageMapItems,
+      activeStudyAssistSentenceBreakdowns,
+      activeReviewParagraphs,
+    ],
+  );
+
+  // Task #2 (contextual Review Assist): Sentence Help, always free/
+  // revealed, anchored to the exact authored sentence via the same
+  // resolveSentenceBreakdownTarget lookup Practice uses — no risk-filtering
+  // (isSentenceRiskyInScope) or lesson-wide readiness gate, since those
+  // exist solely to prevent Practice's free content from leaking a Practice
+  // answer, which cannot happen post-submit.
+  const reviewSentenceHelpHints = useMemo((): SentenceHelpHint[] => {
+    const paragraphTextById = new Map(
+      activeReviewParagraphs.map((paragraph) => [paragraph.id, paragraph.text]),
+    );
+
+    return activeStudyAssistSentenceBreakdowns.reduce<SentenceHelpHint[]>(
+      (hints, breakdown) => {
+        const paragraphText = paragraphTextById.get(breakdown.paragraphId);
+
+        const resolution = paragraphText
+          ? resolveSentenceBreakdownTarget({
+              paragraphText,
+              breakdownOriginal: breakdown.original,
+            })
+          : null;
+
+        if (!resolution || resolution.status !== "matched") {
+          return hints;
+        }
+
+        const hintId = getSentenceHelpHintId(breakdown.id);
+
+        hints.push({
+          id: hintId,
+          paragraphId: breakdown.paragraphId,
+          text: resolution.sentenceText,
+          contentEn: breakdown.simpleEnglish,
+          contentVi: breakdown.vietnamese,
+          cost: 0,
+          isRevealed: true,
+          isExpanded: reviewExpandedSentenceHelpIds.has(hintId),
+          canAfford: true,
+          sentenceOrdinal:
+            reviewSentenceHelpReadiness.sentenceOrdinalsById.get(breakdown.id),
+          breakdownId: breakdown.id,
+          isSavedToMyLexicon: Boolean(
+            manualLexicon.findExactSentenceMatch(
+              breakdown.paragraphId,
+              breakdown.id,
+            ),
+          ),
+        });
+
+        return hints;
+      },
+      [],
+    );
+  }, [
+    activeReviewParagraphs,
+    activeStudyAssistSentenceBreakdowns,
+    reviewExpandedSentenceHelpIds,
+    reviewSentenceHelpReadiness,
+    manualLexicon,
+  ]);
+
+  function handleSelectReviewSentenceHelp(hintId: string) {
+    setReviewExpandedSentenceHelpIds((previous) => {
+      const next = new Set(previous);
+
+      if (next.has(hintId)) {
+        next.delete(hintId);
+      } else {
+        next.add(hintId);
+      }
+
+      return next;
+    });
+  }
+
+  // RD-09: reuses the same PASSAGE ManualLexiconSelection pipeline every
+  // free-text Manual Selection already goes through (addSelection already
+  // upserts the matching SavedLexiconItem and refreshes selections) —
+  // startOffset/endOffset are deliberately omitted (see
+  // PassageManualLexiconSelection's own doc comment: they're optional, and
+  // a whole-sentence selectedText has no meaningful sub-span to
+  // disambiguate) rather than derived, since resolveSentenceBreakdownTarget
+  // only exposes a sentence INDEX, never a character offset, and re-
+  // deriving one via a fresh paragraphText.indexOf search is exactly the
+  // "re-derived by re-searching paragraph text" pattern this same file's
+  // Manual Lexicon rendering (computeManualLexiconDecorations) was built to
+  // avoid. sentenceId + paragraphId is the exact-occurrence identity
+  // instead — see findExactSentenceMatch.
+  function handleToggleSaveSentenceHelpHint(hint: SentenceHelpHint) {
+    if (!hint.breakdownId) return;
+
+    const existing = manualLexicon.findExactSentenceMatch(
+      hint.paragraphId,
+      hint.breakdownId,
+    );
+
+    if (existing) {
+      manualLexicon.deleteSelection(existing);
+      return;
+    }
+
+    const paragraphIndex = activeParagraphs.findIndex(
+      (candidate) => candidate.id === hint.paragraphId,
+    );
+    const passageNumber =
+      paragraphIndex !== -1
+        ? getParagraphPassageNumber(
+            activeParagraphs[paragraphIndex],
+            paragraphIndex,
+          )
+        : 1;
+
+    manualLexicon.addSelection({
+      source: "PASSAGE",
+      passageNumber,
+      paragraphId: hint.paragraphId,
+      sentenceId: hint.breakdownId,
+      selectedText: hint.text,
+      contextSentence: hint.text,
+      note: [hint.contentVi, hint.contentEn].filter(Boolean).join(" — "),
+    });
+  }
+
+  // Task #2 (contextual Review Assist): Teacher Lexicon, always free/
+  // revealed, reusing Practice's own static candidate/span resolution
+  // (getTeacherLexiconStaticCandidates) unmodified — same in-text
+  // decoration + fallback-row rendering PassagePanel already has, fed from
+  // the same visibleLexiconEntries data StudyAssistDrawer's Vocab tab
+  // already shows freely in Review today.
+  const reviewTeacherLexiconCandidates = useMemo(
+    () =>
+      getTeacherLexiconStaticCandidates({
+        lexiconEntries: activeStudyAssistLexiconEntries,
+        paragraphs: activeReviewParagraphs,
+      }),
+    [activeStudyAssistLexiconEntries, activeReviewParagraphs],
+  );
+
+  const reviewTeacherLexiconEntryById = useMemo(
+    () => new Map(activeStudyAssistLexiconEntries.map((entry) => [entry.id, entry])),
+    [activeStudyAssistLexiconEntries],
+  );
+
+  const reviewTeacherLexiconHints = useMemo((): TeacherLexiconHint[] => {
+    return reviewTeacherLexiconCandidates.candidates.flatMap((candidate) => {
+      const entry = reviewTeacherLexiconEntryById.get(candidate.entryId);
+
+      if (!entry) return [];
+
+      const hintId = getTeacherLexiconHintId(candidate.entryId);
+
+      return [
+        {
+          id: hintId,
+          entryId: candidate.entryId,
+          paragraphId: candidate.paragraphId,
+          anchorText: candidate.anchorText,
+          spans: candidate.spans,
+          text: entry.text,
+          simpleMeaningEn: entry.simpleMeaningEn,
+          meaningVi: entry.meaningVi,
+          cost: 0,
+          isRevealed: true,
+          isExpanded: reviewExpandedTeacherLexiconIds.has(hintId),
+          canAfford: true,
+          isSavedToMyLexicon: savedLexiconEntryIds.has(candidate.entryId),
+        },
+      ];
+    });
+  }, [
+    reviewTeacherLexiconCandidates,
+    reviewTeacherLexiconEntryById,
+    reviewExpandedTeacherLexiconIds,
+    savedLexiconEntryIds,
+  ]);
+
+  function handleSelectReviewTeacherLexiconHint(hintId: string) {
+    setReviewExpandedTeacherLexiconIds((previous) => {
+      const next = new Set(previous);
+
+      if (next.has(hintId)) {
+        next.delete(hintId);
+      } else {
+        next.add(hintId);
+      }
+
+      return next;
+    });
+  }
+
+  // RD-09: reuses the exact same entryId-only reference SavedLexiconItem
+  // already establishes for Teacher Lexicon (see handleToggleSaveLexiconEntry
+  // above, the same function the reframed Lexicon workspace's LexiconEntry
+  // cards call) — a LexiconEntry is already fully self-contained canonical
+  // content, so saving it is just an id reference, never a captured-text
+  // record like Sentence Help/Question Language Help need.
+  function handleToggleSaveTeacherLexiconHint(hint: TeacherLexiconHint) {
+    handleToggleSaveLexiconEntry(hint.entryId);
+  }
+
+  // Owner UI preference: opening Study Help (OFF -> ON) turns Marks off
+  // ONCE as a decluttering default — Marks is never disabled and the
+  // learner can flip it back on immediately via its own toggle without
+  // affecting Study Help. Runs directly in the click handler (not an
+  // effect) so it fires exactly on the OFF->ON transition, including a
+  // repeat OFF->ON after the learner already turned Marks back on. My
+  // Lexicon is a separate, independent toggle and is intentionally left
+  // alone here.
+  function handleToggleStudyHelp() {
+    setIsStudyHelpActive((current) => {
+      const next = !current;
+
+      if (next) {
+        setShowSavedHighlights(false);
+      }
+
+      return next;
+    });
+  }
+
   // Pure navigation (no draft to save — the attempt is already submitted
   // and frozen). Always a push, never a replace, so browser Back naturally
   // returns to this Review screen rather than skipping over it.
@@ -448,8 +903,18 @@ const questionLanguageHelpContext = useMemo(():
     router.push(getStudyHref(paragraphId));
   }
 
-  function handleStudyThisLesson() {
-    router.push(getStudyHref());
+  // RD-09: the Lexicon workspace's My Lexicon section needs a paragraph
+  // label for both saved LexiconEntry occurrences and saved passage-side
+  // Manual/Sentence-Help selections — looked up against the full,
+  // unfiltered activeParagraphs (not the current-passage-only
+  // activeReviewParagraphs) since a saved item can belong to any passage
+  // in the lesson, same reasoning as allLexiconEntries above.
+  function getReviewParagraphLabel(paragraphId: string): string {
+    const paragraph = activeParagraphs.find(
+      (candidate) => candidate.id === paragraphId,
+    );
+
+    return paragraph ? formatParagraphLabel(paragraph.label) : paragraphId;
   }
 
   const score = attempt?.score ?? 0;
@@ -515,6 +980,38 @@ const questionLanguageHelpContext = useMemo(():
       window.clearTimeout(timeoutId);
     };
   }, [attemptId, testId]);
+
+  // Just-submitted presentation (transient only): a fresh submission from
+  // ReadingExamPage lands here with `?justSubmitted=1`. Consumed exactly
+  // once — open the score-reveal celebration, then immediately strip the
+  // flag via router.replace so a refresh (or reopening this same attempt
+  // later from Attempt History, which never sets the flag) never replays
+  // it. This never gates or substitutes for any attempt data: `attempt`
+  // itself is already loaded from localStorage above regardless of
+  // whether this flag is present.
+  useEffect(() => {
+    if (!hasLoaded || !attempt) return;
+    if (searchParams.get("justSubmitted") !== "1") return;
+
+    // Deferred one macrotask, same pattern as the attempt-load effect
+    // above — avoids calling setState synchronously within the effect
+    // body.
+    const timeoutId = window.setTimeout(() => {
+      setIsScoreRevealOpen(true);
+
+      const nextParams = new URLSearchParams(searchParams.toString());
+      nextParams.delete("justSubmitted");
+
+      const nextQuery = nextParams.toString();
+      const canonicalPath = getAttemptReviewPath(testId, attemptId);
+
+      router.replace(nextQuery ? `${canonicalPath}?${nextQuery}` : canonicalPath);
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [hasLoaded, attempt, searchParams, testId, attemptId, router]);
 
   function scrollToElement(
     elementId: string,
@@ -731,84 +1228,161 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
         onSubmit={() => {}}
         onReset={() => router.push(`/reading/${testId}/start`)}
         rightSlot={
-          <div className={styles.attemptReviewScoreCard}>
-            <span className={styles.attemptReviewScore}>
-              {score}/{maxScore}
-            </span>
+          <>
+            {/* Task #2 (Review toolbar layout): "Practice again" moves out
+                of the toolbar into the header, beside the score card — a
+                compact, visually secondary retake action (icon above,
+                label below) rather than a full toolbar button. Same
+                destination/behavior as before, just relocated. */}
+            <Link
+              href={`/reading/${testId}/start`}
+              className={styles.attemptReviewRetakeAction}
+              title="Practice this lesson again"
+            >
+              <span className={styles.attemptReviewRetakeIcon} aria-hidden>
+                ↺
+              </span>
+              <span className={styles.attemptReviewRetakeLabel}>
+                Practice again
+              </span>
+            </Link>
 
-            <span className={styles.attemptReviewBand}>
-              {canShowBandEstimate
-                ? `Band estimate: ${attempt.bandEstimate ?? "N/A"}/9`
-                : `Practice accuracy: ${accuracyPercent}%`}
-            </span>
-          </div>
+            <div className={styles.attemptReviewScoreCard}>
+              <span className={styles.attemptReviewScore}>
+                {score}/{maxScore}
+              </span>
+
+              <span className={styles.attemptReviewBand}>
+                {canShowBandEstimate
+                  ? `Band estimate: ${attempt.bandEstimate ?? "N/A"}/9`
+                  : `Practice accuracy: ${accuracyPercent}%`}
+              </span>
+            </div>
+          </>
         }
       />
 
+      {/* Task #2 (Review toolbar layout): three whitespace-separated
+          clusters via CSS Grid (1fr auto 1fr) — LEFT (passage layers:
+          Marks/My Lexicon), CENTER (learning: Study Help/Vocabulary pack,
+          kept visually centered regardless of how wide LEFT/RIGHT are),
+          RIGHT (view tools: Dark/A-/A+/History/Summary). No control here
+          changes label or behavior — only which cluster it sits in. */}
       <div className={styles.attemptReviewActionBar}>
         <div className={styles.attemptReviewActionLeft}>
-          <Link
-            href={returnTarget}
-            className={styles.reviewToolToggleButton}
-            title="Back"
-          >
-            ← Back
-          </Link>
+          {/* Marks and My Lexicon are both learner-controlled passage
+              layers (Highlight/Note visibility vs. Manual Lexicon
+              visibility+capture) — placed adjacently as one consistent
+              switch pair rather than differently-shaped buttons. */}
+          <PassageLayerControl
+            icon="🖍️"
+            label="Marks"
+            // Never show ON when there's nothing to show — an empty
+            // attempt must not fake an active state just because the
+            // internal preference defaults true.
+            isOn={hasAnnotations && showSavedHighlights}
+            onToggle={() => setShowSavedHighlights((current) => !current)}
+            disabled={!hasAnnotations}
+            switchAriaLabel={
+              hasAnnotations
+                ? showSavedHighlights
+                  ? "Hide passage highlights and notes"
+                  : "Show passage highlights and notes"
+                : "This attempt has no highlights or notes yet"
+            }
+            switchTitle={
+              hasAnnotations
+                ? showSavedHighlights
+                  ? "Hide passage highlights and notes"
+                  : "Show passage highlights and notes"
+                : "This attempt has no highlights or notes yet."
+            }
+          />
 
-          <Link
-            href={`/reading/${testId}/start`}
-            className={styles.reviewToolToggleButton}
-            title="Practice this lesson again"
-          >
-            Practice again
-          </Link>
+          <PassageLayerControl
+            icon="🔖"
+            label="My Lexicon"
+            isOn={isMyLexiconOn}
+            onToggle={() => setIsMyLexiconOn((value) => !value)}
+            switchAriaLabel={
+              isMyLexiconOn ? "Turn off My Lexicon" : "Turn on My Lexicon"
+            }
+            switchTitle={
+              isMyLexiconOn
+                ? "Hide saved vocabulary and turn off selection capture"
+                : "Show saved vocabulary and enable selection capture"
+            }
+            infoText="When enabled, your saved vocabulary appears in the passage and selecting a new word or phrase lets you quickly copy and save it to My Lexicon. Turn it off for normal reading/selection."
+          />
         </div>
 
-        
+        <div className={styles.attemptReviewActionCenter}>
+          {/* Original Task #2 (Review Learning Flow Cleanup): the global
+              "Study this lesson" action is removed — it duplicated this
+              drawer's own Gist/Vocab/Sentence content (both read the same
+              resolvedStudyAssist data) while costing a full navigation away
+              from Review. Its one genuinely differentiated capability
+              (paragraph-anchored study) survives as the contextual "Study
+              this paragraph →" link on each question's Evidence block — see
+              QuestionGroupRenderer.tsx — rather than a generic top-bar
+              button with no link back to the question that prompted it. */}
 
-        <div className={styles.attemptReviewActionButtons}>
-          <button
-            type="button"
-            className={styles.reviewToolToggleButton}
-            onClick={handleStudyThisLesson}
-            title="Open this lesson in Study Mode"
-          >
-            <span aria-hidden>📘</span>
-            <span className={styles.reviewToolButtonText}>
-              Study this lesson
-            </span>
-          </button>
+          {/* Task #2 (contextual Review Assist): "Quick study" (drawer
+              launcher) is replaced by this ON/OFF toggle — the same
+              PassageLayerControl atom as Marks/My Lexicon — which
+              activates the contextual, always-free Gist/Sentence
+              Help/Teacher Lexicon surfaces directly inside PassagePanel
+              (same inline pattern as Practice's "Show hint locations",
+              just permanently unlocked). See handleToggleStudyHelp for the
+              Marks-off-once interaction. */}
+          <PassageLayerControl
+            icon="🧠"
+            label="Study Help"
+            isOn={isStudyHelpActive}
+            onToggle={handleToggleStudyHelp}
+            switchAriaLabel={
+              isStudyHelpActive ? "Turn off Study Help" : "Turn on Study Help"
+            }
+            switchTitle={
+              isStudyHelpActive
+                ? "Hide contextual Gist, Sentence Help and Teacher Lexicon"
+                : "Show contextual Gist, Sentence Help and Teacher Lexicon in the passage — free after submit"
+            }
+            infoText="Free Paragraph Gist, Sentence Help and Teacher Lexicon appear right where you're reading. Turning this on hides your saved Marks once — you can turn Marks back on any time."
+          />
 
+          {/* RD-09: reframed from "Vocabulary pack" into the Lexicon
+              workspace — everything Study Help's inline surfaces
+              structurally can't offer: the bulk Essential Pack save, and a
+              browsable "everything saved so far" view spanning every save
+              source (Teacher Lexicon, Manual Selections, Sentence Help,
+              Question Language Help). Inline saving itself now lives on
+              Study Help's own hints (see PassagePanel/QuestionAnnotationText),
+              so this drawer is revisit-only, not a second save surface. */}
           <button
             type="button"
             className={styles.reviewToolToggleButton}
             onClick={() => setIsStudyAssistVisible(true)}
-            title="Open Study Assist — free Gist, Sentence Help and Teacher Lexicon"
+            title="Open your saved Lexicon — Teacher Lexicon, Sentence Help, Question Language Help, and Manual Selections, plus the bulk Essential Pack save"
           >
-            <span aria-hidden>🧠</span>
-            <span className={styles.reviewToolButtonText}>Assist</span>
+            <span aria-hidden>🔖</span>
+            <span className={styles.reviewToolButtonText}>Lexicon</span>
           </button>
+        </div>
 
-          <button
-            type="button"
-            className={styles.reviewToolToggleButton}
-            onClick={handleToggleReviewTheme}
-            title={
+        <div className={styles.attemptReviewActionButtons}>
+          <PassageLayerControl
+            icon="🌙"
+            label="Dark"
+            isOn={reviewTheme === "midnight"}
+            onToggle={handleToggleReviewTheme}
+            switchAriaLabel="Dark mode"
+            switchTitle={
               reviewTheme === "midnight"
-                ? "Switch to paper mode"
-                : "Switch to midnight mode"
+                ? "Dark mode is on — toggle off for Paper mode"
+                : "Paper mode is on — toggle on for Dark mode"
             }
-            aria-label={
-              reviewTheme === "midnight"
-                ? "Switch to paper mode"
-                : "Switch to midnight mode"
-            }
-          >
-            <span aria-hidden>{reviewTheme === "midnight" ? "☀️" : "🌙"}</span>
-            <span className={styles.reviewToolButtonText}>
-              {reviewTheme === "midnight" ? "Paper" : "Midnight"}
-            </span>
-          </button>
+          />
 
           <button
             type="button"
@@ -833,9 +1407,14 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
           <button
             type="button"
             className={styles.reviewToolToggleButton}
-            onClick={() =>
-              setIsAttemptHistoryVisible((current) => !current)
-            }
+            onClick={() => {
+              if (isAttemptHistoryVisible) {
+                setIsAttemptHistoryVisible(false);
+                return;
+              }
+
+              handleShowAttemptHistory();
+            }}
             title={
               isAttemptHistoryVisible
                 ? "Hide attempt history"
@@ -880,40 +1459,6 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
               {isReviewSummaryVisible ? "Hide summary" : "Summary"}
             </span>
           </button>
-
-          {hasAnnotations ? (
-            <button
-              type="button"
-              className={styles.reviewToolToggleButton}
-              onClick={() => setShowSavedHighlights((current) => !current)}
-              title={
-                showSavedHighlights
-                  ? "Hide passage highlights and notes"
-                  : "Show passage highlights and notes"
-              }
-              aria-label={
-                showSavedHighlights
-                  ? "Hide passage highlights and notes"
-                  : "Show passage highlights and notes"
-              }
-            >
-              <span aria-hidden>🖍️</span>
-              <span className={styles.reviewToolButtonText}>
-                {showSavedHighlights ? "Hide marks" : "Marks"}
-              </span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              className={styles.reviewToolToggleButtonDisabled}
-              disabled
-              title="No saved highlights or notes"
-            >
-              🖍️ No marks
-            </button>
-          )}
-
-          
 
           {/* {hasAnnotations ? (
             <button
@@ -985,6 +1530,40 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
             readOnly
             savedAnnotations={attempt.annotations}
             showSavedAnnotations={showSavedHighlights}
+            // Task #2 (contextual Review Assist): the same inline surfaces
+            // Practice uses, always revealed/free — no pendingHintId ever
+            // gets set for these hint ids, so PassagePanel's unlock-confirm
+            // branch is simply never reached and onConfirm*/
+            // onCancelPendingHint are intentionally left unwired.
+            isAssistModeActive={isStudyHelpActive}
+            paragraphGistHints={reviewParagraphGistHints}
+            onSelectParagraphGist={handleSelectReviewParagraphGist}
+            sentenceHelpHints={reviewSentenceHelpHints}
+            onSelectSentenceHelp={handleSelectReviewSentenceHelp}
+            onToggleSaveSentenceHelpHint={handleToggleSaveSentenceHelpHint}
+            teacherLexiconHints={reviewTeacherLexiconHints}
+            onSelectTeacherLexiconHint={handleSelectReviewTeacherLexiconHint}
+            onToggleSaveTeacherLexiconHint={handleToggleSaveTeacherLexiconHint}
+            // RD-06 UX polish: gated on the consolidated My Lexicon
+            // toggle — this route is always post-submit already, but the
+            // toggle now also governs whether previously saved marks
+            // render, not just new-selection capture.
+            manualLexiconSelections={
+              isMyLexiconOn ? manualLexicon.selections : []
+            }
+            onSelectManualLexiconSelection={
+              isMyLexiconOn
+                ? ({ selectionId, rect }) => {
+                    const selection = manualLexicon.selections.find(
+                      (item) => item.id === selectionId,
+                    );
+
+                    if (selection) {
+                      manualLexicon.openSelectionPopover(selection, rect);
+                    }
+                  }
+                : undefined
+            }
           />
         </div>
 
@@ -1103,7 +1682,10 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
             annotations={attempt.annotations}
             showQuestionTypeGuidance
             languageHelp={questionLanguageHelpContext}
+            manualLexicon={questionManualLexiconContext}
             historicalResults={historicalResults}
+            paragraphIds={evidenceParagraphIds}
+            onStudyParagraph={handleStudyParagraph}
           />
         </div>
       </section>
@@ -1131,22 +1713,38 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
         attemptMode="EXAM"
         scopeLabel={scopeLabel}
         activePassageNumber={activeReviewPassageNumber}
-        passageMapItems={activeStudyAssistPassageMapItems}
         lexiconEntries={activeStudyAssistLexiconEntries}
-        sentenceBreakdowns={activeStudyAssistSentenceBreakdowns}
         mistakeLinkedLexiconEntries={
           resolvedStudyAssist?.mistakeLinkedLexiconEntries ?? []
         }
         answerCriticalLexiconEntries={
           resolvedStudyAssist?.answerCriticalLexiconEntries ?? []
         }
-        onStudyParagraph={handleStudyParagraph}
+        reviewLexicon={{
+          allLexiconEntries: resolvedStudyAssist?.visibleLexiconEntries ?? [],
+          savedLexiconEntryIds,
+          onToggleSaveLexiconEntry: handleToggleSaveLexiconEntry,
+          manualSelections: manualLexicon.selections,
+          onDeleteManualSelection: manualLexicon.deleteSelection,
+          onUpdateManualSelectionNote: manualLexicon.updateSelectionNote,
+          getParagraphLabel: getReviewParagraphLabel,
+          onLexiconChanged: refreshSavedLexiconEntryIds,
+        }}
       />
 
       <ReviewVocabularySelection
         lessonId={testId}
         rootId="attempt-review-exam-shell"
         paragraphs={activeReviewParagraphs}
+        isCaptureModeOn={isMyLexiconOn}
+        manualLexicon={manualLexicon}
+      />
+
+      <ScoreRevealOverlay
+        isOpen={isScoreRevealOpen}
+        correct={score}
+        total={maxScore}
+        onClose={() => setIsScoreRevealOpen(false)}
       />
     </main>
   );

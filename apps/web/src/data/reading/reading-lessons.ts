@@ -14,6 +14,16 @@ import {
 } from "./lessons/urban-noise-demo";
 
 import {
+  expertisePracticeNavigatorItems,
+  expertisePracticeReadingDemo,
+} from "./lessons/expertise-practice-demo";
+
+import {
+  completeIeltsReadingExam,
+  completeIeltsReadingExamNavigatorItems,
+} from "./complete-ielts-reading-exam";
+
+import {
   fullReadingTestDemo,
   fullReadingTestNavigatorItems,
 } from "./full-reading-test-demo";
@@ -30,6 +40,14 @@ export const readingLessonBundles = [
   {
     lesson: urbanNoiseReadingDemo,
     navigatorItems: urbanNoiseNavigatorItems,
+  },
+  {
+    lesson: expertisePracticeReadingDemo,
+    navigatorItems: expertisePracticeNavigatorItems,
+  },
+  {
+    lesson: completeIeltsReadingExam,
+    navigatorItems: completeIeltsReadingExamNavigatorItems,
   },
   {
     lesson: fullReadingTestDemo,

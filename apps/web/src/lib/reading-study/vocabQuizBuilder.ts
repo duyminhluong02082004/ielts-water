@@ -1,6 +1,7 @@
-import type {
-  LexiconEntry,
-  ManualLexiconSelection,
+import {
+  isPassageManualLexiconSelection,
+  type LexiconEntry,
+  type ManualLexiconSelection,
 } from "../../types/readingStudy.types";
 
 // Deliberately lesson-agnostic: this pool item shape is the contract every
@@ -121,7 +122,13 @@ function buildManualPoolItem({
     prompt: selection.selectedText,
     answerText: note,
     sourceType: "manual",
-    paragraphId: selection.paragraphId,
+    // Batch 4: question-sourced selections have no paragraphId — the quiz
+    // pool item field is already optional (authored entries with no
+    // occurrence data leave it undefined too), so this degrades to "no
+    // paragraph grouping" for those items rather than needing a new field.
+    paragraphId: isPassageManualLexiconSelection(selection)
+      ? selection.paragraphId
+      : undefined,
     createdAt: selection.createdAt,
   };
 }

@@ -663,4 +663,248 @@ export const urbanNoiseSentenceBreakdowns: SentenceBreakdownV2[] = [
       "Câu này khép lại bài đọc bằng một câu hỏi mở về hành động chính sách trong tương lai.",
     spoilerLevel: "SAFE_BEFORE_ATTEMPT",
   },
+
+  // --- Phase 2 additions (length/density expansion) ---
+  {
+    id: "noise-sb-p1-5",
+    passageNumber: 1,
+    paragraphId: "noise-p1",
+    original:
+      "In some neighbourhoods, average sound levels now remain close to the threshold above which sustained exposure is considered harmful, even well outside of rush hour.",
+    simpleEnglish:
+      "In some areas, average noise levels now stay close to the point at which prolonged exposure is considered harmful, even outside of busy traffic times.",
+    vietnamese:
+      "Ở một số khu vực, mức âm thanh trung bình hiện duy trì gần ngưỡng mà việc phơi nhiễm kéo dài được coi là có hại, ngay cả ngoài giờ cao điểm giao thông.",
+    chunks: [
+      { text: "In some neighbourhoods,", meaningVi: "Ở một số khu vực," },
+      {
+        text: "average sound levels now remain close to the threshold",
+        meaningVi: "mức âm thanh trung bình hiện duy trì gần ngưỡng",
+      },
+      {
+        text: "above which sustained exposure is considered harmful,",
+        meaningVi: "mà việc phơi nhiễm kéo dài được coi là có hại,",
+      },
+      { text: "even well outside of rush hour.", meaningVi: "ngay cả ngoài giờ cao điểm giao thông." },
+    ],
+    grammarSkeleton:
+      "Prepositional phrase + subject + verb + prepositional phrase, relative clause (above which...), even + prepositional phrase.",
+    readingFunction:
+      "Adds a concrete scale-setting detail that turns the opening trend claim into something measurable.",
+    readingFunctionVi:
+      "Bổ sung một chi tiết cụ thể về quy mô, biến nhận định xu hướng mở đầu thành điều có thể đo lường được.",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "noise-sb-p1-6",
+    passageNumber: 1,
+    paragraphId: "noise-p1",
+    original:
+      "Complaints about it are frequently dismissed as a matter of personal sensitivity rather than a legitimate public concern.",
+    simpleEnglish:
+      "Complaints about noise are often brushed aside as just a matter of one person being sensitive, rather than being seen as a real public issue.",
+    vietnamese:
+      "Những lời phàn nàn về vấn đề này thường bị gạt bỏ, coi là chuyện nhạy cảm cá nhân hơn là một mối quan tâm công cộng chính đáng.",
+    chunks: [
+      { text: "Complaints about it", meaningVi: "Những lời phàn nàn về vấn đề này" },
+      { text: "are frequently dismissed", meaningVi: "thường bị gạt bỏ" },
+      { text: "as a matter of personal sensitivity", meaningVi: "coi là chuyện nhạy cảm cá nhân" },
+      { text: "rather than a legitimate public concern.", meaningVi: "hơn là một mối quan tâm công cộng chính đáng." },
+    ],
+    grammarSkeleton: "Subject + passive verb + as + noun phrase + rather than + noun phrase.",
+    readingFunction: "Reinforces the 'dismissed as minor' framing the passage is about to challenge.",
+    readingFunctionVi: "Củng cố khung 'bị xem nhẹ' mà bài đọc sắp phản bác.",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "noise-sb-p2-6",
+    passageNumber: 1,
+    paragraphId: "noise-p2",
+    original:
+      "Laboratory studies have gone further, recording measurable spikes in heart rate during sleep in response to individual noise events lasting only a few seconds, suggesting that the body continues monitoring its acoustic environment throughout the night regardless of conscious awareness.",
+    simpleEnglish:
+      "Laboratory studies have taken this further, recording clear spikes in heart rate during sleep in response to single noise events lasting just a few seconds, suggesting the body keeps monitoring sound all night, whether or not the person is consciously aware of it.",
+    vietnamese:
+      "Các nghiên cứu trong phòng thí nghiệm còn đi xa hơn, ghi nhận những đợt tăng vọt có thể đo được của nhịp tim trong khi ngủ, phản ứng với từng sự kiện tiếng ồn riêng lẻ chỉ kéo dài vài giây, cho thấy cơ thể vẫn tiếp tục theo dõi môi trường âm thanh suốt đêm bất kể có ý thức hay không.",
+    chunks: [
+      { text: "Laboratory studies have gone further,", meaningVi: "Các nghiên cứu trong phòng thí nghiệm còn đi xa hơn," },
+      {
+        text: "recording measurable spikes in heart rate during sleep",
+        meaningVi: "ghi nhận những đợt tăng vọt có thể đo được của nhịp tim trong khi ngủ",
+      },
+      {
+        text: "in response to individual noise events lasting only a few seconds,",
+        meaningVi: "phản ứng với từng sự kiện tiếng ồn riêng lẻ chỉ kéo dài vài giây,",
+      },
+      {
+        text: "suggesting that the body continues monitoring its acoustic environment throughout the night regardless of conscious awareness.",
+        meaningVi: "cho thấy cơ thể vẫn tiếp tục theo dõi môi trường âm thanh suốt đêm bất kể có ý thức hay không.",
+      },
+    ],
+    grammarSkeleton:
+      "Subject + verb + adverb, present-participle clause (recording...), present-participle clause (suggesting that...).",
+    readingFunction:
+      "Closes the paragraph with a striking lab-based detail that strengthens the sleep-disruption claim.",
+    readingFunctionVi:
+      "Khép lại đoạn bằng một chi tiết đáng chú ý từ phòng thí nghiệm, củng cố luận điểm về gián đoạn giấc ngủ.",
+    isEvidenceSentence: true,
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "noise-sb-p3-5",
+    passageNumber: 1,
+    paragraphId: "noise-p3",
+    original:
+      "This burden appears to fall most heavily on tasks that rely on working memory rather than on routine, well-practised skills, which may explain why the effect is not felt evenly across all types of mental work.",
+    simpleEnglish:
+      "This burden seems to affect tasks that depend on working memory much more than routine, well-practised skills, which might explain why the effect isn't felt equally across all kinds of mental work.",
+    vietnamese:
+      "Gánh nặng này dường như ảnh hưởng nặng nề nhất đến các nhiệm vụ phụ thuộc vào trí nhớ làm việc, hơn là các kỹ năng quen thuộc đã luyện tập thành thục, điều này có thể giải thích tại sao tác động không được cảm nhận đồng đều ở mọi loại công việc trí óc.",
+    chunks: [
+      { text: "This burden appears to fall most heavily", meaningVi: "Gánh nặng này dường như ảnh hưởng nặng nề nhất" },
+      { text: "on tasks that rely on working memory", meaningVi: "đến các nhiệm vụ phụ thuộc vào trí nhớ làm việc" },
+      {
+        text: "rather than on routine, well-practised skills,",
+        meaningVi: "hơn là các kỹ năng quen thuộc đã luyện tập thành thục,",
+      },
+      {
+        text: "which may explain why the effect is not felt evenly across all types of mental work.",
+        meaningVi: "điều này có thể giải thích tại sao tác động không được cảm nhận đồng đều ở mọi loại công việc trí óc.",
+      },
+    ],
+    grammarSkeleton:
+      "Subject + verb + adverb, relative clause (that rely on...) + rather than + noun phrase, non-defining relative clause (which may explain...).",
+    readingFunction:
+      "Adds a mechanism-level explanation for why cognitive load affects some tasks more than others.",
+    readingFunctionVi:
+      "Bổ sung một giải thích ở cấp độ cơ chế, lý giải vì sao tải nhận thức ảnh hưởng đến một số nhiệm vụ nhiều hơn nhiệm vụ khác.",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "noise-sb-p3-6",
+    passageNumber: 1,
+    paragraphId: "noise-p3",
+    original:
+      "One review of office environments similarly found that open-plan spaces with high background noise levels were linked to lower self-reported productivity, even among employees who described themselves as unbothered by the noise around them.",
+    simpleEnglish:
+      "One review of office environments similarly found that open-plan spaces with high background noise were linked to lower self-reported productivity, even among employees who said the noise around them didn't bother them.",
+    vietnamese:
+      "Một bài tổng quan về môi trường văn phòng cũng cho thấy các không gian mở với mức tiếng ồn nền cao có liên quan đến năng suất tự đánh giá thấp hơn, ngay cả ở những nhân viên tự nhận là không bị ảnh hưởng bởi tiếng ồn xung quanh.",
+    chunks: [
+      {
+        text: "One review of office environments similarly found",
+        meaningVi: "Một bài tổng quan về môi trường văn phòng cũng cho thấy",
+      },
+      {
+        text: "that open-plan spaces with high background noise levels",
+        meaningVi: "rằng các không gian mở với mức tiếng ồn nền cao",
+      },
+      {
+        text: "were linked to lower self-reported productivity,",
+        meaningVi: "có liên quan đến năng suất tự đánh giá thấp hơn,",
+      },
+      {
+        text: "even among employees who described themselves as unbothered by the noise around them.",
+        meaningVi: "ngay cả ở những nhân viên tự nhận là không bị ảnh hưởng bởi tiếng ồn xung quanh.",
+      },
+    ],
+    grammarSkeleton:
+      "Subject + verb + adverb + that-clause (subject + passive verb + object), even among + relative clause.",
+    readingFunction:
+      "Extends the paragraph's adult-workplace evidence with a second, related finding about self-perception.",
+    readingFunctionVi:
+      "Mở rộng bằng chứng về nơi làm việc của người lớn trong đoạn bằng một phát hiện thứ hai liên quan đến nhận thức bản thân.",
+    isEvidenceSentence: true,
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "noise-sb-p4-6",
+    passageNumber: 1,
+    paragraphId: "noise-p4",
+    original:
+      "This gap between subjective comfort and physiological strain carries a significant implication for public policy: surveys that simply ask residents whether noise bothers them are likely to understate the true scale of the problem.",
+    simpleEnglish:
+      "This gap between how comfortable people feel and how much strain their body is actually under has an important consequence for public policy: surveys that just ask residents whether noise bothers them are likely to underestimate how big the problem really is.",
+    vietnamese:
+      "Khoảng cách giữa cảm giác thoải mái chủ quan và áp lực sinh lý thực sự mang một hàm ý quan trọng đối với chính sách công: các khảo sát chỉ đơn giản hỏi cư dân liệu tiếng ồn có làm phiền họ hay không có khả năng đánh giá thấp quy mô thực sự của vấn đề.",
+    chunks: [
+      {
+        text: "This gap between subjective comfort and physiological strain",
+        meaningVi: "Khoảng cách giữa cảm giác thoải mái chủ quan và áp lực sinh lý thực sự",
+      },
+      {
+        text: "carries a significant implication for public policy:",
+        meaningVi: "mang một hàm ý quan trọng đối với chính sách công:",
+      },
+      {
+        text: "surveys that simply ask residents whether noise bothers them",
+        meaningVi: "các khảo sát chỉ đơn giản hỏi cư dân liệu tiếng ồn có làm phiền họ hay không",
+      },
+      {
+        text: "are likely to understate the true scale of the problem.",
+        meaningVi: "có khả năng đánh giá thấp quy mô thực sự của vấn đề.",
+      },
+    ],
+    grammarSkeleton:
+      "Subject + verb + object: subject (relative clause) + verb phrase (are likely to) + object.",
+    readingFunction:
+      "Draws out the policy consequence of the mind/body gap just established, closing the paragraph on a forward-looking note.",
+    readingFunctionVi:
+      "Rút ra hệ quả chính sách từ khoảng cách ý thức/cơ thể vừa được xác lập, khép đoạn bằng một điểm hướng tới tương lai.",
+    isEvidenceSentence: true,
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "noise-sb-p5-4",
+    passageNumber: 1,
+    paragraphId: "noise-p5",
+    original:
+      "Retrofitting older buildings with adequate insulation is generally far more expensive than including it in new construction.",
+    simpleEnglish:
+      "Adding proper insulation to older buildings afterwards is usually much more expensive than including it when a building is first constructed.",
+    vietnamese:
+      "Việc cải tạo các tòa nhà cũ để lắp đặt cách âm phù hợp thường tốn kém hơn nhiều so với việc đưa vào ngay từ khi xây dựng mới.",
+    chunks: [
+      {
+        text: "Retrofitting older buildings with adequate insulation",
+        meaningVi: "Việc cải tạo các tòa nhà cũ để lắp đặt cách âm phù hợp",
+      },
+      { text: "is generally far more expensive", meaningVi: "thường tốn kém hơn nhiều" },
+      { text: "than including it in new construction.", meaningVi: "so với việc đưa vào ngay từ khi xây dựng mới." },
+    ],
+    grammarSkeleton: "Gerund subject + linking verb + comparative adjective + than + gerund phrase.",
+    readingFunction: "Introduces a practical cost constraint on the proposed measures just listed.",
+    readingFunctionVi: "Giới thiệu một giới hạn thực tế về chi phí đối với các biện pháp vừa được liệt kê.",
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
+  {
+    id: "noise-sb-p5-5",
+    passageNumber: 1,
+    paragraphId: "noise-p5",
+    original:
+      "As a result, residents in older, cheaper housing near main roads, often those most exposed to chronic noise, may be among the last to benefit from these measures.",
+    simpleEnglish:
+      "As a result, people living in older, cheaper housing near main roads — often the very people most exposed to constant noise — may be among the last to benefit from these measures.",
+    vietnamese:
+      "Do đó, cư dân sống trong nhà ở cũ, giá rẻ gần các trục đường chính — thường là những người chịu tiếng ồn kéo dài nhiều nhất — có thể là những người cuối cùng được hưởng lợi từ các biện pháp này.",
+    chunks: [
+      { text: "As a result,", meaningVi: "Do đó," },
+      {
+        text: "residents in older, cheaper housing near main roads,",
+        meaningVi: "cư dân sống trong nhà ở cũ, giá rẻ gần các trục đường chính,",
+      },
+      { text: "often those most exposed to chronic noise,", meaningVi: "thường là những người chịu tiếng ồn kéo dài nhiều nhất," },
+      {
+        text: "may be among the last to benefit from these measures.",
+        meaningVi: "có thể là những người cuối cùng được hưởng lợi từ các biện pháp này.",
+      },
+    ],
+    grammarSkeleton: "Linking phrase + subject + appositive (often those...) + modal + verb phrase.",
+    readingFunction:
+      "Draws out an equity implication of the cost constraint just raised — a genuine inferential step for the reader to follow.",
+    readingFunctionVi:
+      "Rút ra một hàm ý về sự công bằng từ giới hạn chi phí vừa nêu — một bước suy luận thực sự mà người đọc cần theo dõi.",
+    isEvidenceSentence: true,
+    spoilerLevel: "SAFE_BEFORE_ATTEMPT",
+  },
 ];
