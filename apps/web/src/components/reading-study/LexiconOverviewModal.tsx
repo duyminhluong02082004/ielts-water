@@ -500,6 +500,42 @@ export function LexiconOverviewModal({
     [teacherPackPreview, savedEntryIds],
   );
 
+  // RD-19: Study Mode's own Essential Pack — the exact same "essential"
+  // tier scoring Review's Essential Pack card already applies
+  // (shouldIncludeInEssentialPack in vocabPackBuilder.ts: answer-critical,
+  // learningPriority === "essential", or high-transfer phrase-like
+  // entries), run over this tab's own `entries`. mistakeLinkedEntries is
+  // deliberately omitted (defaults to []) — Study Mode has no submitted
+  // attempt, so there is no mistake-linked signal to pass, not a
+  // redefinition of what "essential" means. The other inclusion criteria
+  // are unaffected by that and still apply exactly as they do in Review.
+  const essentialPackPreview = useMemo(
+    () =>
+      buildVocabPackPreview({
+        entries,
+        packLevel: "essential",
+      }),
+    [entries],
+  );
+
+  const unsavedEssentialPackEntryIds = useMemo(
+    () =>
+      essentialPackPreview.entryIds.filter(
+        (entryId) => !savedEntryIds.has(entryId),
+      ),
+    [essentialPackPreview, savedEntryIds],
+  );
+
+  // Derived live from savedEntryIds (the same source every other saved-
+  // state badge in this modal already reads), not from a separately
+  // persisted pack record — so if the learner later removes one Essential
+  // item from My Lexicon, this naturally flips back to false and the CTA
+  // returns to "Save Essential Pack" on its own, no extra reconciliation
+  // logic required.
+  const hasSavedEssentialPack =
+    essentialPackPreview.entryIds.length > 0 &&
+    unsavedEssentialPackEntryIds.length === 0;
+
   const totalCount = entries.length;
   const highlightedCount = entries.filter(isEntryHighlighted).length;
   const lexiconOnlyCount = totalCount - highlightedCount;
@@ -638,6 +674,28 @@ export function LexiconOverviewModal({
 
     setSavedEntryIds(
       (previous) => new Set([...previous, ...teacherPackPreview.entryIds]),
+    );
+  }
+
+  // RD-19: same shape as handleAddTeacherPack above — createUserVocabPack-
+  // FromPreview + saveUserVocabPackWithLexiconItems is the existing,
+  // unchanged persistence path (SavedLexiconItem is keyed by entryId, so
+  // re-saving after a partial removal never duplicates an entry). No new
+  // storage model, no new provenance handling.
+  function handleSaveEssentialPack() {
+    if (essentialPackPreview.entryIds.length === 0) return;
+
+    const pack = createUserVocabPackFromPreview({
+      lessonId,
+      title: "Essential Pack",
+      source: "study_mode",
+      preview: essentialPackPreview,
+    });
+
+    saveUserVocabPackWithLexiconItems(pack);
+
+    setSavedEntryIds(
+      (previous) => new Set([...previous, ...essentialPackPreview.entryIds]),
     );
   }
 
@@ -802,22 +860,82 @@ export function LexiconOverviewModal({
         </div>
 
         {activeTab === "teacher" ? (
-          <LexiconSourceBar
-            contextLabel={`Teacher Lexicon · ${entries.length} prepared ${
-              entries.length === 1 ? "entry" : "entries"
-            } · ${highlightedCount} highlighted`}
-            action={
-              unsavedTeacherPackEntryIds.length > 0 ? (
-                <button
-                  type="button"
-                  className={styles.lexiconSourceBarCta}
-                  onClick={handleAddTeacherPack}
-                >
-                  Add Teacher Pack
-                </button>
-              ) : null
-            }
-          />
+          <>
+            {/* RD-19: Study Mode's Essential Pack — a curated PREVIEW of
+                this tab's own `entries` (same "essential" tier scoring
+                Review's Essential Pack card uses), sitting above the full
+                Teacher Lexicon browse area below so the two bulk actions
+                read as "curated subset" vs. "everything", not as
+                duplicate buttons for the same operation. */}
+            <section className={styles.essentialPackCard}>
+              <div>
+                <h4 className={styles.myLexiconSourceCardTitle}>
+                  Essential Pack
+                </h4>
+                <p className={styles.myLexiconSourceCardDescription}>
+                  A curated, high-value set of vocabulary from this
+                  lesson — answer-critical language and high-transfer
+                  phrases worth learning first.
+                </p>
+              </div>
+
+              <div className={styles.essentialPackStats}>
+                <div className={styles.essentialPackStat}>
+                  <strong className={styles.essentialPackStatValue}>
+                    {essentialPackPreview.stats.totalItems}
+                  </strong>
+                  <p className={styles.essentialPackStatLabel}>items</p>
+                </div>
+
+                <div className={styles.essentialPackStat}>
+                  <strong className={styles.essentialPackStatValue}>
+                    {essentialPackPreview.stats.answerCriticalCount}
+                  </strong>
+                  <p className={styles.essentialPackStatLabel}>
+                    answer-critical
+                  </p>
+                </div>
+
+                <div className={styles.essentialPackStat}>
+                  <strong className={styles.essentialPackStatValue}>
+                    {essentialPackPreview.stats.transferCount}
+                  </strong>
+                  <p className={styles.essentialPackStatLabel}>transfer</p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className={styles.lexiconSourceBarCta}
+                onClick={handleSaveEssentialPack}
+                disabled={
+                  essentialPackPreview.entryIds.length === 0 ||
+                  hasSavedEssentialPack
+                }
+              >
+                {hasSavedEssentialPack
+                  ? "Pack Saved ✓"
+                  : "Save Essential Pack"}
+              </button>
+            </section>
+
+            <LexiconSourceBar
+              contextLabel={`Teacher Lexicon · ${entries.length} prepared ${
+                entries.length === 1 ? "entry" : "entries"
+              } · ${highlightedCount} highlighted`}
+              action={
+                unsavedTeacherPackEntryIds.length > 0 ? (
+                  <button
+                    type="button"
+                    className={styles.lexiconSourceBarCta}
+                    onClick={handleAddTeacherPack}
+                  >
+                    Add Teacher Pack
+                  </button>
+                ) : null
+              }
+            />
+          </>
         ) : null}
 
         {activeTab === "lookedUp" ? (

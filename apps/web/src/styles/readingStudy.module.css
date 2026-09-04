@@ -1777,6 +1777,84 @@
   background: #e0e7ff;
 }
 
+/* RD-19: Study Mode's Essential Pack card, Teacher tab only. Same visual
+   language as .myLexiconSourceCard just above (border/radius/background),
+   but not whole-card-clickable — it has real interactive children (stats +
+   its own Save button) instead of one card-wide onClick, so it gets its
+   own container class rather than reusing .myLexiconSourceCard's
+   cursor:pointer. Title/description reuse .myLexiconSourceCardTitle/
+   Description directly (pure typography, no interactive meaning) and the
+   Save button reuses .lexiconSourceBarCta (same pill as "Add Teacher
+   Pack"), so both bulk actions read as siblings, not different UI
+   systems. */
+.essentialPackCard {
+  display: grid;
+  gap: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  background: #ffffff;
+  padding: 14px;
+  margin: 0 0 10px;
+}
+
+.essentialPackStats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.essentialPackStat {
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #f8fafc;
+  padding: 8px 10px;
+  text-align: center;
+}
+
+.essentialPackStatValue {
+  display: block;
+  color: #0f172a;
+  font-size: 16px;
+}
+
+.essentialPackStatLabel {
+  margin: 2px 0 0;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.lexiconSourceBarCta:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+  background: #e2e8f0;
+  border-color: #cbd5e1;
+  color: #475569;
+}
+
+.lexiconSourceBarCta:disabled:hover {
+  background: #e2e8f0;
+}
+
+@media (max-width: 480px) {
+  .essentialPackStats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .essentialPackStat {
+    padding: 6px 4px;
+  }
+
+  .essentialPackStatValue {
+    font-size: 14px;
+  }
+
+  .essentialPackStatLabel {
+    font-size: 10px;
+  }
+}
+
 /* Manual Selection — same green/teal identity as the exit prompt's
    "Save manual selections" card, so the source reads consistently
    everywhere it appears. */
@@ -3050,6 +3128,34 @@
 
 .studyDark .myLexiconSourceCardButton:hover {
   background: rgba(79, 70, 229, 0.4);
+}
+
+.studyDark .essentialPackCard {
+  background: rgba(15, 23, 42, 0.94);
+  border-color: rgba(148, 163, 184, 0.32);
+}
+
+.studyDark .essentialPackStat {
+  background: rgba(30, 41, 59, 0.85);
+  border-color: rgba(148, 163, 184, 0.28);
+}
+
+.studyDark .essentialPackStatValue {
+  color: #f8fafc;
+}
+
+.studyDark .essentialPackStatLabel {
+  color: #cbd5e1;
+}
+
+.studyDark .lexiconSourceBarCta:disabled {
+  background: rgba(51, 65, 85, 0.6);
+  border-color: rgba(148, 163, 184, 0.28);
+  color: rgba(226, 232, 240, 0.7);
+}
+
+.studyDark .lexiconSourceBarCta:disabled:hover {
+  background: rgba(51, 65, 85, 0.6);
 }
 
 .studyDark .supportLevelButton:not(:first-child) {
