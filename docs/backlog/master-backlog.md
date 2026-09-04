@@ -72,8 +72,8 @@ Re-verified after the above merge series landed on `main`. Local `main` and `ori
 
 | ID | Task | Priority | Status | Dependencies | Surface | Likely Repo | Scope & Definition of Done |
 |---|---|---|---|---|---|---|---|
-| PLAT-01 | Repository / Runtime Topology Decision | **P0** | Ready | None | Architecture | Cross-repo | Decide monorepo vs. multi-repo vs. Next.js-API-routes-only before any backend code exists. DoD: written decision, no code required. |
-| PLAT-02 | Cross-Client API Contract & ID Strategy | **P0** | Blocked (PLAT-01) | PLAT-01 | Architecture | Cross-repo | Entity-ID strategy, request/response conventions, versioning approach — referenced by every backend/mobile task after. DoD: a short contract-conventions note. |
+| PLAT-01 | Repository / Runtime Topology Decision | **P0** | **Done** | None | Architecture | Cross-repo | Decide monorepo vs. multi-repo vs. Next.js-API-routes-only before any backend code exists. DoD: written decision, no code required. **Delivered** as `docs/architecture/plat-01-repository-runtime-topology-decision.md`, the repository-side record of `DEC-002`–`DEC-005` (approved 25/08/2026 in the Notion Project Hub). Decision: **staged monorepo** — Web, API and future Mobile as independent applications under `apps/`, sharing code only through explicit `packages/`. Multi-repo rejected (contract drift costs a two-person team more than repository isolation buys); Next.js-API-routes-only rejected (it makes Web privileged by construction and contradicts `DEC-005`'s peer-client requirement, though Web-only route handlers remain legitimate). One repository does not mean one deployed process: `apps/web` and `apps/api` stay independently deployable and are coupled only by HTTP under `/api/v1`, with PostgreSQL reachable from `apps/api` alone. The migration is staged and each stage is trigger-gated by real work — Stage 1 (npm workspace root) at `BE-01`, Stage 2 (`apps/api` bootstrap) at `BE-01`, Stage 3 (`packages/contracts`) at the first endpoint a client calls, Stage 4 (`apps/mobile`) only if a native client is decided — so no stage is built in anticipation of a later one. Records the strict admission rule for `packages/contracts` (a type qualifies only if it crosses the network boundary; today's local-storage shapes in `readingStudy.types.ts` do not automatically qualify — that split is `VOC-03`’s question), the revisit triggers, and what is deliberately still open: hosting (`DEP-01`), auth transport (`ACC-01`), the ORM (Prisma is a preference in `DEC-003`, not a decision), and the data model (`BE-02`). |
+| PLAT-02 | Cross-Client API Contract & ID Strategy | **P0** | Ready | PLAT-01 (Done) | Architecture | Cross-repo | Entity-ID strategy, request/response conventions, versioning approach — referenced by every backend/mobile task after. DoD: a short contract-conventions note. |
 | PLAT-03 | ProductShell Extension for New Skill Shells | P2 | Existing / Needs Audit | None | FE | Current/Web | Extend the existing Standard/Learning/Focused/Assessment/Review shell taxonomy to Vocabulary and Writing. DoD: both routes resolve to a coherent, documented shell variant. |
 
 ### B. Account, Authentication & Authorization
@@ -208,7 +208,7 @@ Re-verified after the above merge series landed on `main`. Local `main` and `ori
 
 | ID | Task | Priority | Status | Dependencies | Surface | Likely Repo | Scope & Definition of Done |
 |---|---|---|---|---|---|---|---|
-| BE-01 | Backend Stack & Development Environment Foundation | **P0** | Blocked (PLAT-01) | PLAT-01 | Architecture + BE | API | Choose stack/DB, stand up a dev environment. **Explicitly excludes production hosting** — that decision moves to `DEP-01`, decided closer to when it's actually needed. |
+| BE-01 | Backend Stack & Development Environment Foundation | **P0** | Ready | PLAT-01 (Done) | Architecture + BE | API | Choose stack/DB, stand up a dev environment. **Explicitly excludes production hosting** — that decision moves to `DEP-01`, decided closer to when it's actually needed. |
 | BE-02 | Core Data Model V1 | **P0** | Blocked (BE-01, PLAT-02) | BE-01, PLAT-02 | BE | API | Deliberately scoped to: identity + role (LEARNER/TEACHER/ADMIN, default LEARNER), Reading attempts/drafts, Vocabulary, Writing drafts/submissions. Does **not** immediately migrate every Assist-unlock/annotation/UI-preference field. Reserves the minimal content-reference field(s) that `CNT-02` will specify in full. |
 | BE-03 | CRUD/API Endpoints for Core Domains | P1 | Blocked (BE-02) | BE-02 | BE | API | |
 | BE-04 | Local→Backend Migration & Fallback Strategy | P1 | Blocked (BE-03) | BE-03 | FE + BE | Web+API | Safe migration path + recovery behavior, feeds `ACC-03`. |
@@ -292,7 +292,7 @@ Re-verified after the above merge series landed on `main`. Local `main` and `ori
 Some dependencies below are hard technical blockers; a few (noted inline) are product-sequencing preferences rather than strict technical requirements — those are called out explicitly rather than silently treated the same as a hard block.
 
 ```text
-PLAT-01 → PLAT-02 ─────────────┬──────────────────────────────┐
+PLAT-01 (Done) → PLAT-02 ──────┬──────────────────────────────┐
    │                            │                              │
    ▼                            ▼                              ▼
  BE-01 → BE-02 → BE-03 → BE-04  MOB-02 (compat check)      CNT-02 (informs, doesn't block)
@@ -354,7 +354,7 @@ Waves, not a ten-week sequential schedule. Lanes inside a wave run in parallel �
 |---|---|---|
 | **Wave 1 — Close the current learning loop** | `VOC-03` Vocabulary cross-skill/data-model audit — ran independently of Lane B | `RD-02` Manual Selection to Lexicon Phase 2 — **Done** |
 | *then* | `VOC-01` Standalone Vocabulary destination — **Done**; `VOC-02` Vocabulary Review Queue V1 — **Done** | `RD-06` Post-Submit Vocabulary Capture Toggle & Persistent Annotations — **Done** (delivered as full question-side My Lexicon coverage); `RD-07` Review Study Help redesign — **Done** (Task #2, `3c97087`); `RD-08`/`RD-09`/`RD-10`/`RD-11`/`RD-12` Reading polish, refinement, integrity and legacy-surface retirement — **Done** |
-| **Wave 2 — Lock platform foundations** | Architecture/Backend lane: `PLAT-01` → `PLAT-02` → `BE-01` | Writing planning lane: `WRT-01` — overlaps Lane A |
+| **Wave 2 — Lock platform foundations** | Architecture/Backend lane: `PLAT-01` — **Done** → `PLAT-02` → `BE-01` (both now Ready) | Writing planning lane: `WRT-01` — overlaps Lane A |
 | **Wave 3 — First real backend / Writing builds** | Backend lane: `BE-02` | Writing lane: `WRT-02` → `WRT-03` — overlaps Lane A |
 
 **Immediately following, by dependency reality — not a separate numbered wave:** once Wave 2/3 land, `ACC-01` (identity/auth) becomes buildable, and `RD-01`/`VOC-04`/`WRT-07` (persistence migrations) follow immediately behind it — auth and persistence are not pushed to the end of the roadmap, they are the natural next step the dependency graph produces.
@@ -380,8 +380,7 @@ Explicitly isolated — should not distract current implementation:
 
 Deliberately open, revisited only when their relevant milestone requires them:
 
-- Monorepo vs. multi-repo vs. Next.js-API-only (pending `PLAT-01`)
-- Backend framework and database technology (pending `BE-01`)
+- Backend framework and database technology — **no longer open**: `DEC-003` (PostgreSQL as canonical system of record) and `DEC-004` (Node + TypeScript + NestJS modular monolith) were approved 25/08/2026 and are recorded in `docs/architecture/plat-01-repository-runtime-topology-decision.md`. `BE-01` now implements them rather than deciding them. The ORM (currently Prisma) remains a replaceable preference, not a decision
 - Production hosting/deployment architecture specifics (pending `DEP-01`)
 - AI provider/model choice (pending `AI-01` and a concrete triggering use case)
 - Dedicated mobile technology and timing (explicitly not near-term; see `J. Mobile & Cross-device`)
