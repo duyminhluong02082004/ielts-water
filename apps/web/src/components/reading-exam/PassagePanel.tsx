@@ -1327,17 +1327,28 @@ export function PassagePanel({
 
     if (pendingHintId) {
       const timeoutId = window.setTimeout(() => {
-        // RD-13: "nearest" (not "center") — a prompt near the end of a
-        // passage has too little content below it for the container to
-        // scroll enough to truly center it, so "center" was leaving it
-        // partially outside #passage-scroll-area. "nearest" guarantees full
-        // visibility with the smallest possible scroll, which also keeps
-        // more surrounding paragraph text in view than a forced re-center.
-        // Cancel-return below is untouched — that behavior is unaffected by
-        // this end-of-passage clipping and stays at "center".
+        // RD-13 originally used "nearest" here instead of "center", since a
+        // prompt near the end of a passage has too little content below it
+        // for the container to truly center it, leaving it partially
+        // outside #passage-scroll-area with "center". But "nearest" is a
+        // no-op whenever the trigger (and thus the prompt right below it)
+        // is already anywhere on-screen — which left the confirm prompt
+        // wherever the learner happened to be scrolled to, often high up
+        // in the viewport. RD-17: "end" always aligns the prompt's bottom
+        // edge with the container's, landing it consistently in the lower,
+        // convenient interaction area regardless of the trigger's starting
+        // position, while still guaranteeing full visibility the same way
+        // "nearest" did (see .paragraphGistStrip's own comment in
+        // readingExam.module.css for the scroll-margin-bottom this alignment
+        // relies on to clear the fixed .questionNavigator bar). A prompt
+        // genuinely at the very top of the passage still can't be pushed
+        // any lower than the container's own scroll-top-0 floor — that's an
+        // unavoidable physical limit shared by every block value, not a
+        // regression. Cancel-return below is untouched and stays at
+        // "center".
         document
           .querySelector(`[data-hint-strip-id="${pendingHintId}"]`)
-          ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          ?.scrollIntoView({ behavior: "smooth", block: "end" });
       }, 80);
 
       return () => window.clearTimeout(timeoutId);
