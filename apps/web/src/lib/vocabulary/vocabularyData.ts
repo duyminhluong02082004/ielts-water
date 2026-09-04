@@ -1,21 +1,13 @@
 import { readingLessonBundles } from "../../data/reading/reading-lessons";
-import {
-  listSavedLexiconItems,
-  removeSavedLexiconItem,
-  upsertSavedLexiconItem,
-} from "../../storage/reading-study/vocabPackStorage";
-import {
-  listAllManualLexiconSelections,
-  removeManualLexiconSelection,
-  updateManualLexiconSelectionNote,
-} from "../../storage/reading-study/manualLexiconStorage";
+import { listSavedLexiconItems } from "../../storage/reading-study/vocabPackStorage";
+import { listAllManualLexiconSelections } from "../../storage/reading-study/manualLexiconStorage";
 import type {
   LexiconEntry,
   ManualLexiconSelection,
-  SavedLexiconItem,
   SavedLexiconStatus,
 } from "../../types/readingStudy.types";
 import type { VocabQuizPoolItem } from "../reading-study/vocabQuizBuilder";
+import { isVocabularyItemDue } from "./reviewQueue";
 
 export type UnifiedVocabularyItem = {
   id: string; // entryId or manual selection id
@@ -52,6 +44,7 @@ export type UnifiedVocabularyItem = {
   wrongCount: number;
   lastReviewedAt?: string;
   nextReviewAt?: string;
+  reviewIntervalDays?: number;
   userNote?: string;
   rawEntry?: LexiconEntry;
   rawManualSelection?: ManualLexiconSelection;
@@ -63,7 +56,9 @@ export type VocabularyFilterQuery = {
   lessonId?: "all" | string;
   level?: "all" | string;
   sourceKind?: "all" | "teacher" | "manual";
-  sort?: "newest" | "oldest" | "az" | "za" | "review_needed";
+  /** Keeps only words the review scheduler considers due right now. */
+  dueOnly?: boolean;
+  sort?: "newest" | "oldest" | "az" | "za" | "review_needed" | "due_soonest";
 };
 
 export type VocabularyOverviewStats = {
@@ -166,6 +161,7 @@ export function loadAllSavedVocabularyItems(): UnifiedVocabularyItem[] {
         wrongCount: saved.wrongCount || 0,
         lastReviewedAt: saved.lastReviewedAt,
         nextReviewAt: saved.nextReviewAt,
+        reviewIntervalDays: saved.reviewIntervalDays,
         userNote: saved.userNote,
         rawEntry: entry,
       });
@@ -198,6 +194,7 @@ export function loadAllSavedVocabularyItems(): UnifiedVocabularyItem[] {
         wrongCount: saved.wrongCount || 0,
         lastReviewedAt: saved.lastReviewedAt,
         nextReviewAt: saved.nextReviewAt,
+        reviewIntervalDays: saved.reviewIntervalDays,
         userNote: manual.note,
         rawManualSelection: manual,
       });
@@ -224,6 +221,7 @@ export function loadAllSavedVocabularyItems(): UnifiedVocabularyItem[] {
       wrongCount: saved.wrongCount || 0,
       lastReviewedAt: saved.lastReviewedAt,
       nextReviewAt: saved.nextReviewAt,
+      reviewIntervalDays: saved.reviewIntervalDays,
       userNote: saved.userNote,
     });
   }
@@ -272,7 +270,13 @@ export function filterAndSortVocabularyItems(
     filtered = filtered.filter((item) => item.sourceKind === query.sourceKind);
   }
 
-  // 6. Sort
+  // 6. Due-for-review filter
+  if (query.dueOnly) {
+    const now = new Date();
+    filtered = filtered.filter((item) => isVocabularyItemDue(item, now));
+  }
+
+  // 7. Sort
   const sort = query.sort || "newest";
   filtered.sort((a, b) => {
     switch (sort) {
@@ -284,6 +288,13 @@ export function filterAndSortVocabularyItems(
         return a.term.localeCompare(b.term);
       case "za":
         return b.term.localeCompare(a.term);
+      case "due_soonest": {
+        // Never-reviewed words are due now, so they lead; the rest follow by
+        // how overdue they are.
+        const aDue = a.nextReviewAt ? Date.parse(a.nextReviewAt) : 0;
+        const bDue = b.nextReviewAt ? Date.parse(b.nextReviewAt) : 0;
+        return aDue - bDue;
+      }
       case "review_needed":
         // Prioritize items with more wrong answers or never reviewed
         if (a.wrongCount !== b.wrongCount) {

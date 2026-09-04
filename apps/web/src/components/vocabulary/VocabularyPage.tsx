@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ProductShell } from "../layout/ProductShell";
 import { VocabularyStatsHero } from "./VocabularyStatsHero";
@@ -15,8 +15,10 @@ import {
   type UnifiedVocabularyItem,
   type VocabularyFilterQuery,
 } from "../../lib/vocabulary/vocabularyData";
+import { summarizeVocabularyReviewQueue } from "../../lib/vocabulary/reviewQueue";
 import { canStartVocabQuiz } from "../../lib/reading-study/vocabQuizBuilder";
 import { VocabQuizModal } from "../reading-study/VocabQuizModal";
+import { VocabularyReviewQueueModal } from "./VocabularyReviewQueueModal";
 
 export function VocabularyPage() {
   const [items, setItems] = useState<UnifiedVocabularyItem[]>([]);
@@ -30,12 +32,14 @@ export function VocabularyPage() {
     searchQuery: "",
   });
   const [isQuizOpen, setIsQuizOpen] = useState(false);
+  const [isReviewQueueOpen, setIsReviewQueueOpen] = useState(false);
 
-  function reloadItems() {
-    const loaded = loadAllSavedVocabularyItems();
-    setItems(loaded);
+  // Stable identity: the review queue passes this straight into a keyboard
+  // effect dependency list.
+  const reloadItems = useCallback(() => {
+    setItems(loadAllSavedVocabularyItems());
     setIsLoaded(true);
-  }
+  }, []);
 
   useEffect(() => {
     // Client-side deferred read to prevent hydration mismatch
@@ -43,9 +47,16 @@ export function VocabularyPage() {
       reloadItems();
     }, 0);
     return () => clearTimeout(timer);
-  }, []);
+  }, [reloadItems]);
 
   const stats = useMemo(() => calculateVocabularyStats(items), [items]);
+
+  // Recomputed from `items`, so a graded card immediately moves the due count
+  // once the queue reloads the list.
+  const reviewSummary = useMemo(
+    () => summarizeVocabularyReviewQueue(items, new Date()),
+    [items],
+  );
 
   const lessonOptions = useMemo(() => {
     const titleMap = getLessonTitleMap();
@@ -74,6 +85,8 @@ export function VocabularyPage() {
         {/* Top Hero with stats */}
         <VocabularyStatsHero
           stats={stats}
+          reviewSummary={reviewSummary}
+          onStartReviewQueue={() => setIsReviewQueueOpen(true)}
           onStartQuiz={() => setIsQuizOpen(true)}
           canQuiz={quizGate.canStart}
         />
@@ -102,7 +115,7 @@ export function VocabularyPage() {
               Sổ từ vựng của bạn đang trống
             </h2>
             <p className="text-slate-600 text-sm leading-relaxed mb-6">
-              Khi làm bài tập Reading, bạn có thể bấm <strong>"Lưu từ"</strong> trong danh sách Teacher Lexicon hoặc <strong>bôi đen trực tiếp</strong> câu chữ trong bài đọc để lưu vào sổ từ vựng này.
+              Khi làm bài tập Reading, bạn có thể bấm <strong>&quot;Lưu từ&quot;</strong> trong danh sách Teacher Lexicon hoặc <strong>bôi đen trực tiếp</strong> câu chữ trong bài đọc để lưu vào sổ từ vựng này.
             </p>
             <div className="flex flex-wrap justify-center gap-3">
               <Link
@@ -131,6 +144,7 @@ export function VocabularyPage() {
                   lessonId: "all",
                   level: "all",
                   sourceKind: "all",
+                  dueOnly: false,
                   sort: "newest",
                   searchQuery: "",
                 })
@@ -151,6 +165,18 @@ export function VocabularyPage() {
               />
             ))}
           </div>
+        )}
+
+        {/* Due-based Review Queue (VOC-02) */}
+        {isReviewQueueOpen && (
+          <VocabularyReviewQueueModal
+            items={items}
+            onClose={() => {
+              setIsReviewQueueOpen(false);
+              reloadItems();
+            }}
+            onSessionProgress={reloadItems}
+          />
         )}
 
         {/* Global Vocab Quiz Modal */}

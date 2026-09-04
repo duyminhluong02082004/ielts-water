@@ -57,8 +57,22 @@ export function VocabularyFilterBar({
           )}
         </div>
 
-        {/* Status Filter Buttons */}
-        <div className="flex items-center p-1 bg-slate-100/80 rounded-xl gap-1 overflow-x-auto">
+        {/* Due-only shortcut, then status tabs */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onQueryChange({ dueOnly: !query.dueOnly })}
+            className={`text-xs font-semibold px-3 py-2 rounded-xl border whitespace-nowrap transition-colors ${
+              query.dueOnly
+                ? "bg-cyan-700 text-white border-cyan-700"
+                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+            }`}
+            title="Chỉ hiện những từ đã tới hạn ôn theo lịch"
+          >
+            🗓️ Đến hạn ôn
+          </button>
+
+          <div className="flex items-center p-1 bg-slate-100/80 rounded-xl gap-1 overflow-x-auto">
           {statusTabs.map((tab) => {
             const isActive = currentStatus === tab.value;
             return (
@@ -76,6 +90,7 @@ export function VocabularyFilterBar({
               </button>
             );
           })}
+          </div>
         </div>
       </div>
 
@@ -120,7 +135,12 @@ export function VocabularyFilterBar({
             <span className="text-slate-500 font-medium">Nguồn:</span>
             <select
               value={query.sourceKind || "all"}
-              onChange={(e) => onQueryChange({ sourceKind: e.target.value as any })}
+              onChange={(e) =>
+                onQueryChange({
+                  sourceKind: e.target
+                    .value as VocabularyFilterQuery["sourceKind"],
+                })
+              }
               className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-600"
             >
               <option value="all">Tất cả nguồn</option>
@@ -140,13 +160,18 @@ export function VocabularyFilterBar({
             <span className="text-slate-500 font-medium">Sắp xếp:</span>
             <select
               value={currentSort}
-              onChange={(e) => onQueryChange({ sort: e.target.value as any })}
+              onChange={(e) =>
+                onQueryChange({
+                  sort: e.target.value as VocabularyFilterQuery["sort"],
+                })
+              }
               className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-600"
             >
               <option value="newest">Mới lưu nhất</option>
               <option value="oldest">Lưu cũ nhất</option>
               <option value="az">A → Z</option>
               <option value="za">Z → A</option>
+              <option value="due_soonest">Đến hạn sớm nhất</option>
               <option value="review_needed">Cần ôn tập gấp</option>
             </select>
           </div>

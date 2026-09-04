@@ -1,5 +1,6 @@
 import type {
   SavedLexiconItem,
+  SavedLexiconStatus,
   UserVocabPack,
   VocabReviewResult,
 } from "../../types/readingStudy.types";
@@ -247,6 +248,83 @@ export function recordSavedLexiconItemReviewResult({
           result === "correct" ? item.correctCount + 1 : item.correctCount,
         wrongCount: result === "wrong" ? item.wrongCount + 1 : item.wrongCount,
         lastReviewedAt: now,
+      };
+    }),
+  );
+}
+
+/**
+ * Writes the scheduling fields the Vocabulary Review Queue (VOC-02) owns.
+ * Separate from `recordSavedLexiconItemReviewResult` on purpose: the existing
+ * quiz only tracks accuracy and must keep behaving exactly as before, while a
+ * queue grade also moves the word's due date, ease and status.
+ */
+export function applySavedLexiconItemReviewSchedule({
+  lessonId,
+  entryId,
+  result,
+  status,
+  difficulty,
+  nextReviewAt,
+  reviewIntervalDays,
+  reviewedAt,
+}: {
+  lessonId: string;
+  entryId: string;
+  result: VocabReviewResult;
+  status: SavedLexiconStatus;
+  difficulty: 1 | 2 | 3 | 4 | 5;
+  nextReviewAt: string;
+  reviewIntervalDays: number;
+  reviewedAt: string;
+}) {
+  writeStorageArray(
+    SAVED_LEXICON_ITEMS_STORAGE_KEY,
+    listSavedLexiconItems().map((item) => {
+      if (item.entryId !== entryId || item.lessonId !== lessonId) return item;
+
+      return {
+        ...item,
+        reviewCount: item.reviewCount + 1,
+        correctCount:
+          result === "forgot" ? item.correctCount : item.correctCount + 1,
+        wrongCount: result === "forgot" ? item.wrongCount + 1 : item.wrongCount,
+        lastReviewedAt: reviewedAt,
+        nextReviewAt,
+        reviewIntervalDays,
+        difficulty,
+        status,
+      };
+    }),
+  );
+}
+
+/**
+ * Patches the learner-owned fields of a saved item (status, personal note)
+ * through the canonical storage path, so callers never re-derive the storage
+ * key or hand-roll a read/modify/write. Matches on (lessonId, entryId) like
+ * the review writers above; does nothing if no matching item exists.
+ */
+export function updateSavedLexiconItemFields({
+  lessonId,
+  entryId,
+  status,
+  userNote,
+}: {
+  lessonId: string;
+  entryId: string;
+  status?: SavedLexiconStatus;
+  userNote?: string;
+}) {
+  writeStorageArray(
+    SAVED_LEXICON_ITEMS_STORAGE_KEY,
+    listSavedLexiconItems().map((item) => {
+      if (item.entryId !== entryId || item.lessonId !== lessonId) return item;
+
+      return {
+        ...item,
+        ...(status === undefined ? {} : { status }),
+        ...(userNote === undefined ? {} : { userNote }),
       };
     }),
   );

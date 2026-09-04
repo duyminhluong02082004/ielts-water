@@ -3,9 +3,15 @@
 import { useState } from "react";
 import type { UnifiedVocabularyItem } from "../../lib/vocabulary/vocabularyData";
 import { speakEntryText } from "../../lib/reading-study/speech";
-import { removeSavedLexiconItem, upsertSavedLexiconItem } from "../../storage/reading-study/vocabPackStorage";
+import {
+  removeSavedLexiconItem,
+  updateSavedLexiconItemFields,
+  upsertSavedLexiconItem,
+} from "../../storage/reading-study/vocabPackStorage";
 import { removeManualLexiconSelection, updateManualLexiconSelectionNote } from "../../storage/reading-study/manualLexiconStorage";
 import type { SavedLexiconStatus } from "../../types/readingStudy.types";
+import { formatDueLabel } from "../../lib/vocabulary/reviewScheduler";
+import { isVocabularyItemDue } from "../../lib/vocabulary/reviewQueue";
 
 type VocabularyCardProps = {
   item: UnifiedVocabularyItem;
@@ -22,19 +28,17 @@ export function VocabularyCard({ item, onItemUpdated }: VocabularyCardProps) {
   }
 
   function handleStatusChange(nextStatus: SavedLexiconStatus) {
+    // Teacher entries browsed here may not have a saved record yet, so ensure
+    // one exists before patching the status onto it.
     upsertSavedLexiconItem({
       entryId: item.id,
       lessonId: item.lessonId,
     });
-    // In local storage, we can update the status
-    const allSaved = JSON.parse(localStorage.getItem("ielts-water:reading-study:saved-lexicon-items") || "[]");
-    const updated = allSaved.map((s: any) => {
-      if (s.entryId === item.id) {
-        return { ...s, status: nextStatus };
-      }
-      return s;
+    updateSavedLexiconItemFields({
+      lessonId: item.lessonId,
+      entryId: item.id,
+      status: nextStatus,
     });
-    localStorage.setItem("ielts-water:reading-study:saved-lexicon-items", JSON.stringify(updated));
     onItemUpdated();
   }
 
@@ -42,14 +46,11 @@ export function VocabularyCard({ item, onItemUpdated }: VocabularyCardProps) {
     if (item.sourceKind === "manual") {
       updateManualLexiconSelectionNote(item.id, noteValue);
     } else {
-      const allSaved = JSON.parse(localStorage.getItem("ielts-water:reading-study:saved-lexicon-items") || "[]");
-      const updated = allSaved.map((s: any) => {
-        if (s.entryId === item.id) {
-          return { ...s, userNote: noteValue };
-        }
-        return s;
+      updateSavedLexiconItemFields({
+        lessonId: item.lessonId,
+        entryId: item.id,
+        userNote: noteValue,
       });
-      localStorage.setItem("ielts-water:reading-study:saved-lexicon-items", JSON.stringify(updated));
     }
     setIsEditingNote(false);
     onItemUpdated();
@@ -65,6 +66,10 @@ export function VocabularyCard({ item, onItemUpdated }: VocabularyCardProps) {
     setIsDeleting(false);
     onItemUpdated();
   }
+
+  const now = new Date();
+  const isDue = isVocabularyItemDue(item, now);
+  const dueLabel = formatDueLabel(item.nextReviewAt, now);
 
   const statusBadge = {
     new: { label: "Mới lưu", bg: "bg-blue-50 text-blue-700 border-blue-200" },
@@ -127,7 +132,7 @@ export function VocabularyCard({ item, onItemUpdated }: VocabularyCardProps) {
         {/* English simple meaning if available */}
         {item.simpleMeaningEn && (
           <div className="text-sm text-slate-600 mb-3 italic">
-            "{item.simpleMeaningEn}"
+            &quot;{item.simpleMeaningEn}&quot;
           </div>
         )}
 
@@ -135,7 +140,9 @@ export function VocabularyCard({ item, onItemUpdated }: VocabularyCardProps) {
         {item.contextSentence && (
           <div className="bg-slate-50 rounded-xl p-3 border border-slate-100 text-xs text-slate-700 mb-3">
             <div className="font-medium text-slate-500 mb-1">Ngữ cảnh bài đọc:</div>
-            <p className="italic text-slate-800 leading-relaxed">"{item.contextSentence}"</p>
+            <p className="italic text-slate-800 leading-relaxed">
+              &quot;{item.contextSentence}&quot;
+            </p>
             {item.contextMeaningVi && (
               <p className="text-slate-500 mt-1 border-t border-slate-200/60 pt-1">
                 {item.contextMeaningVi}
@@ -202,9 +209,19 @@ export function VocabularyCard({ item, onItemUpdated }: VocabularyCardProps) {
 
       {/* Footer: Origin Lesson & Actions */}
       <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
-        <span className="text-slate-500 truncate max-w-[180px]" title={item.lessonTitle}>
-          📍 {item.lessonTitle}
-        </span>
+        <div className="flex flex-col gap-0.5 min-w-0">
+          <span className="text-slate-500 truncate max-w-[180px]" title={item.lessonTitle}>
+            📍 {item.lessonTitle}
+          </span>
+          <span
+            className={`text-[11px] font-medium ${
+              isDue ? "text-cyan-700" : "text-slate-400"
+            }`}
+            title={`Số lần đã ôn: ${item.reviewCount}`}
+          >
+            🗓️ {dueLabel}
+          </span>
+        </div>
 
         <div className="flex items-center gap-1.5">
           {!isEditingNote && !item.userNote && (
