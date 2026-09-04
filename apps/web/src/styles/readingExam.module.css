@@ -760,11 +760,23 @@
   margin: 0 0 12px;
 }
 
+/* RD-18: this button's own text (an authored Teacher Lexicon anchor
+   phrase) has no length limit, and a genuinely unbreakable long token
+   (a long technical/compound term with no spaces or hyphens to wrap at)
+   overflows past the paragraph card's edge without these two properties
+   — .teacherLexiconFallbackRow's flex-wrap only wraps multiple BUTTONS
+   onto new rows, it doesn't help a single button whose own content is too
+   wide. min-width: 0 lets the flex item shrink below its default
+   min-content size, and overflow-wrap: break-word then actually breaks
+   the long token once it does, matching ordinary multi-word phrases
+   (which already wrapped fine and are visually unaffected by this). */
 .teacherLexiconFallbackButton {
   appearance: none;
   font: inherit;
   display: inline-flex;
   align-items: center;
+  min-width: 0;
+  overflow-wrap: break-word;
   border: none;
   border-radius: 999px;
   padding: 4px 12px;
@@ -8041,8 +8053,38 @@ input:disabled {
     overflow-x: auto;
   }
 
+  /* RD-18: the question-number row above is intentionally a horizontal-
+     scroll strip on mobile (not wrapped — a wrapped multi-row footer would
+     grow the fixed .questionNavigator's height unpredictably as question
+     count increases, which is exactly what RD-17's scroll-margin-bottom:
+     110px on the pending-prompt strips is sized against). Scrolling here
+     already works (overflow-x: auto), but with no visible scrollbar
+     (scrollbar-width: none / ::-webkit-scrollbar above) and no other cue,
+     the last partially-visible number reads as hard-clipped/broken rather
+     than "swipe for more". A static right-edge fade is a standard, purely
+     cosmetic signal for this pattern — it doesn't reserve any extra
+     height/width, so it cannot affect RD-17's clearance measurement.
+     padding-right: 30px is scroll-end breathing space — without it, the
+     last button still sits under the 24px mask even at maximum scroll
+     (the base rule's own padding: 2px 4px only leaves 4px past the last
+     button), which reads as permanently faded/incomplete instead of
+     "nothing more to scroll to". 30px is comfortably past the 24px fade
+     width, so at max scroll the fully-opaque region covers the whole last
+     button with a couple of px to spare; only additional blank padding
+     scrolls into the fade, never real content. */
   .questionNavigator .navigatorButtons {
     justify-content: flex-start;
+    padding-right: 30px;
+    -webkit-mask-image: linear-gradient(
+      to right,
+      #000 calc(100% - 24px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to right,
+      #000 calc(100% - 24px),
+      transparent 100%
+    );
   }
 }
 
