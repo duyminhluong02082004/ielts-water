@@ -328,7 +328,20 @@
   background: #d1fae5;
 }
 
+/* RD-17: scroll-margin-bottom on this and the other two pending-prompt
+   strips (.sentenceHintStrip / .teacherLexiconStrip below) is the target
+   for PassagePanel's pending-hint scrollIntoView({block:"end"}) effect —
+   without it, "end" alignment lands the strip's Unlock/Cancel buttons
+   directly under the fixed .questionNavigator bar (position:fixed,
+   bottom:10px, ~58-81px tall depending on viewport), which visually
+   overlaps the bottom of #passage-scroll-area and would hide them. 110px
+   safely clears the navigator's tallest measured height (81px, wrapped
+   mobile layout) plus its 10px offset and a small buffer. Purely a scroll
+   target adjustment — invisible otherwise, and scoped to these three
+   classes only, so it cannot affect any other scrollIntoView call (Cancel-
+   return / activeEvidence target different elements). */
 .paragraphGistStrip {
+  scroll-margin-bottom: 110px;
   margin: 0 0 12px;
   padding: 12px 14px;
   border-radius: 14px;
@@ -456,7 +469,10 @@
   margin: 0 0 12px;
 }
 
+/* RD-17: see .paragraphGistStrip's comment above — same fixed-navigator
+   clearance for this strip's own pending-prompt scroll target. */
 .sentenceHintStrip {
+  scroll-margin-bottom: 110px;
   padding: 12px 14px;
   border-radius: 14px;
   border: 1px solid #fbbf24;
@@ -763,7 +779,10 @@
   margin: 0 0 12px;
 }
 
+/* RD-17: see .paragraphGistStrip's comment above — same fixed-navigator
+   clearance for this strip's own pending-prompt scroll target. */
 .teacherLexiconStrip {
+  scroll-margin-bottom: 110px;
   padding: 12px 14px;
   border-radius: 14px;
   border: 1px solid #d8b4fe;
