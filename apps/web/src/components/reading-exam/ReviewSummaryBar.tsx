@@ -1,8 +1,16 @@
 import { useState } from "react";
 import type { ReadingQuestion } from "../../types/reading.types";
+import type {
+  LearningMode,
+  PracticeAssistUsage,
+} from "../../types/learning.types";
 import type { ReadingHistoricalAnswerResult } from "../../lib/reading/answerHistoricalResolution";
 import styles from "../../styles/readingExam.module.css";
-import { getReviewSummary, isAnswerCorrect } from "./review.utils";
+import {
+  getReviewSummary,
+  getStudyHelpUsageSummary,
+  isAnswerCorrect,
+} from "./review.utils";
 
 type ReviewSummaryBarProps = {
   questions: ReadingQuestion[];
@@ -13,6 +21,16 @@ type ReviewSummaryBarProps = {
   // Historical Attempt Review only — see QuestionGroupRenderer's prop of
   // the same name. Undefined in every live context.
   historicalResults?: Record<number, ReadingHistoricalAnswerResult>;
+
+  // LI-01A (Study Help Usage Summary): the finalized attempt's own mode and
+  // assistUsage, read-only — Practice Assist economy only ever exists for
+  // PRACTICE attempts (see PracticeAssistUsage's doc comment), so the block
+  // below only ever renders when attemptMode === "PRACTICE". Absent
+  // assistUsage on a PRACTICE attempt means "not recorded" (an older
+  // attempt from before this field existed), never "zero" — see
+  // getStudyHelpUsageSummary's caller below for that distinction.
+  attemptMode?: LearningMode;
+  assistUsage?: PracticeAssistUsage;
 };
 
 type QuestionStatus = "correct" | "wrong" | "unanswered";
@@ -95,9 +113,19 @@ export function ReviewSummaryBar({
   onJumpToQuestion,
   onClose,
   historicalResults,
+  attemptMode,
+  assistUsage,
 }: ReviewSummaryBarProps) {
   const summary = getReviewSummary(questions, answers, historicalResults);
   const [openTypes, setOpenTypes] = useState<Record<string, boolean>>({});
+
+  // LI-01A: Practice Assist economy only ever applies to PRACTICE attempts
+  // (see PracticeAssistUsage's doc comment) — EXAM/STUDY/REVIEW never had a
+  // wallet to summarize, so the block below renders nothing for them.
+  const isStudyHelpHistoryVisible = attemptMode === "PRACTICE";
+  const studyHelpUsage = assistUsage
+    ? getStudyHelpUsageSummary(assistUsage)
+    : null;
 
   const overallPercent = getAccuracyPercent(summary.correct, summary.total);
   const overallLevel = getPerformanceLevel(summary.correct, summary.total);
@@ -241,6 +269,64 @@ export function ReviewSummaryBar({
           );
         })}
       </div>
+
+      {isStudyHelpHistoryVisible && (
+        <div className={styles.studyHelpHistory}>
+          <p className={styles.studyHelpHistoryLabel}>Study Help history</p>
+          <p className={styles.studyHelpHistorySubtitle}>
+            What you unlocked during this Practice attempt.
+          </p>
+
+          {studyHelpUsage ? (
+            <>
+              <div className={styles.studyHelpHistoryMetrics}>
+                <div className={styles.studyHelpHistoryMetric}>
+                  <span className={styles.studyHelpHistoryMetricValue}>
+                    {studyHelpUsage.creditsSpent} / {studyHelpUsage.creditsBudget}
+                  </span>
+                  <span className={styles.studyHelpHistoryMetricLabel}>
+                    Credits spent
+                  </span>
+                </div>
+
+                <div className={styles.studyHelpHistoryMetric}>
+                  <span className={styles.studyHelpHistoryMetricValue}>
+                    {studyHelpUsage.totalUnlocked}
+                  </span>
+                  <span className={styles.studyHelpHistoryMetricLabel}>
+                    Unlocked
+                  </span>
+                </div>
+              </div>
+
+              {studyHelpUsage.totalUnlocked > 0 ? (
+                <div className={styles.studyHelpHistoryBreakdown}>
+                  <span className={styles.studyHelpHistoryBreakdownItem}>
+                    Gist: {studyHelpUsage.gistCount}
+                  </span>
+                  <span className={styles.studyHelpHistoryBreakdownItem}>
+                    Sentence Help: {studyHelpUsage.sentenceHelpCount}
+                  </span>
+                  <span className={styles.studyHelpHistoryBreakdownItem}>
+                    Teacher Lexicon: {studyHelpUsage.teacherLexiconCount}
+                  </span>
+                  <span className={styles.studyHelpHistoryBreakdownItem}>
+                    Question Language: {studyHelpUsage.questionLanguageCount}
+                  </span>
+                </div>
+              ) : (
+                <p className={styles.studyHelpHistoryEmpty}>
+                  No Study Help was unlocked in this attempt.
+                </p>
+              )}
+            </>
+          ) : (
+            <p className={styles.studyHelpHistoryEmpty}>
+              Study Help history wasn&rsquo;t recorded for this attempt.
+            </p>
+          )}
+        </div>
+      )}
     </section>
   );
 }

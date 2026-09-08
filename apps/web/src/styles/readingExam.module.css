@@ -2979,6 +2979,18 @@ input:disabled {
 }
 
 .attemptReviewQuestionColumn {
+  /* min-width: 0 — this column already declares overflow-x: hidden above,
+     but as a flex item inside .attemptReviewExamShell's grid, its default
+     min-width: auto still lets it claim its content's full shrink-to-fit
+     width (ignoring the grid track's own, narrower width) before that
+     overflow-x: hidden ever gets a chance to matter. Every child here has
+     so far stayed narrow enough for this to go unnoticed; a wide,
+     unbroken flex-wrap row (LI-01A's Study Help history breakdown chips)
+     is wide enough to expose it. Completes the overflow-x: hidden
+     guarantee this class already declares — no visual change for any
+     existing content, all of which already fits comfortably narrower
+     than this. */
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -4107,6 +4119,136 @@ input:disabled {
 
 .attemptReviewPage:not(.attemptReviewDark) .reviewSummaryLabel {
   color: #67e8f9 !important;
+}
+
+/* =========================
+   LI-01A: Study Help history (read-only Review Summary block)
+   Lives inside .reviewSummaryBar, which is a permanently dark "glass"
+   card regardless of Review Light/Midnight (see the paper-mode override
+   above) — these classes only need their own colors reinforced under
+   paper mode, matching that same existing pattern.
+   ========================= */
+
+.studyHelpHistory {
+  /* .reviewSummaryBar has flex-shrink: 0 (pre-existing), so its rendered
+     width is driven by its content's own shrink-to-fit/max-content size —
+     every existing child here stays narrow via a minmax(0, ...) track
+     (see .reviewBreakdownItem's grid-template-columns) so it never
+     contributes its full unwrapped width upward. A flex-wrap row given
+     nothing but display:flex has no such cap: its max-content size is the
+     SUM of its children as if unwrapped, which — with nothing above it
+     forcing a narrower width first — is exactly what a shrink-to-fit
+     ancestor asks for, so flex-wrap never gets a reason to wrap. Grid with
+     a single minmax(0, 1fr) column contributes 0 to that computation,
+     breaking the chain before it reaches .studyHelpHistoryMetrics /
+     .studyHelpHistoryBreakdown below, at which point their own real
+     (now-bounded) available width lets flex-wrap actually wrap.
+   */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.studyHelpHistoryLabel {
+  margin: 0 0 2px;
+  color: #67e8f9 !important;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.studyHelpHistorySubtitle {
+  margin: 0 0 10px;
+  color: #94a3b8 !important;
+  font-size: 12px;
+}
+
+.studyHelpHistoryMetrics {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.studyHelpHistoryMetric {
+  min-width: 96px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.56);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.studyHelpHistoryMetricValue {
+  display: block;
+  color: #f8fafc !important;
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1.3;
+}
+
+.studyHelpHistoryMetricLabel {
+  display: block;
+  color: #94a3b8 !important;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.studyHelpHistoryBreakdown {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.studyHelpHistoryBreakdownItem {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 9px;
+  border-radius: 999px;
+  color: #c7d2fe !important;
+  background: rgba(99, 102, 241, 0.14) !important;
+  border: 1px solid rgba(129, 140, 248, 0.24) !important;
+  font-size: 11px;
+  font-weight: 850;
+  white-space: nowrap;
+}
+
+.studyHelpHistoryEmpty {
+  margin: 0;
+  color: #94a3b8 !important;
+  font-size: 12px;
+  font-style: italic;
+}
+
+.attemptReviewPage:not(.attemptReviewDark) .studyHelpHistoryLabel {
+  color: #67e8f9 !important;
+}
+
+.attemptReviewPage:not(.attemptReviewDark) .studyHelpHistorySubtitle,
+.attemptReviewPage:not(.attemptReviewDark) .studyHelpHistoryMetricLabel,
+.attemptReviewPage:not(.attemptReviewDark) .studyHelpHistoryEmpty {
+  color: #94a3b8 !important;
+}
+
+.attemptReviewPage:not(.attemptReviewDark) .studyHelpHistoryMetricValue {
+  color: #f8fafc !important;
+}
+
+.attemptReviewPage:not(.attemptReviewDark) .studyHelpHistoryBreakdownItem {
+  color: #c7d2fe !important;
+}
+
+@media (max-width: 480px) {
+  .studyHelpHistoryMetric {
+    min-width: 0;
+    flex: 1 1 calc(50% - 5px);
+  }
 }
 
 /* =========================

@@ -1650,6 +1650,8 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
                 onJumpToQuestion={handleJumpToQuestionFromSummary}
                 onClose={() => setIsReviewSummaryVisible(false)}
                 historicalResults={historicalResults}
+                attemptMode={attempt.mode}
+                assistUsage={attempt.assistUsage}
               />
             </div>
           )}

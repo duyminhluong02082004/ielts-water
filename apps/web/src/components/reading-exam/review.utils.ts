@@ -1,6 +1,12 @@
 import type { ReadingQuestion } from "../../types/reading.types";
+import type { PracticeAssistUsage } from "../../types/learning.types";
 import { areReadingAnswersEquivalent } from "../../lib/reading/answerScoring";
 import type { ReadingHistoricalAnswerResult } from "../../lib/reading/answerHistoricalResolution";
+import {
+  isParagraphGistHintId,
+  isSentenceHelpHintId,
+  isTeacherLexiconHintId,
+} from "../../lib/reading-exam/practiceAssistEconomy";
 
 export function isAnswerCorrect(userAnswer: string | undefined, correctAnswer: string) {
   return areReadingAnswersEquivalent(userAnswer, correctAnswer);
@@ -85,5 +91,59 @@ export function getReviewSummary(
     wrong,
     unanswered,
     byType,
+  };
+}
+
+export type StudyHelpUsageSummary = {
+  creditsSpent: number;
+  creditsBudget: number;
+  totalUnlocked: number;
+  gistCount: number;
+  sentenceHelpCount: number;
+  teacherLexiconCount: number;
+  questionLanguageCount: number;
+};
+
+// LI-01A: a pure, read-only restatement of a finalized attempt's
+// assistUsage — proves unlock/reveal entitlement and credit spend only
+// (see PracticeAssistUsage's own doc comment). Never claims a hint was
+// read, understood, needed, or that it affected an answer.
+const QUESTION_LANGUAGE_HINT_PREFIX = "question-language:";
+
+export function getStudyHelpUsageSummary(
+  assistUsage: PracticeAssistUsage,
+): StudyHelpUsageSummary {
+  // revealedHintIds is already write-idempotent (see spendPoints' doc
+  // comment in practiceAssistEconomy.ts), but this summary treats it as a
+  // Set defensively rather than depending on that guarantee — and array
+  // order is never treated as chronological order.
+  const uniqueHintIds = new Set(assistUsage.revealedHintIds);
+
+  let gistCount = 0;
+  let sentenceHelpCount = 0;
+  let teacherLexiconCount = 0;
+  let questionLanguageCount = 0;
+
+  for (const hintId of uniqueHintIds) {
+    if (isParagraphGistHintId(hintId)) {
+      gistCount += 1;
+    } else if (isSentenceHelpHintId(hintId)) {
+      sentenceHelpCount += 1;
+    } else if (isTeacherLexiconHintId(hintId)) {
+      teacherLexiconCount += 1;
+    } else if (hintId.startsWith(QUESTION_LANGUAGE_HINT_PREFIX)) {
+      questionLanguageCount += 1;
+    }
+  }
+
+  return {
+    creditsSpent: assistUsage.pointsSpent,
+    creditsBudget: assistUsage.budget,
+    totalUnlocked:
+      gistCount + sentenceHelpCount + teacherLexiconCount + questionLanguageCount,
+    gistCount,
+    sentenceHelpCount,
+    teacherLexiconCount,
+    questionLanguageCount,
   };
 }
