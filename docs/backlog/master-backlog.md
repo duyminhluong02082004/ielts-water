@@ -15,13 +15,13 @@ This is one backlog, not separate FE/BE backlogs. IELTS Water is expected to eve
 | Item | Value |
 |---|---|
 | Branch | `main` |
-| HEAD | `3c97087` |
-| `origin/main` | `3c97087` (in sync) |
+| HEAD | `79411b6` |
+| `origin/main` | `79411b6` (in sync) |
 | Working tree | Clean |
 | Preserved milestone | `feature/initial-product-surface-redesign` (HEAD `55806b0`), merged into `main` via `0e6e409` — Milestone 1, Initial Product Surface Redesign |
-| Latest Reading milestone | `feature/reading-review-learning-flow-cleanup` (HEAD `8962e23`, preserved locally and on `origin`), merged into `main` via `3c97087` — Task #2, Contextual Free Review Study Help. Preceded on `main` by a Reading Review/My Lexicon merge series (attempt lifecycle & review flow, entry/discovery UX, Question Help integrity, question-side My Lexicon base, the composed 3-passage/40-question Reading Exam, Review navigation/toolbar integrity, advanced question-side My Lexicon regions, Evidence display integrity, and complete question-side My Lexicon coverage at `97323ce`) — see `RD-06`/`RD-07` below for the capability-level record. |
+| Latest Reading milestone | `feature/reading-review-learning-flow-cleanup` (HEAD `8962e23`, preserved locally and on `origin`), merged into `main` via `3c97087` — Task #2, Contextual Free Review Study Help. Preceded on `main` by a Reading Review/My Lexicon merge series (attempt lifecycle & review flow, entry/discovery UX, Question Help integrity, question-side My Lexicon base, the composed 3-passage/40-question Reading Exam, Review navigation/toolbar integrity, advanced question-side My Lexicon regions, Evidence display integrity, and complete question-side My Lexicon coverage at `97323ce`) — see `RD-06`/`RD-07` below for the capability-level record. Followed by the `RD-08`–`RD-20` Reading refinement/polish/audit queue, the `feature/voc-01-standalone-vocabulary` merge (PR #34, `16c81ff` — `VOC-01`, `VOC-02`, and the `PLAT-01` decision record), and `LI-01A` Study Help usage summary (PR #35, `79411b6`). |
 
-Re-verified after the above merge series landed on `main`. Local `main` and `origin/main` match exactly at `3c970871f43dd016c20bd6d793c96cb4b638e234`.
+Re-verified after the `LI-01A` merge (PR #35) landed on `main`. Local `main` and `origin/main` match exactly at `79411b6bea00bc467e91156c78835a1d33807c39`.
 
 ## 3. Capability Map
 
@@ -110,6 +110,19 @@ Re-verified after the above merge series landed on `main`. Local `main` and `ori
 | RD-10 | Reading Integrity & Navigation Fixes | **P1** | **Done** | None | FE | Current/Web | **Delivered** (merged to `main` via `6213ce5`, code `2f1f6e3`), all three items: the active Evidence badge is now marked `data-annotation-ui="true"` so its decorative label no longer leaks into the plain-text offset walk that computes Manual Lexicon offsets — this was the HIGH-severity data-integrity item; opening the attempt-review History panel now routes through the previously-unused `handleShowAttemptHistory()` helper so it scrolls/focuses like Summary; and grouped Completion navigation now hands `id="question-{id}"` from the inline blank (pre-submit) to the per-question review card (post-submit) with the navigator resolving anchors by DOM presence rather than submission state, so Q12 vs Q13 resolve distinctly in both phases. Original scope statement follows. Follow-up observed while building `RD-07`; grouped as one package but not uniform severity — pick up in listed order. **HIGH priority**: Manual My Lexicon selection offsets become incorrect when the learner selects Evidence text after learner-facing "EVIDENCE FOR Qx" content has been inserted into the passage/question region — a real data-integrity risk for saved selections, not cosmetic. Also: the attempt-review History panel should focus/scroll to its relevant top region on open, matching Summary's existing behavior; and Kakapo's grouped Q12–13 question navigation does not focus correctly during an active Practice attempt. |
 | RD-11 | Reading Display Polish — Font Scale Coverage | P2 | **Done** | RD-07 | FE | Current/Web | **Delivered** (merged to `main` via `c6bdfa3`, code `d69bf3c`): the existing `--reading-font-scale` mechanism was extended to cover the inline Gist / Sentence Help / Teacher Lexicon learning regions, so A−/A+ now scales learning content alongside passage and question text. Original scope statement follows. Follow-up observed while building `RD-07`. The Review font-scale controls (A−/A+) currently resize question/passage text but not the rendered Gist, Sentence Help, and Teacher Lexicon learning content Study Help now shows inline — extend the existing `--reading-font-scale` mechanism to cover those regions too. |
 | RD-12 | Retire Legacy Study Assist Surface | P2 | **Done** | RD-09 | FE | Current/Web | Registered retroactively — this task was executed and merged (`a81fb55`, code `126deeb`) before it was ever written into this backlog. Removed the legacy Study Assist surface left standing after `RD-09` rehomed its browsing UI into `LexiconCards`: `StudyAssistDrawer` shrank by ~682 lines and `ReadingExamPage` dropped the wiring that kept the old surface alive. No learner-facing capability was intended to be lost — `RD-09`'s Lexicon surface is the replacement. |
+| RD-13 | Hint Ordering & Unlock-Viewport Polish | P2 | **Done** | None | FE | Current/Web | Registered retroactively — executed and merged (`f750e7be1f600b6e8ac473c1f4ffaa0b302efe8a`, code `278b477f0f65508f34786e28f87cce74a493160b`) before it was written into this backlog. Continuation of the `RD-08`–`RD-12` Reading refinement queue: reordered hint strips and improved unlock-confirmation scrolling behavior. |
+| RD-14 | Review Integrity Audit (Study Help / Submitted Review) | P2 | **Done — audit-only / no code required** | None | FE | Current/Web | Registered retroactively, per the `RD-02` audit-only precedent above: no implementation branch/merge exists **by design**. Closure established that submitted Review is canonical, Review Study Help remains free, save interactions stay read-only relative to `LearningAttempt`, and attempt immutability was explicitly verified — no code change was required. |
+| RD-15 | Study Help Dark Styling in Review | P2 | **Done** | None | FE | Current/Web | Registered retroactively — executed and merged (`b07021aef81bdc0672ecd94e6568fa55b4ffae96`, code `9ebd17dc89d1f15da0d58ea3bcc719ad788ec0df`) before it was written into this backlog. Applied Study Help dark styling in Review. |
+| RD-16 | Paragraph Quick-Collapse & Study Help Reopen | P2 | **Done** | None | FE | Current/Web | Registered retroactively — executed and merged (`095ab80118391c42a304a92965df904b56511cce`, code `ef9e28a3364bfa7dc131b32435558aa02a3d522d`) before it was written into this backlog. Added a paragraph quick-collapse control and reopens unlocked Study Help on show. |
+| RD-17 | Unlock Confirmation Viewport Placement | P2 | **Done** | None | FE | Current/Web | Registered retroactively — executed and merged (`704936fdc4128b7f9a15d589a29809ab578063c1`, code `d3a8c6f5d6d684eff14c00a4b005da5f894978c4`) before it was written into this backlog. Positioned the unlock confirmation lower in the passage viewport. |
+| RD-18 | Mobile Overflow Polish | P2 | **Done** | None | FE | Current/Web | Registered retroactively — executed and merged (`f738ffd67052d805e885a677badd8db08a63d962`, code `0aff6bea91610a4d2275c889cb202156a92d5692`) before it was written into this backlog. Polished Reading mobile overflow behavior. |
+| RD-19 | Study Mode Essential Vocabulary Pack | P2 | **Done** | None | FE | Current/Web | Registered retroactively — executed and merged (`8a5007647f5e81b65a12919c3bfb0f7180e8e9f6`, code `d63c3a076fa4a42ff45c50c73d14d208cae4acd3`) before it was written into this backlog. Added the Essential Pack to Reading Study Mode. |
+| RD-20 | Remaining Reading Gaps Audit | P2 | **Done — audit-only / no code required** | None | FE | Current/Web | Registered retroactively, per the `RD-02`/`RD-14` audit-only precedent above: no implementation branch/merge exists **by design**. Canonical verdict: **the Reading easy-win backlog is exhausted** — no regression was found requiring a small follow-up task, `navigatorQuickActions` is dead/unreachable code rather than a learner-facing gap, `navigatorPassageTabs` overflow already has an adequate scroll cue and is not a defect, and remaining items are parked as larger-scope architecture/storage debt rather than quick wins. |
+| LI-01A | Study Help Usage Summary | P2 | **Done** | RD-07 | FE | Current/Web | **Delivered** (PR #35, merge `79411b6bea00bc467e91156c78835a1d33807c39`, code `0ba008eed67b7ff47f48be9af81a56a737b8dea1`): a read-only Review Summary Bar block restating a finalized attempt's own Study Help usage — credits spent, unique unlocked total, and a per-kind breakdown (Gist, Sentence Help, Teacher Lexicon, Question Language) — proving unlock/reveal entitlement and credit spend only. Scoped to Reading Review / submitted Practice Review; explicitly no timing, causal, or recommendation analytics. |
+
+**Note:** `LI-01A` is registered here rather than under a new "Learning" capability group, because its implementation is Reading-specific and no cross-skill Learning Analytics architecture has been approved (see the future-diagnostics note under Section 9). `LI-01B` (future question-linked / cross-attempt learning signals) remains parked and is **not** registered as active work.
+
+**Note:** The `P2` priority on `RD-13`–`RD-20` and `LI-01A` was assigned during this governance reconciliation as the canonical backlog classification (Reading refinement/polish/audit/learning-surface work, non-foundational relative to the P0 platform/backend items) — it is not being claimed as recovered historical task metadata.
 
 ### D. Vocabulary
 
@@ -117,8 +130,8 @@ Re-verified after the above merge series landed on `main`. Local `main` and `ori
 |---|---|---|---|---|---|---|---|
 | VOC-01 | Standalone Vocabulary Destination | P1 | **Done** | None (product-sequencing note: recommended after the `VOC-03` audit, and ideally after `RD-02`; not a hard technical blocker) | FE | Current/Web | Promote the existing embedded Lexicon subsystem into its own routed page/nav destination. DoD: "Từ vựng" flips from `comingSoon` to `available` with a real cross-lesson browse view. **Delivered** at `/vocabulary`: `lib/vocabulary/vocabularyData.ts` merges every lesson's Teacher Lexicon with `ManualLexiconSelection` records into one `UnifiedVocabularyItem` list, surfaced by `VocabularyPage` with search, per-lesson/CEFR/source/status filters and sort, a KPI hero (`VocabularyStatsHero`), and the pre-existing global quiz reused as-is. Writes go through `vocabPackStorage`/`manualLexiconStorage` — no second storage system. |
 | VOC-02 | Vocabulary Review Queue V1 | **P1** | **Done** | VOC-01 | FE + BE | Current/Web (local-first) | A due-based recognition/recall review loop, distinct from the existing quiz. **Kept P1**: saved vocabulary without a real review loop is an incomplete learning feature. **Delivered** local-first at `/vocabulary`: `lib/vocabulary/reviewScheduler.ts` is a pure SM-2-lite scheduler (Học lại / Khó / Tốt / Dễ → interval, ease, `nextReviewAt`, graduation to `known` at ≥21 days, 180-day cap), `lib/vocabulary/reviewQueue.ts` selects and orders what is due, and `VocabularyReviewQueueModal` runs the recall loop (hidden answer, self-grade showing the resulting interval on each button, `Học lại` requeued inside the same sitting, Space/1–4/Esc shortcuts). Each grade appends a `VocabReviewLog` (`quick_recall`) and writes the schedule onto the `SavedLexiconItem` via the new `applySavedLexiconItemReviewSchedule`; the pre-existing quiz write path (`recordSavedLexiconItemReviewResult`) is deliberately untouched, so accuracy tracking and scheduling stay separable. Backend sync remains `VOC-04`. |
-| VOC-03 | Vocabulary Data Model Audit for Cross-Skill Reuse | P1 | Ready | None | Architecture | TBD | Confirm Teacher Lexicon/Manual Selection/My Lexicon shapes generalize beyond Reading before `VOC-04` locks a backend schema. May run before or in parallel with `RD-02` — see Section 8. |
-| VOC-04 | Vocabulary → Backend Persistence | P1 | Blocked (ACC-01, BE-03, VOC-03) | ACC-01, BE-03, VOC-03 | FE + BE | Web+API | Cross-device vocabulary sync for a logged-in learner. |
+| VOC-03 | Vocabulary Data Model Audit for Cross-Skill Reuse | P1 | **Done** | None | Architecture | TBD | Confirm Teacher Lexicon/Manual Selection/My Lexicon shapes generalize beyond Reading before `VOC-04` locks a backend schema. **Delivered as an architecture/decision task, not an implementation** — `DEC-006`, approved 25/08/2026 by both project members, recorded at `docs/architecture/voc-03-cross-skill-vocabulary-architecture-decision.md`. Approved boundary: vocabulary identity is shared, provenance is per-skill (`VocabularyItem` → learner-owned `SavedVocabularyItem`, carrying per-skill `ProvenanceRecord[]` and a shared `ReviewLog[]`). Explicitly **not** decided by `VOC-03`: the Prisma schema, DB tables, REST endpoints, exact provenance payload for future skills, sense-level identity, a universal annotation/span model, or migration implementation — those remain open for `VOC-04` and later tasks. |
+| VOC-04 | Vocabulary → Backend Persistence | P1 | Blocked (ACC-01, BE-03) | ACC-01, BE-03 | FE + BE | Web+API | Cross-device vocabulary sync for a logged-in learner. `VOC-03`'s architecture boundary (`DEC-006`) is now decided; remaining blockers are identity (`ACC-01`) and CRUD/API endpoints (`BE-03`), both still unresolved. |
 | VOC-05 | Vocabulary Reminder Preferences | P2 | Blocked (VOC-02, NOTIF-01) | VOC-02, NOTIF-01 | FE + BE | Web+API | Opt-in due-review nudges: frequency, preferred time, snooze. Spaced repetition, richer exercise types, and gamification remain P2/P3, not committed here. |
 
 ### E. Writing
@@ -220,7 +233,7 @@ Re-verified after the above merge series landed on `main`. Local `main` and `ori
 |---|---|---|---|---|---|---|---|
 | DEP-01 | Staging Environment | P1 | Blocked (BE-01, BE-02) | BE-01, BE-02 | DevOps | Cross-repo | Environment/secrets setup. **This is where the production hosting choice actually gets decided**, deliberately deferred out of `BE-01`. |
 | DEP-02 | Production Deployment + Smoke/Regression Checks | P1 | Blocked (DEP-01) | DEP-01 | DevOps | Cross-repo | |
-| DEP-03 | Minimal CI (build/typecheck on push) | P2 | Ready | None | DevOps | Cross-repo | Not a full pipeline — a safety net. **Independent of the DEP-01→DEP-02 chain**: does not require staging or production to exist first. |
+| DEP-03 | Minimal CI (build/typecheck on push) | P2 | Ready | None | DevOps | Cross-repo | Not a full pipeline — a safety net. **Independent of the DEP-01→DEP-02 chain**: does not require staging or production to exist first. Existing ESLint failures have been reported on current frontend code (`ReadingStudyPage`, `LexiconOverviewModal`, `PassageSelectionPopover`, `VocabQuizModal`, `ReviewVocabularySelection`) and must be re-verified/resolved before `DEP-03` enforces a clean lint gate. |
 | DEP-04 | Backups/Recovery & Basic Monitoring | P2 | Blocked (DEP-02) | DEP-02 | DevOps | Cross-repo | |
 
 ### N. Testing, Security & Quality
@@ -312,7 +325,7 @@ PLAT-01 (Done) → PLAT-02 ──────┬──────────�
 DEP-03 (Minimal CI) — independent, no dependency, can start anytime
 
 RD-02 (Done) → VOC-01 (Done) → VOC-02 (Done) → VOC-05 (still blocked on NOTIF-01)
-VOC-03 → VOC-04
+VOC-03 (Done — DEC-006, cross-skill vocabulary architecture boundary) → VOC-04 (Blocked — ACC-01, BE-03)
 (VOC-03 ran independently of RD-02, per Section 8 — historical note, no longer a live sequencing question now that RD-02 is Done)
 
 RD-06 (Done — delivered as full question-side My Lexicon coverage)
@@ -321,6 +334,20 @@ RD-06 (Done — delivered as full question-side My Lexicon coverage)
   → RD-12 (Done — legacy Study Assist surface retired, `a81fb55`)
 RD-10 (Done — independent integrity/navigation fixes, `6213ce5`)
 (RD-06 and RD-07 were both independent of VOC-03 and did not block or get blocked by it.)
+
+Reading historical execution sequence after RD-12 (chronological merge order, not a
+formal blocking chain — non-blocking unless a task row's own Dependencies column says
+otherwise):
+- RD-13 — Done
+- RD-14 — Done, audit-only
+- RD-15 — Done
+- RD-16 — Done
+- RD-17 — Done
+- RD-18 — Done
+- RD-19 — Done
+- RD-20 — Done, audit-only
+
+LI-01A — Done; actual dependency: `RD-07` (per its table row, not `RD-12`/`RD-20`).
 
 WRT-01 → WRT-02 → WRT-03 → WRT-04 → WRT-05 → WRT-06
                               │
@@ -352,7 +379,7 @@ Waves, not a ten-week sequential schedule. Lanes inside a wave run in parallel �
 
 | Wave | Lane A | Lane B |
 |---|---|---|
-| **Wave 1 — Close the current learning loop** | `VOC-03` Vocabulary cross-skill/data-model audit — ran independently of Lane B | `RD-02` Manual Selection to Lexicon Phase 2 — **Done** |
+| **Wave 1 — Close the current learning loop** | `VOC-03` Vocabulary cross-skill/data-model audit — **Done** (`DEC-006`); ran independently of Lane B | `RD-02` Manual Selection to Lexicon Phase 2 — **Done** |
 | *then* | `VOC-01` Standalone Vocabulary destination — **Done**; `VOC-02` Vocabulary Review Queue V1 — **Done** | `RD-06` Post-Submit Vocabulary Capture Toggle & Persistent Annotations — **Done** (delivered as full question-side My Lexicon coverage); `RD-07` Review Study Help redesign — **Done** (Task #2, `3c97087`); `RD-08`/`RD-09`/`RD-10`/`RD-11`/`RD-12` Reading polish, refinement, integrity and legacy-surface retirement — **Done** |
 | **Wave 2 — Lock platform foundations** | Architecture/Backend lane: `PLAT-01` — **Done** → `PLAT-02` → `BE-01` (both now Ready) | Writing planning lane: `WRT-01` — overlaps Lane A |
 | **Wave 3 — First real backend / Writing builds** | Backend lane: `BE-02` | Writing lane: `WRT-02` → `WRT-03` — overlaps Lane A |

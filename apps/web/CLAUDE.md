@@ -8,7 +8,7 @@ It is not just a test-taking app. The long-term goal is to become a full IELTS l
 
 The current development priority is Reading.
 
-The project is developed by one person, so do not assume there are multiple owners or teams.
+Multiple collaborators may work on this project concurrently, coordinated through task ownership in Notion (each task claimed, status set, owner assigned before work starts) and merged via feature branches/PRs into `main`. Never infer task ownership from commit author alone. Before branching, fetch and branch from current `main`. Merged feature branches are preserved (not deleted) as internship/project evidence.
 
 ## Project Root
 
