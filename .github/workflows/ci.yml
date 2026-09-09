@@ -1,0 +1,65 @@
+# DEP-03 — Minimal CI.
+#
+# A safety net, not a pipeline. It answers one question on every push and pull
+# request: does this still typecheck, build, and avoid adding new lint errors?
+#
+# Per PLAT-01 the repository is a staged monorepo whose workspace root does not
+# exist yet (Stage 1 arrives with BE-01). So this workflow deliberately runs
+# per application, from that application's own directory, and assumes no root
+# package.json. When apps/api lands, copy the job, change `working-directory`
+# and the cache path, and add a baseline entry for it.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# A newer push to the same branch makes the older run irrelevant.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  web:
+    name: apps/web — typecheck, lint, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: apps/web
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      # Typecheck before build: tsc alone gives a far clearer error than the
+      # same fault surfacing inside a Next.js build log.
+      - name: Typecheck
+        run: npx tsc --noEmit -p tsconfig.json
+
+      # Ratchet, not a clean-lint gate — see .github/eslint-baseline.json for
+      # why, and lower the baseline whenever errors are fixed.
+      - name: Lint (ratcheted against baseline)
+        working-directory: .
+        run: node .github/scripts/eslint-ratchet.mjs apps/web
+
+      - name: Build
+        run: npm run build

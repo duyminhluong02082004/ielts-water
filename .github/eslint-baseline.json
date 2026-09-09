@@ -1,0 +1,24 @@
+{
+  "$comment": [
+    "Known-bad ESLint counts per application, recorded by DEP-03 so CI can block NEW",
+    "problems without first demanding a cleanup that belongs to another lane.",
+    "",
+    "CI fails when an app's actual count exceeds its baseline. When a cleanup lands,",
+    "CI also fails if the actual count is LOWER than the baseline, so the number here",
+    "is ratcheted down rather than silently drifting out of date.",
+    "",
+    "The apps/web errors are pre-existing on main (react-hooks/set-state-in-effect and",
+    "react-hooks/refs across ReadingStudyPage, LexiconOverviewModal,",
+    "PassageSelectionPopover, VocabQuizModal, ReviewVocabularySelection). They are",
+    "recorded in the DEP-03 backlog row and are Reading-lane work; DEP-03 does not fix",
+    "them, it stops them growing. Goal is 0 errors, at which point the lint gate",
+    "becomes a plain clean-lint gate.",
+    "",
+    "Warnings are not ratcheted. Only errors are."
+  ],
+  "apps": {
+    "apps/web": {
+      "maxErrors": 8
+    }
+  }
+}
