@@ -104,10 +104,7 @@ Two rules from those records that bite early:
 
 The backlog at [`docs/backlog/master-backlog.md`](docs/backlog/master-backlog.md) is the task list. Every task has an ID (`RD-*`, `VOC-*`, `PLAT-*`, `BE-*`, …), a status and its dependencies. **It is the source of truth — a Notion mirror exists but lags behind it.**
 
-Work is split into two lanes so two people can move in parallel:
-
-- **Reading** — `RD-*`
-- **Vocabulary and Platform/Architecture** — `VOC-*`, `PLAT-*`, `BE-*`
+Two people work in parallel lanes. The split is negotiated per wave rather than fixed by task prefix — `PLAT-02` and `BE-01` both unblocked at the same time and went to different people — so **check the backlog and the tracker for who holds a task; do not infer it from the ID.** Broadly, one lane has carried Reading and the other Vocabulary and Platform/Architecture.
 
 Per task: one branch, one PR. `main` is PR-protected and is never pushed to directly.
 
