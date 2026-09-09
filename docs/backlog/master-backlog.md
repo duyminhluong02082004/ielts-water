@@ -6,22 +6,56 @@ This is the single shared, product/capability-oriented development backlog for I
 
 A contributor should be able to open this one file and understand: what capabilities exist, what is already complete, what still needs work, what is blocking, what is ready, what depends on what, which technical surface/repository a task will probably affect, and what "done" means for that task.
 
-This document does **not** assign task ownership. Ownership is decided separately by the two project members using this backlog as the shared reference.
+### Tracking model
 
-This is one backlog, not separate FE/BE backlogs. IELTS Water is expected to eventually span a Web client, a Backend/API, possibly a Python-based AI service, and possibly a Mobile client — but the monorepo-vs-multi-repo question is itself an open task (`PLAT-01`), not a settled fact. The `Likely Repo` column below is a planning hint, not a claim that those repositories currently exist.
+Agreed 9 September 2026, after a Notion mirror and this file drifted 14 days apart and one task was built twice from a stale branch:
+
+| Holds | Where |
+|---|---|
+| Task, status, dependencies, scope/DoD — **the source of truth** | **this file** |
+| Branch, PR, review and merge evidence | GitHub |
+| Claiming a task, and telling each other when something is ready to review or has merged | direct chat |
+| Everything before 26 August 2026 | the Notion Project Hub — **archive only, no longer operational** |
+
+Nothing is true because it was said in chat. Chat starts a claim; this file records it. If the two disagree, this file wins and the chat is stale.
+
+### Ownership
+
+This file **does** record who currently holds a task, because a source of truth that cannot answer "who is working on this right now" is the exact gap that let one task be built twice.
+
+Ownership is recorded in the `Status` column, not a separate one — a new column would touch every row on every edit and collide with whatever else is in flight:
+
+- `In Progress — @handle`
+- `In Review — @handle`
+
+Set it **before creating the branch**, in its own commit, touching only that one row. `Ready`, `Blocked`, `Later` and `Done` carry no handle: nobody holds a task that is not being worked on, and a finished one is attributed by its commits and PR.
+
+Long-term ownership beyond the task in hand is still decided between the two project members; this records the current holder, not a permanent assignment.
+
+This is one backlog, not separate FE/BE backlogs. IELTS Water is expected to eventually span a Web client, a Backend/API, possibly a Python-based AI service, and possibly a Mobile client. `PLAT-01` has since settled the shape — a **staged monorepo**, `apps/*` as independent applications in one repository — so the `Likely Repo` column reads as which application a task lands in, not which repository. Only `apps/web` exists today; `apps/api` arrives with `BE-01`.
 
 ## 2. Current Verified Baseline
 
 | Item | Value |
 |---|---|
 | Branch | `main` |
-| HEAD | `79411b6` |
-| `origin/main` | `79411b6` (in sync) |
+| HEAD | `0ec1669` |
+| `origin/main` | `0ec1669` (in sync) |
 | Working tree | Clean |
 | Preserved milestone | `feature/initial-product-surface-redesign` (HEAD `55806b0`), merged into `main` via `0e6e409` — Milestone 1, Initial Product Surface Redesign |
 | Latest Reading milestone | `feature/reading-review-learning-flow-cleanup` (HEAD `8962e23`, preserved locally and on `origin`), merged into `main` via `3c97087` — Task #2, Contextual Free Review Study Help. Preceded on `main` by a Reading Review/My Lexicon merge series (attempt lifecycle & review flow, entry/discovery UX, Question Help integrity, question-side My Lexicon base, the composed 3-passage/40-question Reading Exam, Review navigation/toolbar integrity, advanced question-side My Lexicon regions, Evidence display integrity, and complete question-side My Lexicon coverage at `97323ce`) — see `RD-06`/`RD-07` below for the capability-level record. Followed by the `RD-08`–`RD-20` Reading refinement/polish/audit queue, the `feature/voc-01-standalone-vocabulary` merge (PR #34, `16c81ff` — `VOC-01`, `VOC-02`, and the `PLAT-01` decision record), and `LI-01A` Study Help usage summary (PR #35, `79411b6`). |
 
-Re-verified after the `LI-01A` merge (PR #35) landed on `main`. Local `main` and `origin/main` match exactly at `79411b6bea00bc467e91156c78835a1d33807c39`.
+Re-verified 9 September 2026. Local `main` and `origin/main` match exactly at `0ec166927a53d205d244e2858d88f599816929fc`. Merged since `LI-01A` (PR #35):
+
+| Merge | Task |
+|---|---|
+| `9c3d45a` | `GOV-01B` — project tracking and architecture records reconciled |
+| `8ec178f` (PR #38) | `DEP-03` — minimal CI: typecheck → lint → build |
+| `6b9a4ea` (PR #39) | CI fix — lockfile regenerated on Linux; `npm ci` had failed on every run because npm on Windows omits the `@emnapi/*` transitive deps of the wasm optional packages |
+| `233a756` (PR #40) | `DOC-02` — root README |
+| `0ec1669` (PR #37) | `PLAT-02` — cross-client API contract and ID strategy |
+
+CI has been green on `main` since `233a756`.
 
 ## 3. Capability Map
 
@@ -59,8 +93,8 @@ Re-verified after the `LI-01A` merge (PR #35) landed on `main`. Local `main` and
 - **Done** — complete and verified.
 - **Existing / Needs Audit** — real code already exists (per repo evidence) and this task extends, audits, or generalizes it.
 - **Ready** — no unmet dependency; can be picked up now.
-- **In Progress** — actively being worked on right now.
-- **In Review** — work is complete and awaiting review/approval before it counts as Done (e.g. staged but not yet committed/merged).
+- **In Progress — @handle** — actively being worked on right now, by that person. Set before the branch is created; the handle is required, since an unowned "In Progress" tells a reader nothing they could act on.
+- **In Review — @handle** — work is complete and open as a PR awaiting review before it counts as Done.
 - **Blocked** — depends on another task that is not yet Done.
 - **Later** — deliberately deferred (always true for P3 items, regardless of dependency state).
 
