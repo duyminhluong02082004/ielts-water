@@ -47,6 +47,20 @@ jobs:
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
 
+      # `npm ci` fails outright when package-lock.json is out of sync, which is
+      # the point — but it also means the lockfile must be generated somewhere
+      # this runner can reproduce. npm on Windows silently omits transitive deps
+      # of the wasm optional packages (@emnapi/core, @emnapi/runtime under
+      # @tailwindcss/oxide-wasm32-wasi), producing a lockfile that installs fine
+      # on Windows and fails here. If you see EUSAGE "Missing: ... from lock
+      # file", do NOT hand-edit the lockfile and do NOT switch this to
+      # `npm install`. Regenerate it on Linux and commit that:
+      #
+      #   docker run --rm -v "$PWD/apps/web:/host" node:24 bash -c \
+      #     'mkdir /b && cp /host/package.json /b/ && cd /b && npm install \
+      #      && cp package-lock.json /host/package-lock.json'
+      #
+      # The result installs cleanly on Windows too — verified both ways.
       - name: Install
         run: npm ci
 
