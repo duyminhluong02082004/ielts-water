@@ -28,7 +28,23 @@ Ownership is recorded in the `Status` column, not a separate one — a new colum
 - `In Progress — @handle`
 - `In Review — @handle`
 
-Set it **before creating the branch**, in its own commit, touching only that one row. `Ready`, `Blocked`, `Later` and `Done` carry no handle: nobody holds a task that is not being worked on, and a finished one is attributed by its commits and PR.
+#### Claiming, with `main` protected
+
+`main` takes no direct pushes, so a claim cannot appear there before the work does. It becomes visible the moment the branch is pushed:
+
+```bash
+git checkout main && git pull --ff-only origin main    # start from current main
+git checkout -b <task-id>/<short-slug>                 # branch first
+# edit only that task's Status cell -> In Progress — @handle
+git commit -am "chore(backlog): claim <TASK-ID>"
+git push -u origin <task-id>/<short-slug>              # claim is now visible
+```
+
+Branch **first**, then claim on the branch. Committing the claim on local `main` and branching from it also works, but leaves local `main` ahead of `origin/main` for the whole task — and `git pull --ff-only origin main`, the first line above and the one habit that prevents stale-branch duplication, fails while that is true. Keeping `main` clean keeps that habit cheap.
+
+Touch only that one row. `Ready`, `Blocked`, `Later` and `Done` carry no handle: nobody holds a task that is not being worked on, and a finished one is attributed by its commits and PR.
+
+The push is the claim. A task held only in chat is not claimed — that is the failure this section exists to prevent.
 
 Long-term ownership beyond the task in hand is still decided between the two project members; this records the current holder, not a permanent assignment.
 
@@ -415,7 +431,7 @@ Waves, not a ten-week sequential schedule. Lanes inside a wave run in parallel �
 |---|---|---|
 | **Wave 1 — Close the current learning loop** | `VOC-03` Vocabulary cross-skill/data-model audit — **Done** (`DEC-006`); ran independently of Lane B | `RD-02` Manual Selection to Lexicon Phase 2 — **Done** |
 | *then* | `VOC-01` Standalone Vocabulary destination — **Done**; `VOC-02` Vocabulary Review Queue V1 — **Done** | `RD-06` Post-Submit Vocabulary Capture Toggle & Persistent Annotations — **Done** (delivered as full question-side My Lexicon coverage); `RD-07` Review Study Help redesign — **Done** (Task #2, `3c97087`); `RD-08`/`RD-09`/`RD-10`/`RD-11`/`RD-12` Reading polish, refinement, integrity and legacy-surface retirement — **Done** |
-| **Wave 2 — Lock platform foundations** | Architecture/Backend lane: `PLAT-01` — **Done** → `PLAT-02` — **Done** → `BE-01` (Ready, in progress) | Writing planning lane: `WRT-01` — overlaps Lane A |
+| **Wave 2 — Lock platform foundations** | Architecture/Backend lane: `PLAT-01` — **Done** → `PLAT-02` — **Done** → `BE-01` — **Ready** | Writing planning lane: `WRT-01` — **Ready** — overlaps Lane A |
 | **Wave 3 — First real backend / Writing builds** | Backend lane: `BE-02` | Writing lane: `WRT-02` → `WRT-03` — overlaps Lane A |
 
 **Immediately following, by dependency reality — not a separate numbered wave:** once Wave 2/3 land, `ACC-01` (identity/auth) becomes buildable, and `RD-01`/`VOC-04`/`WRT-07` (persistence migrations) follow immediately behind it — auth and persistence are not pushed to the end of the roadmap, they are the natural next step the dependency graph produces.
