@@ -8,7 +8,7 @@ It is not just a test-taking app. The long-term goal is to become a full IELTS l
 
 The current development priority is Reading.
 
-Multiple collaborators may work on this project concurrently, coordinated through task ownership in Notion (each task claimed, status set, owner assigned before work starts) and merged via feature branches/PRs into `main`. Never infer task ownership from commit author alone. Before branching, fetch and branch from current `main`. Merged feature branches are preserved (not deleted) as internship/project evidence.
+Multiple collaborators may work on this project concurrently, coordinated through `docs/backlog/master-backlog.md` — the single source of truth for task, status, dependencies and who currently holds a task. A task is claimed by setting its `Status` to `In Progress — @handle` there, as the first commit on the task branch, pushed immediately. Notion is **archive only** as of 26 August 2026 and must not be used to decide what is being worked on. Work merges via feature branches/PRs into `main`. Never infer task ownership from commit author alone — commit identity has been wrong in this repo's history. Before branching, fetch and branch from current `main`. Merged feature branches are preserved (not deleted) as internship/project evidence.
 
 ## Project Root
 
