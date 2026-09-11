@@ -1,6 +1,6 @@
 # WRT-01 — Writing MVP Specification
 
-**Status:** Draft for team decision — recommendations marked, open decisions listed in §9
+**Status:** Decided — the six product calls in §9 were settled 11 September 2026 by the project member holding `WRT-01`; `WRT-02` is unblocked
 **Date:** 11 September 2026
 **Scope:** What the first shippable IELTS Writing module is, what it deliberately is not, how prompts are classified, and how the IELTS assessment criteria are used without pretending to grade
 **Implementation status:** No implementation approval is implied. This is the planning deliverable `WRT-02` through `WRT-06` build against.
@@ -213,11 +213,11 @@ A Writing submission is a `LearningAttempt` with `skill: "WRITING"` and a single
 
 ---
 
-## 9. Open decisions — for the two project members
+## 9. Decisions taken
 
-Each has a recommendation. None is a technical question; all are product calls.
+Six product calls the backlog left open. None was a technical question. Each is recorded with its reasoning and the cost of the alternative, so a later reader can see they were choices, not defaults.
 
-| # | Decision | Recommendation | Why | Cost of the other choice |
+| # | Decision | Decided | Why | Cost of the other choice |
 |---|---|---|---|---|
 | 1 | Academic only, or Academic + General Training? | **Academic only** | Reading is Academic-only; one target audience, one coherent product. GT Task 1 is a letter — a different skill with different criteria content | GT doubles the Task 1 content and the §6.2 generic layer |
 | 2 | Task 1 in the MVP at all, or Task 2 only? | **Task 1 in, data-renderable types only** | The backlog already scoped 2–3 Task 1 prompts; charts-from-data makes them cheap and provenance-clean | Task 2 only is a smaller, faster MVP, but a learner cannot practise a full Writing test |
@@ -226,7 +226,9 @@ Each has a recommendation. None is a technical question; all are product calls.
 | 5 | Self-check questions: answerable in-product (tick boxes saved with the submission) or read-only? | **Answerable** | It makes the framework an activity rather than a poster, and the ticks are a genuine, honest signal for a future `PROG-*` | Read-only is trivially less work in `WRT-04` |
 | 6 | Difficulty on prompts: band range like Reading, or none? | **Band range** | Consistency with Reading filters; learners already understand it | None is simpler; no filter |
 
-Once these are settled, this document's status changes from *Draft* to *Decided*, and `WRT-02` unblocks.
+These are settled. `WRT-02` (Writing Prompt Library) is unblocked and authors against §5 and §7; `WRT-03` follows against §4.
+
+Reopening any of them needs a reason this document did not already weigh — not a preference.
 
 ---
 
