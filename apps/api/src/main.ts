@@ -1,8 +1,10 @@
 import "reflect-metadata";
 import { NestFactory } from "@nestjs/core";
+import { ConfigService } from "@nestjs/config";
 import { NestExpressApplication } from "@nestjs/platform-express";
 import { AppModule } from "./app.module";
 import { HttpExceptionFilter } from "./common/filters/http-exception.filter";
+import type { Env } from "./config/env.schema";
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -13,7 +15,8 @@ async function bootstrap(): Promise<void> {
   app.setGlobalPrefix("/api/v1");
   app.useGlobalFilters(new HttpExceptionFilter());
 
-  await app.listen(process.env.PORT ?? 3001);
+  const configService = app.get(ConfigService<Env, true>);
+  await app.listen(configService.get("PORT", { infer: true }));
 }
 
 bootstrap();
