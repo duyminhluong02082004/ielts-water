@@ -431,7 +431,7 @@ Waves, not a ten-week sequential schedule. Lanes inside a wave run in parallel �
 |---|---|---|
 | **Wave 1 — Close the current learning loop** | `VOC-03` Vocabulary cross-skill/data-model audit — **Done** (`DEC-006`); ran independently of Lane B | `RD-02` Manual Selection to Lexicon Phase 2 — **Done** |
 | *then* | `VOC-01` Standalone Vocabulary destination — **Done**; `VOC-02` Vocabulary Review Queue V1 — **Done** | `RD-06` Post-Submit Vocabulary Capture Toggle & Persistent Annotations — **Done** (delivered as full question-side My Lexicon coverage); `RD-07` Review Study Help redesign — **Done** (Task #2, `3c97087`); `RD-08`/`RD-09`/`RD-10`/`RD-11`/`RD-12` Reading polish, refinement, integrity and legacy-surface retirement — **Done** |
-| **Wave 2 — Lock platform foundations** | Architecture/Backend lane: `PLAT-01` — **Done** → `PLAT-02` — **Done** → `BE-01` — **Ready** | Writing planning lane: `WRT-01` — **Ready** — overlaps Lane A |
+| **Wave 2 — Lock platform foundations** | Architecture/Backend lane: `PLAT-01` — **Done** → `PLAT-02` — **Done** → `BE-01` — **Ready** | Writing planning lane: `WRT-01` — **Done** → `WRT-02` — **Ready** — overlaps Lane A |
 | **Wave 3 — First real backend / Writing builds** | Backend lane: `BE-02` | Writing lane: `WRT-02` → `WRT-03` — overlaps Lane A |
 
 **Immediately following, by dependency reality — not a separate numbered wave:** once Wave 2/3 land, `ACC-01` (identity/auth) becomes buildable, and `RD-01`/`VOC-04`/`WRT-07` (persistence migrations) follow immediately behind it — auth and persistence are not pushed to the end of the roadmap, they are the natural next step the dependency graph produces.
