@@ -4,10 +4,10 @@
 # request: does this still typecheck, build, and avoid adding new lint errors?
 #
 # Per PLAT-01 the repository is a staged monorepo. BE-01 Stage 1 introduced the
-# npm workspace root, so install now runs there against the root lockfile;
-# apps/api (Stage 2) does not exist yet, so there is still only one
-# application job. When apps/api lands, add a second job alongside this one
-# and a baseline entry for it.
+# npm workspace root; Stage 2 added apps/api as its second workspace member.
+# Each application gets its own independent job — same root install, separate
+# typecheck/lint/build/test gates — so a failure in one never blocks or hides
+# a failure in the other.
 
 name: CI
 
@@ -57,8 +57,9 @@ jobs:
       # `npm install`. Regenerate it on Linux and commit that:
       #
       #   docker run --rm -v "$PWD:/host" node:24 bash -c \
-      #     'mkdir -p /b/apps/web && cp /host/package.json /b/ \
-      #      && cp /host/apps/web/package.json /b/apps/web/ && cd /b \
+      #     'mkdir -p /b/apps/web /b/apps/api && cp /host/package.json /b/ \
+      #      && cp /host/apps/web/package.json /b/apps/web/ \
+      #      && cp /host/apps/api/package.json /b/apps/api/ && cd /b \
       #      && npm install && cp package-lock.json /host/package-lock.json'
       #
       # The result installs cleanly on Windows too — verified both ways. Runs
@@ -81,3 +82,46 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  api:
+    name: apps/api — typecheck, lint, build, e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: apps/api
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      # Same reasoning as the web job's Install step: the lockfile is the one
+      # at the workspace root, so install runs there, not in apps/api.
+      - name: Install
+        working-directory: .
+        run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit -p tsconfig.json
+
+      # Ratchet, not a clean-lint gate — see .github/eslint-baseline.json.
+      # apps/api starts at a baseline of 0, so in practice this is already a
+      # clean-lint gate for this app; the ratchet script still applies so one
+      # script covers both apps identically.
+      - name: Lint (ratcheted against baseline)
+        working-directory: .
+        run: node .github/scripts/eslint-ratchet.mjs apps/api
+
+      - name: Build
+        run: npm run build
+
+      # No database yet — this stage is liveness and the PLAT-02 error shape
+      # only, so the e2e suite needs no Postgres/Docker service.
+      - name: e2e tests
+        run: npm run test:e2e

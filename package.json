@@ -4,5 +4,8 @@
   "workspaces": ["apps/*"],
   "engines": {
     "node": "24.x"
+  },
+  "overrides": {
+    "multer": "2.3.0"
   }
 }
