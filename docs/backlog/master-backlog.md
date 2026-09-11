@@ -140,7 +140,7 @@ Re-verified after the `LI-01A` merge (PR #35) landed on `main`. Local `main` and
 
 | ID | Task | Priority | Status | Dependencies | Surface | Likely Repo | Scope & Definition of Done |
 |---|---|---|---|---|---|---|---|
-| WRT-01 | Writing MVP Specification | P1 | Ready | None | Product / Docs | TBD | Lock required-vs-stretch scope, prompt taxonomy, rubric-as-framework content approach. Planning/content deliverable, not code. |
+| WRT-01 | Writing MVP Specification | P1 | In Progress — @itsmire | None | Product / Docs | TBD | Lock required-vs-stretch scope, prompt taxonomy, rubric-as-framework content approach. Planning/content deliverable, not code. |
 | WRT-02 | Writing Prompt Library | P1 | Blocked (WRT-01) | WRT-01 | Content + FE | Current/Web | ~4–6 Task 2 + ~2–3 Task 1 prompts, authored data-driven like Reading's lessons. |
 | WRT-03 | Writing Workspace Foundation | P1 | Blocked (WRT-01, WRT-02) | WRT-01, WRT-02 | FE | Current/Web | Editor, timer, live word count, prompt display, local-first autosave/draft persistence — same bootstrap pattern Reading itself used. |
 | WRT-04 | Writing Submission, Review & History | P1 | Blocked (WRT-03) | WRT-03 | FE | Current/Web | Submit flow; Review screen showing the saved essay + the 4 IELTS criteria as a descriptive framework (never a fake numeric auto-score); learner self-review notes; submission history. |
