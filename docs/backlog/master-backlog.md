@@ -109,7 +109,7 @@ CI has been green on `main` since `233a756`.
 - **Done** — complete and verified.
 - **Existing / Needs Audit** — real code already exists (per repo evidence) and this task extends, audits, or generalizes it.
 - **Ready** — no unmet dependency; can be picked up now.
-- **In Progress — @handle** — actively being worked on right now, by that person. Set before the branch is created; the handle is required, since an unowned "In Progress" tells a reader nothing they could act on.
+- **In Progress — @handle** — actively being worked on right now, by that person. Set as the first commit on the task branch; the handle is required, since an unowned "In Progress" tells a reader nothing they could act on.
 - **In Review — @handle** — work is complete and open as a PR awaiting review before it counts as Done.
 - **Blocked** — depends on another task that is not yet Done.
 - **Later** — deliberately deferred (always true for P3 items, regardless of dependency state).
