@@ -34,8 +34,8 @@ What a learner can do end to end today: pick a lesson and a scope, sit it as a t
 Requires **Node 24** (the version CI pins) and npm.
 
 ```bash
+npm ci               # from the repo root — installs the whole workspace
 cd apps/web
-npm ci
 npm run dev          # http://localhost:3000
 ```
 
@@ -48,13 +48,13 @@ npx tsc --noEmit -p tsconfig.json  # typecheck
 npm run lint                       # ESLint
 ```
 
-There is no root `package.json` yet — see *Repository layout* below for why.
-
 ---
 
 ## Repository layout
 
 ```
+package.json            npm workspace root — "workspaces": ["apps/*"]
+package-lock.json       the one canonical lockfile, for every app
 apps/
   web/                 Next.js 16 app (React 19, Tailwind 4, TypeScript)
     src/app/           routes
@@ -73,7 +73,7 @@ docs/
 AGENTS.md              working instructions and product vision
 ```
 
-`apps/*` is not an npm workspace yet, and that is deliberate. `PLAT-01` decided a **staged monorepo**: the `apps/*` shape is the target, but the workspace root only arrives when a second application actually needs it (`BE-01`). Nothing is built in anticipation of a later stage.
+`apps/*` is an npm workspace as of `BE-01` Stage 1 — the plain `workspaces: ["apps/*"]` root `PLAT-01` called for, no Turborepo/Nx/Lerna. `apps/web` is still the only application; `apps/api` is Stage 2 and does not exist yet.
 
 ### Lessons are data, not components
 
@@ -119,7 +119,7 @@ When a PR merges, the person who merges it updates the backlog — status to **D
 
 ### CI
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and PR to `main`: **typecheck → lint → build**. It runs per application from `apps/web`, and assumes no workspace root.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and PR to `main`: **typecheck → lint → build**. Install runs at the workspace root; typecheck, lint and build still run per application, from `apps/web`.
 
 Lint is a **ratchet**, not a clean gate. `apps/web` carries pre-existing ESLint errors; [`.github/eslint-baseline.json`](.github/eslint-baseline.json) records the count, and CI fails in both directions:
 

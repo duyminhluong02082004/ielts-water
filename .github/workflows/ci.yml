@@ -3,11 +3,11 @@
 # A safety net, not a pipeline. It answers one question on every push and pull
 # request: does this still typecheck, build, and avoid adding new lint errors?
 #
-# Per PLAT-01 the repository is a staged monorepo whose workspace root does not
-# exist yet (Stage 1 arrives with BE-01). So this workflow deliberately runs
-# per application, from that application's own directory, and assumes no root
-# package.json. When apps/api lands, copy the job, change `working-directory`
-# and the cache path, and add a baseline entry for it.
+# Per PLAT-01 the repository is a staged monorepo. BE-01 Stage 1 introduced the
+# npm workspace root, so install now runs there against the root lockfile;
+# apps/api (Stage 2) does not exist yet, so there is still only one
+# application job. When apps/api lands, add a second job alongside this one
+# and a baseline entry for it.
 
 name: CI
 
@@ -45,7 +45,7 @@ jobs:
         with:
           node-version: "24"
           cache: npm
-          cache-dependency-path: apps/web/package-lock.json
+          cache-dependency-path: package-lock.json
 
       # `npm ci` fails outright when package-lock.json is out of sync, which is
       # the point — but it also means the lockfile must be generated somewhere
@@ -56,12 +56,16 @@ jobs:
       # file", do NOT hand-edit the lockfile and do NOT switch this to
       # `npm install`. Regenerate it on Linux and commit that:
       #
-      #   docker run --rm -v "$PWD/apps/web:/host" node:24 bash -c \
-      #     'mkdir /b && cp /host/package.json /b/ && cd /b && npm install \
-      #      && cp package-lock.json /host/package-lock.json'
+      #   docker run --rm -v "$PWD:/host" node:24 bash -c \
+      #     'mkdir -p /b/apps/web && cp /host/package.json /b/ \
+      #      && cp /host/apps/web/package.json /b/apps/web/ && cd /b \
+      #      && npm install && cp package-lock.json /host/package-lock.json'
       #
-      # The result installs cleanly on Windows too — verified both ways.
+      # The result installs cleanly on Windows too — verified both ways. Runs
+      # from the workspace root, not apps/web — that's where the lockfile and
+      # hoisted node_modules live since BE-01 Stage 1.
       - name: Install
+        working-directory: .
         run: npm ci
 
       # Typecheck before build: tsc alone gives a far clearer error than the
