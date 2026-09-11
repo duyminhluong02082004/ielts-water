@@ -5,6 +5,7 @@ apps/web/node_modules/
 apps/web/.next/
 
 apps/api/dist/
+apps/api/src/generated/prisma/
 
 .env
 .env.*
