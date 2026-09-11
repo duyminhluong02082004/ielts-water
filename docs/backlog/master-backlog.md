@@ -271,7 +271,7 @@ CI has been green on `main` since `233a756`.
 
 | ID | Task | Priority | Status | Dependencies | Surface | Likely Repo | Scope & Definition of Done |
 |---|---|---|---|---|---|---|---|
-| BE-01 | Backend Stack & Development Environment Foundation | **P0** | Ready | PLAT-01 (Done) | Architecture + BE | API | Choose stack/DB, stand up a dev environment. **Explicitly excludes production hosting** — that decision moves to `DEP-01`, decided closer to when it's actually needed. |
+| BE-01 | Backend Stack & Development Environment Foundation | **P0** | In Progress — @duyminhluong02082004 | PLAT-01 (Done) | Architecture + BE | API | Choose stack/DB, stand up a dev environment. **Explicitly excludes production hosting** — that decision moves to `DEP-01`, decided closer to when it's actually needed. |
 | BE-02 | Core Data Model V1 | **P0** | Blocked (BE-01, PLAT-02) | BE-01, PLAT-02 | BE | API | Deliberately scoped to: identity + role (LEARNER/TEACHER/ADMIN, default LEARNER), Reading attempts/drafts, Vocabulary, Writing drafts/submissions. Does **not** immediately migrate every Assist-unlock/annotation/UI-preference field. Reserves the minimal content-reference field(s) that `CNT-02` will specify in full. |
 | BE-03 | CRUD/API Endpoints for Core Domains | P1 | Blocked (BE-02) | BE-02 | BE | API | |
 | BE-04 | Local→Backend Migration & Fallback Strategy | P1 | Blocked (BE-03) | BE-03 | FE + BE | Web+API | Safe migration path + recovery behavior, feeds `ACC-03`. |
