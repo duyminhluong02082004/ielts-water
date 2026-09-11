@@ -8,8 +8,14 @@ import { HttpExceptionFilter } from "../src/common/filters/http-exception.filter
 
 describe("Health (e2e)", () => {
   let app: INestApplication;
+  const originalDatabaseUrl = process.env.DATABASE_URL;
 
   beforeAll(async () => {
+    // Deliberately unreachable but syntactically valid: proves bootstrap and
+    // these routes never require a live database connection (PrismaClient's
+    // adapter connects lazily, only on first query — see PrismaModule).
+    process.env.DATABASE_URL = "postgresql://ielts_water:ielts_water_dev@localhost:1/ielts_water";
+
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
@@ -22,6 +28,9 @@ describe("Health (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
+
+    if (originalDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = originalDatabaseUrl;
   });
 
   it("GET /api/v1/health returns a bare, minimal liveness payload", async () => {

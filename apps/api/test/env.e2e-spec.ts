@@ -4,6 +4,8 @@ import { ConfigModule, ConfigService } from "@nestjs/config";
 import type { Env } from "../src/config/env.schema";
 import { validateEnv } from "../src/config/env.schema";
 
+const VALID_DATABASE_URL = "postgresql://ielts_water:ielts_water_dev@localhost:55432/ielts_water";
+
 /**
  * Exercises the real ConfigModule.forRoot({ validate }) integration used by
  * AppModule — not Zod's own parsing internals — so these stay focused on the
@@ -12,10 +14,12 @@ import { validateEnv } from "../src/config/env.schema";
 describe("Environment configuration (e2e)", () => {
   const originalNodeEnv = process.env.NODE_ENV;
   const originalPort = process.env.PORT;
+  const originalDatabaseUrl = process.env.DATABASE_URL;
 
   beforeEach(() => {
     delete process.env.NODE_ENV;
     delete process.env.PORT;
+    process.env.DATABASE_URL = VALID_DATABASE_URL;
   });
 
   afterEach(() => {
@@ -24,21 +28,30 @@ describe("Environment configuration (e2e)", () => {
 
     if (originalPort === undefined) delete process.env.PORT;
     else process.env.PORT = originalPort;
+
+    if (originalDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = originalDatabaseUrl;
   });
 
   async function buildConfigModule() {
     const moduleRef = await Test.createTestingModule({
-      imports: [ConfigModule.forRoot({ isGlobal: true, validate: validateEnv })],
+      // ignoreEnvFile: these tests must be isolated from whatever real
+      // apps/api/.env a developer happens to have on disk locally — they
+      // exercise process.env mutations only, not file-loading behavior.
+      imports: [
+        ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true, validate: validateEnv }),
+      ],
     }).compile();
 
     return moduleRef.get(ConfigService<Env, true>);
   }
 
-  it("boots with safe defaults when no env vars are set", async () => {
+  it("boots with safe defaults for NODE_ENV/PORT given a valid DATABASE_URL", async () => {
     const configService = await buildConfigModule();
 
     expect(configService.get("NODE_ENV", { infer: true })).toBe("development");
     expect(configService.get("PORT", { infer: true })).toBe(3001);
+    expect(configService.get("DATABASE_URL", { infer: true })).toBe(VALID_DATABASE_URL);
   });
 
   it("accepts a valid custom PORT", async () => {
@@ -63,6 +76,32 @@ describe("Environment configuration (e2e)", () => {
 
   it("fails clearly on an unrecognized NODE_ENV", async () => {
     process.env.NODE_ENV = "staging";
+
+    await expect(buildConfigModule()).rejects.toThrow(/Invalid environment configuration/);
+  });
+
+  it("accepts the postgres:// scheme as well as postgresql://", async () => {
+    process.env.DATABASE_URL = "postgres://ielts_water:ielts_water_dev@localhost:55432/ielts_water";
+
+    const configService = await buildConfigModule();
+
+    expect(configService.get("DATABASE_URL", { infer: true })).toBe(process.env.DATABASE_URL);
+  });
+
+  it("fails clearly when DATABASE_URL is missing", async () => {
+    delete process.env.DATABASE_URL;
+
+    await expect(buildConfigModule()).rejects.toThrow(/Invalid environment configuration/);
+  });
+
+  it("fails clearly when DATABASE_URL is not a syntactically valid URL", async () => {
+    process.env.DATABASE_URL = "not-a-url";
+
+    await expect(buildConfigModule()).rejects.toThrow(/Invalid environment configuration/);
+  });
+
+  it("fails clearly when DATABASE_URL uses an unsupported protocol", async () => {
+    process.env.DATABASE_URL = "mysql://user:pass@localhost:3306/db";
 
     await expect(buildConfigModule()).rejects.toThrow(/Invalid environment configuration/);
   });

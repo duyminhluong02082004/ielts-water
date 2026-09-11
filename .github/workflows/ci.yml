@@ -92,6 +92,14 @@ jobs:
       run:
         working-directory: apps/api
 
+    # BE-01 Stage 5: prisma7.config.ts resolves DATABASE_URL eagerly (it fails
+    # the config load, not just a query, if the var is unset), and typecheck/
+    # build/e2e all import the generated client. None of that needs a
+    # reachable database — this placeholder only has to parse as a Postgres
+    # URL. Deliberately no Postgres service container in BE-01.
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+
     steps:
       - uses: actions/checkout@v4
 
@@ -107,6 +115,13 @@ jobs:
         working-directory: .
         run: npm ci
 
+      # The generated client (apps/api/src/generated/prisma) is gitignored —
+      # a fresh checkout doesn't have it, and runtime code now imports it
+      # (PrismaService, the db:check script), so typecheck/build/e2e all need
+      # it to exist first.
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
       - name: Typecheck
         run: npx tsc --noEmit -p tsconfig.json
 
@@ -121,7 +136,9 @@ jobs:
       - name: Build
         run: npm run build
 
-      # No database yet — this stage is liveness and the PLAT-02 error shape
-      # only, so the e2e suite needs no Postgres/Docker service.
+      # No live database here — the placeholder DATABASE_URL above lets Zod
+      # validation and Prisma's lazy client construction succeed without ever
+      # connecting. db:check (a real connectivity proof) is deliberately not
+      # part of CI; it's a manual/local command against the Compose Postgres.
       - name: e2e tests
         run: npm run test:e2e
