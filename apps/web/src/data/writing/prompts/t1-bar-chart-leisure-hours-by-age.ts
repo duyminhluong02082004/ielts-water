@@ -59,7 +59,7 @@ export const t1BarChartLeisureHoursByAge: WritingTask1Prompt = {
       "Khác biệt lớn nhất là mạng xã hội: nhóm 16–24 dành 14 giờ, gần gấp ba nhóm 45–54 (5 giờ).",
       "Xem TV / streaming là hoạt động chiếm nhiều thời gian nhất của nhóm 45–54 (13 giờ), cao hơn nhóm trẻ (9 giờ).",
       "Nhóm 45–54 đọc sách nhiều hơn gấp đôi (5 so với 2 giờ); nhóm 16–24 gặp bạn trực tiếp nhiều hơn (8 so với 5 giờ).",
-      "Thể thao là hoạt động ít thời gian nhất và gần bằng nhau ở cả hai nhóm (4 và 3 giờ).",
+      "Thể thao là hoạt động có mức chênh lệch nhỏ nhất giữa hai nhóm (4 so với 3 giờ) — hoạt động chiếm ít thời gian nhất lại khác nhau: đọc sách ở nhóm 16–24 (2 giờ), thể thao ở nhóm 45–54 (3 giờ).",
     ],
   },
 };

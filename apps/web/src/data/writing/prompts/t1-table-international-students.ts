@@ -35,7 +35,7 @@ export const t1TableInternationalStudents: WritingTask1Prompt = {
   guidance: {
     requirements: [
       "Một câu tổng quan: xu hướng chung của cả bốn nước, và nước nào nổi bật nhất.",
-      "Phân biệt rõ hai thứ khác nhau: *số lượng* (nghìn sinh viên) và *mức tăng theo phần trăm*. Nước tăng nhiều nhất về số tuyệt đối không nhất thiết là nước tăng nhiều nhất theo %.",
+      "Phân biệt rõ hai thứ khác nhau: *tổng số* năm 2023 và *mức tăng* so với 2013. Nước có tổng cao nhất (Australia) không phải nước tăng nhiều nhất (Canada, cả về số tuyệt đối lẫn %).",
       "So sánh thứ hạng giữa hai năm — có nước nào vượt nước khác không?",
       "Trích số liệu cho mọi so sánh.",
     ],
@@ -53,7 +53,7 @@ export const t1TableInternationalStudents: WritingTask1Prompt = {
     keyFeatures: [
       "Cả bốn nước đều tăng số sinh viên quốc tế trong giai đoạn 2013–2023.",
       "Canada tăng mạnh nhất theo phần trăm — hơn gấp đôi (+121%), từ 190 lên 420 nghìn.",
-      "Australia tăng nhiều nhất về số tuyệt đối (+190 nghìn) và có tổng số cao nhất năm 2023 (440 nghìn).",
+      "Canada cũng tăng nhiều nhất về số tuyệt đối (+230 nghìn); Australia có tổng số cao nhất năm 2023 (440 nghìn) nhưng mức tăng thấp hơn (+190 nghìn, +76%).",
       "Germany dẫn đầu năm 2013 (280 nghìn) nhưng tăng chậm nhất (+32%), nên đến 2023 bị cả Australia và Canada vượt qua.",
     ],
   },
