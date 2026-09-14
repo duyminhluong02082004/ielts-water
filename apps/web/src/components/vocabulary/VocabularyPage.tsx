@@ -35,17 +35,25 @@ export function VocabularyPage() {
   const [isLoaded, setIsLoaded] = useState(false);
   const searchParams = useSearchParams();
 
-  // RD-21C: which lesson's contextual surface (if any) the page opened
-  // into, set once from the URL and independent of Browse All's own
-  // `query.lessonId` filter below. RD-21B already validated/seeded
-  // `query.lessonId` this same way; this is a second, deliberately
-  // separate read of the same param so the dashboard <-> lesson-context
-  // surface swap is driven by how the learner arrived (the URL), not by a
-  // later filter-dropdown change inside Browse All.
-  const [lessonContextId] = useState<string | null>(() => {
+  // RD-21C: which lesson's contextual surface (if any) is active,
+  // independent of Browse All's own `query.lessonId` filter below —
+  // deliberately a separate read of the same param so the dashboard <->
+  // lesson-context surface swap is driven by how the learner arrived (the
+  // URL), not by a later filter-dropdown change inside Browse All.
+  //
+  // RD-21D fix: this was originally a one-time `useState(() => ...)`
+  // initializer, so client-side navigation to a DIFFERENT `?lessonId=` (or
+  // back to bare /vocabulary) via a same-page <Link> left this permanently
+  // stuck at whatever was true when the page first mounted — confirmed live
+  // (a "From Your Reading" card click updated the URL and the browser's
+  // history, but the contextual header/Today's Review/From Your Reading
+  // sections never changed). Deriving it fresh from `searchParams` on every
+  // render (useSearchParams() already returns a new value on navigation)
+  // makes it track the current URL, not just the URL at mount.
+  const lessonContextId = useMemo(() => {
     const raw = searchParams.get("lessonId");
     return raw && getLessonTitleMap().has(raw) ? raw : null;
-  });
+  }, [searchParams]);
 
   // RD-21B: honors a `?lessonId=` deep link from Reading Review's
   // vocabulary bridge by pre-seeding the EXISTING lesson filter — no new
@@ -69,6 +77,41 @@ export function VocabularyPage() {
       searchQuery: "",
     };
   });
+  // RD-21D fix: the lazy initializer above only seeds `query.lessonId`
+  // correctly for the page's first mount. Client-side navigation to a
+  // DIFFERENT `?lessonId=` (or back to bare /vocabulary) via a same-page
+  // <Link> left Browse All's grid stuck showing whichever lesson was
+  // active at mount — the same bug as lessonContextId above, confirmed
+  // live. Fixed with React's own recommended pattern for resetting state
+  // when a prop/external value changes — adjusting state during render,
+  // not inside a useEffect (see "Adjusting some state when a prop
+  // changes" in the React docs) — by comparing the current URL param
+  // against the param this state was last synced to, and calling
+  // setState conditionally in the render body itself. React re-renders
+  // immediately before painting, so there is no visible flash of stale
+  // state, and no effect-cascading-render lint violation.
+  const currentLessonIdParam = searchParams.get("lessonId");
+  const [syncedLessonIdParam, setSyncedLessonIdParam] = useState(
+    currentLessonIdParam,
+  );
+
+  if (currentLessonIdParam !== syncedLessonIdParam) {
+    setSyncedLessonIdParam(currentLessonIdParam);
+
+    const isKnownLessonId = Boolean(
+      currentLessonIdParam && getLessonTitleMap().has(currentLessonIdParam),
+    );
+
+    setQuery({
+      status: "all",
+      lessonId: isKnownLessonId ? (currentLessonIdParam as string) : "all",
+      level: "all",
+      sourceKind: "all",
+      sort: "newest",
+      searchQuery: "",
+    });
+  }
+
   const [isQuizOpen, setIsQuizOpen] = useState(false);
   const [isReviewQueueOpen, setIsReviewQueueOpen] = useState(false);
 
