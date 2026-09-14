@@ -159,6 +159,41 @@ export function isTeacherLexiconHintId(hintId: string): boolean {
   return hintId.startsWith("teacher-lexicon:");
 }
 
+// ---------------------------------------------------------------------------
+// Practice Assist Credits: Quick Translate (RD-22B).
+//
+// Fires only when Teacher Lexicon resolution (above) finds no match for a
+// vocabulary-sized selection — see practiceVocabMatch in ReadingExamPage.tsx.
+// Unlike Teacher Lexicon (keyed by entryId, a stable authored identity),
+// Quick Translate has no authored entry to key by: the SAME spelling can
+// mean something different in two different sentences ("bank" -> "ngân
+// hàng" vs. "bờ"), so the hint id must identify the exact OCCURRENCE, not
+// the text. paragraphId + the selection's own character offsets (already
+// computed by RD-21A's SelectionToolbar/getSelectionMeta) is the smallest
+// stable location identity available — the same selection resolved twice
+// (e.g. after a hard reload) always recomputes the same offsets for the
+// same occurrence, while the same spelling selected elsewhere in the
+// passage always lands on different offsets and gets a distinct id.
+// ---------------------------------------------------------------------------
+
+export const QUICK_TRANSLATE_COST = 1;
+
+export function getQuickTranslateHintId({
+  paragraphId,
+  startOffset,
+  endOffset,
+}: {
+  paragraphId: string;
+  startOffset: number;
+  endOffset: number;
+}): string {
+  return `quick-translate:${paragraphId}:${startOffset}-${endOffset}`;
+}
+
+export function isQuickTranslateHintId(hintId: string): boolean {
+  return hintId.startsWith("quick-translate:");
+}
+
 // Required Practice payload: text + simpleMeaningEn + meaningVi. All three
 // are already required, non-optional LexiconEntry fields — this only
 // guards the empty-string edge case, not a new authoring gate. Every

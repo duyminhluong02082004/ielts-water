@@ -355,6 +355,9 @@ export function ReviewSummaryBar({
                   <span className={styles.studyHelpHistoryBreakdownItem}>
                     Question Language: {studyHelpUsage.questionLanguageCount}
                   </span>
+                  <span className={styles.studyHelpHistoryBreakdownItem}>
+                    Quick Translate: {studyHelpUsage.quickTranslateCount}
+                  </span>
                 </div>
               ) : (
                 <p className={styles.studyHelpHistoryEmpty}>

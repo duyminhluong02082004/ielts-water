@@ -4,6 +4,7 @@ import { areReadingAnswersEquivalent } from "../../lib/reading/answerScoring";
 import type { ReadingHistoricalAnswerResult } from "../../lib/reading/answerHistoricalResolution";
 import {
   isParagraphGistHintId,
+  isQuickTranslateHintId,
   isSentenceHelpHintId,
   isTeacherLexiconHintId,
 } from "../../lib/reading-exam/practiceAssistEconomy";
@@ -108,6 +109,7 @@ export type StudyHelpUsageSummary = {
   sentenceHelpCount: number;
   teacherLexiconCount: number;
   questionLanguageCount: number;
+  quickTranslateCount: number;
 };
 
 // LI-01A: a pure, read-only restatement of a finalized attempt's
@@ -129,6 +131,7 @@ export function getStudyHelpUsageSummary(
   let sentenceHelpCount = 0;
   let teacherLexiconCount = 0;
   let questionLanguageCount = 0;
+  let quickTranslateCount = 0;
 
   for (const hintId of uniqueHintIds) {
     if (isParagraphGistHintId(hintId)) {
@@ -137,6 +140,15 @@ export function getStudyHelpUsageSummary(
       sentenceHelpCount += 1;
     } else if (isTeacherLexiconHintId(hintId)) {
       teacherLexiconCount += 1;
+    } else if (isQuickTranslateHintId(hintId)) {
+      // RD-22B: a hint id only ever lands in revealedHintIds via
+      // performQuickTranslateReveal's spendPoints call on a SUCCESSFUL
+      // provider response — never on selection, on the action merely
+      // appearing, or on a failed/loading attempt — so this count is
+      // already exactly "successful contextual reveals". Reopening the
+      // same reveal never adds a second entry (spendPoints/revealedHintIds
+      // are id-deduped), so it can't inflate this count either.
+      quickTranslateCount += 1;
     } else if (hintId.startsWith(QUESTION_LANGUAGE_HINT_PREFIX)) {
       questionLanguageCount += 1;
     }
@@ -146,11 +158,16 @@ export function getStudyHelpUsageSummary(
     creditsSpent: assistUsage.pointsSpent,
     creditsBudget: assistUsage.budget,
     totalUnlocked:
-      gistCount + sentenceHelpCount + teacherLexiconCount + questionLanguageCount,
+      gistCount +
+      sentenceHelpCount +
+      teacherLexiconCount +
+      questionLanguageCount +
+      quickTranslateCount,
     gistCount,
     sentenceHelpCount,
     teacherLexiconCount,
     questionLanguageCount,
+    quickTranslateCount,
   };
 }
 

@@ -374,11 +374,18 @@ export type QuestionLexiconTarget = QuestionAnnotationTarget;
  * write `source: "PASSAGE"` explicitly going forward, purely for
  * self-documentation; nothing reads that value as meaningfully different
  * from "absent".
+ *
+ * RD-22B: `source: "QUICK_TRANSLATE"` is a third value here, not a
+ * separate type — a Quick Translate save always originates from a
+ * PASSAGE-scope selection (RD-21A's practiceVocabSelection is
+ * PASSAGE-only; Quick Translate never fires on a question-side
+ * selection), so it fits this same shape exactly, with one addition
+ * (`translatedText`, below) rather than a parallel selection type.
  */
 export type PassageManualLexiconSelection = {
   id: string;
   lessonId: string;
-  source?: "PASSAGE";
+  source?: "PASSAGE" | "QUICK_TRANSLATE";
 
   passageNumber: number;
   paragraphId: string;
@@ -387,6 +394,15 @@ export type PassageManualLexiconSelection = {
   selectedText: string;
   contextSentence: string;
   note?: string;
+
+  /**
+   * RD-22B: the Quick Translate provider's Vietnamese result for
+   * `selectedText`, in this exact `contextSentence`. Only ever set when
+   * `source === "QUICK_TRANSLATE"`. Deliberately separate from `note`
+   * (free-form learner text, optional, editable) — this is the
+   * machine-provided meaning itself, not a note about it.
+   */
+  translatedText?: string;
 
   /**
    * Character offsets of selectedText within the paragraph's raw text, at

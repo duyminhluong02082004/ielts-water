@@ -63,13 +63,14 @@ export function listManualLexiconSelectionsByLesson(lessonId: string) {
 
 export type AddManualLexiconSelectionInput =
   | {
-      source?: "PASSAGE";
+      source?: "PASSAGE" | "QUICK_TRANSLATE";
       passageNumber: number;
       paragraphId: string;
       sentenceId?: string;
       selectedText: string;
       contextSentence: string;
       note?: string;
+      translatedText?: string;
       startOffset?: number;
       endOffset?: number;
     }
@@ -103,13 +104,14 @@ export function addManualLexiconSelection(
           id,
           createdAt,
           lessonId: input.lessonId,
-          source: "PASSAGE",
+          source: input.source ?? "PASSAGE",
           passageNumber: input.passageNumber,
           paragraphId: input.paragraphId,
           sentenceId: input.sentenceId,
           selectedText: input.selectedText,
           contextSentence: input.contextSentence,
           note: input.note,
+          translatedText: input.translatedText,
           startOffset: input.startOffset,
           endOffset: input.endOffset,
         };
