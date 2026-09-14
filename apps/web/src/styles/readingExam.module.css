@@ -8560,3 +8560,105 @@ input:disabled {
 .attemptReviewDark .hintPanelToggle:hover {
   background: rgba(148, 163, 184, 0.22);
 }
+
+/* RD-21A: Practice vocabulary assistance popover — a small floating panel
+   paired with .selectionToolbar (same fixed-position/z-index convention),
+   deliberately positioned BELOW the selection (.selectionToolbar sits
+   above it) so the two never overlap when both are visible at once. */
+.practiceVocabAssist {
+  position: fixed;
+  z-index: 999;
+  transform: translateX(-50%);
+  width: min(300px, calc(100vw - 24px));
+  border: 1px solid #cbd5e1;
+  border-radius: 16px;
+  background: rgba(15, 23, 42, 0.96);
+  color: #e2e8f0;
+  padding: 14px 16px;
+  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.32);
+}
+
+.practiceVocabAssistClose {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.practiceVocabAssistClose:hover {
+  background: rgba(148, 163, 184, 0.18);
+  color: #e2e8f0;
+}
+
+.practiceVocabAssistBody {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-right: 18px;
+}
+
+.practiceVocabAssistPrompt {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.practiceVocabAssistMeaning {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.practiceVocabAssistMeaningVi {
+  margin: 0;
+  font-size: 13px;
+  color: #cbd5e1;
+}
+
+.practiceVocabAssistNoMatch {
+  margin: 0;
+  padding-right: 18px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+.practiceVocabAssistRevealButton {
+  appearance: none;
+  font: inherit;
+  align-self: flex-start;
+  margin-top: 6px;
+  border: 1px solid #818cf8;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 850;
+  color: #ffffff;
+  background: rgba(79, 70, 229, 0.75);
+  cursor: pointer;
+}
+
+.practiceVocabAssistRevealButton:hover:not(:disabled) {
+  background: rgba(79, 70, 229, 0.9);
+}
+
+.practiceVocabAssistRevealButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.practiceVocabAssistLowCredit {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: #fca5a5;
+}

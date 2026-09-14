@@ -79,7 +79,7 @@ import {
   type QuestionNavigatorPassageGroup,
 } from "./QuestionNavigator";
 import { QuestionPanel } from "./QuestionPanel";
-import { SelectionToolbar } from "./SelectionToolbar";
+import { SelectionToolbar, type SelectionMeta } from "./SelectionToolbar";
 import { PassageLayerControl } from "./PassageLayerControl";
 import type {
   QuestionLanguageHelpBundleRenderState,
@@ -120,8 +120,18 @@ import {
   calculateReadingScore,
   getReadingBandEstimate,
 } from "../../lib/reading-exam/scoring";
-import { resolveSentenceBreakdownTarget } from "../../lib/reading/sentenceBreakdownIntegrity";
+import {
+  resolveSentenceBreakdownTarget,
+  splitParagraphSentences,
+  normalizeSentenceAnchor,
+} from "../../lib/reading/sentenceBreakdownIntegrity";
 import { areReadingAnswersEquivalent } from "../../lib/reading/answerScoring";
+import {
+  listSavedLexiconItemsByLesson,
+  removeSavedLexiconItem,
+  upsertSavedLexiconItem,
+} from "../../storage/reading-study/vocabPackStorage";
+import { PracticeVocabularyAssist } from "./PracticeVocabularyAssist";
 // type QuestionNavigatorItem = {
 //   id: number;
 //   targetId: string;
@@ -497,6 +507,76 @@ const [isAssistModeActive, setIsAssistModeActive] = useState(false);
 // both hint types — their ids can't collide — so at most one prompt is
 // ever open at a time.
 const [pendingHintId, setPendingHintId] = useState<string | null>(null);
+
+// RD-21A: the resolved passage selection SelectionToolbar's own mouseup
+// listener already captured (see onSelectionResolved below) — the ONE
+// listener for passage text selection; this is read-only state derived
+// from it, never a second competing listener. Only PASSAGE-scope
+// selections are kept; question-side selections are out of RD-21A's scope
+// and clear this to null.
+type PracticeVocabSelection = {
+  paragraphId: string;
+  selectedText: string;
+  startOffset: number;
+  endOffset: number;
+  rect: DOMRect;
+};
+
+const [practiceVocabSelection, setPracticeVocabSelection] =
+  useState<PracticeVocabSelection | null>(null);
+
+// RD-21A: entryIds already saved to My Lexicon for this lesson, mirroring
+// attempts/[attemptId]/page.tsx's savedLexiconEntryIds exactly (same
+// listSavedLexiconItemsByLesson/upsertSavedLexiconItem/
+// removeSavedLexiconItem canonical storage) so Practice's save affordance
+// reads/writes the identical destination Review and /vocabulary already
+// use — no second, Practice-specific vocabulary store.
+const [savedLexiconEntryIds, setSavedLexiconEntryIds] = useState<
+  Set<string>
+>(() => new Set(listSavedLexiconItemsByLesson(lesson.testId).map((item) => item.entryId)));
+
+function refreshSavedLexiconEntryIds() {
+  setSavedLexiconEntryIds(
+    new Set(
+      listSavedLexiconItemsByLesson(lesson.testId).map((item) => item.entryId),
+    ),
+  );
+}
+
+// RD-21A: a selection that resolves to an authored Teacher Lexicon entry
+// is saved through this SAME canonical path Review's
+// handleToggleSaveLexiconEntry already uses (LexiconEntry ->
+// SavedLexiconItem, keyed by entryId) — never manufactured as a
+// ManualLexiconSelection just because the learner discovered the entry via
+// selection rather than clicking its decorated span.
+function handleToggleSavePracticeTeacherLexiconHint(hint: TeacherLexiconHint) {
+  if (savedLexiconEntryIds.has(hint.entryId)) {
+    removeSavedLexiconItem(hint.entryId);
+  } else {
+    upsertSavedLexiconItem({ entryId: hint.entryId, lessonId: lesson.testId });
+  }
+
+  refreshSavedLexiconEntryIds();
+}
+
+function handlePracticeSelectionResolved(meta: SelectionMeta) {
+  if (meta.target.scope !== "PASSAGE") {
+    setPracticeVocabSelection(null);
+    return;
+  }
+
+  setPracticeVocabSelection({
+    paragraphId: meta.target.paragraphId,
+    selectedText: meta.selectedText,
+    startOffset: meta.startOffset,
+    endOffset: meta.endOffset,
+    rect: meta.rect,
+  });
+}
+
+function handlePracticeSelectionCleared() {
+  setPracticeVocabSelection(null);
+}
 
 const shouldUseTimer = timerConfig.mode !== "UNTIMED";
 const timerDurationSeconds = timerConfig.durationSeconds;
@@ -1577,6 +1657,13 @@ const activeTeacherLexiconHints = useMemo((): TeacherLexiconHint[] | undefined =
         isRevealed,
         isExpanded: isRevealed && expandedTeacherLexiconIds.has(hintId),
         canAfford: canAffordHint(assistUsage, TEACHER_LEXICON_HINT_COST),
+        // RD-21A: populated for Practice now too (previously undefined at
+        // every Practice call site — see this field's own doc comment in
+        // practiceAssistEconomy.ts) so PassagePanel's existing, previously
+        // dormant Save button activates for the decorated-span path, and
+        // PracticeVocabularyAssist's selection-driven path below can show
+        // the same saved state.
+        isSavedToMyLexicon: savedLexiconEntryIds.has(candidate.entryId),
       },
     ];
   });
@@ -1587,6 +1674,7 @@ const activeTeacherLexiconHints = useMemo((): TeacherLexiconHint[] | undefined =
   activePassageTeacherLexiconCandidates,
   teacherLexiconEntryById,
   expandedTeacherLexiconIds,
+  savedLexiconEntryIds,
 ]);
 
 // Practice Assist Credits: selecting a marker never charges by itself —
@@ -1637,6 +1725,141 @@ function handleConfirmTeacherLexiconHint(hintId: string) {
 
   setPendingHintId(null);
 }
+
+// RD-21A: resolves the current selection against Teacher Lexicon, purely
+// as a read (no spend, no revealedHintIds write — that only ever happens
+// inside handleConfirmTeacherLexiconHint above, triggered by the
+// learner's explicit "Reveal" click in PracticeVocabularyAssist, never by
+// selecting). Two questions, in order:
+//
+// 1. Is this selection "vocabulary-sized"? Reuses splitParagraphSentences
+//    — the one canonical definition of "what sentences exist in this
+//    paragraph" already shared with Sentence Help/Sentence Breakdown —
+//    rather than an arbitrary word-count threshold: a selection that
+//    spans more than one sentence, or that exactly equals one whole
+//    sentence, is left alone (conceptually Sentence Help's/Paragraph
+//    Gist's territory); only a genuine sub-sentence span is eligible.
+// 2. Does it match an authored Teacher Lexicon entry? Occurrence-aware
+//    first — does the selection overlap one of this paragraph's already
+//    validated, character-anchored TeacherLexiconStaticCandidate.spans —
+//    falling back to a same-paragraph normalizedText equality check only
+//    when no span overlaps, so an inflected/variant occurrence authored
+//    elsewhere is never confused with a different one.
+const practiceVocabMatch = useMemo(():
+  | { eligible: false }
+  | { eligible: true; hint: TeacherLexiconHint | null }
+  | null => {
+  if (
+    !isAssistModeActive ||
+    !practiceVocabSelection ||
+    attemptMode !== "PRACTICE" ||
+    submitted ||
+    !assistUsage
+  ) {
+    return null;
+  }
+
+  const { paragraphId, startOffset, endOffset, selectedText } =
+    practiceVocabSelection;
+  const paragraph = activePassageParagraphs.find(
+    (item) => item.id === paragraphId,
+  );
+
+  if (!paragraph) return null;
+
+  const sentences = splitParagraphSentences(paragraph.text);
+  const sentenceSpans: { start: number; end: number; text: string }[] = [];
+  let cursor = 0;
+
+  for (const sentence of sentences) {
+    const start = paragraph.text.indexOf(sentence, cursor);
+
+    if (start === -1) continue;
+
+    const end = start + sentence.length;
+
+    sentenceSpans.push({ start, end, text: sentence });
+    cursor = end;
+  }
+
+  const overlappingSentences = sentenceSpans.filter(
+    (span) => startOffset < span.end && endOffset > span.start,
+  );
+
+  if (overlappingSentences.length !== 1) {
+    // Selection spans more than one sentence (or resolved to none) —
+    // never vocabulary-sized.
+    return { eligible: false };
+  }
+
+  const [containingSentence] = overlappingSentences;
+  const isWholeSentenceSelection =
+    normalizeSentenceAnchor(selectedText) ===
+    normalizeSentenceAnchor(containingSentence.text);
+
+  if (isWholeSentenceSelection) {
+    // A whole-sentence selection routes conceptually to Sentence Help,
+    // never hijacked here.
+    return { eligible: false };
+  }
+
+  const paragraphCandidates = activePassageTeacherLexiconCandidates.filter(
+    (candidate) => candidate.paragraphId === paragraphId,
+  );
+
+  const spanMatch = paragraphCandidates.find((candidate) =>
+    candidate.spans.some(
+      (span) => startOffset < span.end && endOffset > span.start,
+    ),
+  );
+
+  const normalizedSelection = normalizeSentenceAnchor(selectedText);
+  const fallbackMatch = spanMatch
+    ? undefined
+    : paragraphCandidates.find((candidate) => {
+        const entry = teacherLexiconEntryById.get(candidate.entryId);
+
+        if (!entry) return false;
+
+        return (
+          normalizeSentenceAnchor(entry.normalizedText || entry.text) ===
+          normalizedSelection
+        );
+      });
+
+  const matchedEntryId = spanMatch?.entryId ?? fallbackMatch?.entryId ?? null;
+
+  if (!matchedEntryId) {
+    return { eligible: true, hint: null };
+  }
+
+  const hintId = getTeacherLexiconHintId(matchedEntryId);
+  const hint =
+    activeTeacherLexiconHints?.find((item) => item.id === hintId) ?? null;
+
+  return { eligible: true, hint };
+}, [
+  isAssistModeActive,
+  practiceVocabSelection,
+  attemptMode,
+  submitted,
+  assistUsage,
+  activePassageParagraphs,
+  activePassageTeacherLexiconCandidates,
+  teacherLexiconEntryById,
+  activeTeacherLexiconHints,
+]);
+
+// RD-21A: undefined => don't render PracticeVocabularyAssist at all (not
+// eligible — whole/multi-sentence selection, or nothing selected); null
+// => render it in the honest "no match" state; a hint => render it
+// revealed-or-not per hint.isRevealed. Kept as a plain narrowed value
+// (not read via practiceVocabMatch?.eligible directly in JSX) so the
+// discriminated union narrows cleanly for TypeScript at the render site.
+const practiceVocabPopoverHint =
+  practiceVocabMatch?.eligible === true
+    ? practiceVocabMatch.hint
+    : undefined;
 
 function handleCancelPendingHint() {
   setPendingHintId(null);
@@ -3220,6 +3443,7 @@ const layoutStyle = {
   teacherLexiconHints={activeTeacherLexiconHints}
   onSelectTeacherLexiconHint={handleSelectTeacherLexiconHint}
   onConfirmTeacherLexiconHint={handleConfirmTeacherLexiconHint}
+  onToggleSaveTeacherLexiconHint={handleToggleSavePracticeTeacherLexiconHint}
   onCancelPendingHint={handleCancelPendingHint}
   onCollapseParagraphHelp={handleCollapseParagraphHelp}
   // Manual Lexicon vocabulary capture/display now lives solely on the
@@ -3277,7 +3501,27 @@ const layoutStyle = {
       ),
     );
   }}
+  onSelectionResolved={handlePracticeSelectionResolved}
+  onSelectionCleared={handlePracticeSelectionCleared}
+  ignoreOutsideClickSelector={`.${styles.practiceVocabAssist}`}
 />
+
+{isAssistModeActive &&
+practiceVocabSelection &&
+practiceVocabPopoverHint !== undefined ? (
+  <PracticeVocabularyAssist
+    position={{
+      top: practiceVocabSelection.rect.bottom + 12,
+      left:
+        practiceVocabSelection.rect.left +
+        practiceVocabSelection.rect.width / 2,
+    }}
+    hint={practiceVocabPopoverHint}
+    onReveal={handleConfirmTeacherLexiconHint}
+    onToggleSave={handleToggleSavePracticeTeacherLexiconHint}
+    onClose={() => setPracticeVocabSelection(null)}
+  />
+) : null}
 
 {!submitted && selectedAnnotation && annotationToolbarPosition && (
   <div
