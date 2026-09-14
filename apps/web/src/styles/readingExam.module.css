@@ -4251,6 +4251,99 @@ input:disabled {
   }
 }
 
+/* RD-21B: Review -> Vocabulary bridge. Same grid/border-top convention as
+   .studyHelpHistory above (a distinct closing section of the summary bar),
+   dark-by-default with a light override, matching that block's pattern. */
+.vocabularyBridge {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.vocabularyBridgeLabel {
+  margin: 0 0 6px;
+  color: #86efac !important;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.vocabularyBridgeCount {
+  margin: 0 0 4px;
+  color: #f8fafc !important;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.vocabularyBridgeDue {
+  margin: 0 0 10px;
+  color: #bae6fd !important;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.vocabularyBridgeEmpty {
+  margin: 0 0 10px;
+  color: #94a3b8 !important;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.vocabularyBridgeCta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  min-height: 32px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #2563eb, #06b6d4);
+  color: #ffffff !important;
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 900;
+  border: 1px solid rgba(37, 99, 235, 0.22);
+  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.18);
+}
+
+.vocabularyBridgeCta:hover {
+  box-shadow: 0 14px 30px rgba(37, 99, 235, 0.26);
+}
+
+.vocabularyBridgeEnableButton {
+  appearance: none;
+  font: inherit;
+  align-self: flex-start;
+  border: 1px solid #818cf8;
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 12px;
+  font-weight: 850;
+  color: #ffffff;
+  background: rgba(79, 70, 229, 0.75);
+  cursor: pointer;
+}
+
+.vocabularyBridgeEnableButton:hover {
+  background: rgba(79, 70, 229, 0.9);
+}
+
+.attemptReviewPage:not(.attemptReviewDark) .vocabularyBridgeLabel {
+  color: #16a34a !important;
+}
+
+.attemptReviewPage:not(.attemptReviewDark) .vocabularyBridgeCount {
+  color: #0f172a !important;
+}
+
+.attemptReviewPage:not(.attemptReviewDark) .vocabularyBridgeDue,
+.attemptReviewPage:not(.attemptReviewDark) .vocabularyBridgeEmpty {
+  color: #475569 !important;
+}
+
 /* =========================
    Final Reading Toolbar / Accessibility Patch
    Append this to the end of readingExam.module.css

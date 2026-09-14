@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ProductShell } from "../layout/ProductShell";
 import { VocabularyStatsHero } from "./VocabularyStatsHero";
 import { VocabularyFilterBar } from "./VocabularyFilterBar";
@@ -23,13 +24,29 @@ import { VocabularyReviewQueueModal } from "./VocabularyReviewQueueModal";
 export function VocabularyPage() {
   const [items, setItems] = useState<UnifiedVocabularyItem[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
-  const [query, setQuery] = useState<VocabularyFilterQuery>({
-    status: "all",
-    lessonId: "all",
-    level: "all",
-    sourceKind: "all",
-    sort: "newest",
-    searchQuery: "",
+  const searchParams = useSearchParams();
+
+  // RD-21B: honors a `?lessonId=` deep link from Reading Review's
+  // vocabulary bridge by pre-seeding the EXISTING lesson filter — no new
+  // filter/UI, just the current query state's initial value. Validated
+  // against the app's real lesson ids (getLessonTitleMap, already used
+  // below for the filter dropdown) so an unknown/invalid id falls back to
+  // "all" rather than silently producing an empty page; no query param at
+  // all also falls back to "all", so normal /vocabulary is unaffected.
+  const [query, setQuery] = useState<VocabularyFilterQuery>(() => {
+    const rawLessonId = searchParams.get("lessonId");
+    const isKnownLessonId = Boolean(
+      rawLessonId && getLessonTitleMap().has(rawLessonId),
+    );
+
+    return {
+      status: "all",
+      lessonId: isKnownLessonId ? (rawLessonId as string) : "all",
+      level: "all",
+      sourceKind: "all",
+      sort: "newest",
+      searchQuery: "",
+    };
   });
   const [isQuizOpen, setIsQuizOpen] = useState(false);
   const [isReviewQueueOpen, setIsReviewQueueOpen] = useState(false);
