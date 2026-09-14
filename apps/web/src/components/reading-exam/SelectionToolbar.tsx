@@ -16,6 +16,17 @@ type SelectionToolbarProps = {
   lessonId: string;
   disabled?: boolean;
   onCreateAnnotation: (annotation: AttemptAnnotation) => void;
+  // RD-21A: lets a sibling surface (Practice's Teacher-Lexicon vocabulary
+  // assistance) react to the SAME resolved selection this toolbar already
+  // captures, instead of mounting a second, independent mouseup listener
+  // that would race this one for the same native selection event.
+  onSelectionResolved?: (meta: SelectionMeta) => void;
+  onSelectionCleared?: () => void;
+  // RD-21A: a CSS selector (e.g. the vocabulary-assist popover's own root
+  // class) whose clicks must not be treated as "outside click" dismissal —
+  // mirrors the existing selectionToolbar/noteDrawer exclusion below, for a
+  // sibling popover this component doesn't own.
+  ignoreOutsideClickSelector?: string;
 };
 
 // Question Annotation (Task 09): the same capture pipeline now serves two
@@ -26,14 +37,14 @@ type SelectionToolbarProps = {
 // the right AttemptAnnotation shape in createAnnotation below; the shared
 // offset/word-boundary/tree-walking machinery is untouched and does not
 // know or care which surface it ran against.
-type SelectionTarget =
+export type SelectionTarget =
   | { scope: "PASSAGE"; paragraphId: string }
   | { scope: "GROUP_INSTRUCTION"; groupId: string }
   | { scope: "GROUP_OPTION"; groupId: string; optionKey: string }
   | { scope: "QUESTION_STEM"; questionId: number }
   | { scope: "ANSWER_OPTION"; questionId: number; optionKey: string };
 
-type SelectionMeta = {
+export type SelectionMeta = {
   selectedText: string;
   startOffset: number;
   endOffset: number;
@@ -45,6 +56,9 @@ export function SelectionToolbar({
   lessonId,
   disabled = false,
   onCreateAnnotation,
+  onSelectionResolved,
+  onSelectionCleared,
+  ignoreOutsideClickSelector,
 }: SelectionToolbarProps) {
   const selectionMetaRef = useRef<SelectionMeta | null>(null);
   const noteValueRef = useRef("");
@@ -69,6 +83,7 @@ export function SelectionToolbar({
     selectionMetaRef.current = null;
     setSelectedText("");
     setPosition(null);
+    onSelectionCleared?.();
   }
 
   function closeAll() {
@@ -81,6 +96,7 @@ export function SelectionToolbar({
     setPosition(null);
     setIsNoteDrawerOpen(false);
     setNoteValue("");
+    onSelectionCleared?.();
   }
 
   function isWordBoundary(char: string) {
@@ -386,8 +402,11 @@ export function SelectionToolbar({
 
       const clickedToolbar = target.closest(`.${styles.selectionToolbar}`);
       const clickedDrawer = target.closest(`.${styles.noteDrawer}`);
+      const clickedIgnored =
+        ignoreOutsideClickSelector &&
+        target.closest(ignoreOutsideClickSelector);
 
-      if (clickedToolbar || clickedDrawer) return;
+      if (clickedToolbar || clickedDrawer || clickedIgnored) return;
 
       if (isNoteDrawerOpen) {
         saveNoteAndClose();
@@ -404,7 +423,7 @@ export function SelectionToolbar({
     return () => {
       document.removeEventListener("mousedown", handleMouseDown);
     };
-  }, [position, isNoteDrawerOpen]);
+  }, [position, isNoteDrawerOpen, ignoreOutsideClickSelector]);
 
   useEffect(() => {
     function handleMouseUp(event: MouseEvent) {
@@ -418,8 +437,11 @@ export function SelectionToolbar({
 
         const clickedToolbar = target.closest(`.${styles.selectionToolbar}`);
         const clickedDrawer = target.closest(`.${styles.noteDrawer}`);
+        const clickedIgnored =
+          ignoreOutsideClickSelector &&
+          target.closest(ignoreOutsideClickSelector);
 
-        if (clickedToolbar || clickedDrawer) return;
+        if (clickedToolbar || clickedDrawer || clickedIgnored) return;
 
         const selection = window.getSelection();
 
@@ -451,6 +473,8 @@ export function SelectionToolbar({
           top: selectionMeta.rect.top - 58,
           left: selectionMeta.rect.left + selectionMeta.rect.width / 2,
         });
+
+        onSelectionResolved?.(selectionMeta);
       }, 0);
     }
 
@@ -459,7 +483,7 @@ export function SelectionToolbar({
     return () => {
       document.removeEventListener("mouseup", handleMouseUp);
     };
-  }, [disabled]);
+  }, [disabled, onSelectionResolved, ignoreOutsideClickSelector]);
 
   function applyHighlight(color: HighlightColor) {
     createAnnotation("HIGHLIGHT", color);

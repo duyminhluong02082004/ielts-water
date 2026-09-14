@@ -1,12 +1,19 @@
 import { useState } from "react";
+import Link from "next/link";
 import type { ReadingQuestion } from "../../types/reading.types";
 import type {
   LearningMode,
   PracticeAssistUsage,
 } from "../../types/learning.types";
 import type { ReadingHistoricalAnswerResult } from "../../lib/reading/answerHistoricalResolution";
+import type {
+  LexiconEntry,
+  ManualLexiconSelection,
+  SavedLexiconItem,
+} from "../../types/readingStudy.types";
 import styles from "../../styles/readingExam.module.css";
 import {
+  getLessonVocabularyBridgeSummary,
   getReviewSummary,
   getStudyHelpUsageSummary,
   isAnswerCorrect,
@@ -31,6 +38,28 @@ type ReviewSummaryBarProps = {
   // getStudyHelpUsageSummary's caller below for that distinction.
   attemptMode?: LearningMode;
   assistUsage?: PracticeAssistUsage;
+
+  // RD-21B (Review -> Vocabulary bridge): raw ingredients only, mirroring
+  // assistUsage above — the lesson-scoped summary is derived inside, from
+  // the exact same canonical inputs StudyAssistDrawer's own "My Lexicon"
+  // count already reads, so the two numbers can never drift apart. Optional
+  // so any other future ReviewSummaryBar caller is unaffected if it doesn't
+  // supply lesson vocabulary context.
+  lessonId?: string;
+  lessonTitle?: string;
+  vocabularyBridge?: {
+    allLexiconEntries: LexiconEntry[];
+    savedLexiconEntryIds: Set<string>;
+    savedLexiconItems: SavedLexiconItem[];
+    manualSelections: ManualLexiconSelection[];
+  };
+  // Smallest sensible action for the zero-saved state: turns ON the
+  // existing My Lexicon capture toggle (PassageLayerControl/
+  // ReviewVocabularySelection already own the actual behavior) rather than
+  // inventing a new onboarding flow. Omitted => the zero-state renders
+  // guidance text only, no button.
+  isMyLexiconOn?: boolean;
+  onEnableMyLexicon?: () => void;
 };
 
 type QuestionStatus = "correct" | "wrong" | "unanswered";
@@ -115,6 +144,11 @@ export function ReviewSummaryBar({
   historicalResults,
   attemptMode,
   assistUsage,
+  lessonId,
+  lessonTitle,
+  vocabularyBridge,
+  isMyLexiconOn,
+  onEnableMyLexicon,
 }: ReviewSummaryBarProps) {
   const summary = getReviewSummary(questions, answers, historicalResults);
   const [openTypes, setOpenTypes] = useState<Record<string, boolean>>({});
@@ -125,6 +159,14 @@ export function ReviewSummaryBar({
   const isStudyHelpHistoryVisible = attemptMode === "PRACTICE";
   const studyHelpUsage = assistUsage
     ? getStudyHelpUsageSummary(assistUsage)
+    : null;
+
+  // RD-21B: unlike Study Help history, the vocabulary bridge is not
+  // Practice-specific — Manual Selection / Teacher Lexicon saving in Review
+  // is available regardless of the original attempt mode, so this renders
+  // for every mode whenever the caller supplies vocabularyBridge.
+  const vocabularySummary = vocabularyBridge
+    ? getLessonVocabularyBridgeSummary(vocabularyBridge)
     : null;
 
   const overallPercent = getAccuracyPercent(summary.correct, summary.total);
@@ -324,6 +366,66 @@ export function ReviewSummaryBar({
             <p className={styles.studyHelpHistoryEmpty}>
               Study Help history wasn&rsquo;t recorded for this attempt.
             </p>
+          )}
+        </div>
+      )}
+
+      {vocabularySummary && (
+        <div className={styles.vocabularyBridge}>
+          {vocabularySummary.totalCount > 0 ? (
+            <>
+              <p className={styles.vocabularyBridgeLabel}>
+                Vocabulary from this lesson
+              </p>
+              <p className={styles.vocabularyBridgeCount}>
+                You have {vocabularySummary.totalCount} saved word
+                {vocabularySummary.totalCount === 1 ? "" : "s"} from{" "}
+                {lessonTitle || "this lesson"}.
+              </p>
+
+              {vocabularySummary.dueCount > 0 ? (
+                <p className={styles.vocabularyBridgeDue}>
+                  {vocabularySummary.dueCount}{" "}
+                  {vocabularySummary.dueCount === 1 ? "is" : "are"} ready for
+                  review.
+                </p>
+              ) : null}
+
+              <Link
+                href={
+                  lessonId
+                    ? `/vocabulary?lessonId=${encodeURIComponent(lessonId)}`
+                    : "/vocabulary"
+                }
+                className={styles.vocabularyBridgeCta}
+              >
+                {vocabularySummary.dueCount > 0
+                  ? `Review ${vocabularySummary.dueCount} due word${
+                      vocabularySummary.dueCount === 1 ? "" : "s"
+                    } →`
+                  : "View vocabulary →"}
+              </Link>
+            </>
+          ) : (
+            <>
+              <p className={styles.vocabularyBridgeLabel}>
+                Found a useful word while reviewing?
+              </p>
+              <p className={styles.vocabularyBridgeEmpty}>
+                Turn on My Lexicon and select a word or phrase from the
+                passage to save it for later review.
+              </p>
+
+              {onEnableMyLexicon && !isMyLexiconOn ? (
+                <button
+                  type="button"
+                  className={styles.vocabularyBridgeEnableButton}
+                  onClick={onEnableMyLexicon}
+                >
+                  Turn on My Lexicon
+                </button>
+              ) : null}
+            </>
           )}
         </div>
       )}
