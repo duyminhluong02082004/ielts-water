@@ -9,12 +9,18 @@ import { HttpExceptionFilter } from "../src/common/filters/http-exception.filter
 describe("Health (e2e)", () => {
   let app: INestApplication;
   const originalDatabaseUrl = process.env.DATABASE_URL;
+  const originalDeeplApiKey = process.env.DEEPL_API_KEY;
 
   beforeAll(async () => {
     // Deliberately unreachable but syntactically valid: proves bootstrap and
     // these routes never require a live database connection (PrismaClient's
     // adapter connects lazily, only on first query — see PrismaModule).
     process.env.DATABASE_URL = "postgresql://ielts_water:ielts_water_dev@localhost:1/ielts_water";
+    // AppModule now also constructs QuickTranslateModule (RD-22), whose own
+    // factory provider validates DEEPL_API_KEY at construction time — a
+    // placeholder value here only proves bootstrap succeeds, the same way
+    // the DATABASE_URL above is never actually connected to.
+    process.env.DEEPL_API_KEY = "placeholder-key-for-bootstrap-only";
 
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
@@ -31,6 +37,9 @@ describe("Health (e2e)", () => {
 
     if (originalDatabaseUrl === undefined) delete process.env.DATABASE_URL;
     else process.env.DATABASE_URL = originalDatabaseUrl;
+
+    if (originalDeeplApiKey === undefined) delete process.env.DEEPL_API_KEY;
+    else process.env.DEEPL_API_KEY = originalDeeplApiKey;
   });
 
   it("GET /api/v1/health returns a bare, minimal liveness payload", async () => {
