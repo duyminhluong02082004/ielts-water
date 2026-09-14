@@ -70,38 +70,56 @@ async function buildApp(): Promise<INestApplication> {
 
 describe("Quick Translate — environment validation (unit, no server)", () => {
   it("derives the free-tier host from a ':fx'-suffixed key", () => {
-    const config = validateQuickTranslateEnv({ DEEPL_API_KEY: "abc123:fx" });
-    expect(config.baseUrl).toBe("https://api-free.deepl.com");
+    const availability = validateQuickTranslateEnv({ DEEPL_API_KEY: "abc123:fx" });
+    expect(availability.configured).toBe(true);
+    if (!availability.configured) throw new Error("expected configured");
+    expect(availability.config.baseUrl).toBe("https://api-free.deepl.com");
   });
 
   it("derives the pro host from a key without the ':fx' suffix", () => {
-    const config = validateQuickTranslateEnv({ DEEPL_API_KEY: "abc123" });
-    expect(config.baseUrl).toBe("https://api.deepl.com");
+    const availability = validateQuickTranslateEnv({ DEEPL_API_KEY: "abc123" });
+    expect(availability.configured).toBe(true);
+    if (!availability.configured) throw new Error("expected configured");
+    expect(availability.config.baseUrl).toBe("https://api.deepl.com");
   });
 
   it("honors an explicit DEEPL_API_BASE_URL override", () => {
-    const config = validateQuickTranslateEnv({
+    const availability = validateQuickTranslateEnv({
       DEEPL_API_KEY: "abc123:fx",
       DEEPL_API_BASE_URL: "http://127.0.0.1:9999",
     });
-    expect(config.baseUrl).toBe("http://127.0.0.1:9999");
+    expect(availability.configured).toBe(true);
+    if (!availability.configured) throw new Error("expected configured");
+    expect(availability.config.baseUrl).toBe("http://127.0.0.1:9999");
   });
 
-  it("fails clearly when DEEPL_API_KEY is missing", () => {
-    expect(() => validateQuickTranslateEnv({})).toThrow(
-      /Invalid Quick Translate environment configuration/,
-    );
+  it("resolves to 'not configured' (not a throw) when DEEPL_API_KEY is missing", () => {
+    expect(validateQuickTranslateEnv({})).toEqual({ configured: false });
   });
 
-  it("fails clearly when DEEPL_API_KEY is an empty string", () => {
-    expect(() => validateQuickTranslateEnv({ DEEPL_API_KEY: "   " })).toThrow(
-      /Invalid Quick Translate environment configuration/,
-    );
+  it("resolves to 'not configured' (not a throw) when DEEPL_API_KEY is an empty string", () => {
+    expect(validateQuickTranslateEnv({ DEEPL_API_KEY: "   " })).toEqual({
+      configured: false,
+    });
   });
 
   it("defaults DEEPL_TIMEOUT_MS to 8000ms", () => {
-    const config = validateQuickTranslateEnv({ DEEPL_API_KEY: "abc123" });
-    expect(config.timeoutMs).toBe(8000);
+    const availability = validateQuickTranslateEnv({ DEEPL_API_KEY: "abc123" });
+    expect(availability.configured).toBe(true);
+    if (!availability.configured) throw new Error("expected configured");
+    expect(availability.config.timeoutMs).toBe(8000);
+  });
+
+  it("still fails loudly on a malformed DEEPL_TIMEOUT_MS even with no DEEPL_API_KEY present", () => {
+    expect(() => validateQuickTranslateEnv({ DEEPL_TIMEOUT_MS: "not-a-number" })).toThrow(
+      /Invalid Quick Translate environment configuration/,
+    );
+  });
+
+  it("still fails loudly on a malformed DEEPL_API_BASE_URL even with no DEEPL_API_KEY present", () => {
+    expect(() =>
+      validateQuickTranslateEnv({ DEEPL_API_BASE_URL: "not-a-url" }),
+    ).toThrow(/Invalid Quick Translate environment configuration/);
   });
 });
 
@@ -385,5 +403,77 @@ describe("POST /api/v1/quick-translate (e2e)", () => {
       expect(response.status).toBe(502);
       expect(response.body.error.code).toBe("BAD_GATEWAY");
     });
+  });
+});
+
+describe("Quick Translate — provider not configured (e2e)", () => {
+  let app: INestApplication;
+  const originalDatabaseUrl = process.env.DATABASE_URL;
+  const originalDeeplApiKey = process.env.DEEPL_API_KEY;
+  const originalDeeplBaseUrl = process.env.DEEPL_API_BASE_URL;
+  const originalDeeplTimeout = process.env.DEEPL_TIMEOUT_MS;
+
+  beforeAll(async () => {
+    process.env.DATABASE_URL = "postgresql://ielts_water:ielts_water_dev@localhost:1/ielts_water";
+    delete process.env.DEEPL_API_KEY;
+    delete process.env.DEEPL_API_BASE_URL;
+    delete process.env.DEEPL_TIMEOUT_MS;
+    app = await buildApp();
+  });
+
+  afterAll(async () => {
+    await app.close();
+    if (originalDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = originalDatabaseUrl;
+    if (originalDeeplApiKey === undefined) delete process.env.DEEPL_API_KEY;
+    else process.env.DEEPL_API_KEY = originalDeeplApiKey;
+    if (originalDeeplBaseUrl === undefined) delete process.env.DEEPL_API_BASE_URL;
+    else process.env.DEEPL_API_BASE_URL = originalDeeplBaseUrl;
+    if (originalDeeplTimeout === undefined) delete process.env.DEEPL_TIMEOUT_MS;
+    else process.env.DEEPL_TIMEOUT_MS = originalDeeplTimeout;
+  });
+
+  it("boots the whole app (AppModule) successfully with no DEEPL_API_KEY set", () => {
+    expect(app).toBeDefined();
+  });
+
+  it("still serves unrelated routes (health) normally with no DEEPL_API_KEY set", async () => {
+    const response = await request(app.getHttpServer()).get("/api/v1/health");
+    expect(response.status).toBe(200);
+    expect(response.body.status).toBe("ok");
+  });
+
+  it("returns a controlled 503 PLAT-02 envelope and never attempts a provider call, even when a reachable base URL is configured", async () => {
+    let providerCalled = false;
+    const mock = await startMockDeepLServer(() => {
+      providerCalled = true;
+      return { status: 200, body: { translations: [{ text: "should never be reached" }] } };
+    });
+    // A reachable, well-formed DEEPL_API_BASE_URL is set, but DEEPL_API_KEY
+    // is still absent — this proves the guard trips on the missing
+    // credential itself, not merely on an unreachable host.
+    process.env.DEEPL_API_BASE_URL = mock.baseUrl;
+    const unconfiguredApp = await buildApp();
+
+    try {
+      const response = await request(unconfiguredApp.getHttpServer())
+        .post("/api/v1/quick-translate")
+        .send({ text: "endangered", context: "some sentence" });
+
+      expect(response.status).toBe(503);
+      expect(response.body).toEqual({
+        error: {
+          code: "SERVICE_UNAVAILABLE",
+          message: expect.any(String),
+        },
+      });
+      expect(JSON.stringify(response.body).toLowerCase()).not.toContain("deepl");
+      expect(providerCalled).toBe(false);
+      expect(mock.requests).toHaveLength(0);
+    } finally {
+      await unconfiguredApp.close();
+      await new Promise<void>((resolve) => mock.server.close(() => resolve()));
+      delete process.env.DEEPL_API_BASE_URL;
+    }
   });
 });

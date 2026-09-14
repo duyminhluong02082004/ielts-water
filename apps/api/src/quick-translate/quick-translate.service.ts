@@ -4,9 +4,10 @@ import {
   Inject,
   Injectable,
   Logger,
+  ServiceUnavailableException,
 } from "@nestjs/common";
-import { QUICK_TRANSLATE_CONFIG } from "./quick-translate.constants";
-import type { QuickTranslateConfig } from "./quick-translate.env";
+import { QUICK_TRANSLATE_AVAILABILITY } from "./quick-translate.constants";
+import type { QuickTranslateAvailability } from "./quick-translate.env";
 import type { QuickTranslateRequest, QuickTranslateResponse } from "./quick-translate.schema";
 import {
   translateWithDeepL,
@@ -19,18 +20,28 @@ export class QuickTranslateService {
   private readonly logger = new Logger(QuickTranslateService.name);
 
   constructor(
-    @Inject(QUICK_TRANSLATE_CONFIG)
-    private readonly config: QuickTranslateConfig,
+    @Inject(QUICK_TRANSLATE_AVAILABILITY)
+    private readonly availability: QuickTranslateAvailability,
   ) {}
 
   async translate(
     request: QuickTranslateRequest,
   ): Promise<QuickTranslateResponse> {
+    if (!this.availability.configured) {
+      // No provider credential is configured — this is an expected,
+      // controlled state (not a bug), so it must never attempt a
+      // provider call and must never leak *why* it is unavailable.
+      this.logger.warn("Quick Translate: request received but no provider is configured");
+      throw new ServiceUnavailableException(
+        "Quick Translate is not currently available.",
+      );
+    }
+
     try {
       const translatedText = await translateWithDeepL({
         text: request.text,
         context: request.context,
-        config: this.config,
+        config: this.availability.config,
       });
 
       return { translatedText };

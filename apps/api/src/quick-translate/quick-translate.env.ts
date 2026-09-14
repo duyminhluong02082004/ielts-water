@@ -6,9 +6,15 @@ import { z } from "zod";
 // the DeepL credential is needed by exactly one module. Keeping its
 // validation local here means this module stays a genuinely isolated
 // capability — no shared bootstrap/config file changes, nothing for any
-// other in-flight backend task to collide with — while still failing
-// fast and clearly at boot if misconfigured, the same philosophy
-// env.schema.ts already applies to DATABASE_URL.
+// other in-flight backend task to collide with.
+//
+// RD-22A-hardening: DEEPL_API_KEY is an optional external integration
+// credential, not a boot requirement — Quick Translate must degrade to
+// "unavailable" rather than take the whole API down when it is absent
+// (see quick-translate.service.ts's guard). DEEPL_TIMEOUT_MS and
+// DEEPL_API_BASE_URL, when present, are still validated strictly and
+// still fail startup loudly if malformed — only the credential itself
+// is optional.
 
 const DEFAULT_DEEPL_TIMEOUT_MS = "8000";
 
@@ -29,10 +35,9 @@ const TimeoutMsSchema = z
   .pipe(z.number().int().min(1000).max(30000));
 
 export const QuickTranslateEnvSchema = z.object({
-  // Required, no default — mirrors DATABASE_URL's own doc comment: a
-  // missing or empty credential must fail startup, not silently disable
-  // the feature or fall back to something misleading.
-  DEEPL_API_KEY: z.string().trim().min(1, "DEEPL_API_KEY must not be empty"),
+  // Optional: an absent or empty credential means the feature is not
+  // configured, not a boot failure — see validateQuickTranslateEnv below.
+  DEEPL_API_KEY: z.string().trim().min(1, "DEEPL_API_KEY must not be empty").optional(),
   // Optional override, primarily for pointing this module at a local
   // mock server in tests — see test/quick-translate.e2e-spec.ts. When
   // absent, the base URL is derived from the key's own free/pro suffix,
@@ -50,16 +55,34 @@ export type QuickTranslateConfig = {
 };
 
 /**
+ * Discriminated union describing whether the Quick Translate provider
+ * integration is usable. `configured: false` is a normal, expected state
+ * (no credential supplied) — callers must handle it without throwing.
+ */
+export type QuickTranslateAvailability =
+  | { configured: true; config: QuickTranslateConfig }
+  | { configured: false };
+
+/**
  * Wired into a Nest factory provider (see quick-translate.module.ts), so
- * it runs — and can throw — at module construction time, the same "fail
- * loudly at boot" guarantee env.schema.ts's validateEnv gives
- * DATABASE_URL, without living in that shared file.
+ * it runs at module construction time. It only throws for genuinely
+ * malformed *present* values (DEEPL_TIMEOUT_MS, DEEPL_API_BASE_URL) —
+ * the same "fail loudly at boot" guarantee env.schema.ts's validateEnv
+ * gives DATABASE_URL. A missing/empty DEEPL_API_KEY is not an error: it
+ * resolves to `{ configured: false }` so the rest of the API can boot
+ * and Quick Translate itself reports a controlled "unavailable" state.
  */
 export function validateQuickTranslateEnv(
   rawEnv: Record<string, unknown>,
-): QuickTranslateConfig {
+): QuickTranslateAvailability {
+  // Whitespace-only counts as "absent" here (not a validation error): the
+  // schema's own .trim().min(1) only guards against a key that is present
+  // but genuinely empty once normalized — see the "not configured" tests.
+  const rawApiKey =
+    typeof rawEnv.DEEPL_API_KEY === "string" ? rawEnv.DEEPL_API_KEY.trim() : rawEnv.DEEPL_API_KEY;
+
   const candidate = {
-    DEEPL_API_KEY: rawEnv.DEEPL_API_KEY,
+    DEEPL_API_KEY: rawApiKey || undefined,
     DEEPL_API_BASE_URL: rawEnv.DEEPL_API_BASE_URL || undefined,
     DEEPL_TIMEOUT_MS: rawEnv.DEEPL_TIMEOUT_MS ?? DEFAULT_DEEPL_TIMEOUT_MS,
   };
@@ -75,13 +98,20 @@ export function validateQuickTranslateEnv(
 
   const { DEEPL_API_KEY, DEEPL_API_BASE_URL, DEEPL_TIMEOUT_MS } = result.data;
 
+  if (!DEEPL_API_KEY) {
+    return { configured: false };
+  }
+
   const derivedBaseUrl = DEEPL_API_KEY.endsWith(FREE_TIER_KEY_SUFFIX)
     ? DEEPL_FREE_BASE_URL
     : DEEPL_PRO_BASE_URL;
 
   return {
-    apiKey: DEEPL_API_KEY,
-    baseUrl: DEEPL_API_BASE_URL ?? derivedBaseUrl,
-    timeoutMs: DEEPL_TIMEOUT_MS,
+    configured: true,
+    config: {
+      apiKey: DEEPL_API_KEY,
+      baseUrl: DEEPL_API_BASE_URL ?? derivedBaseUrl,
+      timeoutMs: DEEPL_TIMEOUT_MS,
+    },
   };
 }

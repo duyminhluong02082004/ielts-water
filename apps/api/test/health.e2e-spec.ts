@@ -16,11 +16,12 @@ describe("Health (e2e)", () => {
     // these routes never require a live database connection (PrismaClient's
     // adapter connects lazily, only on first query — see PrismaModule).
     process.env.DATABASE_URL = "postgresql://ielts_water:ielts_water_dev@localhost:1/ielts_water";
-    // AppModule now also constructs QuickTranslateModule (RD-22), whose own
-    // factory provider validates DEEPL_API_KEY at construction time — a
-    // placeholder value here only proves bootstrap succeeds, the same way
-    // the DATABASE_URL above is never actually connected to.
-    process.env.DEEPL_API_KEY = "placeholder-key-for-bootstrap-only";
+    // AppModule also constructs QuickTranslateModule (RD-22). DEEPL_API_KEY
+    // is deliberately left unset here: this doubles as proof that the API
+    // boots and unrelated routes work with no Quick Translate provider
+    // credential configured at all — see quick-translate.e2e-spec.ts for
+    // the dedicated "provider not configured" coverage.
+    delete process.env.DEEPL_API_KEY;
 
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
