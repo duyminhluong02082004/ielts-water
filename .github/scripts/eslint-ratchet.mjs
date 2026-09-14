@@ -47,11 +47,14 @@ const maxErrors = appBaseline.maxErrors;
 // spawn without a shell (EINVAL) — this keeps the script identical on a
 // developer's Windows machine and on the Ubuntu runner.
 const appPath = resolve(repoRoot, appDir);
-const eslintBin = resolve(appPath, "node_modules", "eslint", "bin", "eslint.js");
+// Under the npm workspace root (BE-01 Stage 1), a shared devDependency like
+// ESLint hoists to the root node_modules rather than staying nested under
+// the app — there is no more apps/web/node_modules/eslint to find.
+const eslintBin = resolve(repoRoot, "node_modules", "eslint", "bin", "eslint.js");
 
 if (!existsSync(eslintBin)) {
   console.error(
-    `ESLint is not installed in ${appDir}. Run \`npm ci\` there before this script.`,
+    `ESLint is not installed at the workspace root. Run \`npm ci\` there before this script.`,
   );
   process.exit(2);
 }

@@ -19,6 +19,9 @@
   "apps": {
     "apps/web": {
       "maxErrors": 8
+    },
+    "apps/api": {
+      "maxErrors": 0
     }
   }
 }
