@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ielts_water
+      POSTGRES_USER: ielts_water
+      POSTGRES_PASSWORD: ielts_water_dev
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - ielts_water_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ielts_water -d ielts_water"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  ielts_water_postgres_data:

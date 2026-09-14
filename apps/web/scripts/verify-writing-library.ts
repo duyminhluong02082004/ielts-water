@@ -1,6 +1,6 @@
 // Verifies the Writing prompt library (WRT-02) end to end.
 //
-//   cd apps/web && npx tsx scripts/verify-writing-library.ts
+//   cd apps/web && npm run verify:writing
 //
 // Not wired into CI yet, on purpose: CI changes are held until BE-01's
 // workspace-root work lands, to avoid two people editing ci.yml at once.
