@@ -28,7 +28,7 @@ import {
   canAffordHint,
   computeAssistBudget,
   createInitialAssistUsage,
-  doesSelectionExactlyMatchTeacherLexiconSpans,
+  findContainingTeacherLexiconCandidate,
   getParagraphGistHintId,
   getPointsRemaining,
   getQuestionLanguageHelpBundleCeiling,
@@ -1796,16 +1796,17 @@ function handleConfirmTeacherLexiconHint(hintId: string) {
 //    sentence, is left alone (conceptually Sentence Help's/Paragraph
 //    Gist's territory); only a genuine sub-sentence span is eligible.
 // 2. Does it match an authored Teacher Lexicon entry? Occurrence-aware
-//    first — does the selection EXACTLY match (not merely overlap) one of
-//    this paragraph's already validated, character-anchored
+//    first — is the selection CONTAINED inside (not merely overlapping)
+//    one of this paragraph's already validated, character-anchored
 //    TeacherLexiconStaticCandidate.spans (see
-//    doesSelectionExactlyMatchTeacherLexiconSpans) — falling back to a
+//    findContainingTeacherLexiconCandidate) — falling back to a
 //    same-paragraph normalizedText equality check only when no span
-//    exactly matches, so an inflected/variant occurrence authored
-//    elsewhere is never confused with a different one. A selection that
-//    merely contains the entry (extra words) or is a sub-span of it must
-//    fall through to Quick Translate instead — see that function's own
-//    comment for why overlap alone is the wrong test.
+//    contains it, so an inflected/variant occurrence authored elsewhere is
+//    never confused with a different one. A selection extending past a
+//    span's boundary (extra words, or only partial overlap) must fall
+//    through to Quick Translate instead — see that function's own comment
+//    for why plain overlap is the wrong test and how ties between several
+//    containing entries are broken.
 const practiceVocabMatch = useMemo(():
   | { eligible: false }
   | { eligible: true; hint: TeacherLexiconHint | null; contextSentence: string }
@@ -1868,14 +1869,11 @@ const practiceVocabMatch = useMemo(():
     (candidate) => candidate.paragraphId === paragraphId,
   );
 
-  const spanMatch = paragraphCandidates.find((candidate) =>
-    doesSelectionExactlyMatchTeacherLexiconSpans({
-      spans: candidate.spans,
-      startOffset,
-      endOffset,
-      paragraphText: paragraph.text,
-    }),
-  );
+  const spanMatch = findContainingTeacherLexiconCandidate(paragraphCandidates, {
+    startOffset,
+    endOffset,
+    paragraphText: paragraph.text,
+  });
 
   const normalizedSelection = normalizeSentenceAnchor(selectedText);
   const fallbackMatch = spanMatch

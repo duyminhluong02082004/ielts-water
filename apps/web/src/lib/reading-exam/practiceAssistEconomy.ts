@@ -372,41 +372,39 @@ export type TeacherLexiconStaticCandidate = {
   spans: TeacherLexiconSpan[];
 };
 
-// Practice Assist Credits (owner product review fix): Teacher Lexicon must
-// win only when the learner's selection IS the authored occurrence, not
-// merely overlaps it — a selection containing the term plus extra words
-// ("critically endangered species"), or only a sub-span of it ("endangered"
-// alone), must fall through to Quick Translate instead. Location/span
-// identity is preferred over paragraph-wide text equality (see the
-// candidate.spans-based check in ReadingExamPage.tsx's practiceVocabMatch)
-// precisely because it lets this be an exact OFFSET comparison rather than
-// a string-equality one — robust to a duplicate/near-duplicate phrase
-// elsewhere in the same paragraph, which text equality alone could not
-// distinguish.
+// Practice Assist Credits (owner product review fix, round 2): Teacher
+// Lexicon must win whenever the learner's selection is CONTAINED inside an
+// authored span — not only on an exact match (round 1 was too strict: a
+// sub-selection like "critically" or "endangered" alone, both inside the
+// "critically endangered" entry, must resolve to that entry exactly like
+// selecting the whole phrase does), and not on mere overlap (round 0's
+// original bug: a selection containing extra words, or one that only
+// partially overlaps a span on one edge, must still fall through to Quick
+// Translate). The qualifying test is pure containment —
+// spanStart <= selectionStart && selectionEnd <= spanEnd — never the `<`/`>`
+// overlap comparison a naive "do these ranges intersect" check would use.
 //
-// Boundary whitespace/punctuation is trimmed from the selection's own
-// edges before comparing — the same leading/trailing non-alphanumeric trim
-// tokenizeWithCore already applies per-token above, applied once here to
-// the whole selection — so an accidental extra space or trailing comma at
-// either edge of a drag-selection still counts as exact. A multi-span
-// candidate (see deriveTeacherLexiconRenderSpans) is compared against the
-// full extent from its first span's start to its last span's end.
-export function doesSelectionExactlyMatchTeacherLexiconSpans({
-  spans,
-  startOffset,
-  endOffset,
-  paragraphText,
-}: {
-  spans: TeacherLexiconSpan[];
-  startOffset: number;
-  endOffset: number;
-  paragraphText: string;
-}): boolean {
-  if (spans.length === 0) return false;
-
-  const spanStart = Math.min(...spans.map((span) => span.start));
-  const spanEnd = Math.max(...spans.map((span) => span.end));
-
+// Boundary whitespace/punctuation is trimmed from the selection's own edges
+// before comparing — the same leading/trailing non-alphanumeric trim
+// tokenizeWithCore already applies per-token above, applied once here to the
+// whole selection — so an accidental extra space or trailing comma at
+// either edge of a drag-selection still qualifies. A multi-span candidate
+// (see deriveTeacherLexiconRenderSpans) is compared against the full extent
+// from its first span's start to its last span's end.
+//
+// More than one authored candidate can contain the same selection (e.g. an
+// entry for "critically endangered" and a separate entry for "endangered"
+// alone) — an exact span match wins outright over a merely-containing one;
+// among containing (non-exact) candidates, the narrowest span wins, since
+// it is the most specific authored entry for that exact text.
+export function findContainingTeacherLexiconCandidate(
+  candidates: TeacherLexiconStaticCandidate[],
+  {
+    startOffset,
+    endOffset,
+    paragraphText,
+  }: { startOffset: number; endOffset: number; paragraphText: string },
+): TeacherLexiconStaticCandidate | undefined {
   const rawSelectedText = paragraphText.slice(startOffset, endOffset);
   const leadingTrim = rawSelectedText.match(/^[^a-zA-Z0-9]+/)?.[0].length ?? 0;
   const trailingTrim = rawSelectedText.match(/[^a-zA-Z0-9]+$/)?.[0].length ?? 0;
@@ -414,9 +412,33 @@ export function doesSelectionExactlyMatchTeacherLexiconSpans({
   const trimmedStart = startOffset + leadingTrim;
   const trimmedEnd = endOffset - trailingTrim;
 
-  if (trimmedEnd <= trimmedStart) return false;
+  if (trimmedEnd <= trimmedStart) return undefined;
 
-  return trimmedStart === spanStart && trimmedEnd === spanEnd;
+  const containing = candidates
+    .map((candidate) => {
+      if (candidate.spans.length === 0) return null;
+
+      const spanStart = Math.min(...candidate.spans.map((span) => span.start));
+      const spanEnd = Math.max(...candidate.spans.map((span) => span.end));
+
+      if (trimmedStart < spanStart || trimmedEnd > spanEnd) return null;
+
+      return {
+        candidate,
+        width: spanEnd - spanStart,
+        isExact: trimmedStart === spanStart && trimmedEnd === spanEnd,
+      };
+    })
+    .filter((item) => item !== null);
+
+  if (containing.length === 0) return undefined;
+
+  const exactMatches = containing.filter((item) => item.isExact);
+  const pool = exactMatches.length > 0 ? exactMatches : containing;
+
+  return pool.reduce((narrowest, item) =>
+    item.width < narrowest.width ? item : narrowest,
+  ).candidate;
 }
 
 export type TeacherLexiconStaticRejection = {
