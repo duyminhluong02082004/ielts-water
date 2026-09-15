@@ -406,13 +406,16 @@ otherwise):
 LI-01A — Done; actual dependency: `RD-07` (per its table row, not `RD-12`/`RD-20`).
 
 RD-21 (Done — PR #48, merged to main) → RD-22 (In Review — @duyminhluong02082004;
-  RD-21's Teacher-Lexicon "no match" state to fall back from now exists; RD-22A —
-  the server-side translation boundary — delivered, RD-22B not started)
+  RD-21's Teacher-Lexicon "no match" state to fall back from now exists; RD-22A
+  (the server-side translation boundary), its hardening pass, RD-22B (the
+  learner flow), and RD-22C (integrated QA) are all delivered — owner product
+  review has passed)
 RD-21 → VOC-06 (product-sequencing preference, not a hard blocker — VOC-06's hard
   dependency is VOC-02, already Done) → VOC-07 (product-sequencing preference only)
 (RD-21/RD-22/VOC-06/VOC-07 registered 2026-09-14 from `docs/product/reading-vocabulary-loop-v1.md`;
-  RD-21 is now Done, RD-22 is now claimed and in progress — VOC-06/VOC-07 remain
-  unclaimed, and none block anything outside this group.)
+  RD-21 is now Done, RD-22 is now In Review — @duyminhluong02082004 (not yet
+  Done/merged) — VOC-06/VOC-07 remain unclaimed, and none block anything outside
+  this group.)
 
 WRT-01 → WRT-02 → WRT-03 → WRT-04 → WRT-05 → WRT-06
                               │
