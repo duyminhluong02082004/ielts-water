@@ -6,10 +6,8 @@ import { speakEntryText } from "../../lib/reading-study/speech";
 import {
   removeSavedLexiconItem,
   updateSavedLexiconItemFields,
-  upsertSavedLexiconItem,
 } from "../../storage/reading-study/vocabPackStorage";
 import { removeManualLexiconSelection, updateManualLexiconSelectionNote } from "../../storage/reading-study/manualLexiconStorage";
-import type { SavedLexiconStatus } from "../../types/readingStudy.types";
 import { formatDueLabel } from "../../lib/vocabulary/reviewScheduler";
 import { isVocabularyItemDue } from "../../lib/vocabulary/reviewQueue";
 
@@ -25,21 +23,6 @@ export function VocabularyCard({ item, onItemUpdated }: VocabularyCardProps) {
 
   function handlePlayAudio() {
     speakEntryText(item.term);
-  }
-
-  function handleStatusChange(nextStatus: SavedLexiconStatus) {
-    // Teacher entries browsed here may not have a saved record yet, so ensure
-    // one exists before patching the status onto it.
-    upsertSavedLexiconItem({
-      entryId: item.id,
-      lessonId: item.lessonId,
-    });
-    updateSavedLexiconItemFields({
-      lessonId: item.lessonId,
-      entryId: item.id,
-      status: nextStatus,
-    });
-    onItemUpdated();
   }
 
   function handleSaveNote() {
@@ -239,27 +222,6 @@ export function VocabularyCard({ item, onItemUpdated }: VocabularyCardProps) {
               title="Thêm ghi chú cá nhân"
             >
               + Ghi chú
-            </button>
-          )}
-
-          {/* Quick status toggle */}
-          {item.status !== "known" ? (
-            <button
-              type="button"
-              onClick={() => handleStatusChange("known")}
-              className="text-emerald-700 hover:bg-emerald-50 px-2 py-1 rounded font-medium transition-colors"
-              title="Đánh dấu đã thuộc từ này"
-            >
-              ✓ Đã thuộc
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => handleStatusChange("learning")}
-              className="text-amber-700 hover:bg-amber-50 px-2 py-1 rounded font-medium transition-colors"
-              title="Đánh dấu đang học lại"
-            >
-              ⟳ Ôn lại
             </button>
           )}
 
