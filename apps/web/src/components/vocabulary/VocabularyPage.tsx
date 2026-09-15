@@ -1,16 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ProductShell } from "../layout/ProductShell";
 import { VocabularyStatsHero } from "./VocabularyStatsHero";
-import { TodaysReviewCard } from "./TodaysReviewCard";
+import { TodaysReviewCard, type DueLearningStateBreakdown } from "./TodaysReviewCard";
 import { LessonContextHeader } from "./LessonContextHeader";
 import { LessonVocabularyCard } from "./LessonVocabularyCard";
 import { RecentlySavedList } from "./RecentlySavedList";
 import { VocabularyFilterBar } from "./VocabularyFilterBar";
 import { VocabularyCard } from "./VocabularyCard";
+import { VocabularySmartCollections } from "./VocabularySmartCollections";
 import {
   calculateVocabularyStats,
   filterAndSortVocabularyItems,
@@ -20,7 +21,11 @@ import {
   type UnifiedVocabularyItem,
   type VocabularyFilterQuery,
 } from "../../lib/vocabulary/vocabularyData";
-import { summarizeVocabularyReviewQueue } from "../../lib/vocabulary/reviewQueue";
+import {
+  isVocabularyItemDue,
+  summarizeVocabularyReviewQueue,
+} from "../../lib/vocabulary/reviewQueue";
+import type { VocabularyLearningState } from "../../lib/vocabulary/learningState";
 import { groupVocabularyByLesson } from "../../lib/vocabulary/lessonVocabularyGroups";
 import { canStartVocabQuiz } from "../../lib/reading-study/vocabQuizBuilder";
 import { VocabQuizModal } from "../reading-study/VocabQuizModal";
@@ -73,6 +78,7 @@ export function VocabularyPage() {
       lessonId: isKnownLessonId ? (rawLessonId as string) : "all",
       level: "all",
       sourceKind: "all",
+      learningState: "all",
       sort: "newest",
       searchQuery: "",
     };
@@ -107,6 +113,7 @@ export function VocabularyPage() {
       lessonId: isKnownLessonId ? (currentLessonIdParam as string) : "all",
       level: "all",
       sourceKind: "all",
+      learningState: "all",
       sort: "newest",
       searchQuery: "",
     });
@@ -156,6 +163,30 @@ export function VocabularyPage() {
     [reviewQueueItems],
   );
 
+  // VOC-06C: the "being due doesn't mean weak" breakdown Today's Review
+  // shows — computed from the same reviewQueueItems (already carrying each
+  // item's learningState from the read model, no separate derivation call
+  // here), filtered to due ones only, so it only ever describes exactly
+  // what the "Bắt đầu ôn tập" button is about to open.
+  const dueLearningStateBreakdown: DueLearningStateBreakdown = useMemo(() => {
+    const now = new Date();
+    const dueItems = reviewQueueItems.filter((item) =>
+      isVocabularyItemDue(item, now),
+    );
+
+    let needsAttentionCount = 0;
+    let stillProgressingCount = 0;
+    let masteredCount = 0;
+
+    for (const item of dueItems) {
+      if (item.learningState === "needs_attention") needsAttentionCount += 1;
+      else if (item.learningState === "mastered") masteredCount += 1;
+      else stillProgressingCount += 1;
+    }
+
+    return { needsAttentionCount, stillProgressingCount, masteredCount };
+  }, [reviewQueueItems]);
+
   const lessonGroups = useMemo(
     () => groupVocabularyByLesson(items, new Date()),
     [items],
@@ -203,6 +234,20 @@ export function VocabularyPage() {
 
   function handleQueryChange(partial: Partial<VocabularyFilterQuery>) {
     setQuery((prev) => ({ ...prev, ...partial }));
+  }
+
+  // VOC-06C: a Smart Collection card only ever changes the Browse All
+  // filter and scrolls it into view — it never starts a review session
+  // (that stays Today's Review's own, separate action) and never writes
+  // anything anywhere (no persisted collection/folder state).
+  const browseAllSectionRef = useRef<HTMLElement>(null);
+
+  function handleSelectLearningState(state: VocabularyLearningState) {
+    handleQueryChange({ learningState: state });
+    browseAllSectionRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
   }
 
   return (
@@ -254,9 +299,15 @@ export function VocabularyPage() {
                   dueCount={reviewSummary.dueCount}
                   newDueCount={reviewSummary.newDueCount}
                   learningDueCount={reviewSummary.learningDueCount}
+                  dueLearningStateBreakdown={dueLearningStateBreakdown}
                   onStartReviewQueue={() => setIsReviewQueueOpen(true)}
                   onStartQuiz={() => setIsQuizOpen(true)}
                   canQuiz={quizGate.canStart}
+                />
+
+                <VocabularySmartCollections
+                  items={items}
+                  onSelectLearningState={handleSelectLearningState}
                 />
 
                 {lessonGroups.length > 0 && (
@@ -276,7 +327,7 @@ export function VocabularyPage() {
               </>
             )}
 
-            <section>
+            <section ref={browseAllSectionRef}>
               <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500 mb-3">
                 {isLessonContext
                   ? "Từ vựng của bài học này"
@@ -308,6 +359,7 @@ export function VocabularyPage() {
                         lessonId: "all",
                         level: "all",
                         sourceKind: "all",
+                        learningState: "all",
                         dueOnly: false,
                         sort: "newest",
                         searchQuery: "",

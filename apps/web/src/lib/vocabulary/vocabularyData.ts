@@ -1,13 +1,20 @@
 import { readingLessonBundles } from "../../data/reading/reading-lessons";
 import { listSavedLexiconItems } from "../../storage/reading-study/vocabPackStorage";
 import { listAllManualLexiconSelections } from "../../storage/reading-study/manualLexiconStorage";
+import { listAllVocabReviewLogs } from "../../storage/reading-study/vocabReviewStorage";
 import type {
   LexiconEntry,
   ManualLexiconSelection,
   SavedLexiconStatus,
+  VocabReviewLog,
 } from "../../types/readingStudy.types";
 import type { VocabQuizPoolItem } from "../reading-study/vocabQuizBuilder";
 import { isVocabularyItemDue } from "./reviewQueue";
+import {
+  deriveVocabularyLearningState,
+  type VocabularyLearningState,
+  type VocabularyLearningStateReason,
+} from "./learningState";
 
 export type UnifiedVocabularyItem = {
   id: string; // entryId or manual selection id
@@ -48,6 +55,16 @@ export type UnifiedVocabularyItem = {
   userNote?: string;
   rawEntry?: LexiconEntry;
   rawManualSelection?: ManualLexiconSelection;
+  /**
+   * VOC-06C: the canonical VOC-06B derivation
+   * (deriveVocabularyLearningState), computed once here so no component
+   * re-derives or re-reads review-log history itself. A separate axis from
+   * due-ness (nextReviewAt/isVocabularyItemDue) — a word can be `mastered`
+   * and due at the same time. Never widen `status`'s meaning to cover
+   * this; `status` stays the scheduler/internal compatibility field.
+   */
+  learningState: VocabularyLearningState;
+  learningStateReason: VocabularyLearningStateReason;
 };
 
 export type VocabularyFilterQuery = {
@@ -58,6 +75,13 @@ export type VocabularyFilterQuery = {
   sourceKind?: "all" | "teacher" | "manual" | "quick_translate";
   /** Keeps only words the review scheduler considers due right now. */
   dueOnly?: boolean;
+  /**
+   * VOC-06C: filters by the derived learning-state axis (Cần chú ý/Đang
+   * học/Đang củng cố/Đã vững), independent of `dueOnly` — the two are
+   * meant to be combined (e.g. "Đã vững" + "Đến hạn ôn" is a normal,
+   * expected combination, not a contradiction).
+   */
+  learningState?: "all" | VocabularyLearningState;
   sort?: "newest" | "oldest" | "az" | "za" | "review_needed" | "due_soonest";
 };
 
@@ -108,6 +132,29 @@ export function getLessonTitleMap(): Map<string, string> {
 }
 
 /**
+ * VOC-06C: one read of the entire log store, grouped by "lessonId:entryId"
+ * — the N+1 guard. loadAllSavedVocabularyItems calls this exactly once and
+ * looks each saved item up in the resulting map, instead of any item-level
+ * code (a card, a filter) independently re-reading/re-filtering the whole
+ * log store for itself.
+ */
+function groupVocabReviewLogsByItem(
+  logs: VocabReviewLog[],
+): Map<string, VocabReviewLog[]> {
+  const map = new Map<string, VocabReviewLog[]>();
+
+  for (const log of logs) {
+    const key = `${log.lessonId}:${log.entryId}`;
+    const existing = map.get(key);
+
+    if (existing) existing.push(log);
+    else map.set(key, [log]);
+  }
+
+  return map;
+}
+
+/**
  * Reads all saved vocabulary items and transforms them into a unified list
  * with full lexical and lesson metadata.
  */
@@ -116,6 +163,7 @@ export function loadAllSavedVocabularyItems(): UnifiedVocabularyItem[] {
   const manualSelections = listAllManualLexiconSelections();
   const teacherMap = buildTeacherLexiconMap();
   const lessonTitleMap = getLessonTitleMap();
+  const reviewLogsByItem = groupVocabReviewLogsByItem(listAllVocabReviewLogs());
 
   const manualMap = new Map<string, ManualLexiconSelection>();
   for (const manual of manualSelections) {
@@ -125,6 +173,15 @@ export function loadAllSavedVocabularyItems(): UnifiedVocabularyItem[] {
   const results: UnifiedVocabularyItem[] = [];
 
   for (const saved of savedItems) {
+    // VOC-06C: branch-independent — every push below (teacher/manual/
+    // fallback) shares the same derived learning state, computed from this
+    // one saved item's own interval + its own log slice out of the single
+    // grouped read above.
+    const learningStateResult = deriveVocabularyLearningState({
+      reviewIntervalDays: saved.reviewIntervalDays ?? 0,
+      logs: reviewLogsByItem.get(`${saved.lessonId}:${saved.entryId}`) ?? [],
+    });
+
     // 1. Check if it's a teacher lexicon entry
     const teacherData = teacherMap.get(saved.entryId);
     if (teacherData) {
@@ -164,6 +221,8 @@ export function loadAllSavedVocabularyItems(): UnifiedVocabularyItem[] {
         reviewIntervalDays: saved.reviewIntervalDays,
         userNote: saved.userNote,
         rawEntry: entry,
+        learningState: learningStateResult.state,
+        learningStateReason: learningStateResult.reason,
       });
       continue;
     }
@@ -210,6 +269,8 @@ export function loadAllSavedVocabularyItems(): UnifiedVocabularyItem[] {
         reviewIntervalDays: saved.reviewIntervalDays,
         userNote: manual.note,
         rawManualSelection: manual,
+        learningState: learningStateResult.state,
+        learningStateReason: learningStateResult.reason,
       });
       continue;
     }
@@ -236,6 +297,8 @@ export function loadAllSavedVocabularyItems(): UnifiedVocabularyItem[] {
       nextReviewAt: saved.nextReviewAt,
       reviewIntervalDays: saved.reviewIntervalDays,
       userNote: saved.userNote,
+      learningState: learningStateResult.state,
+      learningStateReason: learningStateResult.reason,
     });
   }
 
@@ -283,13 +346,22 @@ export function filterAndSortVocabularyItems(
     filtered = filtered.filter((item) => item.sourceKind === query.sourceKind);
   }
 
-  // 6. Due-for-review filter
+  // 6. Learning-state filter (VOC-06C) — independent of due-ness (step 7
+  // below): "mastered" + due is a normal, expected combination, never
+  // filtered out by this step alone.
+  if (query.learningState && query.learningState !== "all") {
+    filtered = filtered.filter(
+      (item) => item.learningState === query.learningState,
+    );
+  }
+
+  // 7. Due-for-review filter
   if (query.dueOnly) {
     const now = new Date();
     filtered = filtered.filter((item) => isVocabularyItemDue(item, now));
   }
 
-  // 7. Sort
+  // 8. Sort
   const sort = query.sort || "newest";
   filtered.sort((a, b) => {
     switch (sort) {

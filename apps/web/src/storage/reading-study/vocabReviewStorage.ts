@@ -55,6 +55,18 @@ export function listVocabReviewLogsByLesson(lessonId: string) {
 }
 
 /**
+ * VOC-06C: every log in the store, unfiltered — the one-read primitive a
+ * page-level read model groups itself (see groupVocabReviewLogsByItem in
+ * vocabularyData.ts) so deriving a learning state for N saved items costs
+ * one localStorage read total, never N. Prefer listVocabReviewLogsByLesson/
+ * listVocabReviewLogsByEntry for a single lesson/word; use this only when
+ * building an in-memory index across every saved item at once.
+ */
+export function listAllVocabReviewLogs(): VocabReviewLog[] {
+  return readVocabReviewLogs();
+}
+
+/**
  * VOC-06A: every log entry for one saved occurrence, newest first — the
  * smallest read helper needed to show a word's own review history. Reuses
  * the same store as listVocabReviewLogsByLesson; no second history store.

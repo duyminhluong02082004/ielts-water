@@ -20,14 +20,20 @@ export function VocabularyFilterBar({
   lessonOptions,
   totalResults,
 }: VocabularyFilterBarProps) {
-  const currentStatus = query.status || "all";
+  const currentLearningState = query.learningState || "all";
   const currentSort = query.sort || "newest";
 
-  const statusTabs = [
+  // VOC-06C: replaces the old raw SavedLexiconStatus tabs (Mới lưu/Đang
+  // học/Đã thuộc — the internal scheduler model) with the learner-facing
+  // derived learning state (VocabularyLearningState). Independent of the
+  // due-only toggle beside it: "Đã vững" + "Đến hạn ôn" is a normal,
+  // expected combination, not a contradiction.
+  const learningStateTabs = [
     { value: "all", label: "Tất cả" },
-    { value: "new", label: "Mới lưu" },
-    { value: "learning", label: "Đang học" },
-    { value: "known", label: "Đã thuộc" },
+    { value: "needs_attention", label: "Cần chú ý" },
+    { value: "still_learning", label: "Đang học" },
+    { value: "getting_stronger", label: "Đang củng cố" },
+    { value: "mastered", label: "Đã vững" },
   ] as const;
 
   return (
@@ -73,13 +79,13 @@ export function VocabularyFilterBar({
           </button>
 
           <div className="flex items-center p-1 bg-slate-100/80 rounded-xl gap-1 overflow-x-auto">
-          {statusTabs.map((tab) => {
-            const isActive = currentStatus === tab.value;
+          {learningStateTabs.map((tab) => {
+            const isActive = currentLearningState === tab.value;
             return (
               <button
                 key={tab.value}
                 type="button"
-                onClick={() => onQueryChange({ status: tab.value })}
+                onClick={() => onQueryChange({ learningState: tab.value })}
                 className={`text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap transition-all ${
                   isActive
                     ? "bg-white text-cyan-900 shadow-sm"

@@ -9,13 +9,17 @@ import {
   getSchedulingState,
 } from "../../lib/vocabulary/reviewQueue";
 import {
-  KNOWN_INTERVAL_DAYS,
   formatIntervalLabel,
   previewGradeIntervals,
   type VocabReviewGrade,
   type VocabReviewSchedulingState,
 } from "../../lib/vocabulary/reviewScheduler";
-import { recordReviewQueueGrade } from "../../storage/reading-study/vocabReviewStorage";
+import {
+  listVocabReviewLogsByEntry,
+  recordReviewQueueGrade,
+} from "../../storage/reading-study/vocabReviewStorage";
+import { deriveVocabularyLearningState } from "../../lib/vocabulary/learningState";
+import { LEARNING_STATE_LABELS } from "../../lib/vocabulary/learningStateCopy";
 import { speakEntryText } from "../../lib/reading-study/speech";
 
 type ReviewCard = {
@@ -99,7 +103,14 @@ export function VocabularyReviewQueueModal({
   );
   const [isAnswerShown, setIsAnswerShown] = useState(false);
   const [gradedCount, setGradedCount] = useState(0);
-  const [againCount, setAgainCount] = useState(0);
+  // VOC-06C: real post-grade derived-state counts (the same canonical
+  // deriveVocabularyLearningState every other surface uses), not a
+  // "was this grade Again" / "did the interval cross 21" heuristic — see
+  // handleGrade below. "still_learning" outcomes are deliberately not
+  // counted here: an unremarkable "no notable change yet" result isn't
+  // worth its own completion-screen tile.
+  const [needsAttentionCount, setNeedsAttentionCount] = useState(0);
+  const [gettingStrongerCount, setGettingStrongerCount] = useState(0);
   const [masteredCount, setMasteredCount] = useState(0);
   const [lastScheduleLabel, setLastScheduleLabel] = useState<string | null>(
     null,
@@ -126,10 +137,29 @@ export function VocabularyReviewQueueModal({
       });
 
       setGradedCount((count) => count + 1);
-      if (grade === "again") setAgainCount((count) => count + 1);
-      if (outcome.intervalDays >= KNOWN_INTERVAL_DAYS) {
+
+      // Re-read this word's own log history (now including the entry
+      // recordReviewQueueGrade just wrote above) and run it through the
+      // exact same canonical derivation the rest of the app uses — the
+      // completion screen can never drift from what this word's own card
+      // shows afterward.
+      const freshLogs = listVocabReviewLogsByEntry(
+        currentCard.item.lessonId,
+        currentCard.item.id,
+      );
+      const postGradeState = deriveVocabularyLearningState({
+        reviewIntervalDays: outcome.intervalDays,
+        logs: freshLogs,
+      }).state;
+
+      if (postGradeState === "needs_attention") {
+        setNeedsAttentionCount((count) => count + 1);
+      } else if (postGradeState === "getting_stronger") {
+        setGettingStrongerCount((count) => count + 1);
+      } else if (postGradeState === "mastered") {
         setMasteredCount((count) => count + 1);
       }
+
       setLastScheduleLabel(
         `${currentCard.item.term} → ${formatIntervalLabel(outcome.intervalDays)}`,
       );
@@ -259,7 +289,11 @@ export function VocabularyReviewQueueModal({
             </p>
 
             {gradedCount > 0 && (
-              <div className="grid grid-cols-3 gap-3 max-w-md mx-auto mb-6 text-center">
+              // VOC-06C: real derived-state counts (deriveVocabularyLearningState,
+              // re-run per word right after its own grade — see handleGrade),
+              // not the old "Again grade" / "interval ≥ 21" heuristics. Only
+              // shown where this session's own data honestly supports them.
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-lg mx-auto mb-6 text-center">
                 <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3">
                   <div className="text-2xl font-black text-slate-900">
                     {gradedCount}
@@ -270,10 +304,18 @@ export function VocabularyReviewQueueModal({
                 </div>
                 <div className="bg-rose-50 border border-rose-200 rounded-2xl p-3">
                   <div className="text-2xl font-black text-rose-700">
-                    {againCount}
+                    {needsAttentionCount}
                   </div>
                   <div className="text-xs text-rose-600 font-medium">
-                    Cần học lại
+                    {LEARNING_STATE_LABELS.needs_attention}
+                  </div>
+                </div>
+                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3">
+                  <div className="text-2xl font-black text-amber-700">
+                    {gettingStrongerCount}
+                  </div>
+                  <div className="text-xs text-amber-600 font-medium">
+                    {LEARNING_STATE_LABELS.getting_stronger}
                   </div>
                 </div>
                 <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3">
@@ -281,7 +323,7 @@ export function VocabularyReviewQueueModal({
                     {masteredCount}
                   </div>
                   <div className="text-xs text-emerald-600 font-medium">
-                    Đạt mốc thuộc
+                    {LEARNING_STATE_LABELS.mastered}
                   </div>
                 </div>
               </div>
@@ -395,8 +437,15 @@ export function VocabularyReviewQueueModal({
                 )}
 
                 <div>
-                  <p className="text-xs text-slate-500 text-center mb-2">
+                  <p className="text-xs text-slate-500 text-center mb-0.5">
                     Bạn nhớ từ này ở mức nào?
+                  </p>
+                  {/* VOC-06C §10: the minimum explanation needed — how well
+                      they recalled it, and that it changes when the word
+                      comes back — never ease factors/multipliers/formulas. */}
+                  <p className="text-[11px] text-slate-400 text-center mb-2">
+                    Chọn đúng với khả năng nhớ thực tế — lựa chọn của bạn sẽ
+                    thay đổi thời điểm từ này quay lại ôn.
                   </p>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {GRADE_BUTTONS.map((button) => (

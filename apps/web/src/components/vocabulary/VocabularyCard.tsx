@@ -10,6 +10,11 @@ import {
 import { removeManualLexiconSelection, updateManualLexiconSelectionNote } from "../../storage/reading-study/manualLexiconStorage";
 import { formatDueLabel } from "../../lib/vocabulary/reviewScheduler";
 import { isVocabularyItemDue } from "../../lib/vocabulary/reviewQueue";
+import {
+  LEARNING_STATE_BADGE_CLASSES,
+  LEARNING_STATE_LABELS,
+  getLearningStateExplanation,
+} from "../../lib/vocabulary/learningStateCopy";
 
 type VocabularyCardProps = {
   item: UnifiedVocabularyItem;
@@ -61,12 +66,18 @@ export function VocabularyCard({ item, onItemUpdated }: VocabularyCardProps) {
   const isDue = isVocabularyItemDue(item, now);
   const dueLabel = formatDueLabel(item.nextReviewAt, now);
 
-  const statusBadge = {
-    new: { label: "Mới lưu", bg: "bg-blue-50 text-blue-700 border-blue-200" },
-    learning: { label: "Đang học", bg: "bg-amber-50 text-amber-700 border-amber-200" },
-    known: { label: "Đã thuộc", bg: "bg-emerald-50 text-emerald-700 border-emerald-200" },
-    hidden: { label: "Ẩn", bg: "bg-slate-50 text-slate-500 border-slate-200" },
-  }[item.status];
+  // VOC-06C: learning STRENGTH (this badge) and review TIMING (the due
+  // line in the footer below) are two separate axes — a word can be "Đã
+  // vững" and "Đến hạn ôn" at the same time; being due never implies weak.
+  // Sourced from the read model's canonical VOC-06B derivation
+  // (item.learningState/learningStateReason), never re-derived here and
+  // never SavedLexiconStatus, which is scheduler/internal state only.
+  const learningStateLabel = LEARNING_STATE_LABELS[item.learningState];
+  const learningStateBadgeClass = LEARNING_STATE_BADGE_CLASSES[item.learningState];
+  const learningStateExplanation = getLearningStateExplanation({
+    reason: item.learningStateReason,
+    reviewCount: item.reviewCount,
+  });
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm hover:shadow-md transition-all duration-200 flex flex-col justify-between">
@@ -100,8 +111,11 @@ export function VocabularyCard({ item, onItemUpdated }: VocabularyCardProps) {
           </div>
 
           <div className="flex items-center gap-1.5">
-            <span className={`text-xs font-medium px-2.5 py-1 rounded-full border ${statusBadge.bg}`}>
-              {statusBadge.label}
+            <span
+              className={`text-xs font-medium px-2.5 py-1 rounded-full border ${learningStateBadgeClass}`}
+              title={learningStateExplanation}
+            >
+              {learningStateLabel}
             </span>
           </div>
         </div>
