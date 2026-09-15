@@ -221,43 +221,19 @@ export function removeSavedLexiconItem(entryId: string) {
 }
 
 /**
- * Matches on (lessonId, entryId) rather than entryId alone — entryId isn't
- * guaranteed unique once a future global quiz can review items saved from
- * more than one lesson. Does nothing if no matching item exists.
- */
-export function recordSavedLexiconItemReviewResult({
-  lessonId,
-  entryId,
-  result,
-}: {
-  lessonId: string;
-  entryId: string;
-  result: VocabReviewResult;
-}) {
-  const now = new Date().toISOString();
-
-  writeStorageArray(
-    SAVED_LEXICON_ITEMS_STORAGE_KEY,
-    listSavedLexiconItems().map((item) => {
-      if (item.entryId !== entryId || item.lessonId !== lessonId) return item;
-
-      return {
-        ...item,
-        reviewCount: item.reviewCount + 1,
-        correctCount:
-          result === "correct" ? item.correctCount + 1 : item.correctCount,
-        wrongCount: result === "wrong" ? item.wrongCount + 1 : item.wrongCount,
-        lastReviewedAt: now,
-      };
-    }),
-  );
-}
-
-/**
- * Writes the scheduling fields the Vocabulary Review Queue (VOC-02) owns.
- * Separate from `recordSavedLexiconItemReviewResult` on purpose: the existing
- * quiz only tracks accuracy and must keep behaving exactly as before, while a
- * queue grade also moves the word's due date, ease and status.
+ * VOC-06A: the sole writer of a SavedLexiconItem's review stats
+ * (reviewCount/correctCount/wrongCount) and schedule (nextReviewAt/
+ * reviewIntervalDays/difficulty/status) — scheduled flashcard review only,
+ * via recordReviewQueueGrade in vocabReviewStorage.ts. The multiple-choice
+ * Quiz used to also write reviewCount/correctCount/wrongCount here through
+ * a sibling function, recordSavedLexiconItemReviewResult, making Quiz
+ * practice indistinguishable from scheduled SRS review in these fields —
+ * removed outright (it had no other caller) so a word's review stats can
+ * only ever reflect real scheduled review going forward. Quiz still writes
+ * its own VocabReviewLog entry (mode "multiple_choice") for history; it
+ * just no longer touches this item's schedule/stats. Items saved before
+ * this fix may still carry quiz-inflated counts from the old behavior —
+ * no migration un-mixes them, this only guarantees new writes are clean.
  */
 export function applySavedLexiconItemReviewSchedule({
   lessonId,

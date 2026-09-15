@@ -3,10 +3,7 @@ import type {
   VocabReviewMode,
   VocabReviewResult,
 } from "../../types/readingStudy.types";
-import {
-  applySavedLexiconItemReviewSchedule,
-  recordSavedLexiconItemReviewResult,
-} from "./vocabPackStorage";
+import { applySavedLexiconItemReviewSchedule } from "./vocabPackStorage";
 import {
   computeNextSchedule,
   type VocabReviewGrade,
@@ -58,9 +55,38 @@ export function listVocabReviewLogsByLesson(lessonId: string) {
 }
 
 /**
- * Appends a VocabReviewLog and updates the matching SavedLexiconItem's
- * review stats in one call. Each storage file still owns exactly one key —
- * this just orchestrates both writes for a single quiz answer.
+ * VOC-06A: every log entry for one saved occurrence, newest first — the
+ * smallest read helper needed to show a word's own review history. Reuses
+ * the same store as listVocabReviewLogsByLesson; no second history store.
+ */
+export function listVocabReviewLogsByEntry(
+  lessonId: string,
+  entryId: string,
+): VocabReviewLog[] {
+  return readVocabReviewLogs()
+    .filter((log) => log.lessonId === lessonId && log.entryId === entryId)
+    .sort(
+      (first, second) =>
+        new Date(second.reviewedAt).getTime() -
+        new Date(first.reviewedAt).getTime(),
+    );
+}
+
+/**
+ * VOC-06A: Quiz is extra practice, not scheduled review — it appends its own
+ * VocabReviewLog (mode "multiple_choice", preserving quiz history exactly as
+ * before) but must NOT touch the SavedLexiconItem fields the spaced-repetition
+ * scheduler owns (reviewCount/correctCount/wrongCount/lastReviewedAt),
+ * otherwise a word the learner only ever quizzes on would silently look
+ * scheduler-reviewed (inflating the "due items already in the learning loop"
+ * split and the "needs review" sort) without ever having gone through
+ * recordReviewQueueGrade. This used to also call
+ * recordSavedLexiconItemReviewResult — removed, and that function deleted
+ * outright since this was its only caller. Items saved before this fix may
+ * still carry quiz-inflated reviewCount/correctCount/wrongCount from before —
+ * see this function's own history for how those got there; there is no
+ * migration to retroactively separate quiz answers from scheduled reviews in
+ * those existing numbers, only a guarantee that no new write mixes them in.
  */
 export function recordQuizAnswer({
   lessonId,
@@ -83,14 +109,18 @@ export function recordQuizAnswer({
   };
 
   writeVocabReviewLogs([...readVocabReviewLogs(), log]);
-
-  recordSavedLexiconItemReviewResult({ lessonId, entryId, result });
 }
 
 /**
  * Records one graded card from the Vocabulary Review Queue (VOC-02): appends a
  * VocabReviewLog and moves the word's own schedule forward. Returns the
  * computed schedule so the UI can tell the learner when the word comes back.
+ *
+ * VOC-06A: the log also preserves the raw `grade` and the interval going
+ * into/out of this review — `result` alone can't tell "hard" and "good"
+ * apart (see VocabReviewLog's own doc comment), and the before/after
+ * interval is the smallest evidence of the schedule actually moving,
+ * without snapshotting the whole item into every log entry.
  */
 export function recordReviewQueueGrade({
   lessonId,
@@ -115,6 +145,9 @@ export function recordReviewQueueGrade({
     mode: "quick_recall",
     result: outcome.result,
     reviewedAt,
+    grade,
+    intervalBeforeDays: state.intervalDays,
+    intervalAfterDays: outcome.intervalDays,
   };
 
   writeVocabReviewLogs([...readVocabReviewLogs(), log]);
