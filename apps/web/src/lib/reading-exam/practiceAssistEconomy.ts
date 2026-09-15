@@ -372,6 +372,53 @@ export type TeacherLexiconStaticCandidate = {
   spans: TeacherLexiconSpan[];
 };
 
+// Practice Assist Credits (owner product review fix): Teacher Lexicon must
+// win only when the learner's selection IS the authored occurrence, not
+// merely overlaps it — a selection containing the term plus extra words
+// ("critically endangered species"), or only a sub-span of it ("endangered"
+// alone), must fall through to Quick Translate instead. Location/span
+// identity is preferred over paragraph-wide text equality (see the
+// candidate.spans-based check in ReadingExamPage.tsx's practiceVocabMatch)
+// precisely because it lets this be an exact OFFSET comparison rather than
+// a string-equality one — robust to a duplicate/near-duplicate phrase
+// elsewhere in the same paragraph, which text equality alone could not
+// distinguish.
+//
+// Boundary whitespace/punctuation is trimmed from the selection's own
+// edges before comparing — the same leading/trailing non-alphanumeric trim
+// tokenizeWithCore already applies per-token above, applied once here to
+// the whole selection — so an accidental extra space or trailing comma at
+// either edge of a drag-selection still counts as exact. A multi-span
+// candidate (see deriveTeacherLexiconRenderSpans) is compared against the
+// full extent from its first span's start to its last span's end.
+export function doesSelectionExactlyMatchTeacherLexiconSpans({
+  spans,
+  startOffset,
+  endOffset,
+  paragraphText,
+}: {
+  spans: TeacherLexiconSpan[];
+  startOffset: number;
+  endOffset: number;
+  paragraphText: string;
+}): boolean {
+  if (spans.length === 0) return false;
+
+  const spanStart = Math.min(...spans.map((span) => span.start));
+  const spanEnd = Math.max(...spans.map((span) => span.end));
+
+  const rawSelectedText = paragraphText.slice(startOffset, endOffset);
+  const leadingTrim = rawSelectedText.match(/^[^a-zA-Z0-9]+/)?.[0].length ?? 0;
+  const trailingTrim = rawSelectedText.match(/[^a-zA-Z0-9]+$/)?.[0].length ?? 0;
+
+  const trimmedStart = startOffset + leadingTrim;
+  const trimmedEnd = endOffset - trailingTrim;
+
+  if (trimmedEnd <= trimmedStart) return false;
+
+  return trimmedStart === spanStart && trimmedEnd === spanEnd;
+}
+
 export type TeacherLexiconStaticRejection = {
   entryId: string;
   paragraphId?: string;

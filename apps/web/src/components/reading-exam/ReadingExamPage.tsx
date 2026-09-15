@@ -28,6 +28,7 @@ import {
   canAffordHint,
   computeAssistBudget,
   createInitialAssistUsage,
+  doesSelectionExactlyMatchTeacherLexiconSpans,
   getParagraphGistHintId,
   getPointsRemaining,
   getQuestionLanguageHelpBundleCeiling,
@@ -1795,11 +1796,16 @@ function handleConfirmTeacherLexiconHint(hintId: string) {
 //    sentence, is left alone (conceptually Sentence Help's/Paragraph
 //    Gist's territory); only a genuine sub-sentence span is eligible.
 // 2. Does it match an authored Teacher Lexicon entry? Occurrence-aware
-//    first — does the selection overlap one of this paragraph's already
-//    validated, character-anchored TeacherLexiconStaticCandidate.spans —
-//    falling back to a same-paragraph normalizedText equality check only
-//    when no span overlaps, so an inflected/variant occurrence authored
-//    elsewhere is never confused with a different one.
+//    first — does the selection EXACTLY match (not merely overlap) one of
+//    this paragraph's already validated, character-anchored
+//    TeacherLexiconStaticCandidate.spans (see
+//    doesSelectionExactlyMatchTeacherLexiconSpans) — falling back to a
+//    same-paragraph normalizedText equality check only when no span
+//    exactly matches, so an inflected/variant occurrence authored
+//    elsewhere is never confused with a different one. A selection that
+//    merely contains the entry (extra words) or is a sub-span of it must
+//    fall through to Quick Translate instead — see that function's own
+//    comment for why overlap alone is the wrong test.
 const practiceVocabMatch = useMemo(():
   | { eligible: false }
   | { eligible: true; hint: TeacherLexiconHint | null; contextSentence: string }
@@ -1863,9 +1869,12 @@ const practiceVocabMatch = useMemo(():
   );
 
   const spanMatch = paragraphCandidates.find((candidate) =>
-    candidate.spans.some(
-      (span) => startOffset < span.end && endOffset > span.start,
-    ),
+    doesSelectionExactlyMatchTeacherLexiconSpans({
+      spans: candidate.spans,
+      startOffset,
+      endOffset,
+      paragraphText: paragraph.text,
+    }),
   );
 
   const normalizedSelection = normalizeSentenceAnchor(selectedText);
