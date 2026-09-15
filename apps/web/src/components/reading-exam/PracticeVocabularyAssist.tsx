@@ -13,14 +13,33 @@ import type { TeacherLexiconHint } from "../../lib/reading-exam/practiceAssistEc
 //
 // `hint === null` means the selection was vocabulary-sized (see the
 // eligibility check in ReadingExamPage) but resolved to no authored Teacher
-// Lexicon entry — an honest "no match" state, never a fabricated meaning
-// and never a call to any translation service. Quick Translate is RD-22.
+// Lexicon entry — RD-22B's Quick Translate fallback renders here instead of
+// the old static "no match" text (still the fallback when `quickTranslate`
+// isn't supplied, e.g. Assist Mode gating that predates a selection).
+export type QuickTranslateViewState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "error" }
+  | { status: "success"; translatedText: string };
+
+export type QuickTranslateViewModel = {
+  state: QuickTranslateViewState;
+  cost: number;
+  canAfford: boolean;
+  isSaved: boolean;
+  onReveal: () => void;
+  onRetry: () => void;
+  onSave: () => void;
+};
+
 type PracticeVocabularyAssistProps = {
   position: { top: number; left: number };
   hint: TeacherLexiconHint | null;
   onReveal: (hintId: string) => void;
   onToggleSave: (hint: TeacherLexiconHint) => void;
   onClose: () => void;
+  // RD-22B — only meaningful (and only ever passed) when hint === null.
+  quickTranslate?: QuickTranslateViewModel;
 };
 
 export function PracticeVocabularyAssist({
@@ -29,6 +48,7 @@ export function PracticeVocabularyAssist({
   onReveal,
   onToggleSave,
   onClose,
+  quickTranslate,
 }: PracticeVocabularyAssistProps) {
   return (
     <div
@@ -90,6 +110,70 @@ export function PracticeVocabularyAssist({
             ) : null}
           </div>
         )
+      ) : quickTranslate ? (
+        <div className={styles.practiceVocabAssistBody}>
+          {quickTranslate.state.status === "success" ? (
+            <>
+              <p className={styles.practiceVocabAssistPrompt}>Dịch nhanh</p>
+              <p className={styles.practiceVocabAssistMeaningVi}>
+                {quickTranslate.state.translatedText}
+              </p>
+              <button
+                type="button"
+                className={
+                  quickTranslate.isSaved
+                    ? styles.hintSaveButtonActive
+                    : styles.hintSaveButton
+                }
+                disabled={quickTranslate.isSaved}
+                onClick={quickTranslate.onSave}
+              >
+                {quickTranslate.isSaved
+                  ? "Saved to My Lexicon ✓"
+                  : "Save to My Lexicon"}
+              </button>
+            </>
+          ) : quickTranslate.state.status === "error" ? (
+            <>
+              <p className={styles.practiceVocabAssistLowCredit}>
+                Không thể dịch lúc này.
+              </p>
+              <button
+                type="button"
+                className={styles.practiceVocabAssistRevealButton}
+                onClick={quickTranslate.onRetry}
+              >
+                Thử lại
+              </button>
+            </>
+          ) : (
+            <>
+              <p className={styles.practiceVocabAssistNoMatch}>
+                No Teacher Lexicon entry for this selection.
+              </p>
+              <button
+                type="button"
+                className={styles.practiceVocabAssistRevealButton}
+                disabled={
+                  !quickTranslate.canAfford ||
+                  quickTranslate.state.status === "loading"
+                }
+                onClick={quickTranslate.onReveal}
+              >
+                {quickTranslate.state.status === "loading"
+                  ? "Đang dịch…"
+                  : `Dịch nhanh · ${quickTranslate.cost} credit${
+                      quickTranslate.cost === 1 ? "" : "s"
+                    }`}
+              </button>
+              {!quickTranslate.canAfford ? (
+                <p className={styles.practiceVocabAssistLowCredit}>
+                  Not enough Assist credits remaining.
+                </p>
+              ) : null}
+            </>
+          )}
+        </div>
       ) : (
         <p className={styles.practiceVocabAssistNoMatch}>
           No Teacher Lexicon entry for this selection.

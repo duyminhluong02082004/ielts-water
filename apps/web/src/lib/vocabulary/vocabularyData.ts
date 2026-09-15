@@ -33,7 +33,7 @@ export type UnifiedVocabularyItem = {
     adjective?: string[];
     adverb?: string[];
   };
-  sourceKind: "teacher" | "manual";
+  sourceKind: "teacher" | "manual" | "quick_translate";
   lessonId: string;
   lessonTitle: string;
   savedAt: string;
@@ -55,7 +55,7 @@ export type VocabularyFilterQuery = {
   status?: "all" | SavedLexiconStatus;
   lessonId?: "all" | string;
   level?: "all" | string;
-  sourceKind?: "all" | "teacher" | "manual";
+  sourceKind?: "all" | "teacher" | "manual" | "quick_translate";
   /** Keeps only words the review scheduler considers due right now. */
   dueOnly?: boolean;
   sort?: "newest" | "oldest" | "az" | "za" | "review_needed" | "due_soonest";
@@ -172,18 +172,31 @@ export function loadAllSavedVocabularyItems(): UnifiedVocabularyItem[] {
     const manual = manualMap.get(saved.entryId);
     if (manual) {
       const lessonTitle = lessonTitleMap.get(saved.lessonId) || manual.lessonId;
+      // RD-22B: a Quick Translate save is a PassageManualLexiconSelection
+      // with source "QUICK_TRANSLATE" — same storage/shape as a Manual
+      // Selection, distinguished only by this field. `isQuickTranslate`
+      // narrows the union at the type level first (only
+      // PassageManualLexiconSelection ever carries this source/
+      // translatedText), then the value check confirms provenance.
+      const isQuickTranslate =
+        "source" in manual && manual.source === "QUICK_TRANSLATE";
+      const quickTranslateText =
+        "translatedText" in manual ? manual.translatedText : undefined;
 
       results.push({
         id: manual.id,
         term: manual.selectedText,
         normalizedTerm: normalizeString(manual.selectedText),
         type: "từ chọn",
-        meaningVi: manual.note || "Đoạn văn lưu từ bài đọc",
+        meaningVi:
+          (isQuickTranslate ? quickTranslateText : undefined) ||
+          manual.note ||
+          "Đoạn văn lưu từ bài đọc",
         contextSentence: manual.contextSentence,
         collocations: [],
         synonyms: [],
         antonyms: [],
-        sourceKind: "manual",
+        sourceKind: isQuickTranslate ? "quick_translate" : "manual",
         lessonId: manual.lessonId,
         lessonTitle,
         savedAt: saved.savedAt || manual.createdAt,
@@ -345,7 +358,16 @@ export function buildGlobalVocabQuizPool(items: UnifiedVocabularyItem[]): VocabQ
     lessonTitle: item.lessonTitle,
     prompt: item.term,
     answerText: item.meaningVi,
-    sourceType: item.sourceKind === "manual" ? "manual" : "teacher",
+    // RD-22B: the quiz engine's VocabQuizSourceType union ("teacher" |
+    // "looked_up" | "manual") predates "quick_translate" and is out of
+    // this task's scope to extend — a Quick Translate save is a learner-
+    // captured item with no authored entry behind it, same as a Manual
+    // Selection, so it maps there explicitly rather than falling through
+    // to "teacher" by default.
+    sourceType:
+      item.sourceKind === "manual" || item.sourceKind === "quick_translate"
+        ? "manual"
+        : "teacher",
     level: item.level,
     createdAt: item.savedAt,
   }));

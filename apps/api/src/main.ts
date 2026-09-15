@@ -16,6 +16,14 @@ async function bootstrap(): Promise<void> {
   app.useGlobalFilters(new HttpExceptionFilter());
 
   const configService = app.get(ConfigService<Env, true>);
+
+  // RD-22B: apps/web (browser) calling apps/api directly for the first time
+  // (Quick Translate) — a genuine cross-origin request in local dev (3000
+  // vs 3001). General app-wide seam, not Quick-Translate-specific: any
+  // future browser-facing endpoint is already covered. Explicit allowlisted
+  // origin from config, never "*".
+  app.enableCors({ origin: configService.get("WEB_APP_ORIGIN", { infer: true }) });
+
   await app.listen(configService.get("PORT", { infer: true }));
 }
 

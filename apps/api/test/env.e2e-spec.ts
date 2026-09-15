@@ -15,11 +15,13 @@ describe("Environment configuration (e2e)", () => {
   const originalNodeEnv = process.env.NODE_ENV;
   const originalPort = process.env.PORT;
   const originalDatabaseUrl = process.env.DATABASE_URL;
+  const originalWebAppOrigin = process.env.WEB_APP_ORIGIN;
 
   beforeEach(() => {
     delete process.env.NODE_ENV;
     delete process.env.PORT;
     process.env.DATABASE_URL = VALID_DATABASE_URL;
+    delete process.env.WEB_APP_ORIGIN;
   });
 
   afterEach(() => {
@@ -31,6 +33,9 @@ describe("Environment configuration (e2e)", () => {
 
     if (originalDatabaseUrl === undefined) delete process.env.DATABASE_URL;
     else process.env.DATABASE_URL = originalDatabaseUrl;
+
+    if (originalWebAppOrigin === undefined) delete process.env.WEB_APP_ORIGIN;
+    else process.env.WEB_APP_ORIGIN = originalWebAppOrigin;
   });
 
   async function buildConfigModule() {
@@ -46,12 +51,29 @@ describe("Environment configuration (e2e)", () => {
     return moduleRef.get(ConfigService<Env, true>);
   }
 
-  it("boots with safe defaults for NODE_ENV/PORT given a valid DATABASE_URL", async () => {
+  it("boots with safe defaults for NODE_ENV/PORT/WEB_APP_ORIGIN given a valid DATABASE_URL", async () => {
     const configService = await buildConfigModule();
 
     expect(configService.get("NODE_ENV", { infer: true })).toBe("development");
     expect(configService.get("PORT", { infer: true })).toBe(3001);
     expect(configService.get("DATABASE_URL", { infer: true })).toBe(VALID_DATABASE_URL);
+    expect(configService.get("WEB_APP_ORIGIN", { infer: true })).toBe("http://localhost:3000");
+  });
+
+  it("accepts a custom WEB_APP_ORIGIN", async () => {
+    process.env.WEB_APP_ORIGIN = "https://app.ielts-water.example";
+
+    const configService = await buildConfigModule();
+
+    expect(configService.get("WEB_APP_ORIGIN", { infer: true })).toBe(
+      "https://app.ielts-water.example",
+    );
+  });
+
+  it("fails clearly on a malformed WEB_APP_ORIGIN", async () => {
+    process.env.WEB_APP_ORIGIN = "not-a-url";
+
+    await expect(buildConfigModule()).rejects.toThrow(/Invalid environment configuration/);
   });
 
   it("accepts a valid custom PORT", async () => {
