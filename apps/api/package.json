@@ -10,7 +10,8 @@
     "lint": "eslint src",
     "test:e2e": "vitest run",
     "prisma:generate": "prisma generate",
-    "db:check": "npm run build && node dist/scripts/db-check.js"
+    "db:check": "npm run build && node dist/scripts/db-check.js",
+    "db:model-check": "npm run build && node dist/scripts/db-model-check.js"
   },
   "dependencies": {
     "@nestjs/common": "12.0.1",
