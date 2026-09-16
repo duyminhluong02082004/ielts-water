@@ -20,6 +20,7 @@ import {
   ManualSelectionCard,
   getManualSelectionLocationLabel,
 } from "../reading-study/LexiconCards";
+import { getLessonSavedVocabularyEntries } from "./review.utils";
 
 // RD-09 introduced this as the reframed Lexicon workspace — Essential Pack +
 // My Lexicon (every save source: Teacher Lexicon, Manual Selections,
@@ -270,11 +271,17 @@ export function StudyAssistDrawer({
 
   const hasSavedEssentialPack = Boolean(matchingSavedPack || savedPackId);
 
-  const myLexiconAuthoredEntries = useMemo(() => {
-    return reviewLexicon.allLexiconEntries.filter((entry) =>
-      reviewLexicon.savedLexiconEntryIds.has(entry.id),
-    );
-  }, [reviewLexicon]);
+  // RD-21B: shared with the Review → Vocabulary bridge in ReviewSummaryBar
+  // (see getLessonSavedVocabularyEntries in review.utils.ts) so both
+  // surfaces count "saved to My Lexicon" identically off the same inputs.
+  const myLexiconAuthoredEntries = useMemo(
+    () =>
+      getLessonSavedVocabularyEntries({
+        allLexiconEntries: reviewLexicon.allLexiconEntries,
+        savedLexiconEntryIds: reviewLexicon.savedLexiconEntryIds,
+      }),
+    [reviewLexicon.allLexiconEntries, reviewLexicon.savedLexiconEntryIds],
+  );
 
   const myLexiconCount =
     myLexiconAuthoredEntries.length + reviewLexicon.manualSelections.length;

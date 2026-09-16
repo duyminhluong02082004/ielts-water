@@ -146,6 +146,7 @@ export function VocabularyFilterBar({
               <option value="all">Tất cả nguồn</option>
               <option value="teacher">Từ điển bài đọc (Teacher)</option>
               <option value="manual">Từ tự bôi đen lưu (Manual)</option>
+              <option value="quick_translate">Dịch nhanh (Quick Translate)</option>
             </select>
           </div>
         </div>

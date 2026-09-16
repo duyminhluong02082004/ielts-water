@@ -4,9 +4,16 @@ import { areReadingAnswersEquivalent } from "../../lib/reading/answerScoring";
 import type { ReadingHistoricalAnswerResult } from "../../lib/reading/answerHistoricalResolution";
 import {
   isParagraphGistHintId,
+  isQuickTranslateHintId,
   isSentenceHelpHintId,
   isTeacherLexiconHintId,
 } from "../../lib/reading-exam/practiceAssistEconomy";
+import type {
+  LexiconEntry,
+  ManualLexiconSelection,
+  SavedLexiconItem,
+} from "../../types/readingStudy.types";
+import { isVocabularyItemDue } from "../../lib/vocabulary/reviewQueue";
 
 export function isAnswerCorrect(userAnswer: string | undefined, correctAnswer: string) {
   return areReadingAnswersEquivalent(userAnswer, correctAnswer);
@@ -102,6 +109,7 @@ export type StudyHelpUsageSummary = {
   sentenceHelpCount: number;
   teacherLexiconCount: number;
   questionLanguageCount: number;
+  quickTranslateCount: number;
 };
 
 // LI-01A: a pure, read-only restatement of a finalized attempt's
@@ -123,6 +131,7 @@ export function getStudyHelpUsageSummary(
   let sentenceHelpCount = 0;
   let teacherLexiconCount = 0;
   let questionLanguageCount = 0;
+  let quickTranslateCount = 0;
 
   for (const hintId of uniqueHintIds) {
     if (isParagraphGistHintId(hintId)) {
@@ -131,6 +140,15 @@ export function getStudyHelpUsageSummary(
       sentenceHelpCount += 1;
     } else if (isTeacherLexiconHintId(hintId)) {
       teacherLexiconCount += 1;
+    } else if (isQuickTranslateHintId(hintId)) {
+      // RD-22B: a hint id only ever lands in revealedHintIds via
+      // performQuickTranslateReveal's spendPoints call on a SUCCESSFUL
+      // provider response — never on selection, on the action merely
+      // appearing, or on a failed/loading attempt — so this count is
+      // already exactly "successful contextual reveals". Reopening the
+      // same reveal never adds a second entry (spendPoints/revealedHintIds
+      // are id-deduped), so it can't inflate this count either.
+      quickTranslateCount += 1;
     } else if (hintId.startsWith(QUESTION_LANGUAGE_HINT_PREFIX)) {
       questionLanguageCount += 1;
     }
@@ -140,10 +158,88 @@ export function getStudyHelpUsageSummary(
     creditsSpent: assistUsage.pointsSpent,
     creditsBudget: assistUsage.budget,
     totalUnlocked:
-      gistCount + sentenceHelpCount + teacherLexiconCount + questionLanguageCount,
+      gistCount +
+      sentenceHelpCount +
+      teacherLexiconCount +
+      questionLanguageCount +
+      quickTranslateCount,
     gistCount,
     sentenceHelpCount,
     teacherLexiconCount,
     questionLanguageCount,
+    quickTranslateCount,
+  };
+}
+
+// RD-21B: the canonical "which of this lesson's authored entries are
+// currently saved" derivation — previously inline inside StudyAssistDrawer's
+// myLexiconCount, extracted here so the Review → Vocabulary bridge in
+// ReviewSummaryBar counts the exact same way, off the exact same inputs, and
+// the two numbers can never drift apart.
+export function getLessonSavedVocabularyEntries({
+  allLexiconEntries,
+  savedLexiconEntryIds,
+}: {
+  allLexiconEntries: LexiconEntry[];
+  savedLexiconEntryIds: Set<string>;
+}): LexiconEntry[] {
+  return allLexiconEntries.filter((entry) =>
+    savedLexiconEntryIds.has(entry.id),
+  );
+}
+
+export type LessonVocabularyBridgeSummary = {
+  totalCount: number;
+  dueCount: number;
+};
+
+// RD-21B: total mirrors StudyAssistDrawer's existing "My Lexicon (N)" count
+// exactly (authored entries actually saved, plus every manual selection —
+// manual selections are already saved-on-creation, see RD-02/RD-06, so no
+// separate saved-filter applies to them). Due-ness reuses
+// isVocabularyItemDue — the same predicate /vocabulary's review queue uses —
+// applied directly to each entry's own SavedLexiconItem (status/
+// nextReviewAt), never a second, re-implemented scheduling check. A missing
+// SavedLexiconItem for a counted entry should not happen (every counted
+// entry/selection is, by construction, already saved) but is defensively
+// treated as due, matching isVocabularyItemDue's own "never scheduled =>
+// due" rule rather than silently under-counting.
+export function getLessonVocabularyBridgeSummary({
+  allLexiconEntries,
+  savedLexiconEntryIds,
+  savedLexiconItems,
+  manualSelections,
+  now = new Date(),
+}: {
+  allLexiconEntries: LexiconEntry[];
+  savedLexiconEntryIds: Set<string>;
+  savedLexiconItems: SavedLexiconItem[];
+  manualSelections: ManualLexiconSelection[];
+  now?: Date;
+}): LessonVocabularyBridgeSummary {
+  const savedItemByEntryId = new Map(
+    savedLexiconItems.map((item) => [item.entryId, item] as const),
+  );
+
+  const authoredEntries = getLessonSavedVocabularyEntries({
+    allLexiconEntries,
+    savedLexiconEntryIds,
+  });
+
+  let dueCount = 0;
+
+  for (const entry of authoredEntries) {
+    const item = savedItemByEntryId.get(entry.id);
+    if (!item || isVocabularyItemDue(item, now)) dueCount += 1;
+  }
+
+  for (const selection of manualSelections) {
+    const item = savedItemByEntryId.get(selection.id);
+    if (!item || isVocabularyItemDue(item, now)) dueCount += 1;
+  }
+
+  return {
+    totalCount: authoredEntries.length + manualSelections.length,
+    dueCount,
   };
 }

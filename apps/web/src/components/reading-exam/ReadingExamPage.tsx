@@ -28,11 +28,13 @@ import {
   canAffordHint,
   computeAssistBudget,
   createInitialAssistUsage,
+  findContainingTeacherLexiconCandidate,
   getParagraphGistHintId,
   getPointsRemaining,
   getQuestionLanguageHelpBundleCeiling,
   getQuestionLanguageHelpBundleCost,
   getQuestionLanguageHelpUnitCost,
+  getQuickTranslateHintId,
   getSentenceHelpHintId,
   getTeacherLexiconHintId,
   getTeacherLexiconStaticCandidates,
@@ -41,12 +43,14 @@ import {
   isSentenceHelpHintId,
   isTeacherLexiconHintId,
   PARAGRAPH_GIST_COST,
+  QUICK_TRANSLATE_COST,
   SENTENCE_HELP_COST,
   spendPoints,
   spendPointsForPool,
   TEACHER_LEXICON_HINT_COST,
   type TeacherLexiconHint,
 } from "../../lib/reading-exam/practiceAssistEconomy";
+import { requestQuickTranslate } from "../../lib/reading-exam/quickTranslateClient";
 import { getSentenceHelpReadiness } from "../../lib/reading/sentenceHelpReadiness";
 import {
   buildQuestionLanguageHelpPools,
@@ -79,7 +83,7 @@ import {
   type QuestionNavigatorPassageGroup,
 } from "./QuestionNavigator";
 import { QuestionPanel } from "./QuestionPanel";
-import { SelectionToolbar } from "./SelectionToolbar";
+import { SelectionToolbar, type SelectionMeta } from "./SelectionToolbar";
 import { PassageLayerControl } from "./PassageLayerControl";
 import type {
   QuestionLanguageHelpBundleRenderState,
@@ -120,8 +124,29 @@ import {
   calculateReadingScore,
   getReadingBandEstimate,
 } from "../../lib/reading-exam/scoring";
-import { resolveSentenceBreakdownTarget } from "../../lib/reading/sentenceBreakdownIntegrity";
+import {
+  resolveSentenceBreakdownTarget,
+  splitParagraphSentences,
+  normalizeSentenceAnchor,
+} from "../../lib/reading/sentenceBreakdownIntegrity";
 import { areReadingAnswersEquivalent } from "../../lib/reading/answerScoring";
+import {
+  listSavedLexiconItemsByLesson,
+  removeSavedLexiconItem,
+  upsertSavedLexiconItem,
+} from "../../storage/reading-study/vocabPackStorage";
+import {
+  addManualLexiconSelection,
+  listManualLexiconSelectionsByLesson,
+} from "../../storage/reading-study/manualLexiconStorage";
+import {
+  isPassageManualLexiconSelection,
+  type PassageManualLexiconSelection,
+} from "../../types/readingStudy.types";
+import {
+  PracticeVocabularyAssist,
+  type QuickTranslateViewState,
+} from "./PracticeVocabularyAssist";
 // type QuestionNavigatorItem = {
 //   id: number;
 //   targetId: string;
@@ -497,6 +522,117 @@ const [isAssistModeActive, setIsAssistModeActive] = useState(false);
 // both hint types — their ids can't collide — so at most one prompt is
 // ever open at a time.
 const [pendingHintId, setPendingHintId] = useState<string | null>(null);
+
+// RD-21A: the resolved passage selection SelectionToolbar's own mouseup
+// listener already captured (see onSelectionResolved below) — the ONE
+// listener for passage text selection; this is read-only state derived
+// from it, never a second competing listener. Only PASSAGE-scope
+// selections are kept; question-side selections are out of RD-21A's scope
+// and clear this to null.
+type PracticeVocabSelection = {
+  paragraphId: string;
+  selectedText: string;
+  startOffset: number;
+  endOffset: number;
+  rect: DOMRect;
+};
+
+const [practiceVocabSelection, setPracticeVocabSelection] =
+  useState<PracticeVocabSelection | null>(null);
+
+// RD-21A: entryIds already saved to My Lexicon for this lesson, mirroring
+// attempts/[attemptId]/page.tsx's savedLexiconEntryIds exactly (same
+// listSavedLexiconItemsByLesson/upsertSavedLexiconItem/
+// removeSavedLexiconItem canonical storage) so Practice's save affordance
+// reads/writes the identical destination Review and /vocabulary already
+// use — no second, Practice-specific vocabulary store.
+const [savedLexiconEntryIds, setSavedLexiconEntryIds] = useState<
+  Set<string>
+>(() => new Set(listSavedLexiconItemsByLesson(lesson.testId).map((item) => item.entryId)));
+
+function refreshSavedLexiconEntryIds() {
+  setSavedLexiconEntryIds(
+    new Set(
+      listSavedLexiconItemsByLesson(lesson.testId).map((item) => item.entryId),
+    ),
+  );
+}
+
+// RD-22B: this lesson's already-saved Quick Translate occurrences —
+// PassageManualLexiconSelection records with source "QUICK_TRANSLATE",
+// same canonical storage as Manual Selections (no new store). Read
+// separately from savedLexiconEntryIds because "is this exact occurrence
+// already saved" must be looked up by LOCATION (paragraphId/offsets)
+// before a save has happened and an id even exists — savedLexiconEntryIds
+// alone can't answer that.
+function loadQuickTranslateSelections(): PassageManualLexiconSelection[] {
+  return listManualLexiconSelectionsByLesson(lesson.testId).filter(
+    (selection): selection is PassageManualLexiconSelection =>
+      isPassageManualLexiconSelection(selection) &&
+      selection.source === "QUICK_TRANSLATE",
+  );
+}
+
+const [quickTranslateSelections, setQuickTranslateSelections] = useState<
+  PassageManualLexiconSelection[]
+>(() => loadQuickTranslateSelections());
+
+function refreshQuickTranslateSelections() {
+  setQuickTranslateSelections(loadQuickTranslateSelections());
+}
+
+// RD-22B: per-hint-id Quick Translate result/status. In-memory only
+// (component state, never persisted to the attempt draft) — reopening the
+// SAME contextual reveal within this session reuses the cached
+// translatedText below with no second provider call; a hard reload loses
+// this cache and would re-call the provider on reopen, but never
+// re-charges a credit (spendPoints is idempotent by hintId — see
+// performQuickTranslateReveal). ReadingAttemptDraft has no existing field
+// for transient per-hint results, and adding one would be new persisted
+// state for what is, by design, disposable — so this stays local state,
+// not a new storage key.
+const [quickTranslateByHintId, setQuickTranslateByHintId] = useState<
+  Record<string, QuickTranslateViewState>
+>({});
+
+// Guards against a hint id being revealed twice in flight at once (e.g. a
+// double click before the first request's loading state has rendered).
+const quickTranslateInFlightRef = useRef<Set<string>>(new Set());
+
+// RD-21A: a selection that resolves to an authored Teacher Lexicon entry
+// is saved through this SAME canonical path Review's
+// handleToggleSaveLexiconEntry already uses (LexiconEntry ->
+// SavedLexiconItem, keyed by entryId) — never manufactured as a
+// ManualLexiconSelection just because the learner discovered the entry via
+// selection rather than clicking its decorated span.
+function handleToggleSavePracticeTeacherLexiconHint(hint: TeacherLexiconHint) {
+  if (savedLexiconEntryIds.has(hint.entryId)) {
+    removeSavedLexiconItem(hint.entryId);
+  } else {
+    upsertSavedLexiconItem({ entryId: hint.entryId, lessonId: lesson.testId });
+  }
+
+  refreshSavedLexiconEntryIds();
+}
+
+function handlePracticeSelectionResolved(meta: SelectionMeta) {
+  if (meta.target.scope !== "PASSAGE") {
+    setPracticeVocabSelection(null);
+    return;
+  }
+
+  setPracticeVocabSelection({
+    paragraphId: meta.target.paragraphId,
+    selectedText: meta.selectedText,
+    startOffset: meta.startOffset,
+    endOffset: meta.endOffset,
+    rect: meta.rect,
+  });
+}
+
+function handlePracticeSelectionCleared() {
+  setPracticeVocabSelection(null);
+}
 
 const shouldUseTimer = timerConfig.mode !== "UNTIMED";
 const timerDurationSeconds = timerConfig.durationSeconds;
@@ -1577,6 +1713,13 @@ const activeTeacherLexiconHints = useMemo((): TeacherLexiconHint[] | undefined =
         isRevealed,
         isExpanded: isRevealed && expandedTeacherLexiconIds.has(hintId),
         canAfford: canAffordHint(assistUsage, TEACHER_LEXICON_HINT_COST),
+        // RD-21A: populated for Practice now too (previously undefined at
+        // every Practice call site — see this field's own doc comment in
+        // practiceAssistEconomy.ts) so PassagePanel's existing, previously
+        // dormant Save button activates for the decorated-span path, and
+        // PracticeVocabularyAssist's selection-driven path below can show
+        // the same saved state.
+        isSavedToMyLexicon: savedLexiconEntryIds.has(candidate.entryId),
       },
     ];
   });
@@ -1587,6 +1730,7 @@ const activeTeacherLexiconHints = useMemo((): TeacherLexiconHint[] | undefined =
   activePassageTeacherLexiconCandidates,
   teacherLexiconEntryById,
   expandedTeacherLexiconIds,
+  savedLexiconEntryIds,
 ]);
 
 // Practice Assist Credits: selecting a marker never charges by itself —
@@ -1636,6 +1780,316 @@ function handleConfirmTeacherLexiconHint(hintId: string) {
   });
 
   setPendingHintId(null);
+}
+
+// RD-21A: resolves the current selection against Teacher Lexicon, purely
+// as a read (no spend, no revealedHintIds write — that only ever happens
+// inside handleConfirmTeacherLexiconHint above, triggered by the
+// learner's explicit "Reveal" click in PracticeVocabularyAssist, never by
+// selecting). Two questions, in order:
+//
+// 1. Is this selection "vocabulary-sized"? Reuses splitParagraphSentences
+//    — the one canonical definition of "what sentences exist in this
+//    paragraph" already shared with Sentence Help/Sentence Breakdown —
+//    rather than an arbitrary word-count threshold: a selection that
+//    spans more than one sentence, or that exactly equals one whole
+//    sentence, is left alone (conceptually Sentence Help's/Paragraph
+//    Gist's territory); only a genuine sub-sentence span is eligible.
+// 2. Does it match an authored Teacher Lexicon entry? Occurrence-aware
+//    first — is the selection CONTAINED inside (not merely overlapping)
+//    one of this paragraph's already validated, character-anchored
+//    TeacherLexiconStaticCandidate.spans (see
+//    findContainingTeacherLexiconCandidate) — falling back to a
+//    same-paragraph normalizedText equality check only when no span
+//    contains it, so an inflected/variant occurrence authored elsewhere is
+//    never confused with a different one. A selection extending past a
+//    span's boundary (extra words, or only partial overlap) must fall
+//    through to Quick Translate instead — see that function's own comment
+//    for why plain overlap is the wrong test and how ties between several
+//    containing entries are broken.
+const practiceVocabMatch = useMemo(():
+  | { eligible: false }
+  | { eligible: true; hint: TeacherLexiconHint | null; contextSentence: string }
+  | null => {
+  if (
+    !isAssistModeActive ||
+    !practiceVocabSelection ||
+    attemptMode !== "PRACTICE" ||
+    submitted ||
+    !assistUsage
+  ) {
+    return null;
+  }
+
+  const { paragraphId, startOffset, endOffset, selectedText } =
+    practiceVocabSelection;
+  const paragraph = activePassageParagraphs.find(
+    (item) => item.id === paragraphId,
+  );
+
+  if (!paragraph) return null;
+
+  const sentences = splitParagraphSentences(paragraph.text);
+  const sentenceSpans: { start: number; end: number; text: string }[] = [];
+  let cursor = 0;
+
+  for (const sentence of sentences) {
+    const start = paragraph.text.indexOf(sentence, cursor);
+
+    if (start === -1) continue;
+
+    const end = start + sentence.length;
+
+    sentenceSpans.push({ start, end, text: sentence });
+    cursor = end;
+  }
+
+  const overlappingSentences = sentenceSpans.filter(
+    (span) => startOffset < span.end && endOffset > span.start,
+  );
+
+  if (overlappingSentences.length !== 1) {
+    // Selection spans more than one sentence (or resolved to none) —
+    // never vocabulary-sized.
+    return { eligible: false };
+  }
+
+  const [containingSentence] = overlappingSentences;
+  const isWholeSentenceSelection =
+    normalizeSentenceAnchor(selectedText) ===
+    normalizeSentenceAnchor(containingSentence.text);
+
+  if (isWholeSentenceSelection) {
+    // A whole-sentence selection routes conceptually to Sentence Help,
+    // never hijacked here.
+    return { eligible: false };
+  }
+
+  const paragraphCandidates = activePassageTeacherLexiconCandidates.filter(
+    (candidate) => candidate.paragraphId === paragraphId,
+  );
+
+  const spanMatch = findContainingTeacherLexiconCandidate(paragraphCandidates, {
+    startOffset,
+    endOffset,
+    paragraphText: paragraph.text,
+  });
+
+  const normalizedSelection = normalizeSentenceAnchor(selectedText);
+  const fallbackMatch = spanMatch
+    ? undefined
+    : paragraphCandidates.find((candidate) => {
+        const entry = teacherLexiconEntryById.get(candidate.entryId);
+
+        if (!entry) return false;
+
+        return (
+          normalizeSentenceAnchor(entry.normalizedText || entry.text) ===
+          normalizedSelection
+        );
+      });
+
+  const matchedEntryId = spanMatch?.entryId ?? fallbackMatch?.entryId ?? null;
+
+  if (!matchedEntryId) {
+    // RD-22B: no Teacher Lexicon match — containingSentence.text is the
+    // context Quick Translate needs (RD-21A already computed it above for
+    // eligibility; this is the one place it gets surfaced past this
+    // useMemo, since it was previously discarded).
+    return { eligible: true, hint: null, contextSentence: containingSentence.text };
+  }
+
+  const hintId = getTeacherLexiconHintId(matchedEntryId);
+  const hint =
+    activeTeacherLexiconHints?.find((item) => item.id === hintId) ?? null;
+
+  return { eligible: true, hint, contextSentence: containingSentence.text };
+}, [
+  isAssistModeActive,
+  practiceVocabSelection,
+  attemptMode,
+  submitted,
+  assistUsage,
+  activePassageParagraphs,
+  activePassageTeacherLexiconCandidates,
+  teacherLexiconEntryById,
+  activeTeacherLexiconHints,
+]);
+
+// RD-21A: undefined => don't render PracticeVocabularyAssist at all (not
+// eligible — whole/multi-sentence selection, or nothing selected); null
+// => render it in the honest "no match" state; a hint => render it
+// revealed-or-not per hint.isRevealed. Kept as a plain narrowed value
+// (not read via practiceVocabMatch?.eligible directly in JSX) so the
+// discriminated union narrows cleanly for TypeScript at the render site.
+const practiceVocabPopoverHint =
+  practiceVocabMatch?.eligible === true
+    ? practiceVocabMatch.hint
+    : undefined;
+
+// RD-22B: only meaningful when there is no Teacher Lexicon match
+// (practiceVocabPopoverHint === null) — undefined otherwise, which is what
+// gates every one of the derived values below to "Quick Translate is not
+// in play right now".
+const practiceVocabQuickTranslateContextSentence =
+  practiceVocabMatch?.eligible === true && practiceVocabMatch.hint === null
+    ? practiceVocabMatch.contextSentence
+    : undefined;
+
+const practiceVocabQuickTranslateHintId =
+  practiceVocabSelection && practiceVocabQuickTranslateContextSentence !== undefined
+    ? getQuickTranslateHintId({
+        paragraphId: practiceVocabSelection.paragraphId,
+        startOffset: practiceVocabSelection.startOffset,
+        endOffset: practiceVocabSelection.endOffset,
+      })
+    : null;
+
+const practiceVocabQuickTranslateSavedSelection =
+  practiceVocabSelection && practiceVocabQuickTranslateContextSentence !== undefined
+    ? quickTranslateSelections.find(
+        (selection) =>
+          selection.paragraphId === practiceVocabSelection.paragraphId &&
+          selection.startOffset === practiceVocabSelection.startOffset &&
+          selection.endOffset === practiceVocabSelection.endOffset,
+      )
+    : undefined;
+
+const practiceVocabQuickTranslateState: QuickTranslateViewState =
+  (practiceVocabQuickTranslateHintId &&
+    quickTranslateByHintId[practiceVocabQuickTranslateHintId]) || { status: "idle" };
+
+// Already-revealed hints must never show as "insufficient credits" just
+// because the wallet has since been spent elsewhere — reopening a reveal
+// is always free (see performQuickTranslateReveal's own idempotent-spend
+// guard), so affordability only actually gates a NEW reveal.
+const practiceVocabQuickTranslateCanAfford =
+  practiceVocabQuickTranslateHintId && assistUsage
+    ? hasRevealedHint(assistUsage, practiceVocabQuickTranslateHintId) ||
+      canAffordHint(assistUsage, QUICK_TRANSLATE_COST)
+    : false;
+
+// The actual reveal: check-affordability-then-call-provider, exactly once
+// per hint id per in-flight request. Takes explicit params (not "the
+// current selection") since its async provider call may resolve after the
+// learner has selected something else or closed the popover — writes are
+// always keyed by hintId, never by "what's currently open".
+async function performQuickTranslateReveal({
+  hintId,
+  text,
+  context,
+}: {
+  hintId: string;
+  text: string;
+  context: string;
+}) {
+  if (quickTranslateInFlightRef.current.has(hintId)) return;
+
+  const cached = quickTranslateByHintId[hintId];
+  if (cached?.status === "success") return;
+
+  if (!assistUsage) return;
+
+  const alreadyRevealed = hasRevealedHint(assistUsage, hintId);
+  if (!alreadyRevealed && !canAffordHint(assistUsage, QUICK_TRANSLATE_COST)) {
+    // Insufficient credits — never call the provider.
+    return;
+  }
+
+  quickTranslateInFlightRef.current.add(hintId);
+  setQuickTranslateByHintId((previous) => ({
+    ...previous,
+    [hintId]: { status: "loading" },
+  }));
+
+  const result = await requestQuickTranslate({ text, context });
+
+  quickTranslateInFlightRef.current.delete(hintId);
+
+  if (!result.ok) {
+    // Failure: no reveal record, no credit spend, no Save action — the
+    // hint id is never added to revealedHintIds and spendPoints is never
+    // called.
+    setQuickTranslateByHintId((previous) => ({
+      ...previous,
+      [hintId]: { status: "error" },
+    }));
+    return;
+  }
+
+  setQuickTranslateByHintId((previous) => ({
+    ...previous,
+    [hintId]: { status: "success", translatedText: result.translatedText },
+  }));
+
+  setAssistUsage((previous) => {
+    if (!previous) return previous;
+    if (!hasRevealedHint(previous, hintId) && !canAffordHint(previous, QUICK_TRANSLATE_COST)) {
+      return previous;
+    }
+
+    return spendPoints(previous, hintId, QUICK_TRANSLATE_COST);
+  });
+}
+
+function handleQuickTranslateReveal() {
+  if (
+    !practiceVocabSelection ||
+    !practiceVocabQuickTranslateHintId ||
+    practiceVocabQuickTranslateContextSentence === undefined
+  ) {
+    return;
+  }
+
+  void performQuickTranslateReveal({
+    hintId: practiceVocabQuickTranslateHintId,
+    text: practiceVocabSelection.selectedText,
+    context: practiceVocabQuickTranslateContextSentence,
+  });
+}
+
+// RD-22B: one-click Save to My Lexicon for a successful Quick Translate
+// result — reuses the exact canonical path (addManualLexiconSelection +
+// upsertSavedLexiconItem) RD-06's Manual Selections already established,
+// with source "QUICK_TRANSLATE" as the only difference. Checks for an
+// existing selection at this exact occurrence first (same paragraphId +
+// offsets) so reopening an already-saved reveal never creates a duplicate.
+function handleSaveQuickTranslateResult() {
+  if (
+    !practiceVocabSelection ||
+    !practiceVocabQuickTranslateHintId ||
+    practiceVocabQuickTranslateContextSentence === undefined
+  ) {
+    return;
+  }
+
+  const state = quickTranslateByHintId[practiceVocabQuickTranslateHintId];
+  if (!state || state.status !== "success") return;
+
+  if (practiceVocabQuickTranslateSavedSelection) return;
+
+  const paragraphIndex = activePassageParagraphs.findIndex(
+    (item) => item.id === practiceVocabSelection.paragraphId,
+  );
+  const paragraph = activePassageParagraphs[paragraphIndex];
+  if (!paragraph) return;
+
+  const selection = addManualLexiconSelection({
+    lessonId: lesson.testId,
+    source: "QUICK_TRANSLATE",
+    passageNumber: getParagraphPassageNumber(paragraph, paragraphIndex),
+    paragraphId: practiceVocabSelection.paragraphId,
+    selectedText: practiceVocabSelection.selectedText,
+    contextSentence: practiceVocabQuickTranslateContextSentence,
+    translatedText: state.translatedText,
+    startOffset: practiceVocabSelection.startOffset,
+    endOffset: practiceVocabSelection.endOffset,
+  });
+
+  upsertSavedLexiconItem({ entryId: selection.id, lessonId: lesson.testId });
+
+  refreshQuickTranslateSelections();
+  refreshSavedLexiconEntryIds();
 }
 
 function handleCancelPendingHint() {
@@ -3220,6 +3674,7 @@ const layoutStyle = {
   teacherLexiconHints={activeTeacherLexiconHints}
   onSelectTeacherLexiconHint={handleSelectTeacherLexiconHint}
   onConfirmTeacherLexiconHint={handleConfirmTeacherLexiconHint}
+  onToggleSaveTeacherLexiconHint={handleToggleSavePracticeTeacherLexiconHint}
   onCancelPendingHint={handleCancelPendingHint}
   onCollapseParagraphHelp={handleCollapseParagraphHelp}
   // Manual Lexicon vocabulary capture/display now lives solely on the
@@ -3277,7 +3732,40 @@ const layoutStyle = {
       ),
     );
   }}
+  onSelectionResolved={handlePracticeSelectionResolved}
+  onSelectionCleared={handlePracticeSelectionCleared}
+  ignoreOutsideClickSelector={`.${styles.practiceVocabAssist}`}
 />
+
+{isAssistModeActive &&
+practiceVocabSelection &&
+practiceVocabPopoverHint !== undefined ? (
+  <PracticeVocabularyAssist
+    position={{
+      top: practiceVocabSelection.rect.bottom + 12,
+      left:
+        practiceVocabSelection.rect.left +
+        practiceVocabSelection.rect.width / 2,
+    }}
+    hint={practiceVocabPopoverHint}
+    onReveal={handleConfirmTeacherLexiconHint}
+    onToggleSave={handleToggleSavePracticeTeacherLexiconHint}
+    onClose={() => setPracticeVocabSelection(null)}
+    quickTranslate={
+      practiceVocabPopoverHint === null
+        ? {
+            state: practiceVocabQuickTranslateState,
+            cost: QUICK_TRANSLATE_COST,
+            canAfford: practiceVocabQuickTranslateCanAfford,
+            isSaved: Boolean(practiceVocabQuickTranslateSavedSelection),
+            onReveal: handleQuickTranslateReveal,
+            onRetry: handleQuickTranslateReveal,
+            onSave: handleSaveQuickTranslateResult,
+          }
+        : undefined
+    }
+  />
+) : null}
 
 {!submitted && selectedAnnotation && annotationToolbarPosition && (
   <div
