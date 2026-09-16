@@ -77,6 +77,7 @@ From `apps/api`:
 | `npm run prisma:generate` | Same as `npx prisma generate` above |
 | `npm run db:check` | Real database connectivity proof — see below |
 | `npm run db:model-check` | Real behavioural proof of the V1 data model — see below |
+| `npm run api:check` | Real behavioural proof of the endpoints, over HTTP — see below |
 
 ## Health vs. database connectivity — two different questions
 
@@ -102,4 +103,24 @@ Two layers, same split as above:
 ```bash
 npm run db:model-check
 # db:model-check OK — 16 checks passed; fixtures deleted, no rows left behind.
+```
+
+## Endpoints
+
+`BE-03` adds the first real `/api/v1` endpoints over those models, plus the conventions every later endpoint reuses — Zod request validation, cursor pagination, and the identity seam `ACC-01` plugs into. See [`docs/architecture/be-03-api-endpoints.md`](../../docs/architecture/be-03-api-endpoints.md).
+
+**Identity while `ACC-01` is being built.** Every endpoint is behind a guard and returns `401 UNAUTHENTICATED` when the request cannot be attributed. Until `ACC-01` lands, the bound provider reads a user id from an `x-dev-user-id` header — no authentication of any kind — and it **refuses to start in production**. Locally:
+
+```bash
+curl -H "x-dev-user-id: <a User.id from your database>" http://localhost:3001/api/v1/vocabulary
+```
+
+Same two proof layers as the data model:
+
+- **`npm run test:e2e`** includes `test/vocabulary.e2e-spec.ts`, which stubs the service and asserts the contract — the seam refusing every unauthenticated route, strict requests, the field map, and the `{ items, nextCursor }` shape. Runs in CI, needs no database.
+- **`npm run api:check`** starts the app on an ephemeral port and drives it over real HTTP against the Compose Postgres with two learners, so ownership isolation, the cursor and the VOC-03 re-save behaviour are proven rather than assumed.
+
+```bash
+npm run api:check
+# api:check OK — 28 checks passed over real HTTP; fixtures deleted.
 ```
