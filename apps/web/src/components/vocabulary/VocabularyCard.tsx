@@ -120,6 +120,16 @@ export function VocabularyCard({ item, onItemUpdated }: VocabularyCardProps) {
           </div>
         </div>
 
+        {/* VOC-06D: the "why" behind the badge above, as always-visible text
+            — a `title` tooltip alone is undiscoverable on touch devices, so
+            this is the reliable channel; the tooltip stays as a redundant
+            hover affordance for pointer users. */}
+        {learningStateExplanation && (
+          <p className="text-[11px] text-slate-500 -mt-1.5 mb-2 leading-snug">
+            {learningStateExplanation}
+          </p>
+        )}
+
         {/* Phonetics */}
         {(item.ipaUK || item.ipaUS) && (
           <div className="text-xs text-slate-500 font-mono mb-2 flex gap-3">
