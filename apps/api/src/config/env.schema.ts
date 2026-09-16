@@ -2,6 +2,13 @@ import { z } from "zod";
 
 const DEFAULT_NODE_ENV = "development";
 const DEFAULT_PORT = "3001";
+// RD-22B: the one browser origin allowed to call this API cross-origin
+// (apps/web's own dev server port — see apps/web/README.md). A general,
+// app-wide CORS seam, not a Quick Translate-specific one — any future
+// browser-facing endpoint reuses the same allowlisted origin rather than
+// each module enabling CORS itself. Explicit allowlist, never "*": once
+// credentials/sessions exist this must stay a real origin check.
+const DEFAULT_WEB_APP_ORIGIN = "http://localhost:3000";
 const DATABASE_URL_PROTOCOLS = new Set(["postgresql:", "postgres:"]);
 
 // Digits only — rejects empty string, whitespace, signs, decimals, and
@@ -32,6 +39,7 @@ export const EnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]),
   PORT: PortSchema,
   DATABASE_URL: DatabaseUrlSchema,
+  WEB_APP_ORIGIN: z.string().url(),
 });
 
 export type Env = z.infer<typeof EnvSchema>;
@@ -46,6 +54,7 @@ export function validateEnv(rawEnv: Record<string, unknown>): Env {
     NODE_ENV: rawEnv.NODE_ENV ?? DEFAULT_NODE_ENV,
     PORT: rawEnv.PORT ?? DEFAULT_PORT,
     DATABASE_URL: rawEnv.DATABASE_URL,
+    WEB_APP_ORIGIN: rawEnv.WEB_APP_ORIGIN || DEFAULT_WEB_APP_ORIGIN,
   };
 
   const result = EnvSchema.safeParse(candidate);

@@ -31,16 +31,25 @@ function parseTimestamp(value: string | undefined): number | null {
   return Number.isNaN(parsed) ? null : parsed;
 }
 
+// RD-21B: narrowed to the two fields this predicate actually reads, rather
+// than requiring a full UnifiedVocabularyItem — so Reading Review's lesson
+// vocabulary bridge can call the exact same due predicate directly against
+// a raw SavedLexiconItem (which already carries status/nextReviewAt) without
+// first building a full unified item, and without a second, re-implemented
+// due check drifting from this one. UnifiedVocabularyItem still satisfies
+// this type, so every existing caller is unaffected.
+type DueScheduleFields = Pick<UnifiedVocabularyItem, "status" | "nextReviewAt">;
+
 /**
  * Items the learner has hidden are never scheduled — everything else is, so a
  * word saved five minutes ago is due immediately for its first look.
  */
-export function isSchedulableVocabularyItem(item: UnifiedVocabularyItem) {
+export function isSchedulableVocabularyItem(item: DueScheduleFields) {
   return item.status !== "hidden";
 }
 
 export function isVocabularyItemDue(
-  item: UnifiedVocabularyItem,
+  item: DueScheduleFields,
   now: Date,
 ): boolean {
   if (!isSchedulableVocabularyItem(item)) return false;

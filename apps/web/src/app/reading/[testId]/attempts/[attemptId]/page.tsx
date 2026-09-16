@@ -66,6 +66,7 @@ import {
   removeSavedLexiconItem,
   upsertSavedLexiconItem,
 } from "../../../../../storage/reading-study/vocabPackStorage";
+import type { SavedLexiconItem } from "../../../../../types/readingStudy.types";
 import type { QuestionLanguageHelpTarget } from "../../../../../types/reading.types";
 import Link from "next/link";
 
@@ -237,19 +238,28 @@ export default function AttemptReviewPage() {
   // RD-09: the one small refresh path for everything that isn't a
   // ManualLexiconSelection — manualLexicon.selections (above) is already
   // reactive for Manual/Sentence-Help/Question-Language-Help saves via its
-  // own refresh(); this Set covers the other saved-item family, entries
+  // own refresh(); this covers the other saved-item family, entries
   // referenced directly by a canonical LexiconEntry.id (Teacher Lexicon,
   // and the bulk Essential Pack save) — both write straight to
   // SavedLexiconItem via upsertSavedLexiconItem/removeSavedLexiconItem, so
   // re-reading it here after either is all "refresh" ever means.
-  const [savedLexiconEntryIds, setSavedLexiconEntryIds] = useState<
-    Set<string>
-  >(() => new Set(listSavedLexiconItemsByLesson(testId).map((item) => item.entryId)));
+  //
+  // RD-21B: kept as the full SavedLexiconItem[] (not just entryIds) so the
+  // Review -> Vocabulary bridge's due-count can read each item's own
+  // status/nextReviewAt without a second, independent storage read —
+  // savedLexiconEntryIds below is now a derived view of this same state,
+  // not a separate one, so every existing consumer is unaffected.
+  const [savedLexiconItems, setSavedLexiconItems] = useState<
+    SavedLexiconItem[]
+  >(() => listSavedLexiconItemsByLesson(testId));
+
+  const savedLexiconEntryIds = useMemo(
+    () => new Set(savedLexiconItems.map((item) => item.entryId)),
+    [savedLexiconItems],
+  );
 
   function refreshSavedLexiconEntryIds() {
-    setSavedLexiconEntryIds(
-      new Set(listSavedLexiconItemsByLesson(testId).map((item) => item.entryId)),
-    );
+    setSavedLexiconItems(listSavedLexiconItemsByLesson(testId));
   }
 
   function handleToggleSaveLexiconEntry(entryId: string) {
@@ -1652,6 +1662,17 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
                 historicalResults={historicalResults}
                 attemptMode={attempt.mode}
                 assistUsage={attempt.assistUsage}
+                lessonId={testId}
+                lessonTitle={lesson?.title}
+                vocabularyBridge={{
+                  allLexiconEntries:
+                    resolvedStudyAssist?.visibleLexiconEntries ?? [],
+                  savedLexiconEntryIds,
+                  savedLexiconItems,
+                  manualSelections: manualLexicon.selections,
+                }}
+                isMyLexiconOn={isMyLexiconOn}
+                onEnableMyLexicon={() => setIsMyLexiconOn(true)}
               />
             </div>
           )}

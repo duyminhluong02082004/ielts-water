@@ -43,7 +43,11 @@ export function VocabularyCard({ item, onItemUpdated }: VocabularyCardProps) {
   }
 
   function handleSaveNote() {
-    if (item.sourceKind === "manual") {
+    // Quick Translate items are stored as a ManualLexiconSelection too
+    // (same underlying record as "manual", distinguished only by
+    // sourceKind) — its note lives on that record's own `note` field,
+    // never on SavedLexiconItem.userNote, so it must take the same path.
+    if (item.sourceKind === "manual" || item.sourceKind === "quick_translate") {
       updateManualLexiconSelectionNote(item.id, noteValue);
     } else {
       updateSavedLexiconItemFields({
@@ -57,7 +61,10 @@ export function VocabularyCard({ item, onItemUpdated }: VocabularyCardProps) {
   }
 
   function handleDelete() {
-    if (item.sourceKind === "manual") {
+    // Same reasoning as handleSaveNote above — a Quick Translate item's
+    // underlying ManualLexiconSelection record must be removed too, or it
+    // leaks as an orphaned record in manualLexiconStorage.
+    if (item.sourceKind === "manual" || item.sourceKind === "quick_translate") {
       removeManualLexiconSelection(item.id);
       removeSavedLexiconItem(item.id);
     } else {
