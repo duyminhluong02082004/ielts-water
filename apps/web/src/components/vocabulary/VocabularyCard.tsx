@@ -49,9 +49,9 @@ export function VocabularyCard({ item, onItemUpdated }: VocabularyCardProps) {
     // leaks as an orphaned record in manualLexiconStorage.
     if (item.sourceKind === "manual" || item.sourceKind === "quick_translate") {
       removeManualLexiconSelection(item.id);
-      removeSavedLexiconItem(item.id);
+      removeSavedLexiconItem({ entryId: item.id, lessonId: item.lessonId });
     } else {
-      removeSavedLexiconItem(item.id);
+      removeSavedLexiconItem({ entryId: item.id, lessonId: item.lessonId });
     }
     setIsDeleting(false);
     onItemUpdated();

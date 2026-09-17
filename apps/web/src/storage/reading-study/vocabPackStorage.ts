@@ -2,8 +2,33 @@ import type {
   SavedLexiconItem,
   SavedLexiconStatus,
   UserVocabPack,
-  VocabReviewResult,
 } from "../../types/readingStudy.types";
+import type { VocabularyProvenance } from "../../types/vocabularyIdentity.types";
+import {
+  ensureVocabularyIdentityMigrated,
+  listSavedVocabularyItems,
+  listVocabularyProvenanceRecords,
+  removeSavedVocabularyItemById,
+  resolveOrCreateSavedVocabularyItemId,
+  resolveSavedVocabularyItemId,
+  updateSavedVocabularyItemFieldsById,
+} from "./vocabularyIdentityStorage";
+
+/**
+ * VOC-08 Foundation B — this file and vocabularyIdentityStorage.ts import
+ * from each other (a two-file cycle): this module needs the identity
+ * module's resolver/store to serve legacy-shaped reads and writes, and the
+ * identity module needs this module's `readLegacySavedLexiconItemsForMigration`
+ * to bootstrap its one-time migration. Both directions are used only
+ * inside function bodies, never at module-load time, which is what makes
+ * this safe under Node/webpack/Next's module resolution — neither module
+ * needs the other's binding to exist until a function actually runs, long
+ * after both modules have finished loading. The alternative (duplicating
+ * either module's storage-key knowledge into the other, or collapsing them
+ * into one file) was rejected: the former was explicitly ruled out for
+ * Foundation B, the latter would blur "who owns the legacy key" versus
+ * "who owns the identity boundary."
+ */
 
 const VOCAB_PACKS_STORAGE_KEY = "ielts-water:reading-study:vocab-packs";
 const SAVED_LEXICON_ITEMS_STORAGE_KEY =
@@ -56,10 +81,6 @@ function hasSameEntryIds(firstEntryIds: string[], secondEntryIds: string[]) {
   const secondEntryIdSet = createEntryIdSet(secondEntryIds);
 
   return firstEntryIds.every((entryId) => secondEntryIdSet.has(entryId));
-}
-
-function uniqueStrings(values: string[]) {
-  return Array.from(new Set(values.filter(Boolean)));
 }
 
 export function listUserVocabPacks() {
@@ -117,8 +138,73 @@ export function deleteUserVocabPack(packId: string) {
   );
 }
 
-export function listSavedLexiconItems() {
+/**
+ * VOC-08 Foundation B — legacy bootstrap reader. Always reads the raw
+ * legacy shape, never invokes migration, never resolves through the new
+ * identity stores. This is the ONLY function the identity migration
+ * orchestration (vocabularyIdentityStorage.ts) is allowed to call for
+ * legacy saved-item data — never `listSavedLexiconItems` below, which is
+ * itself repointed to the new identity model post-cutover. Calling the
+ * repointed function here instead would recurse: migration -> read via
+ * the repointed reader -> which triggers migration again -> ... This
+ * function's own body must never change to read anything but
+ * SAVED_LEXICON_ITEMS_STORAGE_KEY directly. Not intended for any other
+ * caller — this module remains the sole owner of that key.
+ */
+export function readLegacySavedLexiconItemsForMigration(): SavedLexiconItem[] {
   return readStorageArray<SavedLexiconItem>(SAVED_LEXICON_ITEMS_STORAGE_KEY);
+}
+
+/**
+ * VOC-08 Foundation B — repointed to the learner-owned identity model.
+ * Legacy-shaped VIEW only: every saved item is now a `SavedVocabularyItem`
+ * + `VocabularyProvenance` pair under the hood (see
+ * vocabularyIdentityStorage.ts); this projects that pair back into the
+ * `SavedLexiconItem` shape existing UI call sites still expect
+ * (`.entryId`/`.lessonId` reconstructed from the provenance record's
+ * source-specific reference). This projection is a read-only view, never
+ * written back — nothing here is the source of truth again.
+ */
+export function listSavedLexiconItems(): SavedLexiconItem[] {
+  ensureVocabularyIdentityMigrated();
+
+  const provenanceBySavedId = new Map<string, VocabularyProvenance>();
+  for (const provenance of listVocabularyProvenanceRecords()) {
+    // Foundation A/B scope: exactly one provenance per saved item (only
+    // Reading exists). The first one wins if that ever changes, rather
+    // than silently overwriting — not a decision this cutover needs to
+    // make for a second provenance record.
+    if (!provenanceBySavedId.has(provenance.savedVocabularyItemId)) {
+      provenanceBySavedId.set(provenance.savedVocabularyItemId, provenance);
+    }
+  }
+
+  const projected: SavedLexiconItem[] = [];
+  for (const item of listSavedVocabularyItems()) {
+    const provenance = provenanceBySavedId.get(item.id);
+    if (!provenance) continue; // should not happen; skip rather than fabricate a source.
+
+    const entryId = provenance.authoredContentRef ?? provenance.occurrenceRef;
+    if (!entryId) continue;
+
+    projected.push({
+      entryId,
+      lessonId: provenance.sourceRef,
+      savedAt: item.createdAt,
+      savedFromPackIds: [],
+      status: item.status,
+      difficulty: item.difficulty,
+      reviewCount: item.reviewCount,
+      correctCount: item.correctCount,
+      wrongCount: item.wrongCount,
+      lastReviewedAt: item.lastReviewedAt,
+      nextReviewAt: item.nextReviewAt,
+      reviewIntervalDays: item.reviewIntervalDays,
+      userNote: item.userNote,
+    });
+  }
+
+  return projected;
 }
 
 export function listSavedLexiconItemsByLesson(lessonId: string) {
@@ -131,155 +217,76 @@ export function getSavedLexiconItem(entryId: string) {
   );
 }
 
-function upsertSavedLexiconItemInMap({
-  itemMap,
-  entryId,
-  lessonId,
-  packId,
-  now,
-}: {
-  itemMap: Map<string, SavedLexiconItem>;
-  entryId: string;
-  lessonId: string;
-  packId?: string;
-  now: string;
-}) {
-  const existingItem = itemMap.get(entryId);
-
-  if (existingItem) {
-    itemMap.set(entryId, {
-      ...existingItem,
-      lessonId: existingItem.lessonId || lessonId,
-      savedFromPackIds: packId
-        ? uniqueStrings([...existingItem.savedFromPackIds, packId])
-        : existingItem.savedFromPackIds,
-    });
-
-    return;
-  }
-
-  itemMap.set(entryId, {
-    entryId,
-    lessonId,
-
-    savedAt: now,
-    savedFromPackIds: packId ? [packId] : [],
-
-    status: "new",
-    difficulty: 3,
-
-    reviewCount: 0,
-    correctCount: 0,
-    wrongCount: 0,
-  });
-}
-
+/**
+ * VOC-08 Foundation B — repointed. Bulk-resolves-or-creates one learner-
+ * owned identity per entryId, reusing the exact same resolver a single
+ * save uses. `savedFromPackIds` bookkeeping is dropped here (confirmed
+ * unread by any UI — it was never learner-visible) rather than carried
+ * forward as a field `SavedVocabularyItem` has no place for.
+ */
 export function saveLexiconItemsFromPack(pack: UserVocabPack) {
-  const now = new Date().toISOString();
-  const itemMap = new Map(
-    listSavedLexiconItems().map((item) => [item.entryId, item]),
-  );
-
   for (const entryId of pack.entryIds) {
-    upsertSavedLexiconItemInMap({
-      itemMap,
-      entryId,
-      lessonId: pack.lessonId,
-      packId: pack.id,
-      now,
-    });
+    resolveOrCreateSavedVocabularyItemId({ entryId, lessonId: pack.lessonId });
   }
-
-  writeStorageArray(SAVED_LEXICON_ITEMS_STORAGE_KEY, Array.from(itemMap.values()));
 }
 
-/** Bookmarks a single lexicon entry to My Lexicon, independent of any pack. */
+/**
+ * Bookmarks a single lexicon entry to My Lexicon, independent of any pack.
+ *
+ * VOC-08 Foundation B — repointed. Resolves existing provenance
+ * (sourceRef + authoredContentRef/occurrenceRef, per source kind) or mints
+ * a new learner-owned `SavedVocabularyItem` + `VocabularyProvenance` pair.
+ * Never copies `entryId` into the learner-owned id field. Return value
+ * confirmed unused by every call site — no legacy-shaped projection
+ * constructed here.
+ */
 export function upsertSavedLexiconItem({
   entryId,
   lessonId,
 }: {
   entryId: string;
   lessonId: string;
-}) {
-  const now = new Date().toISOString();
-  const itemMap = new Map(
-    listSavedLexiconItems().map((item) => [item.entryId, item]),
-  );
-
-  upsertSavedLexiconItemInMap({ itemMap, entryId, lessonId, now });
-
-  writeStorageArray(SAVED_LEXICON_ITEMS_STORAGE_KEY, Array.from(itemMap.values()));
-
-  return itemMap.get(entryId) as SavedLexiconItem;
-}
-
-export function removeSavedLexiconItem(entryId: string) {
-  writeStorageArray(
-    SAVED_LEXICON_ITEMS_STORAGE_KEY,
-    listSavedLexiconItems().filter((item) => item.entryId !== entryId),
-  );
+}): void {
+  resolveOrCreateSavedVocabularyItemId({ entryId, lessonId });
 }
 
 /**
- * VOC-06A: the sole writer of a SavedLexiconItem's review stats
- * (reviewCount/correctCount/wrongCount) and schedule (nextReviewAt/
- * reviewIntervalDays/difficulty/status) — scheduled flashcard review only,
- * via recordReviewQueueGrade in vocabReviewStorage.ts. The multiple-choice
- * Quiz used to also write reviewCount/correctCount/wrongCount here through
- * a sibling function, recordSavedLexiconItemReviewResult, making Quiz
- * practice indistinguishable from scheduled SRS review in these fields —
- * removed outright (it had no other caller) so a word's review stats can
- * only ever reflect real scheduled review going forward. Quiz still writes
- * its own VocabReviewLog entry (mode "multiple_choice") for history; it
- * just no longer touches this item's schedule/stats. Items saved before
- * this fix may still carry quiz-inflated counts from the old behavior —
- * no migration un-mixes them, this only guarantees new writes are clean.
+ * VOC-08 Foundation B — signature tightened from `(entryId: string)` to
+ * `(entryId, lessonId)`. Every one of the ~9 existing call sites already
+ * had `lessonId` in scope (each sits beside an `upsertSavedLexiconItem
+ * ({ entryId, lessonId })` call using the same variable) — this was
+ * never a caller-availability problem, only a signature that hadn't
+ * needed it under the old entryId-is-the-key model. Kept entryId-only
+ * would force the resolver to search every source-kind's ref field
+ * across every lesson for a bare entryId — exactly the ambiguity the
+ * identity audit already found real (Teacher Lexicon ids are
+ * convention-unique, not structurally guaranteed unique across lessons).
+ * Resolves lookup-only (never creates) — removing something that was
+ * never resolvable is a safe no-op, matching the legacy filter's own
+ * behavior on a non-existent entryId.
  */
-export function applySavedLexiconItemReviewSchedule({
-  lessonId,
+export function removeSavedLexiconItem({
   entryId,
-  result,
-  status,
-  difficulty,
-  nextReviewAt,
-  reviewIntervalDays,
-  reviewedAt,
+  lessonId,
 }: {
-  lessonId: string;
   entryId: string;
-  result: VocabReviewResult;
-  status: SavedLexiconStatus;
-  difficulty: 1 | 2 | 3 | 4 | 5;
-  nextReviewAt: string;
-  reviewIntervalDays: number;
-  reviewedAt: string;
-}) {
-  writeStorageArray(
-    SAVED_LEXICON_ITEMS_STORAGE_KEY,
-    listSavedLexiconItems().map((item) => {
-      if (item.entryId !== entryId || item.lessonId !== lessonId) return item;
+  lessonId: string;
+}): void {
+  const savedVocabularyItemId = resolveSavedVocabularyItemId({
+    entryId,
+    lessonId,
+  });
+  if (savedVocabularyItemId === null) return;
 
-      return {
-        ...item,
-        reviewCount: item.reviewCount + 1,
-        correctCount:
-          result === "forgot" ? item.correctCount : item.correctCount + 1,
-        wrongCount: result === "forgot" ? item.wrongCount + 1 : item.wrongCount,
-        lastReviewedAt: reviewedAt,
-        nextReviewAt,
-        reviewIntervalDays,
-        difficulty,
-        status,
-      };
-    }),
-  );
+  removeSavedVocabularyItemById(savedVocabularyItemId);
 }
 
 /**
- * Patches the learner-owned fields of a saved item (status, personal note)
- * through the canonical storage path, so callers never re-derive the storage
- * key or hand-roll a read/modify/write. Matches on (lessonId, entryId) like
- * the review writers above; does nothing if no matching item exists.
+ * Patches the learner-owned fields of a saved item (status, personal note).
+ *
+ * VOC-08 Foundation B — repointed: resolves to the learner-owned id first
+ * (lookup-only, never creates), then patches by id. Does nothing if no
+ * matching item exists, same as the legacy behavior it replaces.
  */
 export function updateSavedLexiconItemFields({
   lessonId,
@@ -291,19 +298,17 @@ export function updateSavedLexiconItemFields({
   entryId: string;
   status?: SavedLexiconStatus;
   userNote?: string;
-}) {
-  writeStorageArray(
-    SAVED_LEXICON_ITEMS_STORAGE_KEY,
-    listSavedLexiconItems().map((item) => {
-      if (item.entryId !== entryId || item.lessonId !== lessonId) return item;
+}): void {
+  const savedVocabularyItemId = resolveSavedVocabularyItemId({
+    entryId,
+    lessonId,
+  });
+  if (savedVocabularyItemId === null) return;
 
-      return {
-        ...item,
-        ...(status === undefined ? {} : { status }),
-        ...(userNote === undefined ? {} : { userNote }),
-      };
-    }),
-  );
+  updateSavedVocabularyItemFieldsById(savedVocabularyItemId, {
+    status,
+    userNote,
+  });
 }
 
 export function saveUserVocabPackWithLexiconItems(pack: UserVocabPack) {

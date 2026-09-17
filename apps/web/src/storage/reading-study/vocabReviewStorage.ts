@@ -3,12 +3,16 @@ import type {
   VocabReviewMode,
   VocabReviewResult,
 } from "../../types/readingStudy.types";
-import { applySavedLexiconItemReviewSchedule } from "./vocabPackStorage";
 import {
   computeNextSchedule,
   type VocabReviewGrade,
   type VocabReviewSchedulingState,
 } from "../../lib/vocabulary/reviewScheduler";
+import {
+  appendVocabReviewLogV2,
+  applyReviewScheduleById,
+  resolveSavedVocabularyItemId,
+} from "./vocabularyIdentityStorage";
 
 const VOCAB_REVIEW_LOGS_STORAGE_KEY =
   "ielts-water:reading-study:vocab-review-logs";
@@ -35,15 +39,6 @@ function readVocabReviewLogs(): VocabReviewLog[] {
   }
 }
 
-function writeVocabReviewLogs(logs: VocabReviewLog[]) {
-  if (!canUseLocalStorage()) return;
-
-  window.localStorage.setItem(
-    VOCAB_REVIEW_LOGS_STORAGE_KEY,
-    JSON.stringify(logs),
-  );
-}
-
 function createVocabReviewLogId() {
   return `review-${Date.now().toString(36)}-${Math.random()
     .toString(36)
@@ -52,6 +47,37 @@ function createVocabReviewLogId() {
 
 export function listVocabReviewLogsByLesson(lessonId: string) {
   return readVocabReviewLogs().filter((log) => log.lessonId === lessonId);
+}
+
+/**
+ * VOC-08: every log in the store, unfiltered, in on-disk order — a raw
+ * reader, not a semantic interpretation layer. No filtering, no learning-
+ * state logic, no scheduler mutation. The generic complete-read-surface
+ * accessor over this store, kept alongside the narrower
+ * listVocabReviewLogsByLesson/listVocabReviewLogsByEntry for whichever
+ * future caller needs every legacy log at once — no live caller today
+ * (the identity-migration bootstrap below reads through its own
+ * dedicated `readLegacyVocabReviewLogsForMigration` instead, kept
+ * separate so migration's contract can't drift if this one ever gains a
+ * live, non-migration caller).
+ */
+export function listAllVocabReviewLogs(): VocabReviewLog[] {
+  return readVocabReviewLogs();
+}
+
+/**
+ * VOC-08 Foundation B — legacy bootstrap reader, functionally identical to
+ * `listAllVocabReviewLogs` above but named and scoped explicitly for
+ * migration bootstrap only: always reads the raw legacy shape, never
+ * invokes migration, never resolves through the new identity stores. This
+ * is the ONLY function `vocabularyIdentityStorage.ts` is allowed to call
+ * for legacy review-log data — kept as a distinct export (not a shared
+ * call into `listAllVocabReviewLogs`) so migration's bootstrap contract
+ * stays pinned to its own function even if the generic accessor above
+ * ever changes for an unrelated live caller.
+ */
+export function readLegacyVocabReviewLogsForMigration(): VocabReviewLog[] {
+  return readVocabReviewLogs();
 }
 
 /**
@@ -87,6 +113,14 @@ export function listVocabReviewLogsByEntry(
  * see this function's own history for how those got there; there is no
  * migration to retroactively separate quiz answers from scheduled reviews in
  * those existing numbers, only a guarantee that no new write mixes them in.
+ *
+ * VOC-08 Foundation B — repointed: resolves the source-facing caller's
+ * (entryId, lessonId) to a savedVocabularyItemId (lookup-only, never
+ * creates — Quiz only ever plays on already-saved items) and appends a
+ * VocabReviewLogV2 keyed by that id. A resolution failure (should not
+ * happen — Quiz's pool is built from already-loaded saved items) is a
+ * controlled no-match: nothing is written, no identity is fabricated, no
+ * crash.
  */
 export function recordQuizAnswer({
   lessonId,
@@ -99,16 +133,19 @@ export function recordQuizAnswer({
   mode: VocabReviewMode;
   result: VocabReviewResult;
 }) {
-  const log: VocabReviewLog = {
-    id: createVocabReviewLogId(),
+  const savedVocabularyItemId = resolveSavedVocabularyItemId({
     entryId,
     lessonId,
+  });
+  if (savedVocabularyItemId === null) return;
+
+  appendVocabReviewLogV2({
+    id: createVocabReviewLogId(),
+    savedVocabularyItemId,
     mode,
     result,
     reviewedAt: new Date().toISOString(),
-  };
-
-  writeVocabReviewLogs([...readVocabReviewLogs(), log]);
+  });
 }
 
 /**
@@ -121,6 +158,16 @@ export function recordQuizAnswer({
  * apart (see VocabReviewLog's own doc comment), and the before/after
  * interval is the smallest evidence of the schedule actually moving,
  * without snapshotting the whole item into every log entry.
+ *
+ * VOC-08 Foundation B — repointed: resolves the source-facing caller's
+ * (entryId, lessonId) to a savedVocabularyItemId (lookup-only), then
+ * mutates scheduler state and appends history by that id — never by
+ * compound legacy identity. `computeNextSchedule` (the scheduler itself)
+ * is untouched: this function only changes WHICH identity the outcome is
+ * written against, never how the outcome is computed. The schedule is
+ * always computed and returned even if resolution fails (so the UI's
+ * interval preview never breaks), but nothing is written to storage
+ * without a resolved identity — no fabricated identity, no crash.
  */
 export function recordReviewQueueGrade({
   lessonId,
@@ -138,30 +185,32 @@ export function recordReviewQueueGrade({
   const outcome = computeNextSchedule({ grade, state, now });
   const reviewedAt = now.toISOString();
 
-  const log: VocabReviewLog = {
-    id: createVocabReviewLogId(),
+  const savedVocabularyItemId = resolveSavedVocabularyItemId({
     entryId,
     lessonId,
-    mode: "quick_recall",
-    result: outcome.result,
-    reviewedAt,
-    grade,
-    intervalBeforeDays: state.intervalDays,
-    intervalAfterDays: outcome.intervalDays,
-  };
-
-  writeVocabReviewLogs([...readVocabReviewLogs(), log]);
-
-  applySavedLexiconItemReviewSchedule({
-    lessonId,
-    entryId,
-    result: outcome.result,
-    status: outcome.status,
-    difficulty: outcome.difficulty,
-    nextReviewAt: outcome.nextReviewAt,
-    reviewIntervalDays: outcome.intervalDays,
-    reviewedAt,
   });
+
+  if (savedVocabularyItemId !== null) {
+    appendVocabReviewLogV2({
+      id: createVocabReviewLogId(),
+      savedVocabularyItemId,
+      mode: "quick_recall",
+      result: outcome.result,
+      reviewedAt,
+      grade,
+      intervalBeforeDays: state.intervalDays,
+      intervalAfterDays: outcome.intervalDays,
+    });
+
+    applyReviewScheduleById(savedVocabularyItemId, {
+      result: outcome.result,
+      status: outcome.status,
+      difficulty: outcome.difficulty,
+      nextReviewAt: outcome.nextReviewAt,
+      reviewIntervalDays: outcome.intervalDays,
+      reviewedAt,
+    });
+  }
 
   return outcome;
 }
