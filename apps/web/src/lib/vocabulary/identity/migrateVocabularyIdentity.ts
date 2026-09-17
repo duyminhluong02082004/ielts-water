@@ -4,6 +4,7 @@ import type {
 } from "../../../types/readingStudy.types";
 import type {
   SavedVocabularyItem,
+  UnresolvedLegacyVocabularyRow,
   VocabularyProvenance,
   VocabReviewLogV2,
 } from "../../../types/vocabularyIdentity.types";
@@ -15,7 +16,7 @@ import {
 import type { LocalIdFactory } from "./localId";
 
 /**
- * VOC-08 Foundation A — the migration core.
+ * VOC-08 Foundation A/A2 — the migration core.
  *
  * Deliberately pure: no localStorage reads/writes, no `Date.now()`/
  * `Math.random()` of its own (id minting is injected — see `localId.ts`
@@ -32,6 +33,14 @@ import type { LocalIdFactory } from "./localId";
  * identical normalized term simply produce two independent
  * `SavedVocabularyItem`s. There is no merge path here to accidentally
  * trigger.
+ *
+ * Foundation A2: a row is only ever turned into a `SavedVocabularyItem`
+ * (with a real, resolved `term`) when `classifySavedEntrySource` actually
+ * resolves it. A row that resolves to neither a Teacher Lexicon entry nor
+ * a Manual/Quick Translate selection is quarantined into
+ * `unresolvedSavedItems` instead — the "one legacy row -> one learner-
+ * owned item" invariant holds for every *resolvable* row, not every row
+ * unconditionally.
  */
 
 export type MigrationInput = {
@@ -54,6 +63,14 @@ export type MigrationResult = {
    * verbatim, in their original legacy shape — never silently dropped.
    */
   orphanedReviewLogs: VocabReviewLog[];
+  /**
+   * VOC-08 Foundation A2 — legacy rows whose `entryId` resolved to no real
+   * lexical source (see `classifySavedEntrySource`'s `null` case). Never
+   * turned into a `SavedVocabularyItem`, never dropped — see
+   * `UnresolvedLegacyVocabularyRow`'s own doc comment for why fabricating
+   * a `term` here would be worse than surfacing the integrity problem.
+   */
+  unresolvedSavedItems: UnresolvedLegacyVocabularyRow[];
 };
 
 function legacyItemKey(lessonId: string, entryId: string): string {
@@ -70,6 +87,7 @@ export function migrateVocabularyIdentity({
 }: MigrationInput): MigrationResult {
   const savedVocabularyItems: SavedVocabularyItem[] = [];
   const provenanceRecords: VocabularyProvenance[] = [];
+  const unresolvedSavedItems: UnresolvedLegacyVocabularyRow[] = [];
 
   // Only ever holds Reading-authored rows today, but the key is the exact
   // compound (lessonId, entryId) the legacy review-log grouping already
@@ -84,10 +102,24 @@ export function migrateVocabularyIdentity({
       manualMap,
     });
 
+    // VOC-08 Foundation A2: no real lexical source resolved. There is no
+    // safe value for `term` — quarantine the row instead of fabricating
+    // one, and leave it out of newIdByLegacyKey so its own review logs
+    // (if any) correctly fall through to orphanedReviewLogs below rather
+    // than pointing at an identity that was never minted.
+    if (classification === null) {
+      unresolvedSavedItems.push({
+        legacyItem: saved,
+        reason: `entryId "${saved.entryId}" (lessonId "${saved.lessonId}") did not resolve to a Teacher Lexicon entry or a Manual/Quick Translate selection`,
+      });
+      continue;
+    }
+
     const newId = createSavedVocabularyItemId();
 
     savedVocabularyItems.push({
       id: newId,
+      term: classification.term,
       normalizedTerm: classification.normalizedTerm,
 
       status: saved.status,
@@ -157,5 +189,6 @@ export function migrateVocabularyIdentity({
     provenanceRecords,
     migratedReviewLogs,
     orphanedReviewLogs,
+    unresolvedSavedItems,
   };
 }
