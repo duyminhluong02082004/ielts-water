@@ -55,6 +55,21 @@ export function listVocabReviewLogsByLesson(lessonId: string) {
 }
 
 /**
+ * VOC-08: every log in the store, unfiltered, in on-disk order — a raw
+ * reader, not a semantic interpretation layer. No filtering, no learning-
+ * state logic, no scheduler mutation. This is the one-read primitive the
+ * identity-migration orchestration (vocabularyIdentityStorage.ts) needs to
+ * build its own in-memory `${lessonId}:${entryId}` index across every
+ * saved item at once, without that module reaching into this store's own
+ * localStorage key directly — this module stays the sole owner of
+ * VOCAB_REVIEW_LOGS_STORAGE_KEY. Prefer listVocabReviewLogsByLesson/
+ * listVocabReviewLogsByEntry for a single lesson/word.
+ */
+export function listAllVocabReviewLogs(): VocabReviewLog[] {
+  return readVocabReviewLogs();
+}
+
+/**
  * VOC-06A: every log entry for one saved occurrence, newest first — the
  * smallest read helper needed to show a word's own review history. Reuses
  * the same store as listVocabReviewLogsByLesson; no second history store.
