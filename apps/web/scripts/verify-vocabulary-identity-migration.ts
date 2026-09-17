@@ -104,10 +104,11 @@ function counterIdFactory(prefix: string): LocalIdFactory {
 
 // ---------------------------------------------------------------------
 // Group 1 — pure migration core, deterministic injected id factories.
-// Two Reading lessons; Teacher Lexicon, Manual selection, and Quick
+// Three Reading lessons; Teacher Lexicon, Manual selection, and Quick
 // Translate saved items; a review history; a legacy log missing
-// grade/interval fields; an orphan log; and two rows that share a
-// normalized term via two different authored entryIds.
+// grade/interval fields; an orphan log; two rows that share a
+// normalized term via two different authored entryIds (with distinct
+// term casing); and one deliberately unresolvable legacy row.
 // ---------------------------------------------------------------------
 
 console.log("Group 1 — migrateVocabularyIdentity (pure core)");
@@ -124,7 +125,7 @@ const teacherMap: TeacherLexiconMap = new Map([
   [
     "noise-lex-sustainable",
     {
-      entry: fixtureLexiconEntry({ id: "noise-lex-sustainable", text: "sustainable " }),
+      entry: fixtureLexiconEntry({ id: "noise-lex-sustainable", text: "sustainable" }),
       lessonId: "lesson-b",
       lessonTitle: "Urban Noise",
     },
@@ -135,6 +136,21 @@ const teacherMap: TeacherLexiconMap = new Map([
       entry: fixtureLexiconEntry({ id: "urban-lex-hydroponics", text: "hydroponics" }),
       lessonId: "lesson-a",
       lessonTitle: "Urban Farming",
+    },
+  ],
+  // The real id/casing convention observed in kakapo-demo.ts during the
+  // identity audit — used here verbatim so this fixture is grounded in
+  // an id shape that actually exists in this repo's content, not an
+  // invented one.
+  [
+    "lex-critically-endangered",
+    {
+      entry: fixtureLexiconEntry({
+        id: "lex-critically-endangered",
+        text: "Critically Endangered",
+      }),
+      lessonId: "lesson-c",
+      lessonTitle: "Kakapo",
     },
   ],
 ]);
@@ -199,6 +215,23 @@ const savedLexiconItems: SavedLexiconItem[] = [
     reviewCount: 1,
     correctCount: 1,
   }),
+  fixtureSavedItem({
+    entryId: "lex-critically-endangered",
+    lessonId: "lesson-c",
+    savedAt: "2026-09-06T00:00:00.000Z",
+    status: "new",
+  }),
+  // Deliberately unresolvable: matches neither the teacher map nor the
+  // manual map — simulates content removed/renamed after being saved, or
+  // a SavedLexiconItem left behind by a non-cascading
+  // removeManualLexiconSelection call. Must never contribute a
+  // SavedVocabularyItem, and entryId/lessonId must never leak into `term`.
+  fixtureSavedItem({
+    entryId: "orphaned-legacy-entry",
+    lessonId: "lesson-a",
+    savedAt: "2026-09-07T00:00:00.000Z",
+    status: "new",
+  }),
 ];
 
 const reviewLogs: VocabReviewLog[] = [
@@ -258,29 +291,29 @@ const result = migrateVocabularyIdentity({
 });
 
 check(
-  "5 legacy saved rows -> 5 SavedVocabularyItem rows",
-  result.savedVocabularyItems.length === 5,
+  "7 legacy saved rows (6 resolvable + 1 unresolvable) -> 6 SavedVocabularyItem rows",
+  result.savedVocabularyItems.length === 6,
   `got ${result.savedVocabularyItems.length}`,
 );
 check(
-  "5 legacy saved rows -> 5 VocabularyProvenance rows",
-  result.provenanceRecords.length === 5,
+  "6 resolvable rows -> 6 VocabularyProvenance rows",
+  result.provenanceRecords.length === 6,
   `got ${result.provenanceRecords.length}`,
 );
 check(
   "deterministic injected ids are used verbatim",
   result.savedVocabularyItems.map((i) => i.id).join(",") ===
-    "SV-0,SV-1,SV-2,SV-3,SV-4",
+    "SV-0,SV-1,SV-2,SV-3,SV-4,SV-5",
   result.savedVocabularyItems.map((i) => i.id).join(","),
 );
 check(
   "provenance ids come from the injected provenance factory, independently",
   result.provenanceRecords.map((p) => p.id).join(",") ===
-    "PROV-0,PROV-1,PROV-2,PROV-3,PROV-4",
+    "PROV-0,PROV-1,PROV-2,PROV-3,PROV-4,PROV-5",
   result.provenanceRecords.map((p) => p.id).join(","),
 );
 
-const [sv0, sv1, sv2] = result.savedVocabularyItems;
+const [sv0, sv1, sv2, sv3, sv4, sv5] = result.savedVocabularyItems;
 const [prov0, prov1, , prov3, prov4] = result.provenanceRecords;
 
 check(
@@ -291,18 +324,38 @@ check(
   `sv0=${sv0.normalizedTerm}/${sv0.id} sv1=${sv1.normalizedTerm}/${sv1.id}`,
 );
 check(
+  "duplicate normalizedTerm rows still carry their own correct, distinct term",
+  sv0.term === "Sustainable" && sv1.term === "sustainable",
+  `sv0.term=${sv0.term} sv1.term=${sv1.term}`,
+);
+check(
   "Teacher Lexicon classification: sourceKind + authoredContentRef",
   prov0.sourceKind === "teacher" &&
     prov0.authoredContentRef === "urban-lex-sustainable" &&
     prov0.occurrenceRef === undefined,
 );
 check(
+  "Teacher Lexicon term/normalizedTerm are distinct fields, not one renamed",
+  sv5.term === "Critically Endangered" && sv5.normalizedTerm === "critically endangered",
+  `term=${sv5.term} normalizedTerm=${sv5.normalizedTerm}`,
+);
+check(
   "Manual selection classification: sourceKind + occurrenceRef",
   prov3.sourceKind === "manual" && prov3.occurrenceRef === "manual-1",
 );
 check(
+  "Manual selection term is the exact selected text",
+  sv3.term === "keeps forgetting this phrase",
+  sv3.term,
+);
+check(
   "Quick Translate classification: sourceKind + occurrenceRef",
   prov4.sourceKind === "quick_translate" && prov4.occurrenceRef === "manual-2",
+);
+check(
+  "Quick Translate term is the exact selected text, not the translated text",
+  sv4.term === "levy a tax",
+  sv4.term,
 );
 check(
   "provenance sourceRef carries the legacy lessonId forward",
@@ -316,6 +369,31 @@ check(
     sv2.reviewCount === 5 &&
     sv2.reviewIntervalDays === 30 &&
     sv2.userNote === "grows without soil",
+);
+
+check(
+  "unresolvable row: excluded from SavedVocabularyItem/provenance, preserved in unresolvedSavedItems",
+  result.unresolvedSavedItems.length === 1 &&
+    result.unresolvedSavedItems[0].legacyItem.entryId === "orphaned-legacy-entry" &&
+    result.unresolvedSavedItems[0].legacyItem.lessonId === "lesson-a",
+  `got ${result.unresolvedSavedItems.length} unresolved`,
+);
+check(
+  "unresolvable row's reason is a non-empty, descriptive string",
+  typeof result.unresolvedSavedItems[0]?.reason === "string" &&
+    result.unresolvedSavedItems[0].reason.length > 0,
+);
+check(
+  "the unresolvable row's entryId/lessonId never leak into any migrated item's term",
+  !result.savedVocabularyItems.some(
+    (i) => i.term === "orphaned-legacy-entry" || i.term === "lesson-a",
+  ),
+);
+check(
+  "the unresolvable row is not silently dropped: it is not simply absent everywhere",
+  result.unresolvedSavedItems.some(
+    (u) => u.legacyItem.entryId === "orphaned-legacy-entry",
+  ),
 );
 
 check(
@@ -362,7 +440,7 @@ check(
     manualMap,
     createSavedVocabularyItemId: counterIdFactory("SV2"),
     createProvenanceId: counterIdFactory("PROV2"),
-  }).savedVocabularyItems.length === 5,
+  }).savedVocabularyItems.length === 6,
 );
 
 // ---------------------------------------------------------------------

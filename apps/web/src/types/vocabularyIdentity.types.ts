@@ -1,4 +1,5 @@
 import type {
+  SavedLexiconItem,
   SavedLexiconStatus,
   VocabReviewMode,
   VocabReviewResult,
@@ -31,9 +32,27 @@ export type VocabularySourceKind = "teacher" | "manual" | "quick_translate";
  * A learner-owned vocabulary identity. Deliberately NOT derived from any
  * authored/content id, occurrence id, lesson id, selected text, or
  * normalizedTerm — `id` is minted once, locally, at migration/first-save
- * time (see `localId.ts`). `normalizedTerm` is recorded for a *future*
- * duplicate-candidate feature to read — nothing in Foundation A acts on it,
- * and it must never be used to merge/collapse two rows.
+ * time (see `localId.ts`).
+ *
+ * Locked field semantics (Foundation A2):
+ * - `id` — the learner-owned identity itself.
+ * - `term` — the canonical learner-facing lexical form. Reuses this
+ *   codebase's existing name for the concept (`UnifiedVocabularyItem
+ *   .term`, vocabularyData.ts) rather than inventing `displayText`.
+ *   Resolved once, at migration/first-save time, from real lexical
+ *   content (`LexiconEntry.text` or `ManualLexiconSelection.selectedText`
+ *   — see `classifyVocabularySource.ts`), trimmed but casing-preserved.
+ *   Never an authored/occurrence/lesson id, never fabricated when no real
+ *   lexical content resolves — see `UnresolvedLegacyVocabularyRow` below
+ *   for that case.
+ * - `normalizedTerm` — a separate, lower-cased/trimmed comparison
+ *   candidate for a *future* duplicate-candidate feature to read. Nothing
+ *   in Foundation A acts on it, and it must never be used to merge/
+ *   collapse two rows — `term` and `normalizedTerm` are two different
+ *   fields on purpose, not one renamed.
+ * - provenance (`VocabularyProvenance`, below) — where/how the learner
+ *   encountered this item. Meaning/sense/context stay source-specific for
+ *   now, resolved through provenance, not duplicated here.
  *
  * Every scheduler/history field below is carried forward VERBATIM from the
  * legacy `SavedLexiconItem` shape it replaces — Foundation A changes
@@ -41,6 +60,7 @@ export type VocabularySourceKind = "teacher" | "manual" | "quick_translate";
  */
 export type SavedVocabularyItem = {
   id: string;
+  term: string;
   normalizedTerm: string;
 
   status: SavedLexiconStatus;
@@ -107,4 +127,25 @@ export type VocabReviewLogV2 = {
   grade?: "again" | "hard" | "good" | "easy";
   intervalBeforeDays?: number;
   intervalAfterDays?: number;
+};
+
+/**
+ * VOC-08 Foundation A2 — a legacy `SavedLexiconItem` whose `entryId`
+ * resolved to neither a Teacher Lexicon entry nor a Manual/Quick
+ * Translate selection at migration time.
+ *
+ * This is a genuine identity-migration integrity problem, not an edge
+ * case to paper over: it is reachable for real historical data (content
+ * removed/renamed after being saved, or a `SavedLexiconItem` left behind
+ * by a non-cascading `removeManualLexiconSelection` call — see that
+ * function's own doc comment in manualLexiconStorage.ts). Because no real
+ * lexical text exists to resolve, the row is never turned into a
+ * `SavedVocabularyItem` — there is nothing safe to put in `term` (never
+ * the entryId, the lessonId, or any placeholder). It is preserved here
+ * instead, verbatim, for inspection/recovery: never silently dropped,
+ * never fabricated.
+ */
+export type UnresolvedLegacyVocabularyRow = {
+  legacyItem: SavedLexiconItem;
+  reason: string;
 };

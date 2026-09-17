@@ -80,6 +80,12 @@ export type VocabularySourceClassification = {
   sourceKind: VocabularySourceKind;
   authoredContentRef?: string;
   occurrenceRef?: string;
+  /**
+   * VOC-08 Foundation A2 — the canonical learner-facing lexical form
+   * (`SavedVocabularyItem.term`): the real, resolved source text, trimmed
+   * but casing-preserved. Never the entryId, never a placeholder.
+   */
+  term: string;
   /** Same normalization vocabularyData.ts already applies: lower-cased,
    * trimmed. Recorded for a future duplicate-candidate feature to read —
    * nothing in Foundation A acts on it. */
@@ -92,15 +98,22 @@ function normalizeString(value: string): string {
 
 /**
  * Given a legacy `SavedLexiconItem.entryId`, decides sourceKind, the right
- * provenance reference, and the normalized term — the exact same
- * three-branch precedence `loadAllSavedVocabularyItems` already applies
+ * provenance reference, and the canonical/normalized term — the same
+ * two-branch precedence `loadAllSavedVocabularyItems` already applies
  * today: Teacher Lexicon first, then a manual selection (Quick Translate
- * is a manual selection with `source === "QUICK_TRANSLATE"`), then a
- * defensive fallback for an entryId that resolves to neither (an
- * unlinked/legacy row). The fallback classifies as "teacher" with no ref
- * and normalizes the entryId itself, matching today's exact behavior —
- * this is preserved faithfully, not "fixed", since Foundation A's job is
- * fidelity, not improvement.
+ * is a manual selection with `source === "QUICK_TRANSLATE"`).
+ *
+ * VOC-08 Foundation A2: returns `null` when `entryId` resolves to
+ * NEITHER — an unlinked/legacy row (content removed or renamed after
+ * being saved, or a `SavedLexiconItem` left behind by a non-cascading
+ * `removeManualLexiconSelection` call). Foundation A's original fallback
+ * here fabricated a classification by normalizing the entryId itself
+ * (`sourceKind: "teacher"`, `normalizedTerm: normalizeString(entryId)`) —
+ * that was a content/occurrence identifier standing in for lexical text
+ * it never was, and is removed outright rather than "fixed": there is no
+ * safe value to put in `term` for this case, so the caller
+ * (`migrateVocabularyIdentity`) must treat it as an integrity problem —
+ * see `UnresolvedLegacyVocabularyRow` — never fabricate one here.
  */
 export function classifySavedEntrySource({
   entryId,
@@ -110,12 +123,13 @@ export function classifySavedEntrySource({
   entryId: string;
   teacherMap: TeacherLexiconMap;
   manualMap: ManualLexiconSelectionMap;
-}): VocabularySourceClassification {
+}): VocabularySourceClassification | null {
   const teacherData = teacherMap.get(entryId);
   if (teacherData) {
     return {
       sourceKind: "teacher",
       authoredContentRef: teacherData.entry.id,
+      term: teacherData.entry.text.trim(),
       normalizedTerm:
         teacherData.entry.normalizedText ||
         normalizeString(teacherData.entry.text),
@@ -129,9 +143,10 @@ export function classifySavedEntrySource({
     return {
       sourceKind: isQuickTranslate ? "quick_translate" : "manual",
       occurrenceRef: manual.id,
+      term: manual.selectedText.trim(),
       normalizedTerm: normalizeString(manual.selectedText),
     };
   }
 
-  return { sourceKind: "teacher", normalizedTerm: normalizeString(entryId) };
+  return null;
 }
