@@ -1,11 +1,20 @@
 import { readingLessonBundles } from "../../data/reading/reading-lessons";
-import { listSavedLexiconItems } from "../../storage/reading-study/vocabPackStorage";
 import { listAllManualLexiconSelections } from "../../storage/reading-study/manualLexiconStorage";
+import {
+  getUnresolvedSavedVocabularyCount,
+  listSavedVocabularyItems,
+  listVocabularyProvenanceRecords,
+} from "../../storage/reading-study/vocabularyIdentityStorage";
+import {
+  buildManualLexiconSelectionMapForClassification,
+  buildTeacherLexiconMapForClassification,
+} from "./identity/classifyVocabularySource";
 import type {
   LexiconEntry,
   ManualLexiconSelection,
   SavedLexiconStatus,
 } from "../../types/readingStudy.types";
+import type { VocabularyProvenance } from "../../types/vocabularyIdentity.types";
 import type { VocabQuizPoolItem } from "../reading-study/vocabQuizBuilder";
 import { isVocabularyItemDue } from "./reviewQueue";
 
@@ -67,33 +76,20 @@ export type VocabularyOverviewStats = {
   known: number;
   newItems: number;
   lessonsCoveredCount: number;
+  /**
+   * VOC-08 Foundation B — the unresolved-row cutover audit's acceptance
+   * requirement: legacy rows quarantined because their lexical source no
+   * longer resolves (see `UnresolvedLegacyVocabularyRow`) must never be
+   * silently invisible. `total` above represents only real, resolvable
+   * vocabulary (never quarantined rows) — this is the separate,
+   * inspectable count, not folded into `total` and not a new dashboard
+   * card by itself.
+   */
+  unresolvedCount: number;
 };
 
 function normalizeString(str: string): string {
   return str.trim().toLowerCase();
-}
-
-/**
- * Builds a fast lookup map of all teacher lexicon entries across all lessons.
- */
-function buildTeacherLexiconMap(): Map<string, { entry: LexiconEntry; lessonId: string; lessonTitle: string }> {
-  const map = new Map<string, { entry: LexiconEntry; lessonId: string; lessonTitle: string }>();
-
-  for (const bundle of readingLessonBundles) {
-    const lesson = bundle.lesson;
-    const lexiconEntries = lesson.study?.lexicon || [];
-    for (const entry of lexiconEntries) {
-      if (!map.has(entry.id)) {
-        map.set(entry.id, {
-          entry,
-          lessonId: lesson.testId,
-          lessonTitle: lesson.title,
-        });
-      }
-    }
-  }
-
-  return map;
 }
 
 /**
@@ -108,33 +104,69 @@ export function getLessonTitleMap(): Map<string, string> {
 }
 
 /**
- * Reads all saved vocabulary items and transforms them into a unified list
- * with full lexical and lesson metadata.
+ * VOC-08 Foundation B2 — reads all saved vocabulary items and transforms
+ * them into the existing `UnifiedVocabularyItem` shape, now composed from
+ * `SavedVocabularyItem` + `VocabularyProvenance` (the learner-owned
+ * identity model) instead of the legacy entryId-keyed `SavedLexiconItem`.
+ *
+ * `UnifiedVocabularyItem.id` deliberately keeps its ORIGINAL meaning — the
+ * source reference (a Teacher Lexicon entryId or a ManualLexiconSelection
+ * id) — never the new opaque `SavedVocabularyItem.id`. This is a
+ * structural cutover only: `VocabularyCard.tsx` and others already call
+ * `removeManualLexiconSelection(item.id)`/`updateManualLexiconSelectionNote
+ * (item.id, ...)` directly against that source id for manual/quick-
+ * translate items, alongside the (separately repointed)
+ * `removeSavedLexiconItem`/`updateSavedLexiconItemFields`. Changing what
+ * `.id` means here would silently break that existing behavior — exactly
+ * the kind of redesign Foundation B must not introduce. `term`/
+ * `normalizedTerm` DO come from the identity model directly
+ * (`SavedVocabularyItem.term`/`.normalizedTerm`, Foundation A2's canonical
+ * fields) rather than being re-derived from content on every read.
+ *
+ * `buildTeacherLexiconMapForClassification`/
+ * `buildManualLexiconSelectionMapForClassification` are imported from the
+ * identity module's own classification helper rather than duplicated here
+ * — this is the exact "duplication resolves in one step" moment
+ * Foundation A's own comments anticipated when that helper was first
+ * extracted.
  */
 export function loadAllSavedVocabularyItems(): UnifiedVocabularyItem[] {
-  const savedItems = listSavedLexiconItems();
+  const savedVocabularyItems = listSavedVocabularyItems();
+  const provenanceRecords = listVocabularyProvenanceRecords();
   const manualSelections = listAllManualLexiconSelections();
-  const teacherMap = buildTeacherLexiconMap();
+  const teacherMap = buildTeacherLexiconMapForClassification();
+  const manualMap = buildManualLexiconSelectionMapForClassification(manualSelections);
   const lessonTitleMap = getLessonTitleMap();
 
-  const manualMap = new Map<string, ManualLexiconSelection>();
-  for (const manual of manualSelections) {
-    manualMap.set(manual.id, manual);
+  const provenanceBySavedId = new Map<string, VocabularyProvenance>();
+  for (const provenance of provenanceRecords) {
+    if (!provenanceBySavedId.has(provenance.savedVocabularyItemId)) {
+      provenanceBySavedId.set(provenance.savedVocabularyItemId, provenance);
+    }
   }
 
   const results: UnifiedVocabularyItem[] = [];
 
-  for (const saved of savedItems) {
-    // 1. Check if it's a teacher lexicon entry
-    const teacherData = teacherMap.get(saved.entryId);
-    if (teacherData) {
-      const entry = teacherData.entry;
-      const lessonTitle = lessonTitleMap.get(saved.lessonId) || teacherData.lessonTitle;
+  for (const saved of savedVocabularyItems) {
+    const provenance = provenanceBySavedId.get(saved.id);
+    if (!provenance) continue; // should not happen; skip rather than fabricate a source.
+
+    // 1. Teacher Lexicon
+    if (provenance.sourceKind === "teacher" && provenance.authoredContentRef) {
+      const entry = teacherMap.get(provenance.authoredContentRef)?.entry;
+      // Content removed/renamed since this item was saved or migrated —
+      // the same "no real lexical source" case Foundation A2's migration
+      // quarantines, now caught live. Never fall back to raw-id display;
+      // exclude, per the locked unresolved-row policy.
+      if (!entry) continue;
+
+      const lessonTitle =
+        lessonTitleMap.get(provenance.sourceRef) || provenance.sourceRef;
 
       results.push({
-        id: saved.entryId,
-        term: entry.text,
-        normalizedTerm: entry.normalizedText || normalizeString(entry.text),
+        id: provenance.authoredContentRef,
+        term: saved.term,
+        normalizedTerm: saved.normalizedTerm,
         type: entry.type,
         level: entry.level,
         ipaUK: entry.ipaUK,
@@ -151,9 +183,9 @@ export function loadAllSavedVocabularyItems(): UnifiedVocabularyItem[] {
         antonyms: entry.antonyms || [],
         wordFamily: entry.wordFamily,
         sourceKind: "teacher",
-        lessonId: saved.lessonId || teacherData.lessonId,
+        lessonId: provenance.sourceRef,
         lessonTitle,
-        savedAt: saved.savedAt,
+        savedAt: saved.createdAt,
         status: saved.status || "new",
         difficulty: saved.difficulty || 3,
         reviewCount: saved.reviewCount || 0,
@@ -168,25 +200,32 @@ export function loadAllSavedVocabularyItems(): UnifiedVocabularyItem[] {
       continue;
     }
 
-    // 2. Check if it's a manual selection entry
-    const manual = manualMap.get(saved.entryId);
-    if (manual) {
-      const lessonTitle = lessonTitleMap.get(saved.lessonId) || manual.lessonId;
+    // 2. Manual selection / Quick Translate
+    if (
+      (provenance.sourceKind === "manual" ||
+        provenance.sourceKind === "quick_translate") &&
+      provenance.occurrenceRef
+    ) {
+      const manual = manualMap.get(provenance.occurrenceRef);
+      // The underlying selection was deleted without a cascade — see the
+      // identity audit's deletion-cascade findings (every known UI path
+      // does cascade; this is the defensive edge, not the normal case).
+      if (!manual) continue;
+
+      const lessonTitle =
+        lessonTitleMap.get(provenance.sourceRef) || manual.lessonId;
       // RD-22B: a Quick Translate save is a PassageManualLexiconSelection
       // with source "QUICK_TRANSLATE" — same storage/shape as a Manual
-      // Selection, distinguished only by this field. `isQuickTranslate`
-      // narrows the union at the type level first (only
-      // PassageManualLexiconSelection ever carries this source/
-      // translatedText), then the value check confirms provenance.
+      // Selection, distinguished only by this field.
       const isQuickTranslate =
         "source" in manual && manual.source === "QUICK_TRANSLATE";
       const quickTranslateText =
         "translatedText" in manual ? manual.translatedText : undefined;
 
       results.push({
-        id: manual.id,
-        term: manual.selectedText,
-        normalizedTerm: normalizeString(manual.selectedText),
+        id: provenance.occurrenceRef,
+        term: saved.term,
+        normalizedTerm: saved.normalizedTerm,
         type: "từ chọn",
         meaningVi:
           (isQuickTranslate ? quickTranslateText : undefined) ||
@@ -197,9 +236,9 @@ export function loadAllSavedVocabularyItems(): UnifiedVocabularyItem[] {
         synonyms: [],
         antonyms: [],
         sourceKind: isQuickTranslate ? "quick_translate" : "manual",
-        lessonId: manual.lessonId,
+        lessonId: provenance.sourceRef,
         lessonTitle,
-        savedAt: saved.savedAt || manual.createdAt,
+        savedAt: saved.createdAt,
         status: saved.status || "new",
         difficulty: saved.difficulty || 3,
         reviewCount: saved.reviewCount || 0,
@@ -214,29 +253,8 @@ export function loadAllSavedVocabularyItems(): UnifiedVocabularyItem[] {
       continue;
     }
 
-    // 3. Fallback for unlinked saved items
-    results.push({
-      id: saved.entryId,
-      term: saved.entryId,
-      normalizedTerm: normalizeString(saved.entryId),
-      meaningVi: "Từ đã lưu",
-      collocations: [],
-      synonyms: [],
-      antonyms: [],
-      sourceKind: "teacher",
-      lessonId: saved.lessonId,
-      lessonTitle: lessonTitleMap.get(saved.lessonId) || saved.lessonId,
-      savedAt: saved.savedAt,
-      status: saved.status || "new",
-      difficulty: saved.difficulty || 3,
-      reviewCount: saved.reviewCount || 0,
-      correctCount: saved.correctCount || 0,
-      wrongCount: saved.wrongCount || 0,
-      lastReviewedAt: saved.lastReviewedAt,
-      nextReviewAt: saved.nextReviewAt,
-      reviewIntervalDays: saved.reviewIntervalDays,
-      userNote: saved.userNote,
-    });
+    // Neither branch matched (an inconsistent provenance record) — skip
+    // rather than fabricate a source, same locked rule as above.
   }
 
   return results;
@@ -344,6 +362,7 @@ export function calculateVocabularyStats(items: UnifiedVocabularyItem[]): Vocabu
     known,
     newItems,
     lessonsCoveredCount: lessonsSet.size,
+    unresolvedCount: getUnresolvedSavedVocabularyCount(),
   };
 }
 
