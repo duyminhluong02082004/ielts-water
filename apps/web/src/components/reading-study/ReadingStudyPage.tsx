@@ -2828,7 +2828,7 @@ const getActiveParagraphLabel = (paragraphId: string) =>
   // what's currently saved.
   function handleDeleteManualNote(selection: ManualLexiconSelection) {
     removeManualLexiconSelection(selection.id);
-    removeSavedLexiconItem(selection.id);
+    removeSavedLexiconItem({ entryId: selection.id, lessonId: selection.lessonId });
 
     setManualSelections((previous) =>
       previous.filter((item) => item.id !== selection.id),

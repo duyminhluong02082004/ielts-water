@@ -1,23 +1,30 @@
 import type {
   SavedVocabularyItem,
+  UnresolvedLegacyVocabularyRow,
   VocabularyProvenance,
   VocabReviewLogV2,
 } from "../../types/vocabularyIdentity.types";
-import type { VocabReviewLog } from "../../types/readingStudy.types";
-import { listSavedLexiconItems } from "./vocabPackStorage";
-import { listAllVocabReviewLogs } from "./vocabReviewStorage";
+import type {
+  SavedLexiconStatus,
+  VocabReviewLog,
+  VocabReviewResult,
+} from "../../types/readingStudy.types";
+import { readLegacySavedLexiconItemsForMigration } from "./vocabPackStorage";
+import { readLegacyVocabReviewLogsForMigration } from "./vocabReviewStorage";
 import { listAllManualLexiconSelections } from "./manualLexiconStorage";
 import {
   buildManualLexiconSelectionMapForClassification,
   buildTeacherLexiconMapForClassification,
+  classifySavedEntrySource,
+  type ManualLexiconSelectionMap,
+  type TeacherLexiconMap,
 } from "../../lib/vocabulary/identity/classifyVocabularySource";
 import { migrateVocabularyIdentity } from "../../lib/vocabulary/identity/migrateVocabularyIdentity";
 import { createDefaultLocalIdFactory } from "../../lib/vocabulary/identity/localId";
 
 /**
- * VOC-08 Foundation A — new versioned storage for the learner-owned
- * identity model, introduced alongside the legacy keys, never replacing
- * them in this phase.
+ * VOC-08 Foundation A/B — versioned storage, migration, and the live
+ * runtime identity resolver for the learner-owned identity model.
  *
  * Deliberately NOT under the `ielts-water:reading-study:*` prefix the
  * legacy keys use — continuing that prefix here would repeat, at the
@@ -25,17 +32,34 @@ import { createDefaultLocalIdFactory } from "../../lib/vocabulary/identity/local
  * `DEC-006` exists to move away from. New keys live under a neutral
  * `ielts-water:vocabulary:*` prefix instead.
  *
- * Foundation A does NOT call `ensureVocabularyIdentityMigrated` from
- * anywhere in the live app (no bootstrap, no page effect, no storage
- * function). It exists, is exported, and is fully exercised by
- * `verify-vocabulary-identity-migration.ts` — wiring it into an actual
- * load path is Foundation B's cutover, not this one's.
+ * Foundation B wires `ensureVocabularyIdentityMigrated` into every read/
+ * write entrypoint below — `vocabPackStorage.ts`/`vocabReviewStorage.ts`'s
+ * repointed public functions call into this module, which guarantees
+ * migration-before-access itself, so no caller needs to remember to.
+ *
+ * Bootstrap boundary (recursion prevention): `ensureVocabularyIdentityMigrated`
+ * reads legacy data ONLY through `readLegacySavedLexiconItemsForMigration`
+ * (vocabPackStorage.ts) and `readLegacyVocabReviewLogsForMigration`
+ * (vocabReviewStorage.ts) — both raw, unconditional legacy readers that
+ * never invoke migration and never resolve through this module's own new
+ * stores. Never the repointed `listSavedLexiconItems`/
+ * `listAllVocabReviewLogs`, which now depend on migration having already
+ * run — calling those here would recurse.
+ *
+ * This module and both storage modules above import from each other
+ * (a two/three-file cycle): this module needs their bootstrap readers,
+ * and they need this module's resolver/store functions. Every use on
+ * every side happens inside function bodies, never at module-load time,
+ * which is what makes the cycle safe under Node/webpack/Next's module
+ * resolution — confirmed by a clean production build, not merely assumed.
  */
 
 const SAVED_VOCABULARY_ITEMS_KEY = "ielts-water:vocabulary:saved-items";
 const VOCABULARY_PROVENANCE_KEY = "ielts-water:vocabulary:provenance";
 const VOCAB_REVIEW_LOGS_V2_KEY = "ielts-water:vocabulary:review-logs";
 const ORPHANED_REVIEW_LOGS_KEY = "ielts-water:vocabulary:orphaned-review-logs";
+const UNRESOLVED_SAVED_ITEMS_KEY =
+  "ielts-water:vocabulary:unresolved-saved-items";
 
 /**
  * A versioned marker, not a boolean — so a later, different identity-shape
@@ -72,22 +96,55 @@ function writeStorageArray<T>(key: string, items: T[]) {
   window.localStorage.setItem(key, JSON.stringify(items));
 }
 
+// Forward-declared below `ensureVocabularyIdentityMigrated` in source order,
+// but every one of these read functions calls it first — so ANY caller,
+// anywhere (this module's own resolver, or vocabPackStorage.ts, or
+// vocabularyData.ts reading these directly), gets migration-before-access
+// for free, without needing to remember to call it themselves. Safe to
+// call repeatedly: post-marker, it's a single localStorage.getItem check.
+
 export function listSavedVocabularyItems(): SavedVocabularyItem[] {
+  ensureVocabularyIdentityMigrated();
   return readStorageArray<SavedVocabularyItem>(SAVED_VOCABULARY_ITEMS_KEY);
 }
 
 export function listVocabularyProvenanceRecords(): VocabularyProvenance[] {
+  ensureVocabularyIdentityMigrated();
   return readStorageArray<VocabularyProvenance>(VOCABULARY_PROVENANCE_KEY);
 }
 
 export function listVocabReviewLogsV2(): VocabReviewLogV2[] {
+  ensureVocabularyIdentityMigrated();
   return readStorageArray<VocabReviewLogV2>(VOCAB_REVIEW_LOGS_V2_KEY);
 }
 
 /** Legacy logs whose (lessonId, entryId) matched no saved item at
  * migration time — preserved verbatim, never silently dropped. */
 export function listOrphanedReviewLogs(): VocabReviewLog[] {
+  ensureVocabularyIdentityMigrated();
   return readStorageArray<VocabReviewLog>(ORPHANED_REVIEW_LOGS_KEY);
+}
+
+/**
+ * VOC-08 Foundation B — legacy rows whose entryId resolved to no real
+ * lexical source at migration time (see `UnresolvedLegacyVocabularyRow`'s
+ * own doc comment). Written by `ensureVocabularyIdentityMigrated` below;
+ * Foundation A2 computed these but never persisted them — this closes
+ * that gap so the count is genuinely inspectable, per the unresolved-row
+ * cutover audit's acceptance requirement (quarantine + minimal truthful
+ * disclosure, never silence).
+ */
+export function listUnresolvedSavedVocabularyRows(): UnresolvedLegacyVocabularyRow[] {
+  ensureVocabularyIdentityMigrated();
+  return readStorageArray<UnresolvedLegacyVocabularyRow>(
+    UNRESOLVED_SAVED_ITEMS_KEY,
+  );
+}
+
+/** The inspectable count backing the unresolved-row disclosure — never
+ * folded into the normal saved-vocabulary total, per the locked policy. */
+export function getUnresolvedSavedVocabularyCount(): number {
+  return listUnresolvedSavedVocabularyRows().length;
 }
 
 export function getVocabularyIdentityMigrationVersion(): string | null {
@@ -135,8 +192,8 @@ export function ensureVocabularyIdentityMigrated(): void {
     return;
   }
 
-  const savedLexiconItems = listSavedLexiconItems();
-  const reviewLogs = listAllVocabReviewLogs();
+  const savedLexiconItems = readLegacySavedLexiconItemsForMigration();
+  const reviewLogs = readLegacyVocabReviewLogsForMigration();
   const manualSelections = listAllManualLexiconSelections();
 
   const teacherMap = buildTeacherLexiconMapForClassification();
@@ -156,11 +213,330 @@ export function ensureVocabularyIdentityMigrated(): void {
   writeStorageArray(VOCABULARY_PROVENANCE_KEY, result.provenanceRecords);
   writeStorageArray(VOCAB_REVIEW_LOGS_V2_KEY, result.migratedReviewLogs);
   writeStorageArray(ORPHANED_REVIEW_LOGS_KEY, result.orphanedReviewLogs);
+  writeStorageArray(UNRESOLVED_SAVED_ITEMS_KEY, result.unresolvedSavedItems);
 
   // Written LAST, and only after every array above has been written
   // successfully — see the retry-semantics doc comment above.
   window.localStorage.setItem(
     IDENTITY_MIGRATION_VERSION_KEY,
     IDENTITY_MIGRATION_VERSION,
+  );
+}
+
+// ---------------------------------------------------------------------
+// VOC-08 Foundation B — the live runtime identity resolver.
+//
+// Not a new algorithm: this is `classifySavedEntrySource` (the exact
+// function the migration core already uses) run in "look up first,
+// create only if absent" mode instead of "always create". Matching
+// tuple, per the locked resolver contract: (sourceRef === lessonId) AND
+// (authoredContentRef === entryId) for a teacher-classified lookup, or
+// (sourceRef === lessonId) AND (occurrenceRef === entryId) for manual/
+// quick-translate — never both ref fields at once, never normalizedTerm.
+// ---------------------------------------------------------------------
+
+type ProvenanceMatch = {
+  classification: ReturnType<typeof classifySavedEntrySource>;
+  matches: VocabularyProvenance[];
+};
+
+function findMatchingProvenance({
+  entryId,
+  lessonId,
+  teacherMap,
+  manualMap,
+}: {
+  entryId: string;
+  lessonId: string;
+  teacherMap: TeacherLexiconMap;
+  manualMap: ManualLexiconSelectionMap;
+}): ProvenanceMatch {
+  const classification = classifySavedEntrySource({
+    entryId,
+    teacherMap,
+    manualMap,
+  });
+  if (classification === null) return { classification: null, matches: [] };
+
+  const refField =
+    classification.sourceKind === "teacher"
+      ? ("authoredContentRef" as const)
+      : ("occurrenceRef" as const);
+
+  const matches = listVocabularyProvenanceRecords().filter(
+    (provenance) =>
+      provenance.sourceRef === lessonId &&
+      provenance[refField] === entryId,
+  );
+
+  return { classification, matches };
+}
+
+/**
+ * More than one provenance record matching the same tuple should be
+ * structurally impossible if create-only-when-absent is always honored —
+ * if it ever happens, it is a genuine identity-integrity anomaly, never a
+ * normal state. Surfaced via console.warn (the only "explicit" surface
+ * available in a purely client-side, no-error-reporting-infra app at this
+ * stage) rather than silently picking a match as if nothing were wrong.
+ * The first match is still used deterministically, so the caller never
+ * crashes over it.
+ */
+function warnOnAmbiguousProvenanceMatch(
+  entryId: string,
+  lessonId: string,
+  matches: VocabularyProvenance[],
+): void {
+  if (matches.length <= 1) return;
+
+  console.warn(
+    `[vocabulary identity] ambiguous provenance match: entryId="${entryId}" lessonId="${lessonId}" matched ${matches.length} provenance records (expected at most 1). Using the first deterministically. This indicates a real identity-integrity anomaly, not an expected state.`,
+  );
+}
+
+function buildClassificationMaps(): {
+  teacherMap: TeacherLexiconMap;
+  manualMap: ManualLexiconSelectionMap;
+} {
+  return {
+    teacherMap: buildTeacherLexiconMapForClassification(),
+    manualMap: buildManualLexiconSelectionMapForClassification(
+      listAllManualLexiconSelections(),
+    ),
+  };
+}
+
+/**
+ * Lookup-only: resolves an existing learner-owned identity for a source
+ * reference, never creates one. Used by remove/update/review-grade/quiz —
+ * every mutation that acts on an ALREADY-saved item. Zero matches is a
+ * controlled no-match (`null`), never fabricated identity.
+ */
+export function resolveSavedVocabularyItemId({
+  entryId,
+  lessonId,
+}: {
+  entryId: string;
+  lessonId: string;
+}): string | null {
+  ensureVocabularyIdentityMigrated();
+
+  const { teacherMap, manualMap } = buildClassificationMaps();
+  const { matches } = findMatchingProvenance({
+    entryId,
+    lessonId,
+    teacherMap,
+    manualMap,
+  });
+
+  if (matches.length === 0) return null;
+
+  warnOnAmbiguousProvenanceMatch(entryId, lessonId, matches);
+  return matches[0].savedVocabularyItemId;
+}
+
+/**
+ * Resolve-or-create: the save-path resolver. Reuses an existing learner-
+ * owned identity if this exact source occurrence/content reference was
+ * already saved; otherwise mints exactly one new `SavedVocabularyItem` +
+ * `VocabularyProvenance` pair. Never searches or merges by
+ * `normalizedTerm`. Never copies `entryId`/`lessonId` into the learner-
+ * owned id field — `newId` always comes from the same local id factory
+ * the migration core uses.
+ *
+ * A classification failure here (entryId resolves to neither a Teacher
+ * Lexicon entry nor a Manual/Quick Translate selection) throws rather
+ * than fabricating identity — every real save call site already holds a
+ * freshly-resolved real object before calling this, so this should never
+ * actually happen; if it does, that is a caller bug worth surfacing
+ * loudly, not a legitimate "unresolved" case (which is what Foundation
+ * A2's quarantine handles for pre-existing legacy data, not new saves).
+ */
+export function resolveOrCreateSavedVocabularyItemId({
+  entryId,
+  lessonId,
+}: {
+  entryId: string;
+  lessonId: string;
+}): string {
+  ensureVocabularyIdentityMigrated();
+
+  const { teacherMap, manualMap } = buildClassificationMaps();
+  const { classification, matches } = findMatchingProvenance({
+    entryId,
+    lessonId,
+    teacherMap,
+    manualMap,
+  });
+
+  if (classification === null) {
+    throw new Error(
+      `[vocabulary identity] cannot save entryId="${entryId}" (lessonId="${lessonId}") — it does not resolve to a Teacher Lexicon entry or a Manual/Quick Translate selection. Every save call site should already hold a real, freshly-resolved object; this indicates a caller bug, not a legitimate unresolved-row case.`,
+    );
+  }
+
+  if (matches.length > 0) {
+    warnOnAmbiguousProvenanceMatch(entryId, lessonId, matches);
+    return matches[0].savedVocabularyItemId;
+  }
+
+  const now = new Date().toISOString();
+  const newId = createDefaultLocalIdFactory("savedvocab")();
+
+  const newItem: SavedVocabularyItem = {
+    id: newId,
+    term: classification.term,
+    normalizedTerm: classification.normalizedTerm,
+    status: "new",
+    difficulty: 3,
+    reviewCount: 0,
+    correctCount: 0,
+    wrongCount: 0,
+    createdAt: now,
+  };
+
+  const newProvenance: VocabularyProvenance = {
+    id: createDefaultLocalIdFactory("prov")(),
+    savedVocabularyItemId: newId,
+    skill: "reading",
+    sourceRef: lessonId,
+    sourceKind: classification.sourceKind,
+    authoredContentRef: classification.authoredContentRef,
+    occurrenceRef: classification.occurrenceRef,
+    encounteredAt: now,
+  };
+
+  writeStorageArray(SAVED_VOCABULARY_ITEMS_KEY, [
+    ...listSavedVocabularyItems(),
+    newItem,
+  ]);
+  writeStorageArray(VOCABULARY_PROVENANCE_KEY, [
+    ...listVocabularyProvenanceRecords(),
+    newProvenance,
+  ]);
+
+  return newId;
+}
+
+/**
+ * Removes a learner-owned item and its provenance record(s). Review logs
+ * for this id are deliberately left in place, now orphaned from any live
+ * identity — this matches the legacy `removeSavedLexiconItem`'s own
+ * behavior (it never cascaded to `VocabReviewLog` either). See the
+ * unresolved-row/delete-then-re-save findings: a later re-save of the
+ * same source reference mints a genuinely NEW identity (found no
+ * provenance to match), so these logs never silently reattach.
+ */
+export function removeSavedVocabularyItemById(
+  savedVocabularyItemId: string,
+): void {
+  ensureVocabularyIdentityMigrated();
+
+  writeStorageArray(
+    SAVED_VOCABULARY_ITEMS_KEY,
+    listSavedVocabularyItems().filter(
+      (item) => item.id !== savedVocabularyItemId,
+    ),
+  );
+  writeStorageArray(
+    VOCABULARY_PROVENANCE_KEY,
+    listVocabularyProvenanceRecords().filter(
+      (provenance) => provenance.savedVocabularyItemId !== savedVocabularyItemId,
+    ),
+  );
+}
+
+/** Patches the learner-owned fields of a saved item (status, personal
+ * note) by id. Does nothing if no matching item exists. */
+export function updateSavedVocabularyItemFieldsById(
+  savedVocabularyItemId: string,
+  {
+    status,
+    userNote,
+  }: {
+    status?: SavedLexiconStatus;
+    userNote?: string;
+  },
+): void {
+  ensureVocabularyIdentityMigrated();
+
+  writeStorageArray(
+    SAVED_VOCABULARY_ITEMS_KEY,
+    listSavedVocabularyItems().map((item) => {
+      if (item.id !== savedVocabularyItemId) return item;
+
+      return {
+        ...item,
+        ...(status === undefined ? {} : { status }),
+        ...(userNote === undefined ? {} : { userNote }),
+      };
+    }),
+  );
+}
+
+/**
+ * Applies one graded review's schedule outcome to a learner-owned item by
+ * id — the exact math `applySavedLexiconItemReviewSchedule` used to apply
+ * by compound legacy identity, unchanged, just re-targeted. The scheduler
+ * itself (`computeNextSchedule`) is not touched by this function at all;
+ * it only writes an already-computed outcome.
+ */
+export function applyReviewScheduleById(
+  savedVocabularyItemId: string,
+  {
+    result,
+    status,
+    difficulty,
+    nextReviewAt,
+    reviewIntervalDays,
+    reviewedAt,
+  }: {
+    result: VocabReviewResult;
+    status: SavedLexiconStatus;
+    difficulty: 1 | 2 | 3 | 4 | 5;
+    nextReviewAt: string;
+    reviewIntervalDays: number;
+    reviewedAt: string;
+  },
+): void {
+  ensureVocabularyIdentityMigrated();
+
+  writeStorageArray(
+    SAVED_VOCABULARY_ITEMS_KEY,
+    listSavedVocabularyItems().map((item) => {
+      if (item.id !== savedVocabularyItemId) return item;
+
+      return {
+        ...item,
+        reviewCount: item.reviewCount + 1,
+        correctCount:
+          result === "forgot" ? item.correctCount : item.correctCount + 1,
+        wrongCount: result === "forgot" ? item.wrongCount + 1 : item.wrongCount,
+        lastReviewedAt: reviewedAt,
+        nextReviewAt,
+        reviewIntervalDays,
+        difficulty,
+        status,
+      };
+    }),
+  );
+}
+
+/** Appends one review-log entry keyed by the learner-owned identity. */
+export function appendVocabReviewLogV2(log: VocabReviewLogV2): void {
+  ensureVocabularyIdentityMigrated();
+  writeStorageArray(VOCAB_REVIEW_LOGS_V2_KEY, [...listVocabReviewLogsV2(), log]);
+}
+
+/** Every review-log entry for one learner-owned item — the
+ * savedVocabularyItemId-keyed counterpart to the legacy
+ * listVocabReviewLogsByEntry. No live caller yet on this branch (nothing
+ * calls the legacy equivalent either), kept as the identity model's own
+ * complete read surface. */
+export function listVocabReviewLogsBySavedVocabularyItemId(
+  savedVocabularyItemId: string,
+): VocabReviewLogV2[] {
+  return listVocabReviewLogsV2().filter(
+    (log) => log.savedVocabularyItemId === savedVocabularyItemId,
   );
 }
