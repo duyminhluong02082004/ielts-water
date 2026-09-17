@@ -52,13 +52,14 @@ export function listVocabReviewLogsByLesson(lessonId: string) {
 /**
  * VOC-08: every log in the store, unfiltered, in on-disk order — a raw
  * reader, not a semantic interpretation layer. No filtering, no learning-
- * state logic, no scheduler mutation. This is the one-read primitive the
- * identity-migration orchestration (vocabularyIdentityStorage.ts) needs to
- * build its own in-memory `${lessonId}:${entryId}` index across every
- * saved item at once, without that module reaching into this store's own
- * localStorage key directly — this module stays the sole owner of
- * VOCAB_REVIEW_LOGS_STORAGE_KEY. Prefer listVocabReviewLogsByLesson/
- * listVocabReviewLogsByEntry for a single lesson/word.
+ * state logic, no scheduler mutation. The generic complete-read-surface
+ * accessor over this store, kept alongside the narrower
+ * listVocabReviewLogsByLesson/listVocabReviewLogsByEntry for whichever
+ * future caller needs every legacy log at once — no live caller today
+ * (the identity-migration bootstrap below reads through its own
+ * dedicated `readLegacyVocabReviewLogsForMigration` instead, kept
+ * separate so migration's contract can't drift if this one ever gains a
+ * live, non-migration caller).
  */
 export function listAllVocabReviewLogs(): VocabReviewLog[] {
   return readVocabReviewLogs();
@@ -70,11 +71,10 @@ export function listAllVocabReviewLogs(): VocabReviewLog[] {
  * migration bootstrap only: always reads the raw legacy shape, never
  * invokes migration, never resolves through the new identity stores. This
  * is the ONLY function `vocabularyIdentityStorage.ts` is allowed to call
- * for legacy review-log data. `listAllVocabReviewLogs` is kept as-is
- * (unused post-cutover, since nothing else ever called it either) rather
- * than renamed, so the prior round's accepted "generic storage accessor"
- * decision isn't quietly contradicted — this is a second, narrower export
- * over the same private reader, not a replacement.
+ * for legacy review-log data — kept as a distinct export (not a shared
+ * call into `listAllVocabReviewLogs`) so migration's bootstrap contract
+ * stays pinned to its own function even if the generic accessor above
+ * ever changes for an unrelated live caller.
  */
 export function readLegacyVocabReviewLogsForMigration(): VocabReviewLog[] {
   return readVocabReviewLogs();

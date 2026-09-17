@@ -89,10 +89,11 @@ export function migrateVocabularyIdentity({
   const provenanceRecords: VocabularyProvenance[] = [];
   const unresolvedSavedItems: UnresolvedLegacyVocabularyRow[] = [];
 
-  // Only ever holds Reading-authored rows today, but the key is the exact
-  // compound (lessonId, entryId) the legacy review-log grouping already
-  // trusts (see vocabularyData.ts's groupVocabReviewLogsByItem) — reused
-  // here as the migration's own old-identity -> new-identity map.
+  // Only ever holds Reading-authored rows today. The key is the exact
+  // compound (lessonId, entryId) legacy `VocabReviewLog` rows carry — this
+  // migration's own old-identity -> new-identity map, used only to attach
+  // each legacy log to the `SavedVocabularyItem` minted for its matching
+  // legacy saved row, below.
   const newIdByLegacyKey = new Map<string, string>();
 
   for (const saved of savedLexiconItems) {
