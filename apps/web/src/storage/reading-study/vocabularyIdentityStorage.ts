@@ -224,52 +224,45 @@ export function ensureVocabularyIdentityMigrated(): void {
 }
 
 // ---------------------------------------------------------------------
-// VOC-08 Foundation B — the live runtime identity resolver.
+// VOC-08 Foundation B (fixed post-browser-QA) — the live runtime identity
+// resolver.
 //
-// Not a new algorithm: this is `classifySavedEntrySource` (the exact
-// function the migration core already uses) run in "look up first,
-// create only if absent" mode instead of "always create". Matching
-// tuple, per the locked resolver contract: (sourceRef === lessonId) AND
-// (authoredContentRef === entryId) for a teacher-classified lookup, or
-// (sourceRef === lessonId) AND (occurrenceRef === entryId) for manual/
-// quick-translate — never both ref fields at once, never normalizedTerm.
+// For an ALREADY-saved reference, identity is resolved by searching the
+// persisted `VocabularyProvenance` store directly — never by first
+// re-classifying `entryId` against the CURRENT Teacher/Manual source maps.
+// The provenance record itself is the durable source-reference bridge; it
+// must resolve correctly even if the Teacher Lexicon entry, the
+// ManualLexiconSelection, or the Quick Translate selection it was minted
+// from has since been deleted or renamed. Matching tuple, per the locked
+// resolver contract: (sourceRef === lessonId) AND (authoredContentRef ===
+// entryId OR occurrenceRef === entryId) — never normalizedTerm.
+//
+// (Earlier version of this resolver re-derived which single ref field to
+// search by classifying `entryId` first via `classifySavedEntrySource`.
+// That made lookup depend on the source content/occurrence record still
+// existing at lookup time — which a real delete sequence violates: the UI
+// removes the ManualLexiconSelection, then asks this module to remove the
+// matching SavedVocabularyItem, by which point classification can no
+// longer see it. The fix is this direct provenance search, not reordering
+// the UI's two calls — reordering would only have papered over the same
+// underlying temporal coupling for one caller.)
+//
+// Classification (`classifySavedEntrySource`) is still needed, but ONLY
+// on the create side: when no existing provenance matches, a NEW save has
+// to classify the source to know its sourceKind/term before minting an
+// identity. See `resolveOrCreateSavedVocabularyItemId` below.
 // ---------------------------------------------------------------------
 
-type ProvenanceMatch = {
-  classification: ReturnType<typeof classifySavedEntrySource>;
-  matches: VocabularyProvenance[];
-};
-
-function findMatchingProvenance({
-  entryId,
-  lessonId,
-  teacherMap,
-  manualMap,
-}: {
-  entryId: string;
-  lessonId: string;
-  teacherMap: TeacherLexiconMap;
-  manualMap: ManualLexiconSelectionMap;
-}): ProvenanceMatch {
-  const classification = classifySavedEntrySource({
-    entryId,
-    teacherMap,
-    manualMap,
-  });
-  if (classification === null) return { classification: null, matches: [] };
-
-  const refField =
-    classification.sourceKind === "teacher"
-      ? ("authoredContentRef" as const)
-      : ("occurrenceRef" as const);
-
-  const matches = listVocabularyProvenanceRecords().filter(
+function findProvenanceMatchesByReference(
+  entryId: string,
+  lessonId: string,
+): VocabularyProvenance[] {
+  return listVocabularyProvenanceRecords().filter(
     (provenance) =>
       provenance.sourceRef === lessonId &&
-      provenance[refField] === entryId,
+      (provenance.authoredContentRef === entryId ||
+        provenance.occurrenceRef === entryId),
   );
-
-  return { classification, matches };
 }
 
 /**
@@ -311,6 +304,11 @@ function buildClassificationMaps(): {
  * reference, never creates one. Used by remove/update/review-grade/quiz —
  * every mutation that acts on an ALREADY-saved item. Zero matches is a
  * controlled no-match (`null`), never fabricated identity.
+ *
+ * Searches persisted provenance directly (see the section comment above)
+ * — does not require the Teacher Lexicon entry, ManualLexiconSelection, or
+ * Quick Translate selection this provenance was minted from to still
+ * exist.
  */
 export function resolveSavedVocabularyItemId({
   entryId,
@@ -321,13 +319,7 @@ export function resolveSavedVocabularyItemId({
 }): string | null {
   ensureVocabularyIdentityMigrated();
 
-  const { teacherMap, manualMap } = buildClassificationMaps();
-  const { matches } = findMatchingProvenance({
-    entryId,
-    lessonId,
-    teacherMap,
-    manualMap,
-  });
+  const matches = findProvenanceMatchesByReference(entryId, lessonId);
 
   if (matches.length === 0) return null;
 
@@ -344,13 +336,22 @@ export function resolveSavedVocabularyItemId({
  * owned id field — `newId` always comes from the same local id factory
  * the migration core uses.
  *
- * A classification failure here (entryId resolves to neither a Teacher
- * Lexicon entry nor a Manual/Quick Translate selection) throws rather
- * than fabricating identity — every real save call site already holds a
- * freshly-resolved real object before calling this, so this should never
- * actually happen; if it does, that is a caller bug worth surfacing
- * loudly, not a legitimate "unresolved" case (which is what Foundation
- * A2's quarantine handles for pre-existing legacy data, not new saves).
+ * Lookup-first, same as `resolveSavedVocabularyItemId`: checks persisted
+ * provenance directly before ever classifying anything, so a re-save
+ * resolves the existing identity even if this reference's classification
+ * would otherwise be ambiguous or stale. Classification only runs when no
+ * existing provenance matches — it is needed there to decide the new
+ * item's sourceKind/term, which nothing else can supply for a genuinely
+ * new save.
+ *
+ * A classification failure on the create path (entryId resolves to
+ * neither a Teacher Lexicon entry nor a Manual/Quick Translate selection)
+ * throws rather than fabricating identity — every real save call site
+ * already holds a freshly-resolved real object before calling this, so
+ * this should never actually happen; if it does, that is a caller bug
+ * worth surfacing loudly, not a legitimate "unresolved" case (which is
+ * what Foundation A2's quarantine handles for pre-existing legacy data,
+ * not new saves).
  */
 export function resolveOrCreateSavedVocabularyItemId({
   entryId,
@@ -361,10 +362,15 @@ export function resolveOrCreateSavedVocabularyItemId({
 }): string {
   ensureVocabularyIdentityMigrated();
 
+  const existingMatches = findProvenanceMatchesByReference(entryId, lessonId);
+  if (existingMatches.length > 0) {
+    warnOnAmbiguousProvenanceMatch(entryId, lessonId, existingMatches);
+    return existingMatches[0].savedVocabularyItemId;
+  }
+
   const { teacherMap, manualMap } = buildClassificationMaps();
-  const { classification, matches } = findMatchingProvenance({
+  const classification = classifySavedEntrySource({
     entryId,
-    lessonId,
     teacherMap,
     manualMap,
   });
@@ -373,11 +379,6 @@ export function resolveOrCreateSavedVocabularyItemId({
     throw new Error(
       `[vocabulary identity] cannot save entryId="${entryId}" (lessonId="${lessonId}") — it does not resolve to a Teacher Lexicon entry or a Manual/Quick Translate selection. Every save call site should already hold a real, freshly-resolved object; this indicates a caller bug, not a legitimate unresolved-row case.`,
     );
-  }
-
-  if (matches.length > 0) {
-    warnOnAmbiguousProvenanceMatch(entryId, lessonId, matches);
-    return matches[0].savedVocabularyItemId;
   }
 
   const now = new Date().toISOString();

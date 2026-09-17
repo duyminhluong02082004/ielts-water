@@ -162,8 +162,10 @@ async function main() {
   const { getLessonVocabularyBridgeSummary } = await import(
     "../src/components/reading-exam/review.utils"
   );
-  const { addManualLexiconSelection } = await import(
-    "../src/storage/reading-study/manualLexiconStorage"
+  const { addManualLexiconSelection, removeManualLexiconSelection } =
+    await import("../src/storage/reading-study/manualLexiconStorage");
+  const { resolveOrCreateSavedVocabularyItemId } = await import(
+    "../src/storage/reading-study/vocabularyIdentityStorage"
   );
 
   // ---------------------------------------------------------------------
@@ -635,6 +637,296 @@ async function main() {
     "old review logs remain queryable under the OLD (now orphaned-from-any-item) id, never dropped",
     listVocabReviewLogsBySavedVocabularyItemId(originalManualItemId).length ===
       logsBeforeDelete.length,
+  );
+
+  // ---------------------------------------------------------------------
+  // Group H — provenance-first resolution [Foundation B fix, post-browser-QA]
+  //
+  // Reproduces the exact real-UI call order that a real browser QA pass
+  // found broken: VocabularyCard.tsx's handleDelete calls
+  // removeManualLexiconSelection(item.id) BEFORE removeSavedLexiconItem
+  // ({ entryId, lessonId }) for manual/quick_translate items. The
+  // resolver must resolve identity from persisted VocabularyProvenance
+  // directly, not by re-classifying entryId against the CURRENT source
+  // maps, or this exact sequence silently no-ops and leaks a dead
+  // SavedVocabularyItem + VocabularyProvenance pair forever.
+  // ---------------------------------------------------------------------
+  console.log("\nGroup H — provenance-first resolution (Foundation B fix)");
+
+  // H1 — Manual: real delete order (selection removed first)
+  const manualDeleteOrderSelection = addManualLexiconSelection({
+    lessonId: "lesson-manual-delete-order",
+    passageNumber: 1,
+    paragraphId: "p1",
+    selectedText: "delete order regression phrase",
+    contextSentence: "A delete order regression phrase in context.",
+  });
+  upsertSavedLexiconItem({
+    entryId: manualDeleteOrderSelection.id,
+    lessonId: "lesson-manual-delete-order",
+  });
+  const manualDeleteOrderItemId = resolveSavedVocabularyItemId({
+    entryId: manualDeleteOrderSelection.id,
+    lessonId: "lesson-manual-delete-order",
+  });
+  check(
+    "H1 setup: Manual item saved (item + provenance exist)",
+    manualDeleteOrderItemId !== null &&
+      listSavedVocabularyItems().some((i) => i.id === manualDeleteOrderItemId),
+  );
+
+  // Real call order: source record removed FIRST, exactly like
+  // VocabularyCard.tsx's handleDelete.
+  removeManualLexiconSelection(manualDeleteOrderSelection.id);
+  removeSavedLexiconItem({
+    entryId: manualDeleteOrderSelection.id,
+    lessonId: "lesson-manual-delete-order",
+  });
+  check(
+    "H1 Manual: delete-after-selection-removed removes the SavedVocabularyItem",
+    !listSavedVocabularyItems().some((i) => i.id === manualDeleteOrderItemId),
+  );
+  check(
+    "H1 Manual: delete-after-selection-removed removes the VocabularyProvenance",
+    !listVocabularyProvenanceRecords().some(
+      (p) => p.savedVocabularyItemId === manualDeleteOrderItemId,
+    ),
+  );
+  check(
+    "H1 Manual: no invisible dead learner item remains in the live read model",
+    !loadAllSavedVocabularyItems().some((i) => i.id === manualDeleteOrderItemId),
+  );
+
+  // H2 — Quick Translate: same real delete order
+  const qtDeleteOrderSelection = addManualLexiconSelection({
+    lessonId: "lesson-qt-delete-order",
+    passageNumber: 1,
+    paragraphId: "p1",
+    selectedText: "quick translate delete order phrase",
+    contextSentence: "A quick translate delete order phrase in context.",
+    source: "QUICK_TRANSLATE",
+    translatedText: "cụm từ kiểm tra thứ tự xóa",
+  });
+  upsertSavedLexiconItem({
+    entryId: qtDeleteOrderSelection.id,
+    lessonId: "lesson-qt-delete-order",
+  });
+  const qtDeleteOrderItemId = resolveSavedVocabularyItemId({
+    entryId: qtDeleteOrderSelection.id,
+    lessonId: "lesson-qt-delete-order",
+  });
+  check(
+    "H2 setup: Quick Translate item saved (item + provenance exist)",
+    qtDeleteOrderItemId !== null &&
+      listSavedVocabularyItems().some((i) => i.id === qtDeleteOrderItemId),
+  );
+
+  removeManualLexiconSelection(qtDeleteOrderSelection.id);
+  removeSavedLexiconItem({
+    entryId: qtDeleteOrderSelection.id,
+    lessonId: "lesson-qt-delete-order",
+  });
+  check(
+    "H2 Quick Translate: delete-after-selection-removed removes the SavedVocabularyItem",
+    !listSavedVocabularyItems().some((i) => i.id === qtDeleteOrderItemId),
+  );
+  check(
+    "H2 Quick Translate: delete-after-selection-removed removes the VocabularyProvenance",
+    !listVocabularyProvenanceRecords().some(
+      (p) => p.savedVocabularyItemId === qtDeleteOrderItemId,
+    ),
+  );
+  check(
+    "H2 Quick Translate: no invisible dead learner item remains in the live read model",
+    !loadAllSavedVocabularyItems().some((i) => i.id === qtDeleteOrderItemId),
+  );
+
+  // H3 — Teacher: existing deletion still works (regression guard on the
+  // unaffected source kind — Teacher content is static lesson data, never
+  // deleted by this flow, so this simply confirms no unintended change).
+  removeSavedLexiconItem({ entryId: TEACHER_ENTRY_ID, lessonId: TEACHER_LESSON_ID });
+  check(
+    "H3 Teacher: delete still removes the item and its provenance",
+    resolveSavedVocabularyItemId({
+      entryId: TEACHER_ENTRY_ID,
+      lessonId: TEACHER_LESSON_ID,
+    }) === null,
+  );
+
+  // H4 — existing source resolution: a provenance resolves even when its
+  // original content/occurrence record is absent — checked directly
+  // (independent of delete), by seeding a provenance whose occurrenceRef
+  // was never added as a manual selection at all.
+  const neverExistedOccurrenceRef = "manual-selection-never-existed";
+  const resolutionOnlyItemId = "savedvocab-resolution-only-test";
+  window.localStorage.setItem(
+    "ielts-water:vocabulary:saved-items",
+    JSON.stringify([
+      ...listSavedVocabularyItems(),
+      {
+        id: resolutionOnlyItemId,
+        term: "resolution only term",
+        normalizedTerm: "resolution only term",
+        status: "new",
+        difficulty: 3,
+        reviewCount: 0,
+        correctCount: 0,
+        wrongCount: 0,
+        createdAt: "2026-09-12T00:00:00.000Z",
+      },
+    ]),
+  );
+  window.localStorage.setItem(
+    "ielts-water:vocabulary:provenance",
+    JSON.stringify([
+      ...listVocabularyProvenanceRecords(),
+      {
+        id: "prov-resolution-only-test",
+        savedVocabularyItemId: resolutionOnlyItemId,
+        skill: "reading",
+        sourceRef: "lesson-resolution-only",
+        sourceKind: "manual",
+        occurrenceRef: neverExistedOccurrenceRef,
+        encounteredAt: "2026-09-12T00:00:00.000Z",
+      },
+    ]),
+  );
+  check(
+    "H4: resolveSavedVocabularyItemId finds an existing provenance whose source record is absent/never existed",
+    resolveSavedVocabularyItemId({
+      entryId: neverExistedOccurrenceRef,
+      lessonId: "lesson-resolution-only",
+    }) === resolutionOnlyItemId,
+  );
+  // Clean up — this row is intentionally unresolvable-by-content and
+  // would otherwise be excluded from later read-model checks anyway, but
+  // remove it explicitly so it can't mask a later assertion.
+  window.localStorage.setItem(
+    "ielts-water:vocabulary:saved-items",
+    JSON.stringify(
+      listSavedVocabularyItems().filter((i) => i.id !== resolutionOnlyItemId),
+    ),
+  );
+  window.localStorage.setItem(
+    "ielts-water:vocabulary:provenance",
+    JSON.stringify(
+      listVocabularyProvenanceRecords().filter(
+        (p) => p.savedVocabularyItemId !== resolutionOnlyItemId,
+      ),
+    ),
+  );
+
+  // H5 — new save: no provenance present, save still classifies + creates
+  // exactly one new item + provenance.
+  const freshManualSelection = addManualLexiconSelection({
+    lessonId: "lesson-fresh-save",
+    passageNumber: 1,
+    paragraphId: "p1",
+    selectedText: "a genuinely fresh save",
+    contextSentence: "This is a genuinely fresh save in context.",
+  });
+  const provenanceCountBeforeFreshSave = listVocabularyProvenanceRecords().length;
+  const freshSaveId = resolveOrCreateSavedVocabularyItemId({
+    entryId: freshManualSelection.id,
+    lessonId: "lesson-fresh-save",
+  });
+  check(
+    "H5: new save with no existing provenance classifies the source and mints exactly one item + provenance",
+    listVocabularyProvenanceRecords().length === provenanceCountBeforeFreshSave + 1 &&
+      listSavedVocabularyItems().some((i) => i.id === freshSaveId),
+  );
+
+  // H6 — duplicate save: existing provenance prevents a second identity
+  // from being minted (provenance-first lookup short-circuits before any
+  // classification runs).
+  const provenanceCountBeforeDuplicateSave = listVocabularyProvenanceRecords().length;
+  const duplicateSaveId = resolveOrCreateSavedVocabularyItemId({
+    entryId: freshManualSelection.id,
+    lessonId: "lesson-fresh-save",
+  });
+  check(
+    "H6: duplicate save on the same reference reuses the existing identity, mints nothing new",
+    duplicateSaveId === freshSaveId &&
+      listVocabularyProvenanceRecords().length === provenanceCountBeforeDuplicateSave,
+  );
+
+  // H7 — delete -> re-save through the REAL call order (selection removed
+  // first), re-checking the same semantics Group G already covers but
+  // through the sequence that actually matters: old evidence must not
+  // reattach to the identity minted by the re-save.
+  upsertSavedLexiconItem({
+    entryId: freshManualSelection.id,
+    lessonId: "lesson-fresh-save",
+  });
+  const preH7DeleteId = resolveSavedVocabularyItemId({
+    entryId: freshManualSelection.id,
+    lessonId: "lesson-fresh-save",
+  });
+  const preH7GradeItem = listSavedVocabularyItems().find(
+    (i) => i.id === preH7DeleteId,
+  );
+  const gradeStateForH7 = getSchedulingState({
+    reviewIntervalDays: preH7GradeItem?.reviewIntervalDays,
+    lastReviewedAt: preH7GradeItem?.lastReviewedAt,
+    nextReviewAt: preH7GradeItem?.nextReviewAt,
+    difficulty: preH7GradeItem?.difficulty,
+    reviewCount: preH7GradeItem?.reviewCount,
+    status: preH7GradeItem?.status,
+  } as UnifiedVocabularyItem);
+  recordReviewQueueGrade({
+    entryId: freshManualSelection.id,
+    lessonId: "lesson-fresh-save",
+    grade: "good",
+    state: gradeStateForH7,
+  });
+  const h7LogsBeforeDelete = listVocabReviewLogsBySavedVocabularyItemId(
+    preH7DeleteId ?? "",
+  );
+  check(
+    "H7 setup: item reviewed once before delete",
+    h7LogsBeforeDelete.length === 1,
+  );
+
+  removeManualLexiconSelection(freshManualSelection.id);
+  removeSavedLexiconItem({
+    entryId: freshManualSelection.id,
+    lessonId: "lesson-fresh-save",
+  });
+  check(
+    "H7: real delete order removes the item and provenance (fix confirmed on this reference too)",
+    !listSavedVocabularyItems().some((i) => i.id === preH7DeleteId) &&
+      !listVocabularyProvenanceRecords().some(
+        (p) => p.savedVocabularyItemId === preH7DeleteId,
+      ),
+  );
+
+  const reSavedFreshSelection = addManualLexiconSelection({
+    lessonId: "lesson-fresh-save",
+    passageNumber: 1,
+    paragraphId: "p1",
+    selectedText: "a genuinely fresh save",
+    contextSentence: "This is a genuinely fresh save in context.",
+  });
+  upsertSavedLexiconItem({
+    entryId: reSavedFreshSelection.id,
+    lessonId: "lesson-fresh-save",
+  });
+  const h7ResavedId = resolveSavedVocabularyItemId({
+    entryId: reSavedFreshSelection.id,
+    lessonId: "lesson-fresh-save",
+  });
+  check(
+    "H7: re-save after real-order delete mints a genuinely NEW identity",
+    h7ResavedId !== null && h7ResavedId !== preH7DeleteId,
+  );
+  check(
+    "H7: old review evidence does not reattach to the re-saved identity",
+    listVocabReviewLogsBySavedVocabularyItemId(h7ResavedId ?? "").length === 0,
+  );
+  check(
+    "H7: old review evidence remains queryable under the old, now-orphaned id",
+    listVocabReviewLogsBySavedVocabularyItemId(preH7DeleteId ?? "").length ===
+      h7LogsBeforeDelete.length,
   );
 
   console.log(`\n${pass} passed, ${fail} failed`);
