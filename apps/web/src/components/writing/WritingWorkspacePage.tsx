@@ -1,0 +1,368 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import type { WritingPrompt } from "../../types/writing.types";
+import {
+  clearWritingDraft,
+  loadWritingDraft,
+  saveWritingDraft,
+  type WritingDraft,
+  type WritingDraftMode,
+} from "../../storage/writing/writingDraftStorage";
+import { countWords } from "../../lib/writing/wordCount";
+import { formatTimer } from "../../lib/reading-exam/timerUtils";
+import { WritingChart } from "./WritingChart";
+import { getCategoryLabel, getTaskLabel, getTopicLabel } from "./writingLabels";
+
+type WritingWorkspacePageProps = {
+  prompt: WritingPrompt;
+};
+
+const AUTOSAVE_DELAY_MS = 600;
+const ELAPSED_PERSIST_EVERY_S = 10;
+
+type SaveState = "idle" | "saving" | "saved";
+
+// The Writing workspace — WRT-03. Editor, timer, live word count, prompt
+// display, local-first drafts. Deliberately no submit: submission, the
+// review screen and history are WRT-04, and a button that leads nowhere
+// would violate the Product Truth Principle. The workspace is usable on its
+// own — a learner can practise under real conditions and never lose a
+// draft — which is exactly WRT-03's line.
+export function WritingWorkspacePage({ prompt }: WritingWorkspacePageProps) {
+  const [loaded, setLoaded] = useState(false);
+  const [draft, setDraft] = useState<WritingDraft | null>(null);
+  const [text, setText] = useState("");
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [saveState, setSaveState] = useState<SaveState>("idle");
+  const [showRequirements, setShowRequirements] = useState(false);
+
+  // Latest values for the unmount / beforeunload save, without re-binding
+  // those listeners on every keystroke. Written in an effect, not during
+  // render, per react-hooks/refs.
+  const latest = useRef({ draft, text, elapsedSeconds });
+  useEffect(() => {
+    latest.current = { draft, text, elapsedSeconds };
+  }, [draft, text, elapsedSeconds]);
+
+  // --- load ---------------------------------------------------------------
+  useEffect(() => {
+    // Deferred read, same as VocabularyPage: keeps server and first client
+    // render identical, and keeps the state write out of the effect body.
+    const timer = setTimeout(() => {
+      const existing = loadWritingDraft(prompt.id);
+      if (existing) {
+        setDraft(existing);
+        setText(existing.text);
+        setElapsedSeconds(existing.elapsedSeconds);
+      }
+      setLoaded(true);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [prompt.id]);
+
+  // --- tick ---------------------------------------------------------------
+  // Depends on whether a sitting exists, not on the draft object — every
+  // autosave replaces that object, and re-creating the interval on each one
+  // would restart its one-second countdown and quietly lose time.
+  const hasDraft = draft !== null;
+  useEffect(() => {
+    if (!hasDraft) return;
+    const interval = setInterval(() => {
+      setElapsedSeconds((seconds) => seconds + 1);
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [hasDraft]);
+
+  // --- autosave text ------------------------------------------------------
+  useEffect(() => {
+    if (!draft) return;
+    if (text === draft.text) return;
+    const timer = setTimeout(() => {
+      setSaveState("saving");
+      const saved = saveWritingDraft({
+        promptId: prompt.id,
+        mode: draft.mode,
+        text,
+        startedAt: draft.startedAt,
+        elapsedSeconds: latest.current.elapsedSeconds,
+      });
+      setDraft(saved);
+      setSaveState("saved");
+    }, AUTOSAVE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [text, draft, prompt.id]);
+
+  // --- persist elapsed periodically and on leave --------------------------
+  useEffect(() => {
+    if (!draft) return;
+    if (elapsedSeconds === 0 || elapsedSeconds % ELAPSED_PERSIST_EVERY_S !== 0) return;
+    saveWritingDraft({
+      promptId: prompt.id,
+      mode: draft.mode,
+      text: latest.current.text,
+      startedAt: draft.startedAt,
+      elapsedSeconds,
+    });
+  }, [elapsedSeconds, draft, prompt.id]);
+
+  useEffect(() => {
+    const persist = () => {
+      const { draft: d, text: t, elapsedSeconds: e } = latest.current;
+      if (!d) return;
+      saveWritingDraft({
+        promptId: prompt.id,
+        mode: d.mode,
+        text: t,
+        startedAt: d.startedAt,
+        elapsedSeconds: e,
+      });
+    };
+    window.addEventListener("beforeunload", persist);
+    return () => {
+      window.removeEventListener("beforeunload", persist);
+      persist();
+    };
+  }, [prompt.id]);
+
+  // --- actions ------------------------------------------------------------
+  function start(mode: WritingDraftMode) {
+    const created = saveWritingDraft({
+      promptId: prompt.id,
+      mode,
+      text: "",
+      startedAt: new Date().toISOString(),
+      elapsedSeconds: 0,
+    });
+    setDraft(created);
+    setText("");
+    setElapsedSeconds(0);
+    setSaveState("saved");
+  }
+
+  function discard() {
+    if (!window.confirm("Xoá bản nháp này và bắt đầu lại từ đầu?")) return;
+    clearWritingDraft(prompt.id);
+    setDraft(null);
+    setText("");
+    setElapsedSeconds(0);
+    setSaveState("idle");
+  }
+
+  // --- derived ------------------------------------------------------------
+  const words = countWords(text);
+  const limitSeconds = prompt.prompt.recommendedMinutes * 60;
+  const remaining = limitSeconds - elapsedSeconds;
+  const isTimed = draft?.mode === "TIMED";
+  const isOverrun = isTimed && remaining < 0;
+
+  if (!loaded) {
+    return <div className="min-h-screen bg-slate-50" aria-busy="true" />;
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col bg-slate-50">
+      <TopBar
+        prompt={prompt}
+        timerText={
+          !draft
+            ? "—"
+            : isTimed
+              ? isOverrun
+                ? `+${formatTimer(-remaining)} quá giờ`
+                : formatTimer(remaining)
+              : formatTimer(elapsedSeconds)
+        }
+        timerTone={isOverrun ? "overrun" : isTimed ? "timed" : "untimed"}
+        words={words}
+        minWords={prompt.prompt.minWords}
+        saveState={draft ? saveState : "idle"}
+      />
+
+      <div className="mx-auto grid w-full max-w-7xl flex-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <aside className="space-y-4">
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="mb-3 flex flex-wrap gap-2 text-xs">
+              <span className="rounded-full bg-cyan-50 px-2.5 py-1 font-semibold text-cyan-800">
+                {getTaskLabel(prompt.task)}
+              </span>
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
+                {getCategoryLabel(prompt)}
+              </span>
+              <span className="self-center text-slate-500">
+                {getTopicLabel(prompt.topic)}
+              </span>
+            </div>
+            <p className="text-base font-semibold leading-relaxed text-slate-900">
+              {prompt.prompt.text}
+            </p>
+            <p className="mt-3 text-sm italic leading-relaxed text-slate-600">
+              {prompt.prompt.instruction}
+            </p>
+            <p className="mt-3 text-xs text-slate-500">
+              Nên dành khoảng {prompt.prompt.recommendedMinutes} phút · viết ít nhất{" "}
+              {prompt.prompt.minWords} từ
+            </p>
+          </section>
+
+          {prompt.task === 1 && (
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <WritingChart chart={prompt.chart} />
+            </section>
+          )}
+
+          <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <button
+              type="button"
+              onClick={() => setShowRequirements((open) => !open)}
+              aria-expanded={showRequirements}
+              className="flex w-full items-center justify-between px-5 py-3 text-left text-sm font-semibold text-slate-800"
+            >
+              Đề này yêu cầu gì?
+              <span aria-hidden className="text-slate-400">
+                {showRequirements ? "−" : "+"}
+              </span>
+            </button>
+            {showRequirements && (
+              <ul className="space-y-2 border-t border-slate-100 px-5 py-4 text-sm leading-relaxed text-slate-700">
+                {prompt.guidance.requirements.map((item) => (
+                  <li key={item} className="flex gap-2">
+                    <span aria-hidden className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-600" />
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </aside>
+
+        <section className="flex flex-col">
+          {!draft ? (
+            <StartPanel prompt={prompt} onStart={start} />
+          ) : (
+            <>
+              <textarea
+                value={text}
+                onChange={(event) => setText(event.target.value)}
+                spellCheck={false}
+                aria-label="Bài viết của bạn"
+                placeholder="Bắt đầu viết ở đây…"
+                className="min-h-[60vh] flex-1 resize-y rounded-2xl border border-slate-200 bg-white p-5 font-serif text-[17px] leading-8 text-slate-900 shadow-sm outline-none focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100"
+              />
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
+                <span>
+                  Bản nháp được lưu tự động trên trình duyệt này. Nộp bài và xem lại theo
+                  bốn tiêu chí IELTS sẽ có ở bước tiếp theo.
+                </span>
+                <button
+                  type="button"
+                  onClick={discard}
+                  className="font-medium text-slate-500 underline-offset-2 hover:text-rose-700 hover:underline"
+                >
+                  Xoá bản nháp, làm lại
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function TopBar({
+  prompt,
+  timerText,
+  timerTone,
+  words,
+  minWords,
+  saveState,
+}: {
+  prompt: WritingPrompt;
+  timerText: string;
+  timerTone: "timed" | "untimed" | "overrun";
+  words: number;
+  minWords: number;
+  saveState: SaveState;
+}) {
+  const timerClass =
+    timerTone === "overrun"
+      ? "text-rose-700"
+      : timerTone === "timed"
+        ? "text-slate-900"
+        : "text-slate-500";
+
+  return (
+    <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 backdrop-blur">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 sm:px-6">
+        <Link
+          href="/writing"
+          className="text-sm font-medium text-slate-600 hover:text-cyan-800"
+        >
+          ← Danh sách đề
+        </Link>
+        <h1 className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900">
+          {prompt.title}
+        </h1>
+        <dl className="flex items-center gap-6 text-sm">
+          <div className="flex items-baseline gap-2">
+            <dt className="text-xs text-slate-500">
+              {timerTone === "untimed" ? "Đã viết" : "Còn lại"}
+            </dt>
+            <dd className={`font-mono text-lg font-semibold tabular-nums ${timerClass}`}>
+              {timerText}
+            </dd>
+          </div>
+          <div className="flex items-baseline gap-2">
+            <dt className="text-xs text-slate-500">Số từ</dt>
+            <dd className="font-mono text-lg font-semibold tabular-nums text-slate-900">
+              {words}
+              <span className="ml-1 text-xs font-normal text-slate-500">
+                / tối thiểu {minWords}
+              </span>
+            </dd>
+          </div>
+          <div className="hidden text-xs text-slate-500 sm:block" aria-live="polite">
+            {saveState === "saving" ? "Đang lưu…" : saveState === "saved" ? "Đã lưu" : ""}
+          </div>
+        </dl>
+      </div>
+    </header>
+  );
+}
+
+function StartPanel({
+  prompt,
+  onStart,
+}: {
+  prompt: WritingPrompt;
+  onStart: (mode: WritingDraftMode) => void;
+}) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center shadow-sm">
+      <h2 className="text-xl font-bold text-slate-900">Bạn muốn làm thế nào?</h2>
+      <p className="mt-2 max-w-md text-sm leading-relaxed text-slate-600">
+        Trong phòng thi bạn có {prompt.prompt.recommendedMinutes} phút cho đề này.
+        Chọn có tính giờ để luyện đúng áp lực thật; hết giờ bài không bị khoá, chỉ
+        hiện thời gian vượt để bạn biết.
+      </p>
+      <div className="mt-6 flex flex-wrap justify-center gap-3">
+        <button
+          type="button"
+          onClick={() => onStart("TIMED")}
+          className="rounded-xl bg-cyan-700 px-6 py-3 text-sm font-bold text-white shadow-md transition hover:bg-cyan-800"
+        >
+          Có tính giờ · {prompt.prompt.recommendedMinutes} phút
+        </button>
+        <button
+          type="button"
+          onClick={() => onStart("UNTIMED")}
+          className="rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-bold text-slate-800 transition hover:border-cyan-600 hover:text-cyan-800"
+        >
+          Không tính giờ
+        </button>
+      </div>
+    </div>
+  );
+}
