@@ -204,6 +204,28 @@ export type LessonVocabularyBridgeSummary = {
 // entry/selection is, by construction, already saved) but is defensively
 // treated as due, matching isVocabularyItemDue's own "never scheduled =>
 // due" rule rather than silently under-counting.
+/**
+ * VOC-08 Foundation B2 — tightened per the identity/cutover audits, which
+ * both flagged this file as the one place building its own entryId-keyed
+ * index directly from a raw `SavedLexiconItem[]` array, bypassing the
+ * storage abstraction. Named and documented explicitly rather than left
+ * as an inline `new Map(...)`, because the reason it's actually safe is
+ * no longer "entryId happens to be unique" as a property of the data
+ * type — it's a property of WHO PRODUCED `savedLexiconItems`:
+ * `vocabPackStorage.ts`'s repointed `listSavedLexiconItemsByLesson`
+ * already scopes to one lesson AND projects from the learner-owned
+ * identity resolver, which never lets two provenance records exist for
+ * the same (lessonId, entryId) pair (it always searches before creating —
+ * see `resolveOrCreateSavedVocabularyItemId`). If `savedLexiconItems` ever
+ * comes from anywhere else, that guarantee stops holding and this index
+ * would need re-deriving through the resolver directly instead.
+ */
+function indexSavedLexiconItemsByEntryId(
+  savedLexiconItems: SavedLexiconItem[],
+): Map<string, SavedLexiconItem> {
+  return new Map(savedLexiconItems.map((item) => [item.entryId, item] as const));
+}
+
 export function getLessonVocabularyBridgeSummary({
   allLexiconEntries,
   savedLexiconEntryIds,
@@ -217,9 +239,7 @@ export function getLessonVocabularyBridgeSummary({
   manualSelections: ManualLexiconSelection[];
   now?: Date;
 }): LessonVocabularyBridgeSummary {
-  const savedItemByEntryId = new Map(
-    savedLexiconItems.map((item) => [item.entryId, item] as const),
-  );
+  const savedItemByEntryId = indexSavedLexiconItemsByEntryId(savedLexiconItems);
 
   const authoredEntries = getLessonSavedVocabularyEntries({
     allLexiconEntries,

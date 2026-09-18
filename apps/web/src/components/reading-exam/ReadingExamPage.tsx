@@ -607,7 +607,7 @@ const quickTranslateInFlightRef = useRef<Set<string>>(new Set());
 // selection rather than clicking its decorated span.
 function handleToggleSavePracticeTeacherLexiconHint(hint: TeacherLexiconHint) {
   if (savedLexiconEntryIds.has(hint.entryId)) {
-    removeSavedLexiconItem(hint.entryId);
+    removeSavedLexiconItem({ entryId: hint.entryId, lessonId: lesson.testId });
   } else {
     upsertSavedLexiconItem({ entryId: hint.entryId, lessonId: lesson.testId });
   }

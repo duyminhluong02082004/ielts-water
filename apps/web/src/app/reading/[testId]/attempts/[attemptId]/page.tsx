@@ -264,7 +264,7 @@ export default function AttemptReviewPage() {
 
   function handleToggleSaveLexiconEntry(entryId: string) {
     if (savedLexiconEntryIds.has(entryId)) {
-      removeSavedLexiconItem(entryId);
+      removeSavedLexiconItem({ entryId, lessonId: testId });
     } else {
       upsertSavedLexiconItem({ entryId, lessonId: testId });
     }
