@@ -337,6 +337,35 @@ export type VocabReviewLog = {
 
   reviewedAt: string;
   responseTimeMs?: number;
+
+  /**
+   * VOC-06A: the raw grade the learner picked on a scheduled flashcard
+   * review — `result` alone is lossy (both "hard" and "good" map to
+   * "correct" via mapGradeToReviewResult in reviewScheduler.ts), so a
+   * real Hard-vs-Good history is unrecoverable from `result` alone. Only
+   * ever set for `mode: "quick_recall"` entries written by
+   * recordReviewQueueGrade; a Quiz answer has no scheduling grade.
+   * Optional so every log written before this field existed keeps loading
+   * unchanged — no backfill, no migration.
+   *
+   * Deliberately a literal union here, not an import of
+   * lib/vocabulary/reviewScheduler's VocabReviewGrade: that module already
+   * imports from this file, and this file must not import back from a
+   * lib module. Keep the two literal unions in sync by hand if either
+   * changes.
+   */
+  grade?: "again" | "hard" | "good" | "easy";
+
+  /**
+   * VOC-06A: minimal before/after schedule evidence for a scheduled
+   * review, so a word's interval trend is reconstructable without
+   * snapshotting the full SavedLexiconItem into every log entry.
+   * `intervalBeforeDays` is the word's `reviewIntervalDays` going into
+   * this review (0 for never-reviewed); `intervalAfterDays` is the
+   * scheduler's newly computed interval. Only set alongside `grade`.
+   */
+  intervalBeforeDays?: number;
+  intervalAfterDays?: number;
 };
 
 /**

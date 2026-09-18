@@ -640,7 +640,7 @@ export function LexiconOverviewModal({
 
   function handleToggleSave(entry: LexiconEntry) {
     if (savedEntryIds.has(entry.id)) {
-      removeSavedLexiconItem(entry.id);
+      removeSavedLexiconItem({ entryId: entry.id, lessonId });
 
       setSavedEntryIds((previous) => {
         const next = new Set(previous);
@@ -714,7 +714,7 @@ export function LexiconOverviewModal({
   // touches the Manual Selections source pool itself.
   function handleToggleSaveManualSelection(selection: ManualLexiconSelection) {
     if (savedEntryIds.has(selection.id)) {
-      removeSavedLexiconItem(selection.id);
+      removeSavedLexiconItem({ entryId: selection.id, lessonId: selection.lessonId });
 
       setSavedEntryIds((previous) => {
         const next = new Set(previous);
@@ -751,7 +751,7 @@ export function LexiconOverviewModal({
     removeManualLexiconSelection(selection.id);
 
     if (savedEntryIds.has(selection.id)) {
-      removeSavedLexiconItem(selection.id);
+      removeSavedLexiconItem({ entryId: selection.id, lessonId: selection.lessonId });
 
       setSavedEntryIds((previous) => {
         const next = new Set(previous);

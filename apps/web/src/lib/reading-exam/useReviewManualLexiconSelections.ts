@@ -149,7 +149,7 @@ export function useReviewManualLexiconSelections(lessonId: string) {
   const deleteSelection = useCallback(
     (selection: ManualLexiconSelection) => {
       removeManualLexiconSelection(selection.id);
-      removeSavedLexiconItem(selection.id);
+      removeSavedLexiconItem({ entryId: selection.id, lessonId: selection.lessonId });
       refresh();
       closeSelectionPopover();
     },
