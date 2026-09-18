@@ -10,6 +10,10 @@ import {
   listWritingDrafts,
   type WritingDraft,
 } from "../../storage/writing/writingDraftStorage";
+import {
+  WRITING_SUBMISSIONS_CHANGED_EVENT,
+  countWritingSubmissionsByPrompt,
+} from "../../storage/writing/writingSubmissionStorage";
 import { countWords } from "../../lib/writing/wordCount";
 import type { WritingPrompt } from "../../types/writing.types";
 import { getCategoryLabel, getTaskLabel, getTopicLabel } from "./writingLabels";
@@ -39,12 +43,37 @@ function useWritingDrafts() {
   return drafts;
 }
 
+// WRT-04. How many times this learner has already answered each prompt, so
+// the library shows returning to a prompt as a normal thing to do rather than
+// hiding every past sitting one level down.
+//
+// A count and nothing else: no "best", no average, no comparison between
+// sittings. The product cannot read the essays, so it has nothing to rank
+// (WRT-01 §6.4).
+function useWritingSubmissionCounts() {
+  const [counts, setCounts] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    const load = () => setCounts(countWritingSubmissionsByPrompt());
+    const timer = setTimeout(load, 0);
+    window.addEventListener(WRITING_SUBMISSIONS_CHANGED_EVENT, load);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener(WRITING_SUBMISSIONS_CHANGED_EVENT, load);
+    };
+  }, []);
+
+  return counts;
+}
+
 function PromptCard({
   prompt,
   draft,
+  submissionCount = 0,
 }: {
   prompt: WritingPrompt;
   draft?: WritingDraft;
+  submissionCount?: number;
 }) {
   const words = draft ? countWords(draft.text) : 0;
 
@@ -63,6 +92,14 @@ function PromptCard({
         <span className="text-slate-500">{getTopicLabel(prompt.topic)}</span>
         <span className="text-slate-400">·</span>
         <span className="text-slate-500">{prompt.difficulty}</span>
+        {submissionCount > 0 ? (
+          // Text, not a link: this card is already one <Link>, and nesting a
+          // second is invalid. The history is reachable from the workspace
+          // and from the review screen.
+          <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-800">
+            Đã nộp {submissionCount} lần
+          </span>
+        ) : null}
       </div>
 
       <h3 className="text-lg font-bold text-slate-900 group-hover:text-cyan-800">
@@ -92,6 +129,7 @@ function PromptCard({
 export function WritingListPage() {
   const prompts = getPublishedWritingPrompts();
   const drafts = useWritingDrafts();
+  const submissionCounts = useWritingSubmissionCounts();
   const task2 = prompts.filter((p) => p.task === 2);
   const task1 = prompts.filter((p) => p.task === 1);
 
@@ -121,7 +159,12 @@ export function WritingListPage() {
           </h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {task2.map((prompt) => (
-              <PromptCard key={prompt.id} prompt={prompt} draft={drafts[prompt.id]} />
+              <PromptCard
+                key={prompt.id}
+                prompt={prompt}
+                draft={drafts[prompt.id]}
+                submissionCount={submissionCounts[prompt.id]}
+              />
             ))}
           </div>
         </section>
@@ -135,7 +178,12 @@ export function WritingListPage() {
           </h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {task1.map((prompt) => (
-              <PromptCard key={prompt.id} prompt={prompt} draft={drafts[prompt.id]} />
+              <PromptCard
+                key={prompt.id}
+                prompt={prompt}
+                draft={drafts[prompt.id]}
+                submissionCount={submissionCounts[prompt.id]}
+              />
             ))}
           </div>
         </section>

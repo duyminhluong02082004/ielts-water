@@ -9,7 +9,8 @@
     "lint": "eslint",
     "verify:writing": "tsx scripts/verify-writing-library.ts",
     "verify:vocabulary-identity-migration": "tsx scripts/verify-vocabulary-identity-migration.ts",
-    "verify:vocabulary-cutover": "tsx scripts/verify-vocabulary-cutover.ts"
+    "verify:vocabulary-cutover": "tsx scripts/verify-vocabulary-cutover.ts",
+    "verify:submissions": "tsx scripts/verify-writing-submissions.ts"
   },
   "dependencies": {
     "next": "16.2.7",
