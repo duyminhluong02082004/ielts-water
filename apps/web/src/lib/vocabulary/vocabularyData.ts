@@ -19,7 +19,15 @@ import type { VocabQuizPoolItem } from "../reading-study/vocabQuizBuilder";
 import { isVocabularyItemDue } from "./reviewQueue";
 
 export type UnifiedVocabularyItem = {
-  id: string; // entryId or manual selection id
+  id: string; // entryId or manual selection id — legacy compatibility field, unchanged
+  /**
+   * VOC-10 Phase 0 — the real learner-owned identity (`SavedVocabularyItem.id`),
+   * additive alongside `id` above. `id` keeps its existing (source-ref)
+   * meaning for every current consumer; this field exists so future
+   * Favorites/Collections work has a stable id to key on without repointing
+   * anything that reads `id` today.
+   */
+  savedVocabularyItemId: string;
   term: string;
   normalizedTerm: string;
   type?: string;
@@ -118,8 +126,11 @@ export function getLessonTitleMap(): Map<string, string> {
  * translate items, alongside the (separately repointed)
  * `removeSavedLexiconItem`/`updateSavedLexiconItemFields`. Changing what
  * `.id` means here would silently break that existing behavior — exactly
- * the kind of redesign Foundation B must not introduce. `term`/
- * `normalizedTerm` DO come from the identity model directly
+ * the kind of redesign Foundation B must not introduce. VOC-10 Phase 0
+ * adds `savedVocabularyItemId` (= `saved.id`) alongside `.id` rather than
+ * repointing it — additive, not a redefinition, the same non-breaking
+ * pattern Foundation B established. `term`/`normalizedTerm` DO come from
+ * the identity model directly
  * (`SavedVocabularyItem.term`/`.normalizedTerm`, Foundation A2's canonical
  * fields) rather than being re-derived from content on every read.
  *
@@ -165,6 +176,7 @@ export function loadAllSavedVocabularyItems(): UnifiedVocabularyItem[] {
 
       results.push({
         id: provenance.authoredContentRef,
+        savedVocabularyItemId: saved.id,
         term: saved.term,
         normalizedTerm: saved.normalizedTerm,
         type: entry.type,
@@ -224,6 +236,7 @@ export function loadAllSavedVocabularyItems(): UnifiedVocabularyItem[] {
 
       results.push({
         id: provenance.occurrenceRef,
+        savedVocabularyItemId: saved.id,
         term: saved.term,
         normalizedTerm: saved.normalizedTerm,
         type: "từ chọn",

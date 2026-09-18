@@ -929,6 +929,118 @@ async function main() {
       h7LogsBeforeDelete.length,
   );
 
+  // ---------------------------------------------------------------------
+  // Group I — VOC-10 Phase 0: savedVocabularyItemId exposure
+  //
+  // Self-contained (fresh, never-before-used ids in this script) so it
+  // does not depend on where earlier groups left TEACHER_ENTRY_ID/
+  // manualSelection/quickTranslateSelection — several of those are
+  // deleted or delete->re-saved by Groups E-H. Covers Teacher, Manual and
+  // Quick Translate, per VOC-10 Phase 0's explicit scope: no new resolver
+  // logic, no normalized-term lookup, no source-id promotion — this group
+  // only proves the additive read-model field is correct.
+  // ---------------------------------------------------------------------
+  console.log("\nGroup I — VOC-10 Phase 0: savedVocabularyItemId");
+
+  const PHASE0_TEACHER_ENTRY_ID = "lex-nocturnal";
+  const PHASE0_TEACHER_LESSON_ID = "kakapo-demo";
+  upsertSavedLexiconItem({
+    entryId: PHASE0_TEACHER_ENTRY_ID,
+    lessonId: PHASE0_TEACHER_LESSON_ID,
+  });
+
+  const phase0Manual = addManualLexiconSelection({
+    lessonId: "lesson-voc10-phase0-manual",
+    passageNumber: 1,
+    paragraphId: "p1",
+    selectedText: "a phase zero manual phrase",
+    contextSentence: "A phase zero manual phrase in context.",
+  });
+  upsertSavedLexiconItem({
+    entryId: phase0Manual.id,
+    lessonId: "lesson-voc10-phase0-manual",
+  });
+
+  const phase0QuickTranslate = addManualLexiconSelection({
+    lessonId: "lesson-voc10-phase0-qt",
+    passageNumber: 1,
+    paragraphId: "p1",
+    selectedText: "spread the cost",
+    contextSentence: "They spread the cost across the year.",
+    source: "QUICK_TRANSLATE",
+    translatedText: "dàn trải chi phí",
+  });
+  upsertSavedLexiconItem({
+    entryId: phase0QuickTranslate.id,
+    lessonId: "lesson-voc10-phase0-qt",
+  });
+
+  // Two independent read-model calls — proves stability across
+  // reload/read cycles, not just within a single array.
+  const phase0ReadA = loadAllSavedVocabularyItems();
+  const phase0ReadB = loadAllSavedVocabularyItems();
+
+  const phase0Cases = [
+    {
+      label: "Teacher",
+      legacyId: PHASE0_TEACHER_ENTRY_ID,
+      canonicalId: resolveSavedVocabularyItemId({
+        entryId: PHASE0_TEACHER_ENTRY_ID,
+        lessonId: PHASE0_TEACHER_LESSON_ID,
+      }),
+      a: phase0ReadA.find(
+        (i) => i.sourceKind === "teacher" && i.id === PHASE0_TEACHER_ENTRY_ID,
+      ),
+      b: phase0ReadB.find(
+        (i) => i.sourceKind === "teacher" && i.id === PHASE0_TEACHER_ENTRY_ID,
+      ),
+    },
+    {
+      label: "Manual",
+      legacyId: phase0Manual.id,
+      canonicalId: resolveSavedVocabularyItemId({
+        entryId: phase0Manual.id,
+        lessonId: "lesson-voc10-phase0-manual",
+      }),
+      a: phase0ReadA.find((i) => i.id === phase0Manual.id),
+      b: phase0ReadB.find((i) => i.id === phase0Manual.id),
+    },
+    {
+      label: "Quick Translate",
+      legacyId: phase0QuickTranslate.id,
+      canonicalId: resolveSavedVocabularyItemId({
+        entryId: phase0QuickTranslate.id,
+        lessonId: "lesson-voc10-phase0-qt",
+      }),
+      a: phase0ReadA.find((i) => i.id === phase0QuickTranslate.id),
+      b: phase0ReadB.find((i) => i.id === phase0QuickTranslate.id),
+    },
+  ];
+
+  for (const { label, legacyId, canonicalId, a, b } of phase0Cases) {
+    check(
+      `${label}: read model resolves the item`,
+      a !== undefined && b !== undefined,
+    );
+    check(
+      `${label}: savedVocabularyItemId is present and non-empty`,
+      typeof a?.savedVocabularyItemId === "string" &&
+        a.savedVocabularyItemId.length > 0,
+    );
+    check(
+      `${label}: savedVocabularyItemId equals the canonical SavedVocabularyItem.id`,
+      canonicalId !== null && a?.savedVocabularyItemId === canonicalId,
+    );
+    check(
+      `${label}: savedVocabularyItemId is stable across two independent read calls`,
+      a?.savedVocabularyItemId === b?.savedVocabularyItemId,
+    );
+    check(
+      `${label}: legacy .id is unchanged (still the source ref, not the new id)`,
+      a?.id === legacyId && a?.id !== a?.savedVocabularyItemId,
+    );
+  }
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail === 0 ? 0 : 1);
 }
