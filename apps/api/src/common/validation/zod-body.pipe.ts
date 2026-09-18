@@ -23,7 +23,7 @@ export class ZodBodyPipe<T> implements PipeTransform<unknown, T> {
       throw new BadRequestException({
         code: "VALIDATION_FAILED",
         message: "Request body failed validation.",
-        details: { fields: toValidationFieldErrors(result.error) },
+        details: { fields: toValidationFieldErrors(result.error, value) },
       });
     }
 
@@ -47,11 +47,32 @@ export type ValidationFieldErrors = Record<string, string>;
  * nameless entry — which defeats the point of a field map. Caught by
  * vocabulary.e2e-spec.ts asserting the key is actually named.
  *
+ * A second difference, found the same way (attempts.e2e-spec.ts asserted that
+ * a missing `skill` reports REQUIRED): **absence cannot be read off the issue
+ * at all**, so this takes the parsed value too and looks.
+ *
+ * Zod reports a missing `z.enum()` member as `invalid_value`, not
+ * `invalid_type` — from its point of view `undefined` simply is not one of the
+ * allowed values. So the original `invalid_type` test called a missing `skill`
+ * INVALID, which sends a client to inspect a value they never sent. Two
+ * attempts to fix that from the issue alone were both wrong, and the reason is
+ * worth recording: Zod does not populate `issue.input` on any of these issues
+ * — not on `invalid_type`, not on `invalid_value`, not on `custom` — so
+ * `input === undefined` is true for a field that was sent and a field that was
+ * not, indistinguishably. Checking it reported an over-size `draftState` as
+ * REQUIRED, i.e. "you did not send it" about something sent and too big.
+ *
+ * The only honest source is the request itself: walk `issue.path` into the
+ * value that failed. Nothing there means the field is absent. This also
+ * corrects pass 1's vocabulary endpoints, where `skill`, `sourceKind` and
+ * `status` are all enums, and makes a *present* value of the wrong type
+ * (`skill: 123`) INVALID rather than REQUIRED.
+ *
  * Nested paths join with "." ("provenance.contentRef.lessonId"); array indices
  * keep their position ("items.0.term"). The first issue per path wins — a
  * field with two problems reports the one to fix first.
  */
-export function toValidationFieldErrors(error: ZodError): ValidationFieldErrors {
+export function toValidationFieldErrors(error: ZodError, input?: unknown): ValidationFieldErrors {
   const fields: ValidationFieldErrors = {};
 
   const set = (field: string, code: string): void => {
@@ -68,12 +89,20 @@ export function toValidationFieldErrors(error: ZodError): ValidationFieldErrors 
       continue;
     }
 
+    // Absent, decided by looking rather than by inferring from the code.
+    if (issue.path.length > 0 && valueAt(input, issue.path) === undefined) {
+      set(field, "REQUIRED");
+      continue;
+    }
+
     if (issue.code === "too_big") {
       set(field, "TOO_LONG");
       continue;
     }
 
-    if (issue.code === "too_small" || issue.code === "invalid_type") {
+    // An empty string or empty array where one item is required reads as "not
+    // provided" to a learner filling something in, not as "invalid".
+    if (issue.code === "too_small") {
       set(field, "REQUIRED");
       continue;
     }
@@ -82,4 +111,21 @@ export function toValidationFieldErrors(error: ZodError): ValidationFieldErrors 
   }
 
   return fields;
+}
+
+/**
+ * The value at a Zod issue path, or `undefined` if nothing is there. Returns
+ * `undefined` rather than throwing when the path runs through a non-object,
+ * because a caller who sent `provenance: "text"` produces an issue path that
+ * goes deeper than their JSON does.
+ */
+function valueAt(root: unknown, path: readonly PropertyKey[]): unknown {
+  let current = root;
+
+  for (const key of path) {
+    if (current === null || typeof current !== "object") return undefined;
+    current = (current as Record<PropertyKey, unknown>)[key];
+  }
+
+  return current;
 }

@@ -4,7 +4,7 @@
 **Date:** 14 September 2026
 **Scope:** Identity and role, attempts for Reading and Writing (drafts and submissions), vocabulary. Nothing else, on purpose — §4 says where the rest lives.
 **Where:** `apps/api/prisma/schema.prisma`, migration `20260914040216_core_data_model_v1`
-**Amended 18 September 2026:** `VocabularySourceKind` gained a third value, `QUICK_TRANSLATE` — migration `20260918022229_add_quick_translate_source_kind`. See §2.7.
+**Amended 18 September 2026:** `VocabularySourceKind` gained a third value, `QUICK_TRANSLATE` (migration `20260918022229`) — see §2.7. `Attempt` gained `bandEstimate` (migration `20260918024123`) — see §2.9. Both additive, both made in `BE-03` while these tables held no learner data.
 **Backlog task:** `BE-02` (P0) — unblocks `BE-03` (CRUD/API endpoints) and `ACC-01` (identity/auth)
 **Implements, does not re-decide:** `PLAT-02` §3 (IDs, content references), `VOC-03`/`DEC-006` (vocabulary boundary), `WRT-01` §7 (a Writing submission is an attempt)
 
@@ -84,6 +84,17 @@ What "normalised" means — lowercase, trimmed, whitespace collapsed — is deci
 
 - Deleting a `User` **cascades** to attempts, responses, saved items, provenance and logs. `ACC-08` (account deletion) needs this to be one statement.
 - Deleting a `VocabularyItem` is **restricted** while any learner still has it saved. Identity is shared; one learner's cleanup must not remove another learner's word.
+
+### 2.9 The band estimate is stored, not derived
+
+Added in `BE-03`: `Attempt.bandEstimate Float?`.
+
+V1 had `score`/`maxScore` and stopped there, on the reasoning that a band is a function of them. It is — `apps/web`'s `getReadingBandEstimate(correct, total)` — but storing it is still right, for two reasons this record should have given the first time:
+
+1. It is a number the learner **was shown**, on the attempt review page and in the history panel. If the conversion is ever revised, a finished attempt must keep showing the band they were given. Exactly the reason `AttemptResponse.correctAnswerSnapshot` is in this schema.
+2. The eligibility rule is Reading-owned product logic: that function returns nothing unless the attempt is a full 36–42 question test, so a partial practice run legitimately has no band. Re-deriving server-side would fork the rule.
+
+`Float` rather than `Decimal` because every value is a whole or half band and halves are binary-exact; the wire schema rejects anything that is not one.
 
 ---
 

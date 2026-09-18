@@ -1,7 +1,7 @@
 # BE-03 — CRUD/API Endpoints for Core Domains
 
-**Status:** In progress — the shared contract layer and the vocabulary domain are delivered; attempts follow
-**Date:** 16 September 2026
+**Status:** Delivered — the shared contract layer, vocabulary (pass 1) and attempts (pass 2)
+**Date:** 16 September 2026, attempts added 18 September 2026
 **Scope:** The first real `/api/v1` endpoints over `BE-02`'s models, and the conventions every later endpoint reuses
 **Backlog task:** `BE-03` (P1) — unblocks `VOC-04`, `BE-04`, `WRT-07`, `RD-01`
 **Implements:** `PLAT-02` (all of it, for the first time), `VOC-03`/`DEC-006`, `BE-02`
@@ -128,23 +128,87 @@ One real defect was caught by writing the tests first rather than after: `AuthMo
 
 ---
 
-## 6. Still to do in BE-03
+## 6. Attempts — the second domain
 
-Attempts, in a second pass:
+`/api/v1/attempts`, for every skill. `BE-02` §2.1 already decided the shape these work on — one `Attempt` table discriminated by `skill`, per-skill state in two opaque JSON columns — so this pass is endpoints, not modelling.
 
-| | |
-|---|---|
-| `POST /attempts` | start (draft) |
-| `PATCH /attempts/:id` | autosave `draftState` |
-| `POST /attempts/:id/submit` | responses + status + score |
-| `GET /attempts` | history, cursor-paged, `?skill` |
-| `GET /attempts/:id` | one attempt with responses |
+| | | |
+|---|---|---|
+| `POST` | `/attempts` | Start an attempt (i.e. create the draft) |
+| `GET` | `/attempts` | History, `?limit&cursor&skill&status` |
+| `GET` | `/attempts/:id` | One attempt with its answers |
+| `PATCH` | `/attempts/:id` | Autosave `draftState`, or abandon |
+| `POST` | `/attempts/:id/submit` | Answers + status + score, draft cleared |
 
-Deliberately still out, unchanged from `BE-02`'s list: annotations and assist detail (`BE-05`), draft uniqueness and local→remote reconciliation (`BE-04`), the content revision strategy (`CNT-02`), and anything `apps/web` must change to use these (`VOC-04`, `WRT-07`, `RD-01`).
+### 6.1 There is no `/drafts` route, and `POST /attempts` does not resume
+
+`BE-02` §2.2: a draft **is** an attempt with `status = IN_PROGRESS`. So a draft is not a separate resource and does not get separate routes.
+
+`POST /attempts` therefore always creates. It does **not** look for an existing `IN_PROGRESS` attempt to resume, and that is deliberate: `BE-02` §2.2 left draft uniqueness to `BE-04`, because `apps/web` keys Reading drafts on `(lessonId, attemptMode, scopeId)` and Writing drafts on `promptId`, and which of those the server should enforce — and what happens when the same draft exists on two devices — is precisely `BE-04`'s question. A find-or-create here would answer it with a guess, and a wrong guess silently merges two devices' work. `api:check` asserts the current behaviour so that adding find-or-create later is a visible change rather than a quiet one.
+
+### 6.2 Submitting twice is not an error
+
+A second submit returns the attempt exactly as the first left it, and does not touch its answers.
+
+This is the case `PLAT-02` §3.3 had in mind when it required an `Idempotency-Key` on `POST`: the connection drops *after* the server commits, and the client retries. Answering `409` there would show a learner "submit failed" over work that is safely saved, and re-running the write would duplicate every answer. Because the attempt id is already in the URL, this route is idempotent without a key — the id *is* the idempotency key.
+
+A second submit carrying *different* answers also gets the first result back, unchanged. An attempt is final once submitted; the product has no resubmit anywhere, and inventing one here would be a product decision smuggled in as an implementation detail.
+
+Submitting an `ABANDONED` attempt is the one refusal: `409 ATTEMPT_NOT_IN_PROGRESS`.
+
+### 6.3 An autosave that arrives after the submit is a conflict, not a silent no-op
+
+`PATCH` refuses anything that is no longer `IN_PROGRESS`, with `409 ATTEMPT_NOT_IN_PROGRESS`. Accepting it would let `draftState` reappear on a submitted attempt, contradicting `BE-02` §2.2 ("cleared on submit") — and a late autosave racing a submit is an ordinary sequence on a bad connection, not a hypothetical.
+
+`409`, not `404`: the attempt exists and the caller may read it, so answering "not found" would send them hunting for the wrong bug. This is the one place the 404-for-ownership rule in §2.2 does not apply, because nothing about another learner's data is being revealed.
+
+`PATCH` also accepts `status: "ABANDONED"` and **only** that. An attempt becomes `SUBMITTED` through the submit route or not at all — otherwise there would be a way to finish an attempt with no answers attached.
+
+### 6.4 The band the learner was shown is stored, not recomputed
+
+One `BE-02` amendment, for the same reason as §4.3's enum: `Attempt.bandEstimate` (migration `20260918024123`).
+
+`apps/web` computes it in `getReadingBandEstimate(correct, total)` and renders it on the attempt review page and in the history panel. It is derivable from `score`/`maxScore` *today*, so the server could recompute it — but it should not:
+
+- It is a number the learner **was shown**. If the conversion is ever revised, a finished attempt must keep showing the band they were given. This is the same reason `AttemptResponse.correctAnswerSnapshot` exists and the same reason §4.2 records the client's review schedule instead of re-deriving it.
+- The eligibility rule is Reading-owned product logic — `getReadingBandEstimate` returns nothing unless the attempt is a full 36–42 question test, so a partial practice run legitimately has no band. Re-deriving server-side would fork that rule into a second place.
+
+Validated as a whole or half band on the 0–9 scale rather than accepted as any float: a band of 6.3 is not a band, and a learner shown one would be looking at a bug with no other symptom.
+
+### 6.5 Two client fields that have nowhere to go, and what to do about each
+
+Comparing `LearningAttempt` in `apps/web` against what these endpoints accept turned up two fields with no server counterpart. They are not the same kind of problem.
+
+**`annotations` — a real gap, and it is `BE-05`'s to close.** `AttemptAnnotation` was excluded from `BE-02` on the backlog's own wording ("does not immediately migrate every … annotation … field"), which was a fair scoping call for the model. But `apps/web` renders `attempt.annotations` on the **submitted** attempt review page, in four places including a list of them. So an attempt submitted through this API keeps no highlights or notes: they live in `draftState` while the attempt is in progress and `draftState` is cleared on submit.
+
+Nothing here silently drops them — `POST /attempts/:id/submit` has no `annotations` field at all, so a client cannot send them and believe they were saved. But it does mean **`RD-01` needs `BE-05`, not just `BE-03`**, or it must keep annotations local. That is a backlog sequencing consequence worth raising rather than a defect to patch inside this task.
+
+**`examType` — not a gap.** `ExamType` is `"IELTS"` and nothing else. A required field with exactly one possible value carries no information, so there is nothing for a column to remember; the client can supply it on read. If a second exam type is ever added it becomes real data and gets a column then, which is an additive change. Recorded here so its absence reads as a decision rather than an oversight.
+
+### 6.6 What was verified for attempts
+
+**In CI, no database** — `test/attempts.e2e-spec.ts`, 18 tests. Whole API suite: **83 tests, 6 files.** The seam again first: all five routes `401` with the envelope when no user resolves, and the stub records that the service was never called. Then the request contract — `contentRef` required as a tuple (a bare `lessonId` is rejected, so there is only one spelling on the wire), `draftState` bounded, `status: "SUBMITTED"` refused on `PATCH`, clearing the draft distinguished from leaving it alone, a band that is not a half-band refused, `score > maxScore` refused, an `ESSAY` answer with no `questionId` accepted (`WRT-01` §7), and submit answering `200` rather than `201`.
+
+**Against real PostgreSQL over real HTTP** — `npm run api:check`, now **58 checks** with two learners. The attempt half covers: start with a draft; a second start creating a separate attempt; autosave replacing the draft; learner B reading, autosaving and submitting A's attempt all `404` with A's attempt untouched; `submittedAt` before `startedAt` rejected; submit storing all three answers in order, clearing the draft and keeping the band; **submitting again returning the same attempt with the answer rows still counted at three in the database**; a late autosave `409`; an abandoned attempt refusing submit; a Writing attempt submitting as one `ESSAY` row with a null `questionId`; the `skill` and `status` filters; and the cursor paging through with no row repeated or skipped. Fixtures deleted — `Attempt`, `AttemptResponse`, `User` and `VocabularyItem` all verified empty afterwards.
+
+Two defects the tests caught, both in code that pass 1 had already shipped:
+
+1. **`@Post` defaults to `201`.** §6.2's comment claimed submit answers `200`; the route answered `201` until the test that asserted the claim failed. The comment was right and the code was not.
+2. **`ZodBodyPipe` reported a missing enum field as `INVALID`, not `REQUIRED`.** Zod reports a missing `z.enum()` member as `invalid_value` rather than `invalid_type` — `undefined` simply is not one of the allowed values — so a client with no `skill` was told to go and inspect a value they had never sent. This affected pass 1's vocabulary endpoints too, where `skill`, `sourceKind` and `status` are all enums.
+
+   The fix took two goes, and the reason is worth recording: **Zod does not populate `issue.input` on any of these issues**, so `input === undefined` is identically true for a field that was sent and one that was not. Testing it reported an over-size `draftState` as `REQUIRED` — "you did not send it" about something sent and too big — which the next test along caught. Absence can only be established by walking `issue.path` into the request value and looking, which is what the pipe now does. A present value of the wrong type (`skill: 123`) is now `INVALID`, as it always should have been.
 
 ---
 
-## 7. For the other lane
+## 7. Still deliberately out
+
+Unchanged from `BE-02`'s list: annotations and assist detail (`BE-05`, and see §6.5), draft uniqueness and local→remote reconciliation (`BE-04`), the content revision strategy (`CNT-02`), and anything `apps/web` must change to use these (`VOC-04`, `WRT-07`, `RD-01`).
+
+Also out: role gates beyond "is this request attributable" (`ACC-09`), rate limiting and caching (`PLAT-02` left both undecided), and `responseTimeMs` on a vocabulary review — a column nobody writes yet, noted in the `VOC-04` divergence record.
+
+---
+
+## 8. For the other lane
 
 **`ACC-01`** — the only change needed is in `AuthModule`: bind your provider to `AUTHENTICATED_USER_PROVIDER` and delete `dev-header-user.provider.ts`. The interface is one method. If `AuthenticatedUser` needs more than `{ id, role }`, widen it there and nothing else breaks. Tell me early if any endpoint needs a role gate before `ACC-09` and I will leave the hook.
 
@@ -152,7 +216,7 @@ Deliberately still out, unchanged from `BE-02`'s list: annotations and assist de
 
 ---
 
-## 8. Traceability
+## 9. Traceability
 
 | Source | Contribution |
 |---|---|
