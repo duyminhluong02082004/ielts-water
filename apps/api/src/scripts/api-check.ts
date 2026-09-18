@@ -68,11 +68,11 @@ async function main(): Promise<void> {
     return { status: response.status, json: text ? (JSON.parse(text) as Json) : {} };
   };
 
-  const saveBody = (term: string, skill = "READING") => ({
+  const saveBody = (term: string, skill = "READING", sourceKind?: string) => ({
     term,
     provenance: {
       skill,
-      sourceKind: skill === "READING" ? "TEACHER_LEXICON" : "MANUAL_SELECTION",
+      sourceKind: sourceKind ?? (skill === "READING" ? "TEACHER_LEXICON" : "MANUAL_SELECTION"),
       contentRef: { lessonId: "kakapo-demo", entryId: `lex-${term}` },
       payload: { paragraphId: "p1", startOffset: 4, endOffset: 13 },
     },
@@ -114,6 +114,20 @@ async function main(): Promise<void> {
     // Identity is the normalised form (BE-02 §2.5).
     const cased = await call("POST", "/vocabulary", { as: userA, body: saveBody(`  ${terms[0].toUpperCase()}  `) });
     check("a differently-cased, padded term resolves to the same saved item", cased.json.id === savedId);
+
+    // RD-22B writes source: "QUICK_TRANSLATE" on a passage selection and
+    // VOC-08 classifies it as its own sourceKind client-side. It must survive
+    // a round trip, not collapse into MANUAL_SELECTION.
+    const quick = await call("POST", "/vocabulary", {
+      as: userA,
+      body: saveBody(terms[0], "READING", "QUICK_TRANSLATE"),
+    });
+    const kinds = (quick.json.provenance as Json[]).map((p) => p.sourceKind);
+    check(
+      "a QUICK_TRANSLATE encounter round-trips as its own kind",
+      kinds.includes("QUICK_TRANSLATE") && kinds.includes("TEACHER_LEXICON"),
+      kinds.join(","),
+    );
 
     // --- isolation between learners --------------------------------------------
     const bReads = await call("GET", `/vocabulary/${savedId}`, { as: userB });

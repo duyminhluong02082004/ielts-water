@@ -95,18 +95,28 @@ Identity is the normalised surface form (`BE-02` §2.5), normalised by the write
 
 `VOC-02`'s `reviewScheduler.ts` is already a pure SM-2-lite function, and it is the one the learner sees interval labels from on the grade buttons. Reimplementing it server-side would fork the algorithm — and a learner told "1 day" who then gets scheduled for 3 would be looking at a bug with no obvious cause. When `VOC-04` syncs, one scheduler stays authoritative.
 
+### 4.3 A third source kind, added while this was still in review
+
+`BE-02` gave `VocabularySourceKind` two values, `TEACHER_LEXICON` and `MANUAL_SELECTION`, because those were the two the Reading client had. `VOC-08` then landed on `main` and classifies **three** kinds locally — the third being Quick Translate, which `RD-22B` already writes as `source: "QUICK_TRANSLATE"` on a passage selection.
+
+That mattered more than a missing enum value usually does: a word the learner saved from Quick Translate had **no faithful server-side representation at all**. It could only be stored as `MANUAL_SELECTION`, which is a different provenance claim — and the loss would happen silently, on the learner's first sync, in the one field `VOC-03` invariant 4 says must be explicit.
+
+So the enum grew here rather than in `VOC-04`: migration `20260918022229_add_quick_translate_source_kind`, one `ALTER TYPE … ADD VALUE`, applied while these tables hold no learner data. Widening the same enum after `VOC-04` has synced real vocabulary is the same change at a much worse time.
+
+The value is **not** a flavour of `MANUAL_SELECTION`. Whether the learner picked a word themselves or tapped Quick Translate is exactly the kind of distinction a "where did my words come from" view is made of, and once collapsed it cannot be recovered.
+
 ---
 
 ## 5. What was verified
 
-**In CI, no database** — `test/vocabulary.e2e-spec.ts`, 16 tests. The service is stubbed so these run anywhere; they assert the contract, not the data. The seam tests matter most: all six routes return `401` with the envelope when no user resolves, and the stub records that the service was *never called*. Plus strict-request rejection with a named field map, nested path naming, `204` on delete, bare object vs `{ items, nextCursor }`, and `?page=` / `?offset=` / `limit=101` all rejected.
+**In CI, no database** — `test/vocabulary.e2e-spec.ts`, 17 tests. The service is stubbed so these run anywhere; they assert the contract, not the data. The seam tests matter most: all six routes return `401` with the envelope when no user resolves, and the stub records that the service was *never called*. Plus strict-request rejection with a named field map, nested path naming, `204` on delete, bare object vs `{ items, nextCursor }`, `?page=` / `?offset=` / `limit=101` all rejected, and all three source kinds accepted. `BE-02`'s enum-parity test asserts the exact three values, so a future silent narrowing fails there too.
 
-Whole API suite: **56 tests, 5 files.** `BE-01`'s 11, `BE-02`'s 3, `RD-22`'s 26, these 16.
+Whole API suite: **57 tests, 5 files.** `BE-01`'s 11, `BE-02`'s 3, `RD-22`'s 26, these 17.
 
-**Against real PostgreSQL over real HTTP** — `npm run api:check`, 28 checks. Two learners are created so isolation is tested rather than assumed:
+**Against real PostgreSQL over real HTTP** — `npm run api:check`, 29 checks. Two learners are created so isolation is tested rather than assumed:
 
 - no header → 401; a header naming a non-existent user → 401, **and no user is created** by the attempt
-- save → 201 with provenance; saving again → same id, second provenance, status and note untouched; a differently-cased padded term → same item
+- save → 201 with provenance; saving again → same id, second provenance, status and note untouched; a differently-cased padded term → same item; a `QUICK_TRANSLATE` encounter round-trips **as its own kind**, alongside the `TEACHER_LEXICON` one, not collapsed into it
 - learner B reading, writing and deleting A's item → 404 each, A's item untouched, B's list empty
 - review → 201, `reviewCount` incremented, client schedule applied, exactly one log row
 - `dueOnly` and `status` filters; `limit=2` → cursor → remaining item, **no row repeated or skipped** across the boundary; a foreign cursor → `400 INVALID_CURSOR`

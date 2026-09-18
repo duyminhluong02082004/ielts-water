@@ -16,7 +16,9 @@ export const PAYLOAD_MAX_BYTES = 4000;
 
 export const VOCABULARY_STATUSES = ["NEW", "LEARNING", "KNOWN", "HIDDEN"] as const;
 const SKILLS = ["READING", "LISTENING", "WRITING", "SPEAKING"] as const;
-const SOURCE_KINDS = ["TEACHER_LEXICON", "MANUAL_SELECTION"] as const;
+// Three, not two — see the enum comment in prisma/schema.prisma. VOC-08
+// already persists quick_translate as its own kind on the client.
+const SOURCE_KINDS = ["TEACHER_LEXICON", "MANUAL_SELECTION", "QUICK_TRANSLATE"] as const;
 const REVIEW_MODES = ["QUICK_RECALL", "MULTIPLE_CHOICE", "MATCHING", "TYPING", "CLOZE"] as const;
 const REVIEW_RESULTS = ["CORRECT", "WRONG", "FORGOT", "EASY"] as const;
 

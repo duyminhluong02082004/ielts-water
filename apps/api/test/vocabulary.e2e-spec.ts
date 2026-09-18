@@ -187,6 +187,19 @@ describe("Vocabulary endpoints (e2e, no database)", () => {
       expect(calls[0].method).toBe("save");
     });
 
+    it("accepts all three source kinds, including QUICK_TRANSLATE", async () => {
+      for (const sourceKind of ["TEACHER_LEXICON", "MANUAL_SELECTION", "QUICK_TRANSLATE"]) {
+        reset();
+        await request(app.getHttpServer())
+          .post("/api/v1/vocabulary")
+          .send({
+            term: "nocturnal",
+            provenance: { skill: "READING", sourceKind, contentRef: { lessonId: "kakapo-demo" } },
+          })
+          .expect(201);
+      }
+    });
+
     it("returns 204 with no body on delete", async () => {
       reset();
       const response = await request(app.getHttpServer()).delete("/api/v1/vocabulary/abc");

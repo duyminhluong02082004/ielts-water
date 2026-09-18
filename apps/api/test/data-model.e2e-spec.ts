@@ -71,7 +71,14 @@ describe("Core data model (e2e, no database)", () => {
 
   it("keeps the vocabulary enums apps/web/src/types/readingStudy.types.ts already uses, upper-cased for the wire", () => {
     expect(Object.values(VocabularyStatus)).toEqual(["NEW", "LEARNING", "KNOWN", "HIDDEN"]);
-    expect(Object.values(VocabularySourceKind)).toEqual(["TEACHER_LEXICON", "MANUAL_SELECTION"]);
+    // Three. VOC-08 persists quick_translate as its own client-side kind, so
+    // collapsing it into MANUAL_SELECTION on the wire would lose the
+    // distinction on the learner's first sync — see prisma/schema.prisma.
+    expect(Object.values(VocabularySourceKind)).toEqual([
+      "TEACHER_LEXICON",
+      "MANUAL_SELECTION",
+      "QUICK_TRANSLATE",
+    ]);
     expect(Object.values(VocabularyReviewMode)).toEqual([
       "QUICK_RECALL",
       "MULTIPLE_CHOICE",
