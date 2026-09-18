@@ -5,6 +5,11 @@ import type {
   WritingTableChart,
 } from "../../types/writing.types";
 import { WRITING_TASK_LIMITS } from "./prompts/shared";
+import {
+  formatProvenance,
+  mayPublish,
+  validateContentProvenance,
+} from "../contentProvenance";
 
 // Same contract as validateReadingLesson: errors are things that make the
 // prompt wrong to ship, warnings are things a human should look at. Nothing
@@ -102,6 +107,33 @@ export function validateWritingPrompt(
   if (prompt.skill !== "WRITING") errors.push('skill must be "WRITING".');
   if (!prompt.source.trim()) {
     errors.push("source is missing — CNT-01 requires provenance per item.");
+  }
+
+  // CNT-01: the structured claim, and the two ways it can be wrong without
+  // being empty.
+  for (const problem of validateContentProvenance(prompt.provenance, "provenance")) {
+    errors.push(`${problem.field}: ${problem.problem}`);
+  }
+
+  if (prompt.provenance) {
+    // `source` is the displayed line and `provenance` is the claim behind it.
+    // If they disagree, the credit shown to a learner is not the claim anyone
+    // reviewed — so they must be derived, not typed twice.
+    const derived = formatProvenance(prompt.provenance);
+    if (prompt.source !== derived) {
+      errors.push(
+        `source does not match provenance: shown "${prompt.source}", claim reads "${derived}". Derive it with formatProvenance.`,
+      );
+    }
+
+    // A PUBLISHED prompt whose origin nobody has established is the thing
+    // CNT-01 exists to prevent. UNVERIFIED is allowed to exist; it is not
+    // allowed to ship.
+    if (prompt.status === "PUBLISHED" && !mayPublish(prompt.provenance)) {
+      errors.push(
+        "status is PUBLISHED but provenance is UNVERIFIED — establish the origin or unpublish it.",
+      );
+    }
   }
 
   // --- the prompt body ------------------------------------------------------

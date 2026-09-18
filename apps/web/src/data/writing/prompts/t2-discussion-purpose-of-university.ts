@@ -1,5 +1,5 @@
 import type { WritingTask2Prompt } from "../../../types/writing.types";
-import { ORIGINAL_SOURCE, task2Body } from "./shared";
+import { ORIGINAL_PROVENANCE, ORIGINAL_SOURCE, task2Body } from "./shared";
 
 export const t2DiscussionPurposeOfUniversity: WritingTask2Prompt = {
   id: "wrt-t2-discussion-purpose-of-university",
@@ -12,6 +12,7 @@ export const t2DiscussionPurposeOfUniversity: WritingTask2Prompt = {
   topic: "Education",
   difficulty: "Band 6.0-7.0",
   source: ORIGINAL_SOURCE,
+  provenance: ORIGINAL_PROVENANCE,
 
   prompt: task2Body(
     "Some people believe that the main purpose of a university education is to prepare students for employment. Others think that universities should focus on developing knowledge and independent thinking, regardless of whether this leads to a job. Discuss both these views and give your own opinion.",

@@ -1,5 +1,5 @@
 import type { WritingTask1Prompt } from "../../../types/writing.types";
-import { ORIGINAL_SOURCE, task1Body } from "./shared";
+import { ORIGINAL_PROVENANCE, ORIGINAL_SOURCE, task1Body } from "./shared";
 
 // Figures are authored for this prompt — plausible, internally consistent,
 // and not taken from any published dataset.
@@ -14,6 +14,7 @@ export const t1LineGraphInternetAccessByAge: WritingTask1Prompt = {
   topic: "Technology",
   difficulty: "Band 6.0-7.0",
   source: ORIGINAL_SOURCE,
+  provenance: ORIGINAL_PROVENANCE,
 
   prompt: task1Body(
     "The graph below shows the percentage of households with internet access in one European country between 2010 and 2022, according to the age of the head of the household.",
