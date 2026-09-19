@@ -72,6 +72,24 @@ export function VocabularyFilterBar({
             🗓️ Đến hạn ôn
           </button>
 
+          {/* VOC-10 Phase 1B: a temporary filter-bar toggle — the same
+              query-driven boolean pattern as "Đến hạn ôn" above. This chrome
+              location is expected to move to a left-rail "Favorites" item in
+              Phase 2; query.favoritesOnly itself is not expected to change. */}
+          <button
+            type="button"
+            onClick={() => onQueryChange({ favoritesOnly: !query.favoritesOnly })}
+            className={`text-xs font-semibold px-3 py-2 rounded-xl border whitespace-nowrap transition-colors ${
+              query.favoritesOnly
+                ? "bg-amber-500 text-white border-amber-500"
+                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+            }`}
+            title="Chỉ hiện những từ đã đánh dấu yêu thích"
+            aria-pressed={Boolean(query.favoritesOnly)}
+          >
+            ⭐ Yêu thích
+          </button>
+
           <div className="flex items-center p-1 bg-slate-100/80 rounded-xl gap-1 overflow-x-auto">
           {statusTabs.map((tab) => {
             const isActive = currentStatus === tab.value;

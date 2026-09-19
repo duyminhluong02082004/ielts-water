@@ -73,6 +73,19 @@ export type SavedVocabularyItem = {
   reviewIntervalDays?: number;
   userNote?: string;
 
+  /**
+   * VOC-10 Phase 1B — independent of review/scheduler state, never written
+   * by any scheduling path. Absent on every row that predates this field
+   * (and on any row nothing has favorited yet) — absence and `false` are
+   * the same "not favorited" state; nothing should ever branch on
+   * `undefined` vs `false` for this field. Keyed by this row's own `id`
+   * (the learner-owned identity), never by `term`/`normalizedTerm`/a
+   * source reference — deleting the row deletes the favorite with it, and
+   * delete→re-save mints a fresh row that starts unfavorited, by
+   * construction, not by extra code.
+   */
+  isFavorite?: boolean;
+
   /** = the legacy row's `savedAt`. Renamed here only because "saved" no
    * longer uniquely means "saved from Reading" once a second skill exists —
    * the moment of first-save is otherwise identical in meaning. */

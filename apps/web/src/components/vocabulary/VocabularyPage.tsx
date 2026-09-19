@@ -309,6 +309,7 @@ export function VocabularyPage() {
                         level: "all",
                         sourceKind: "all",
                         dueOnly: false,
+                        favoritesOnly: false,
                         sort: "newest",
                         searchQuery: "",
                       })

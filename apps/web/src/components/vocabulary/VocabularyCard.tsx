@@ -5,6 +5,7 @@ import type { UnifiedVocabularyItem } from "../../lib/vocabulary/vocabularyData"
 import { speakEntryText } from "../../lib/reading-study/speech";
 import {
   removeSavedLexiconItem,
+  setVocabularyItemFavorite,
   updateSavedLexiconItemFields,
 } from "../../storage/reading-study/vocabPackStorage";
 import { removeManualLexiconSelection, updateManualLexiconSelectionNote } from "../../storage/reading-study/manualLexiconStorage";
@@ -40,6 +41,15 @@ export function VocabularyCard({ item, onItemUpdated }: VocabularyCardProps) {
       });
     }
     setIsEditingNote(false);
+    onItemUpdated();
+  }
+
+  function handleToggleFavorite() {
+    // VOC-10 Phase 1B: keyed on the learner-owned identity, never on
+    // item.id (a legacy source ref) — unlike handleSaveNote/handleDelete
+    // above, this never branches on sourceKind, since every item exposes
+    // the same savedVocabularyItemId regardless of where it came from.
+    setVocabularyItemFavorite(item.savedVocabularyItemId, !item.isFavorite);
     onItemUpdated();
   }
 
@@ -214,6 +224,25 @@ export function VocabularyCard({ item, onItemUpdated }: VocabularyCardProps) {
         </div>
 
         <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleToggleFavorite}
+            className={`px-1.5 py-1 rounded transition-colors ${
+              item.isFavorite
+                ? "text-amber-500 hover:text-amber-600"
+                : "text-slate-300 hover:text-amber-500"
+            }`}
+            title={item.isFavorite ? "Bỏ yêu thích" : "Đánh dấu yêu thích"}
+            aria-label={
+              item.isFavorite
+                ? `Bỏ yêu thích từ ${item.term}`
+                : `Đánh dấu yêu thích từ ${item.term}`
+            }
+            aria-pressed={item.isFavorite}
+          >
+            {item.isFavorite ? "⭐" : "☆"}
+          </button>
+
           {!isEditingNote && !item.userNote && (
             <button
               type="button"

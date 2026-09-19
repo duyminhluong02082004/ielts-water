@@ -139,6 +139,7 @@ async function main() {
     upsertSavedLexiconItem,
     removeSavedLexiconItem,
     updateSavedLexiconItemFields,
+    setVocabularyItemFavorite,
   } = await import("../src/storage/reading-study/vocabPackStorage");
   const { recordReviewQueueGrade, recordQuizAnswer } = await import(
     "../src/storage/reading-study/vocabReviewStorage"
@@ -152,8 +153,11 @@ async function main() {
     getVocabularyIdentityMigrationVersion,
     IDENTITY_MIGRATION_VERSION,
   } = await import("../src/storage/reading-study/vocabularyIdentityStorage");
-  const { loadAllSavedVocabularyItems, calculateVocabularyStats } =
-    await import("../src/lib/vocabulary/vocabularyData");
+  const {
+    loadAllSavedVocabularyItems,
+    calculateVocabularyStats,
+    filterAndSortVocabularyItems,
+  } = await import("../src/lib/vocabulary/vocabularyData");
   const { isVocabularyItemDue, getSchedulingState, buildVocabularyReviewQueue } =
     await import("../src/lib/vocabulary/reviewQueue");
   const { buildGlobalVocabQuizPool } = await import(
@@ -1040,6 +1044,217 @@ async function main() {
       a?.id === legacyId && a?.id !== a?.savedVocabularyItemId,
     );
   }
+
+  // ---------------------------------------------------------------------
+  // Group J — VOC-10 Phase 1B: Favorites
+  //
+  // Self-contained (fresh, never-before-used ids), same isolation
+  // reasoning as Group I. Covers Teacher, Manual and Quick Translate.
+  // ---------------------------------------------------------------------
+  console.log("\nGroup J — VOC-10 Phase 1B: Favorites");
+
+  const FAV_TEACHER_ENTRY_ID = "lex-flightless";
+  const FAV_TEACHER_LESSON_ID = "kakapo-demo";
+  upsertSavedLexiconItem({
+    entryId: FAV_TEACHER_ENTRY_ID,
+    lessonId: FAV_TEACHER_LESSON_ID,
+  });
+  const favTeacherId = resolveSavedVocabularyItemId({
+    entryId: FAV_TEACHER_ENTRY_ID,
+    lessonId: FAV_TEACHER_LESSON_ID,
+  })!;
+
+  const favManual = addManualLexiconSelection({
+    lessonId: "lesson-voc10-favorites-manual",
+    passageNumber: 1,
+    paragraphId: "p1",
+    selectedText: "a favorites-test manual phrase",
+    contextSentence: "A favorites-test manual phrase in context.",
+  });
+  upsertSavedLexiconItem({
+    entryId: favManual.id,
+    lessonId: "lesson-voc10-favorites-manual",
+  });
+  const favManualId = resolveSavedVocabularyItemId({
+    entryId: favManual.id,
+    lessonId: "lesson-voc10-favorites-manual",
+  })!;
+
+  const favQuickTranslate = addManualLexiconSelection({
+    lessonId: "lesson-voc10-favorites-qt",
+    passageNumber: 1,
+    paragraphId: "p1",
+    selectedText: "a favorites-test QT phrase",
+    contextSentence: "A favorites-test QT phrase in context.",
+    source: "QUICK_TRANSLATE",
+    translatedText: "cụm từ kiểm tra yêu thích",
+  });
+  upsertSavedLexiconItem({
+    entryId: favQuickTranslate.id,
+    lessonId: "lesson-voc10-favorites-qt",
+  });
+  const favQtId = resolveSavedVocabularyItemId({
+    entryId: favQuickTranslate.id,
+    lessonId: "lesson-voc10-favorites-qt",
+  })!;
+
+  // J1 — an item nobody has favorited yet reads as false, never undefined.
+  const preFavRead = loadAllSavedVocabularyItems();
+  const preFavTeacher = preFavRead.find((i) => i.savedVocabularyItemId === favTeacherId);
+  const preFavManual = preFavRead.find((i) => i.savedVocabularyItemId === favManualId);
+  const preFavQt = preFavRead.find((i) => i.savedVocabularyItemId === favQtId);
+  check(
+    "J1: never-favorited items read isFavorite === false (Teacher/Manual/Quick Translate)",
+    preFavTeacher?.isFavorite === false &&
+      preFavManual?.isFavorite === false &&
+      preFavQt?.isFavorite === false,
+  );
+
+  // J2 — favoriting writes true and the read model reflects it, for all three.
+  const preFavTeacherSnapshot = listSavedVocabularyItems().find((i) => i.id === favTeacherId)!;
+  setVocabularyItemFavorite(favTeacherId, true);
+  setVocabularyItemFavorite(favQtId, true);
+  const afterFavTeacher = loadAllSavedVocabularyItems().find(
+    (i) => i.savedVocabularyItemId === favTeacherId,
+  );
+  const afterFavQt = loadAllSavedVocabularyItems().find(
+    (i) => i.savedVocabularyItemId === favQtId,
+  );
+  check(
+    "J2: favoriting writes isFavorite = true, read model reflects it (Teacher)",
+    afterFavTeacher?.isFavorite === true,
+  );
+  check(
+    "J2: favoriting writes isFavorite = true, read model reflects it (Quick Translate)",
+    afterFavQt?.isFavorite === true,
+  );
+  check(
+    "J2: Manual item (never favorited) is unaffected by favoriting the other two",
+    loadAllSavedVocabularyItems().find((i) => i.savedVocabularyItemId === favManualId)
+      ?.isFavorite === false,
+  );
+
+  // J3 — unfavoriting writes false, read model reflects it (round-trip on Teacher).
+  setVocabularyItemFavorite(favTeacherId, false);
+  const afterUnfav = loadAllSavedVocabularyItems().find(
+    (i) => i.savedVocabularyItemId === favTeacherId,
+  );
+  check("J3: unfavoriting writes isFavorite = false", afterUnfav?.isFavorite === false);
+  setVocabularyItemFavorite(favTeacherId, true); // restore for the filter checks below
+
+  // J4 — favorite toggling leaves every scheduler/history field untouched.
+  const teacherAfterFavorite = listSavedVocabularyItems().find((i) => i.id === favTeacherId)!;
+  const provenanceCountAroundFavorite = listVocabularyProvenanceRecords().length;
+  const logCountAroundFavorite = listVocabReviewLogsBySavedVocabularyItemId(favTeacherId).length;
+  check(
+    "J4: favorite toggling leaves status/difficulty/reviewCount/correctCount/wrongCount/nextReviewAt/reviewIntervalDays unchanged",
+    teacherAfterFavorite.status === preFavTeacherSnapshot.status &&
+      teacherAfterFavorite.difficulty === preFavTeacherSnapshot.difficulty &&
+      teacherAfterFavorite.reviewCount === preFavTeacherSnapshot.reviewCount &&
+      teacherAfterFavorite.correctCount === preFavTeacherSnapshot.correctCount &&
+      teacherAfterFavorite.wrongCount === preFavTeacherSnapshot.wrongCount &&
+      teacherAfterFavorite.nextReviewAt === preFavTeacherSnapshot.nextReviewAt &&
+      teacherAfterFavorite.reviewIntervalDays === preFavTeacherSnapshot.reviewIntervalDays,
+  );
+  check(
+    "J4: favorite toggling appends no review log and mints no new provenance record",
+    logCountAroundFavorite === 0 &&
+      listVocabularyProvenanceRecords().length === provenanceCountAroundFavorite,
+  );
+
+  // J5 — favoritesOnly filter returns exactly the favorited subset
+  // (Teacher + Quick Translate favorited, Manual not), and composes with
+  // an existing filter (sourceKind) and with search.
+  const allItemsForFilter = loadAllSavedVocabularyItems();
+  const favoritesOnlyResult = filterAndSortVocabularyItems(allItemsForFilter, {
+    favoritesOnly: true,
+  });
+  const favoritesOnlyIds = new Set(favoritesOnlyResult.map((i) => i.savedVocabularyItemId));
+  check(
+    "J5: favoritesOnly returns exactly the favorited subset (Teacher + Quick Translate, not Manual)",
+    favoritesOnlyIds.has(favTeacherId) &&
+      favoritesOnlyIds.has(favQtId) &&
+      !favoritesOnlyIds.has(favManualId),
+  );
+
+  const favoritesPlusSourceKind = filterAndSortVocabularyItems(allItemsForFilter, {
+    favoritesOnly: true,
+    sourceKind: "teacher",
+  });
+  check(
+    "J5: favoritesOnly composes with sourceKind filter (favorited Teacher only, excludes favorited Quick Translate)",
+    favoritesPlusSourceKind.some((i) => i.savedVocabularyItemId === favTeacherId) &&
+      !favoritesPlusSourceKind.some((i) => i.savedVocabularyItemId === favQtId),
+  );
+
+  const favoritesPlusSearch = filterAndSortVocabularyItems(allItemsForFilter, {
+    favoritesOnly: true,
+    searchQuery: "flightless",
+  });
+  check(
+    "J5: favoritesOnly composes with search (matches the favorited Teacher term, excludes the favorited Quick Translate item)",
+    favoritesPlusSearch.some((i) => i.savedVocabularyItemId === favTeacherId) &&
+      !favoritesPlusSearch.some((i) => i.savedVocabularyItemId === favQtId),
+  );
+
+  // J6 — no source-id-keyed favorite matching exists: an unrelated id is a
+  // safe no-op, never resolves/flips anything by term/entryId/lessonId.
+  const favoriteCountBeforeNoopCall = listSavedVocabularyItems().filter(
+    (i) => i.isFavorite === true,
+  ).length;
+  setVocabularyItemFavorite("savedvocab-does-not-exist", true);
+  const favoriteCountAfterNoopCall = listSavedVocabularyItems().filter(
+    (i) => i.isFavorite === true,
+  ).length;
+  check(
+    "J6: favoriting a nonexistent savedVocabularyItemId is a safe no-op (proves the key is the opaque id, not a fuzzy source match)",
+    favoriteCountAfterNoopCall === favoriteCountBeforeNoopCall,
+  );
+
+  // J7 — deletion removes the favorite state with the row; delete -> re-save
+  // mints a new identity that starts unfavorited (no reattachment by term,
+  // normalizedTerm, lessonId, entryId, or source reference).
+  removeSavedLexiconItem({
+    entryId: FAV_TEACHER_ENTRY_ID,
+    lessonId: FAV_TEACHER_LESSON_ID,
+  });
+  check(
+    "J7: deleting a favorited item leaves no saved item and no dangling favorite state",
+    !listSavedVocabularyItems().some((i) => i.id === favTeacherId) &&
+      !loadAllSavedVocabularyItems().some((i) => i.savedVocabularyItemId === favTeacherId),
+  );
+
+  upsertSavedLexiconItem({
+    entryId: FAV_TEACHER_ENTRY_ID,
+    lessonId: FAV_TEACHER_LESSON_ID,
+  });
+  const favTeacherResavedId = resolveSavedVocabularyItemId({
+    entryId: FAV_TEACHER_ENTRY_ID,
+    lessonId: FAV_TEACHER_LESSON_ID,
+  });
+  const favTeacherResaved = loadAllSavedVocabularyItems().find(
+    (i) => i.savedVocabularyItemId === favTeacherResavedId,
+  );
+  check(
+    "J7: delete -> re-save mints a new identity and the new item is NOT favorited",
+    favTeacherResavedId !== null &&
+      favTeacherResavedId !== favTeacherId &&
+      favTeacherResaved?.isFavorite === false,
+  );
+
+  // J8 — a read/reload cycle preserves favorite state (two independent
+  // reads of the still-favorited Quick Translate item, same as Group I's
+  // stability proof).
+  const reloadReadA = loadAllSavedVocabularyItems().find(
+    (i) => i.savedVocabularyItemId === favQtId,
+  );
+  const reloadReadB = loadAllSavedVocabularyItems().find(
+    (i) => i.savedVocabularyItemId === favQtId,
+  );
+  check(
+    "J8: favorite state is stable/preserved across independent read cycles",
+    reloadReadA?.isFavorite === true && reloadReadB?.isFavorite === true,
+  );
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail === 0 ? 0 : 1);

@@ -63,6 +63,14 @@ export type UnifiedVocabularyItem = {
   nextReviewAt?: string;
   reviewIntervalDays?: number;
   userNote?: string;
+  /**
+   * VOC-10 Phase 1B — normalized from `SavedVocabularyItem.isFavorite`
+   * (`saved.isFavorite === true`), never left as `undefined`. The read
+   * model never needs to distinguish "never favorited" from "explicitly
+   * unfavorited" — both are `false` here, matching the persisted field's
+   * own "absence means not favorited" contract.
+   */
+  isFavorite: boolean;
   rawEntry?: LexiconEntry;
   rawManualSelection?: ManualLexiconSelection;
 };
@@ -75,6 +83,8 @@ export type VocabularyFilterQuery = {
   sourceKind?: "all" | "teacher" | "manual" | "quick_translate";
   /** Keeps only words the review scheduler considers due right now. */
   dueOnly?: boolean;
+  /** Keeps only favorited words — independent of every other filter here. */
+  favoritesOnly?: boolean;
   sort?: "newest" | "oldest" | "az" | "za" | "review_needed" | "due_soonest";
 };
 
@@ -207,6 +217,7 @@ export function loadAllSavedVocabularyItems(): UnifiedVocabularyItem[] {
         nextReviewAt: saved.nextReviewAt,
         reviewIntervalDays: saved.reviewIntervalDays,
         userNote: saved.userNote,
+        isFavorite: saved.isFavorite === true,
         rawEntry: entry,
       });
       continue;
@@ -261,6 +272,7 @@ export function loadAllSavedVocabularyItems(): UnifiedVocabularyItem[] {
         nextReviewAt: saved.nextReviewAt,
         reviewIntervalDays: saved.reviewIntervalDays,
         userNote: manual.note,
+        isFavorite: saved.isFavorite === true,
         rawManualSelection: manual,
       });
       continue;
@@ -320,7 +332,13 @@ export function filterAndSortVocabularyItems(
     filtered = filtered.filter((item) => isVocabularyItemDue(item, now));
   }
 
-  // 7. Sort
+  // 7. Favorites filter — independent of every filter above, composes with
+  // all of them (search, status, lesson, level, source, due).
+  if (query.favoritesOnly) {
+    filtered = filtered.filter((item) => item.isFavorite);
+  }
+
+  // 8. Sort
   const sort = query.sort || "newest";
   filtered.sort((a, b) => {
     switch (sort) {

@@ -448,15 +448,17 @@ export function removeSavedVocabularyItemById(
 }
 
 /** Patches the learner-owned fields of a saved item (status, personal
- * note) by id. Does nothing if no matching item exists. */
+ * note, favorite) by id. Does nothing if no matching item exists. */
 export function updateSavedVocabularyItemFieldsById(
   savedVocabularyItemId: string,
   {
     status,
     userNote,
+    isFavorite,
   }: {
     status?: SavedLexiconStatus;
     userNote?: string;
+    isFavorite?: boolean;
   },
 ): void {
   ensureVocabularyIdentityMigrated();
@@ -470,9 +472,30 @@ export function updateSavedVocabularyItemFieldsById(
         ...item,
         ...(status === undefined ? {} : { status }),
         ...(userNote === undefined ? {} : { userNote }),
+        ...(isFavorite === undefined ? {} : { isFavorite }),
       };
     }),
   );
+}
+
+/**
+ * VOC-10 Phase 1B — the one operation Favorites needs, narrowed to exactly
+ * that: flips `isFavorite` on a learner-owned item by its own id, through
+ * the same patch path every other learner-owned field already goes
+ * through. `isFavorite` is always passed as a defined boolean here (never
+ * `undefined`), so this can express both favorite (`true`) and unfavorite
+ * (`false`) — unlike `status`/`userNote` above, which can only be set, not
+ * explicitly cleared, through the shared merge pattern.
+ *
+ * Deliberately keyed on `savedVocabularyItemId` only, never on `entryId`/
+ * `lessonId`/`term`/`normalizedTerm` — there is no source-ref resolution
+ * step here at all, unlike `vocabPackStorage.ts`'s legacy-shaped wrappers.
+ */
+export function setSavedVocabularyItemFavoriteById(
+  savedVocabularyItemId: string,
+  isFavorite: boolean,
+): void {
+  updateSavedVocabularyItemFieldsById(savedVocabularyItemId, { isFavorite });
 }
 
 /**
