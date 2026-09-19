@@ -33,60 +33,22 @@ type VocabularyReviewQueueModalProps = {
   onSessionProgress: () => void;
 };
 
-// VOC-10 Phase 1A: the full historical grade set. Kept exactly as-is and
-// exported — hard/easy stay fully supported by the scheduler/storage/
-// history layer (computeNextSchedule, recordReviewQueueGrade,
-// VocabReviewLogV2.grade) even though the default learner-facing UI
-// below no longer renders or keyboard-shortcuts them. Nothing in this
-// file reads it for rendering or keyboard lookup anymore — see
-// PRIMARY_GRADE_BUTTONS — it's exported as the metadata a future
-// Advanced-mode UI would render from, not built in this phase.
-export const ALL_GRADE_BUTTONS: {
+// VOC-10 Phase 1A: the default (and only) learner-facing choices. The
+// shortcut for "good" is "2" here, not its historical "3" — both the
+// render grid and the default keyboard lookup read this one array, so
+// the two can never drift apart (e.g. a state where "2" means "hard" in
+// one and "good" in the other). hard/easy stay fully supported where
+// compatibility actually matters — VocabReviewGrade (reviewScheduler.ts),
+// computeNextSchedule's grade switch, and VocabReviewLogV2.grade's
+// persisted history — none of that lives in this UI-only array, so there
+// is nothing to keep alive here for a not-yet-built Advanced mode.
+const PRIMARY_GRADE_BUTTONS: {
   grade: VocabReviewGrade;
   label: string;
   hint: string;
   shortcut: string;
   className: string;
 }[] = [
-  {
-    grade: "again",
-    label: "Học lại",
-    hint: "Chưa nhớ được",
-    shortcut: "1",
-    className: "bg-rose-50 hover:bg-rose-100 text-rose-800 border-rose-200",
-  },
-  {
-    grade: "hard",
-    label: "Khó",
-    hint: "Nhớ chật vật",
-    shortcut: "2",
-    className: "bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200",
-  },
-  {
-    grade: "good",
-    label: "Tốt",
-    hint: "Nhớ được",
-    shortcut: "3",
-    className: "bg-cyan-50 hover:bg-cyan-100 text-cyan-800 border-cyan-200",
-  },
-  {
-    grade: "easy",
-    label: "Dễ",
-    hint: "Nhớ ngay",
-    shortcut: "4",
-    className:
-      "bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200",
-  },
-];
-
-// VOC-10 Phase 1A: the default learner-facing choices — a deliberately
-// separate array, not a filtered view of ALL_GRADE_BUTTONS, because the
-// shortcut for "good" moves from "3" (its historical/advanced-mode key)
-// to "2" here. Both rendering and default keyboard lookup read from this
-// same array, so the two can never drift apart (e.g. a state where "2"
-// means "hard" in one and "good" in the other). No Advanced-mode toggle
-// exists yet to reach ALL_GRADE_BUTTONS's hard/easy entries — deferred.
-const PRIMARY_GRADE_BUTTONS: typeof ALL_GRADE_BUTTONS = [
   {
     grade: "again",
     label: "Chưa nhớ",
@@ -218,10 +180,9 @@ export function VocabularyReviewQueueModal({
         return;
       }
 
-      // VOC-10 Phase 1A: looks up against the same PRIMARY_GRADE_BUTTONS
-      // the UI renders, never the full ALL_GRADE_BUTTONS — so the default
-      // keyboard shortcuts can only ever produce again/good, matching
-      // what's actually on screen.
+      // VOC-10 Phase 1A: looks up against the same array the UI renders,
+      // so the default keyboard shortcuts can only ever produce
+      // again/good, matching what's actually on screen.
       const gradeButton = PRIMARY_GRADE_BUTTONS.find(
         (button) => button.shortcut === event.key,
       );
