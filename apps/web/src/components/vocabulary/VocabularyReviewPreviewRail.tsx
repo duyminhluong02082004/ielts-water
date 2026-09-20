@@ -6,6 +6,13 @@ type VocabularyReviewPreviewRailProps = {
   onStartReview: () => void;
   onStartQuiz: () => void;
   canQuiz: boolean;
+  /**
+   * VOC-10 Phase 2C: merged onto this component's own root `<aside>`,
+   * never a wrapping `<div>` — see VocabularyItemInspector's identical
+   * `className` doc comment for why a wrapper breaks `lg:sticky` in this
+   * grid (confirmed live, same fix applied to both rail states).
+   */
+  className?: string;
 };
 
 // VOC-10 Phase 2A: the right rail's no-selection state. Deliberately not
@@ -21,11 +28,14 @@ export function VocabularyReviewPreviewRail({
   onStartReview,
   onStartQuiz,
   canQuiz,
+  className = "",
 }: VocabularyReviewPreviewRailProps) {
   const hasDue = dueCount > 0;
 
   return (
-    <aside className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm lg:sticky lg:top-6">
+    <aside
+      className={`bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm lg:sticky lg:top-6 ${className}`}
+    >
       <h2 className="text-sm font-bold uppercase tracking-wide text-cyan-800 mb-3">
         Chờ bạn xem lại
       </h2>

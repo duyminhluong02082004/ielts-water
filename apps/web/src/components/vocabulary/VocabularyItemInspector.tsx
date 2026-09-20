@@ -10,6 +10,21 @@ type VocabularyItemInspectorProps = {
   item: UnifiedVocabularyItem;
   onClose: () => void;
   onItemUpdated: () => void;
+  /**
+   * VOC-10 Phase 2C: merged onto this component's own root element,
+   * never a wrapping `<div>` — `lg:sticky` requires this element to be
+   * the grid's DIRECT child (a `position:sticky` element's containing
+   * block for scroll purposes is its own grid area only when the sticky
+   * element itself is the grid item; wrapping it in a plain `<div
+   * className="hidden lg:block">` demotes that div to the grid item
+   * instead, which shrink-wraps to this component's own ~140px content
+   * height under `items-start` rather than the grid row's full height —
+   * confirmed live: the rail scrolled off-screen after ~1200px of
+   * scroll instead of sticking). Optional so the mobile/tablet overlay
+   * usage (positioned by its own backdrop wrapper, never sticky) can
+   * omit it.
+   */
+  className?: string;
 };
 
 // Mirrors VocabularyFilterBar's own "Nguồn" dropdown option labels —
@@ -45,6 +60,7 @@ export function VocabularyItemInspector({
   item,
   onClose,
   onItemUpdated,
+  className = "",
 }: VocabularyItemInspectorProps) {
   function handleToggleFavorite() {
     // Reuses the exact Phase-1B mutation VocabularyCard's own Favorite
@@ -59,7 +75,9 @@ export function VocabularyItemInspector({
   const now = new Date();
 
   return (
-    <aside className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm lg:sticky lg:top-6">
+    <aside
+      className={`bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm lg:sticky lg:top-6 ${className}`}
+    >
       <div className="flex items-start justify-between gap-2 mb-4">
         <h2 className="text-sm font-bold uppercase tracking-wide text-cyan-800">
           Chi tiết từ vựng

@@ -12,6 +12,7 @@ import {
   type VocabularyLibraryView,
 } from "./VocabularyLibraryNav";
 import { VocabularyReviewPreviewRail } from "./VocabularyReviewPreviewRail";
+import { VocabularyReviewCompactBar } from "./VocabularyReviewCompactBar";
 import { VocabularyItemInspector } from "./VocabularyItemInspector";
 import {
   filterAndSortVocabularyItems,
@@ -416,14 +417,25 @@ export function VocabularyPage() {
             )}
           </section>
         ) : (
-          /* VOC-10 Phase 2A/2B: the default Library shell — left-rail
+          /* VOC-10 Phase 2A/2B/2C: the default Library shell.
+             Desktop (lg+, the reference layout) is unchanged: left-rail
              nav / center library / right-rail (review preview when
              nothing is selected, the item inspector when exactly one
              card is). Multi-select/bulk actions remain Phase 3.
              Visual polish: rail tracks trimmed from 220/320px to 200/300px
              — neither needs more (4 short nav labels; a due-count blurb,
              up to 5 terms, one button, one quiet link) — reclaiming 40px
-             for the center, which is the column meant to dominate. */
+             for the center, which is the column meant to dominate.
+
+             Below lg, there is no permanent right rail — the desktop
+             slot is hidden entirely (see the `hidden lg:block` wrapper
+             below) rather than restacked under the grid: Review stays
+             reachable via the compact bar instead, and the inspector
+             opens as an overlay below the grid instead of occupying a
+             third column that doesn't exist at this width. `order-*` +
+             `lg:order-0` repositions the compact bar visually right
+             after the nav on mobile/tablet without touching desktop's
+             column placement, which is driven by plain DOM order. */
           <div className="grid grid-cols-1 lg:grid-cols-[200px_minmax(0,1fr)_300px] gap-6 items-start">
             <VocabularyLibraryNav
               activeView={activeView}
@@ -433,7 +445,18 @@ export function VocabularyPage() {
               dueCount={reviewSummary.dueCount}
             />
 
-            <section className="min-w-0">
+            {!selectedItem && (
+              <div className="lg:hidden order-2">
+                <VocabularyReviewCompactBar
+                  dueCount={reviewSummary.dueCount}
+                  onStartReview={() => setIsReviewQueueOpen(true)}
+                  onStartQuiz={() => setIsQuizOpen(true)}
+                  canQuiz={quizGate.canStart}
+                />
+              </div>
+            )}
+
+            <section className="min-w-0 order-3 lg:order-0">
               <div className="mb-4">
                 <h1 className="text-xl font-bold text-slate-900">
                   {VIEW_TITLES[activeView]}
@@ -502,13 +525,23 @@ export function VocabularyPage() {
               )}
             </section>
 
-            {/* VOC-10 Phase 2B: exactly one of these two rail states at a
-                time — never both, never stacked. */}
+            {/* VOC-10 Phase 2B/2C: exactly one of these two rail states at
+                a time — never both, never stacked. Desktop-only: below lg
+                the inspector opens as an overlay instead (rendered after
+                this grid), and the review preview is replaced by the
+                compact bar above. `hidden lg:block` is passed as a
+                className INTO each component's own root element, never a
+                wrapping `<div>` — a wrapper here would demote to being
+                the grid's direct child instead of the sticky-positioned
+                `<aside>`, which breaks `lg:sticky` (confirmed live: the
+                rail scrolled off-screen instead of sticking once a
+                wrapper div sat between it and the grid). */}
             {selectedItem ? (
               <VocabularyItemInspector
                 item={selectedItem}
                 onClose={() => setSelectedItemId(null)}
                 onItemUpdated={reloadItems}
+                className="hidden lg:block"
               />
             ) : (
               <VocabularyReviewPreviewRail
@@ -517,8 +550,34 @@ export function VocabularyPage() {
                 onStartReview={() => setIsReviewQueueOpen(true)}
                 onStartQuiz={() => setIsQuizOpen(true)}
                 canQuiz={quizGate.canStart}
+                className="hidden lg:block"
               />
             )}
+          </div>
+        )}
+
+        {/* VOC-10 Phase 2C: below lg, selecting an item opens the same
+            VocabularyItemInspector as an overlay instead of an inline
+            rail column (there is none at this width) — reusing this
+            app's existing modal-backdrop convention (see
+            VocabularyReviewQueueModal) rather than introducing a new
+            overlay pattern. Escape already clears selectedItemId via the
+            keydown listener above, which closes this the same way it
+            closes the desktop inspector. */}
+        {selectedItem && (
+          <div
+            className="lg:hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-start sm:items-center justify-center p-3 sm:p-6 overflow-y-auto"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Chi tiết từ vựng"
+          >
+            <div className="w-full sm:max-w-md">
+              <VocabularyItemInspector
+                item={selectedItem}
+                onClose={() => setSelectedItemId(null)}
+                onItemUpdated={reloadItems}
+              />
+            </div>
           </div>
         )}
 
