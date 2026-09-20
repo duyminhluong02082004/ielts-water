@@ -23,6 +23,19 @@ type VocabularyCardProps = {
    */
   isSelected?: boolean;
   onToggleSelect?: () => void;
+  /**
+   * VOC-10 Phase 3C — multi-select mode. All optional, additive, so the
+   * lesson-context grid needs zero changes. `isMultiSelectMode` governs
+   * which of the two selection behaviors a card exposes (never both at
+   * once — see `isSelectable`/`isMultiSelectable` below); the single-item
+   * `isSelected`/`onToggleSelect` pair stays wired exactly as Phase 2B
+   * left it and simply goes inert while multi-select is active, since the
+   * page never sets `isSelected`/calls `onToggleSelect` during that mode
+   * (selectedItemId is cleared before entering).
+   */
+  isMultiSelectMode?: boolean;
+  isMultiSelected?: boolean;
+  onToggleMultiSelect?: () => void;
 };
 
 export function VocabularyCard({
@@ -30,6 +43,9 @@ export function VocabularyCard({
   onItemUpdated,
   isSelected = false,
   onToggleSelect,
+  isMultiSelectMode = false,
+  isMultiSelected = false,
+  onToggleMultiSelect,
 }: VocabularyCardProps) {
   const [isEditingNote, setIsEditingNote] = useState(false);
   const [noteValue, setNoteValue] = useState(item.userNote || "");
@@ -112,16 +128,40 @@ export function VocabularyCard({
   // handling at all. Its own onClick stops propagation first, same as
   // every other inner control, so a click on it can't double-toggle via
   // the outer div's handler.
-  const isSelectable = Boolean(onToggleSelect);
+  // VOC-10 Phase 3C: multi-select governs the card's click behavior
+  // whenever it's active — never single-select AND multi-select at once.
+  // The page structurally guarantees selectedItemId/onToggleSelect are
+  // inert during multi-select (cleared before entering, never re-set by
+  // this component while `isMultiSelectMode` is true), so this is the
+  // one place that decision is made explicit.
+  const isSelectable = Boolean(onToggleSelect) && !isMultiSelectMode;
+  const isMultiSelectable = isMultiSelectMode && Boolean(onToggleMultiSelect);
+
+  // VOC-10 Phase 3C: multi-selected styling is deliberately a different
+  // hue (indigo) from single-selection's cyan — owner-locked requirement
+  // that it read as "calm and distinct from... normal single-item
+  // selection" (and from Favorite's amber / due's cyan footer text /
+  // scheduler state, none of which this touches). Cyan stays exactly
+  // what it already meant (single-item selection, and this app's general
+  // primary-action color) rather than being overloaded for two meanings.
+  const isCardSelected = isMultiSelectMode ? isMultiSelected : isSelected;
 
   return (
     <div
-      onClick={isSelectable ? () => onToggleSelect?.() : undefined}
+      onClick={
+        isMultiSelectable
+          ? () => onToggleMultiSelect?.()
+          : isSelectable
+            ? () => onToggleSelect?.()
+            : undefined
+      }
       className={`bg-white rounded-2xl border p-5 shadow-sm hover:shadow-md transition-all duration-200 flex flex-col justify-between ${
-        isSelected
-          ? "border-cyan-500 ring-2 ring-cyan-500/40"
+        isCardSelected
+          ? isMultiSelectMode
+            ? "border-indigo-500 ring-2 ring-indigo-500/40 bg-indigo-50/30"
+            : "border-cyan-500 ring-2 ring-cyan-500/40"
           : "border-slate-200/80"
-      } ${isSelectable ? "cursor-pointer" : ""}`}
+      } ${isSelectable || isMultiSelectable ? "cursor-pointer" : ""}`}
     >
       <div>
         {/* Header: Term, Type, Level, Audio — VOC-10 Phase 2A: the
@@ -130,7 +170,37 @@ export function VocabularyCard({
             in the footer below already carries the learner-useful part of
             that information without naming an internal scheduler state. */}
         <div className="flex flex-wrap items-center gap-2 mb-3">
-          {isSelectable ? (
+          {isMultiSelectMode ? (
+            // VOC-10 Phase 3C: a real native checkbox is the one
+            // accessible control for toggling multi-selection — same
+            // "native control gets keyboard/AT support for free, zero
+            // manual ARIA" principle the single-select term-button
+            // already established. The term itself goes back to plain,
+            // non-interactive text here: it isn't "open the inspector"
+            // in this mode (that's structurally disabled — see
+            // isSelectable above), so it doesn't need its own control,
+            // and having both a checkbox AND a redundant button toggling
+            // the identical thing would just be two controls for one
+            // action. onClick (not only onChange) stops propagation —
+            // native checkboxes fire click before change, and without
+            // this the outer div's own onClick would also fire on the
+            // same click, double-toggling back to no visible change.
+            <>
+              <input
+                type="checkbox"
+                checked={isMultiSelected}
+                onChange={() => onToggleMultiSelect?.()}
+                onClick={(event) => event.stopPropagation()}
+                className="w-5 h-5 rounded border-slate-300 text-indigo-600 focus:ring-2 focus:ring-indigo-500 shrink-0 cursor-pointer"
+                aria-label={
+                  isMultiSelected
+                    ? `Bỏ chọn từ ${item.term}`
+                    : `Chọn từ ${item.term}`
+                }
+              />
+              <h3 className="text-xl font-bold text-slate-900">{item.term}</h3>
+            </>
+          ) : isSelectable ? (
             <h3 className="text-xl font-bold text-slate-900">
               <button
                 type="button"
@@ -359,11 +429,33 @@ export function VocabularyCard({
               </button>
             </div>
           ) : (
+            // VOC-10 Phase 3C: disabled (not hidden — hiding it would
+            // shift this row's layout) while multi-select is active.
+            // Audio/Favorite/note stay fully usable there (non-
+            // destructive, already stopPropagation-isolated from the
+            // card's own toggle), but per-card delete is the one
+            // genuinely destructive control here, and it now sits right
+            // next to a brand-new checkbox in a busier row — bulk
+            // Delete in the right rail is the intended path for
+            // destructive action during multi-select, so this is
+            // disabled specifically to cut the "meant to check the box,
+            // deleted the word instead" misclick risk rather than
+            // leaving two competing destructive/selection controls live
+            // in the same small area.
             <button
               type="button"
               onClick={() => setIsDeleting(true)}
-              className="text-slate-400 hover:text-red-600 px-1.5 py-1 rounded transition-colors"
-              title="Xóa khỏi sổ từ"
+              disabled={isMultiSelectMode}
+              className={`px-1.5 py-1 rounded transition-colors ${
+                isMultiSelectMode
+                  ? "text-slate-200 cursor-not-allowed"
+                  : "text-slate-400 hover:text-red-600"
+              }`}
+              title={
+                isMultiSelectMode
+                  ? "Dùng thao tác xóa hàng loạt trong chế độ chọn nhiều"
+                  : "Xóa khỏi sổ từ"
+              }
               aria-label="Xóa từ"
             >
               🗑️

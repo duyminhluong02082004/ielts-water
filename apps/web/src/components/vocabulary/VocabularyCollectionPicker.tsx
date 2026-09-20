@@ -50,25 +50,50 @@ export function VocabularyCollectionPicker({
   onClose,
   onChanged,
 }: VocabularyCollectionPickerProps) {
-  // Computed once on open from real membership rows (never term/
-  // sourceKind) — for Phase 3B's single-item case this is exact, current
-  // membership. Kept in local state afterward so each toggle reflects
-  // instantly without waiting on the parent's own reload to flow back
-  // down as new props.
+  // VOC-10 Phase 3C: "checked" is the INTERSECTION of memberships across
+  // every selected item, not the union — a Collection only shows checked
+  // when ALL currently selected items already belong to it (owner-
+  // locked: "if all selected items already belong to a Collection, it
+  // may render as checked... if some or none belong, the row may remain
+  // an available Add action" — never a tri-state/partial indicator).
+  // For Phase 3B's single-item case, intersection and union are the same
+  // computation, so this is a strict generalization, not a behavior
+  // change for N=1. Kept in local state afterward so each toggle
+  // reflects instantly without waiting on the parent's own reload to
+  // flow back down as new props.
   const [checkedCollectionIds, setCheckedCollectionIds] = useState<Set<string>>(() => {
-    const ids = new Set<string>();
+    let intersection: Set<string> | null = null;
     for (const savedVocabularyItemId of savedVocabularyItemIds) {
-      for (const membership of listMembershipsForItem(savedVocabularyItemId)) {
-        ids.add(membership.collectionId);
+      const idsForThisItem = new Set(
+        listMembershipsForItem(savedVocabularyItemId).map((m) => m.collectionId),
+      );
+      if (intersection === null) {
+        intersection = idsForThisItem;
+      } else {
+        const previousIntersection: Set<string> = intersection;
+        intersection = new Set(
+          [...previousIntersection].filter((id) => idsForThisItem.has(id)),
+        );
       }
     }
-    return ids;
+    return intersection ?? new Set<string>();
   });
 
   const [isCreating, setIsCreating] = useState(false);
   const [newName, setNewName] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
 
+  const isBulkSelection = savedVocabularyItemIds.length > 1;
+
+  // VOC-10 Phase 3C: checking a row means "ensure every selected item
+  // belongs to this Collection" — always additive. For a bulk (N>1)
+  // selection, this handler is only ever invoked with isChecked=true:
+  // the checkbox itself is `disabled` once fully checked (see the JSX
+  // below), so unchecking never reaches here for N>1 — bulk removal is
+  // a separate, unambiguous action ("Xóa khỏi bộ từ" in the bulk panel),
+  // never this checkbox going from checked to unchecked. For the
+  // single-item case (N=1), this is unchanged from Phase 3B: a true
+  // toggle, checking adds, unchecking removes.
   function handleToggle(collectionId: string, isChecked: boolean) {
     for (const savedVocabularyItemId of savedVocabularyItemIds) {
       if (isChecked) {
@@ -132,22 +157,38 @@ export function VocabularyCollectionPicker({
         <p className="text-xs text-slate-500 mb-2">Bạn chưa có bộ từ nào.</p>
       ) : (
         <ul className="max-h-56 overflow-y-auto space-y-0.5 mb-2">
-          {collections.map((collection) => (
-            <li key={collection.id}>
-              <label className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer text-sm text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={checkedCollectionIds.has(collection.id)}
-                  onChange={(event) => handleToggle(collection.id, event.target.checked)}
-                  className="rounded border-slate-300 text-cyan-700 focus:ring-cyan-600"
-                />
-                <span className="flex-1 truncate">{collection.name}</span>
-                <span className="text-xs text-slate-400 shrink-0">
-                  {collection.resolvedMemberCount}
-                </span>
-              </label>
-            </li>
-          ))}
+          {collections.map((collection) => {
+            const isChecked = checkedCollectionIds.has(collection.id);
+            // Disabled only once: a bulk (N>1) selection that's already
+            // fully in this Collection. Disabling (not just ignoring
+            // the click) makes "you can't un-add these here" visible
+            // rather than a silent no-op — bulk removal has its own
+            // unambiguous action elsewhere.
+            const isLockedChecked = isBulkSelection && isChecked;
+
+            return (
+              <li key={collection.id}>
+                <label
+                  className={`flex items-center gap-2 px-2 py-1.5 rounded-lg text-sm text-slate-700 ${
+                    isLockedChecked ? "cursor-not-allowed opacity-70" : "hover:bg-slate-50 cursor-pointer"
+                  }`}
+                  title={isLockedChecked ? "Dùng \"Xóa khỏi bộ từ\" để bỏ hàng loạt" : undefined}
+                >
+                  <input
+                    type="checkbox"
+                    checked={isChecked}
+                    disabled={isLockedChecked}
+                    onChange={(event) => handleToggle(collection.id, event.target.checked)}
+                    className="rounded border-slate-300 text-cyan-700 focus:ring-cyan-600 disabled:cursor-not-allowed"
+                  />
+                  <span className="flex-1 truncate">{collection.name}</span>
+                  <span className="text-xs text-slate-400 shrink-0">
+                    {collection.resolvedMemberCount}
+                  </span>
+                </label>
+              </li>
+            );
+          })}
         </ul>
       )}
 

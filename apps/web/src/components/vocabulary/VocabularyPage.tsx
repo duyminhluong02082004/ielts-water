@@ -16,6 +16,8 @@ import { VocabularyCollectionHeader } from "./VocabularyCollectionHeader";
 import { VocabularyReviewPreviewRail } from "./VocabularyReviewPreviewRail";
 import { VocabularyReviewCompactBar } from "./VocabularyReviewCompactBar";
 import { VocabularyItemInspector } from "./VocabularyItemInspector";
+import { VocabularyBulkActionsPanel } from "./VocabularyBulkActionsPanel";
+import { VocabularyBulkActionsCompactBar } from "./VocabularyBulkActionsCompactBar";
 import {
   filterAndSortVocabularyItems,
   filterItemsByCollection,
@@ -26,7 +28,12 @@ import {
   type UnifiedVocabularyItem,
   type VocabularyFilterQuery,
 } from "../../lib/vocabulary/vocabularyData";
-import { createVocabularyCollection } from "../../storage/reading-study/vocabularyCollectionStorage";
+import {
+  createVocabularyCollection,
+  removeItemFromCollection,
+} from "../../storage/reading-study/vocabularyCollectionStorage";
+import { removeSavedVocabularyItemById } from "../../storage/reading-study/vocabularyIdentityStorage";
+import { removeManualLexiconSelection } from "../../storage/reading-study/manualLexiconStorage";
 import type { CreateVocabularyCollectionResult } from "../../types/vocabularyCollection.types";
 import {
   buildVocabularyReviewQueue,
@@ -413,6 +420,138 @@ export function VocabularyPage() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
+  // VOC-10 Phase 3C — multi-select, kept conceptually and structurally
+  // separate from single-item selection above (owner-locked): its own
+  // state, never overloading selectedItemId to also hold a Set. Keyed
+  // by savedVocabularyItemId exclusively, same as every other selection/
+  // membership concern on this page.
+  const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
+  const [multiSelectedIds, setMultiSelectedIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+
+  function handleEnterMultiSelect() {
+    // Single-item inspector must never coexist with bulk-selection state
+    // — clearing selectedItemId here (rather than relying on the card's
+    // own click-routing to eventually clear it) makes that true the
+    // instant multi-select mode turns on, not just once a card is
+    // clicked. activeScope/query are deliberately untouched, so the
+    // current Library scope, search and filters carry over unchanged.
+    setSelectedItemId(null);
+    setIsMultiSelectMode(true);
+    setMultiSelectedIds(new Set());
+  }
+
+  function handleExitMultiSelect() {
+    setIsMultiSelectMode(false);
+    setMultiSelectedIds(new Set());
+  }
+
+  // "Bỏ chọn" — deliberately distinct from handleExitMultiSelect above:
+  // clears the selection but keeps multi-select mode active, useful
+  // right after a bulk action when the learner wants to build a new
+  // selection without leaving the mode.
+  function handleClearMultiSelection() {
+    setMultiSelectedIds(new Set());
+  }
+
+  function handleToggleMultiSelect(savedVocabularyItemId: string) {
+    setMultiSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(savedVocabularyItemId)) next.delete(savedVocabularyItemId);
+      else next.add(savedVocabularyItemId);
+      return next;
+    });
+  }
+
+  // Owner-locked: "Chọn tất cả" selects exactly the current FINAL
+  // visible result set (scope + search + secondary filters already
+  // applied via filteredItems) — never a hidden superset. Toggles to
+  // "Bỏ chọn tất cả" once every visible item is already selected.
+  const allVisibleSelected =
+    filteredItems.length > 0 &&
+    filteredItems.every((item) => multiSelectedIds.has(item.savedVocabularyItemId));
+
+  function handleToggleSelectAllVisible() {
+    if (allVisibleSelected) {
+      setMultiSelectedIds(new Set());
+    } else {
+      setMultiSelectedIds(
+        new Set(filteredItems.map((item) => item.savedVocabularyItemId)),
+      );
+    }
+  }
+
+  // Owner-locked reconciliation: multiSelectedIds is reduced to its
+  // intersection with the current visible set on every render where
+  // filteredItems no longer contains everything previously selected —
+  // covers search changes, secondary-filter changes, system-view
+  // changes, Collection-scope changes, a selected item being deleted,
+  // and membership changes that remove selected items from the active
+  // Collection, all through the ONE mechanism (filteredItems already
+  // reacting to all of those), rather than six separate cases. Same
+  // "adjust state during render" pattern as selectedItemId's own
+  // cleanup above, extended from a single value to a Set. No hidden-
+  // but-selected vocabulary can survive this.
+  if (isMultiSelectMode && multiSelectedIds.size > 0) {
+    const visibleIds = new Set(
+      filteredItems.map((item) => item.savedVocabularyItemId),
+    );
+    let needsReconcile = false;
+    for (const id of multiSelectedIds) {
+      if (!visibleIds.has(id)) {
+        needsReconcile = true;
+        break;
+      }
+    }
+    if (needsReconcile) {
+      const reconciled = new Set<string>();
+      for (const id of multiSelectedIds) {
+        if (visibleIds.has(id)) reconciled.add(id);
+      }
+      setMultiSelectedIds(reconciled);
+    }
+  }
+
+  // Bulk Remove — only ever called when activeScope.kind === "collection"
+  // (the right-rail/compact-bar buttons that call this are themselves
+  // only rendered in that case), removing selected memberships from the
+  // ACTIVE Collection only. Never touches vocabulary, Favorite, review
+  // state, or provenance — removeItemFromCollection's own contract
+  // already guarantees that; this just loops it over the selection.
+  function handleBulkRemoveFromActiveCollection() {
+    if (activeScope.kind !== "collection") return;
+    for (const savedVocabularyItemId of multiSelectedIds) {
+      removeItemFromCollection(activeScope.collectionId, savedVocabularyItemId);
+    }
+    reloadCollections();
+  }
+
+  // Bulk Delete — deletes the learner-owned vocabulary items themselves,
+  // through the exact canonical cascade removeSavedVocabularyItemById
+  // already owns (provenance + Collection memberships), never
+  // reimplemented here. The one thing that cascade deliberately does NOT
+  // own (see vocabularyIdentityStorage.ts) is the legacy Reading-side
+  // ManualLexiconSelection row for manual/quick_translate items — the
+  // same one extra step VocabularyCard's own single-item handleDelete
+  // already takes, replicated here per selected item rather than calling
+  // through the entryId-based removeSavedLexiconItem wrapper, since a
+  // bulk selection already holds the resolved savedVocabularyItemId
+  // directly and re-deriving it via entryId/lessonId would be pure
+  // overhead.
+  function handleBulkDeleteSelected() {
+    const selectedItems = items.filter((item) =>
+      multiSelectedIds.has(item.savedVocabularyItemId),
+    );
+    for (const item of selectedItems) {
+      if (item.sourceKind === "manual" || item.sourceKind === "quick_translate") {
+        removeManualLexiconSelection(item.id);
+      }
+      removeSavedVocabularyItemById(item.savedVocabularyItemId);
+    }
+    reloadItems();
+  }
+
   const quizPool = useMemo(() => buildGlobalVocabQuizPool(items), [items]);
   const quizGate = useMemo(() => canStartVocabQuiz(quizPool), [quizPool]);
 
@@ -551,15 +690,36 @@ export function VocabularyPage() {
               onCreateCollection={handleCreateCollection}
             />
 
-            {!selectedItem && (
+            {/* VOC-10 Phase 3C: the compact-bar slot's three mutually
+                exclusive states, matching the desktop right rail's own
+                three states below — multi-select mode never shows the
+                due-review compact bar, and vice versa. */}
+            {isMultiSelectMode ? (
               <div className="lg:hidden order-2">
-                <VocabularyReviewCompactBar
-                  dueCount={reviewSummary.dueCount}
-                  onStartReview={() => setIsReviewQueueOpen(true)}
-                  onStartQuiz={() => setIsQuizOpen(true)}
-                  canQuiz={quizGate.canStart}
+                <VocabularyBulkActionsCompactBar
+                  selectedIds={multiSelectedIds}
+                  collections={collectionsWithCounts}
+                  activeCollectionId={
+                    activeScope.kind === "collection" ? activeScope.collectionId : null
+                  }
+                  onCollectionsChanged={reloadCollections}
+                  onBulkRemoveFromActiveCollection={handleBulkRemoveFromActiveCollection}
+                  onBulkDeleteSelected={handleBulkDeleteSelected}
+                  onClearSelection={handleClearMultiSelection}
+                  onExitMultiSelect={handleExitMultiSelect}
                 />
               </div>
+            ) : (
+              !selectedItem && (
+                <div className="lg:hidden order-2">
+                  <VocabularyReviewCompactBar
+                    dueCount={reviewSummary.dueCount}
+                    onStartReview={() => setIsReviewQueueOpen(true)}
+                    onStartQuiz={() => setIsQuizOpen(true)}
+                    canQuiz={quizGate.canStart}
+                  />
+                </div>
+              )
             )}
 
             <section className="min-w-0 order-3 lg:order-0">
@@ -595,6 +755,36 @@ export function VocabularyPage() {
                 lessonOptions={lessonOptions}
                 totalResults={filteredItems.length}
               />
+
+              {/* VOC-10 Phase 3C: one control slot that morphs between
+                  "enter multi-select" (normal mode) and "select all
+                  visible" (multi-select mode) — kept compact and single-
+                  purpose rather than showing both at once. "Chọn tất cả"
+                  operates on filteredItems exactly (scope + search +
+                  secondary filters already applied), never a hidden
+                  superset, per the locked Select-All semantics. */}
+              <div className="flex justify-end mb-3">
+                {!isMultiSelectMode ? (
+                  <button
+                    type="button"
+                    onClick={handleEnterMultiSelect}
+                    className="text-xs font-semibold text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 px-2.5 py-1.5 rounded-lg transition-colors"
+                  >
+                    ☑ Chọn nhiều
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleToggleSelectAllVisible}
+                    disabled={filteredItems.length === 0}
+                    className="text-xs font-semibold text-indigo-700 hover:text-indigo-800 hover:bg-indigo-50 px-2.5 py-1.5 rounded-lg transition-colors disabled:text-slate-300 disabled:cursor-not-allowed"
+                  >
+                    {allVisibleSelected
+                      ? "Bỏ chọn tất cả"
+                      : `Chọn tất cả (${filteredItems.length})`}
+                  </button>
+                )}
+              </div>
 
               {activeScope.kind === "collection" &&
               activeCollection &&
@@ -663,24 +853,49 @@ export function VocabularyPage() {
                       onToggleSelect={() =>
                         handleToggleSelect(item.savedVocabularyItemId)
                       }
+                      isMultiSelectMode={isMultiSelectMode}
+                      isMultiSelected={multiSelectedIds.has(item.savedVocabularyItemId)}
+                      onToggleMultiSelect={() =>
+                        handleToggleMultiSelect(item.savedVocabularyItemId)
+                      }
                     />
                   ))}
                 </div>
               )}
             </section>
 
-            {/* VOC-10 Phase 2B/2C: exactly one of these two rail states at
-                a time — never both, never stacked. Desktop-only: below lg
-                the inspector opens as an overlay instead (rendered after
-                this grid), and the review preview is replaced by the
-                compact bar above. `hidden lg:block` is passed as a
-                className INTO each component's own root element, never a
-                wrapping `<div>` — a wrapper here would demote to being
+            {/* VOC-10 Phase 2B/2C/3C: exactly one of these THREE rail
+                states at a time — never stacked, never coexisting (a
+                single-item inspector must never show while multi-select
+                is active, per the locked instruction — enforced above by
+                clearing selectedItemId on entry, but this ternary's own
+                ordering, checking isMultiSelectMode first, is a second,
+                structural guarantee of the same invariant). Desktop-
+                only: below lg the inspector/bulk panel open as overlays/
+                compact bars instead, and the review preview is replaced
+                by the compact bar above. `hidden lg:block` is passed as
+                a className INTO each component's own root element, never
+                a wrapping `<div>` — a wrapper here would demote to being
                 the grid's direct child instead of the sticky-positioned
-                `<aside>`, which breaks `lg:sticky` (confirmed live: the
-                rail scrolled off-screen instead of sticking once a
-                wrapper div sat between it and the grid). */}
-            {selectedItem ? (
+                `<aside>`, which breaks `lg:sticky` (confirmed live in
+                Phase 2C: the rail scrolled off-screen instead of
+                sticking once a wrapper div sat between it and the
+                grid). */}
+            {isMultiSelectMode ? (
+              <VocabularyBulkActionsPanel
+                selectedIds={multiSelectedIds}
+                collections={collectionsWithCounts}
+                activeCollectionId={
+                  activeScope.kind === "collection" ? activeScope.collectionId : null
+                }
+                onCollectionsChanged={reloadCollections}
+                onBulkRemoveFromActiveCollection={handleBulkRemoveFromActiveCollection}
+                onBulkDeleteSelected={handleBulkDeleteSelected}
+                onClearSelection={handleClearMultiSelection}
+                onExitMultiSelect={handleExitMultiSelect}
+                className="hidden lg:block"
+              />
+            ) : selectedItem ? (
               <VocabularyItemInspector
                 item={selectedItem}
                 onClose={() => setSelectedItemId(null)}

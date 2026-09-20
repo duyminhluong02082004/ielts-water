@@ -161,9 +161,8 @@ async function main() {
     filterItemsByCollection,
     listResolvedCollectionsForItem,
   } = await import("../src/lib/vocabulary/vocabularyData");
-  const { createVocabularyCollection, addItemToCollection } = await import(
-    "../src/storage/reading-study/vocabularyCollectionStorage"
-  );
+  const { createVocabularyCollection, addItemToCollection, removeItemFromCollection } =
+    await import("../src/storage/reading-study/vocabularyCollectionStorage");
   const {
     isVocabularyItemDue,
     getSchedulingState,
@@ -179,9 +178,8 @@ async function main() {
   );
   const { addManualLexiconSelection, removeManualLexiconSelection } =
     await import("../src/storage/reading-study/manualLexiconStorage");
-  const { resolveOrCreateSavedVocabularyItemId } = await import(
-    "../src/storage/reading-study/vocabularyIdentityStorage"
-  );
+  const { resolveOrCreateSavedVocabularyItemId, removeSavedVocabularyItemById } =
+    await import("../src/storage/reading-study/vocabularyIdentityStorage");
 
   // ---------------------------------------------------------------------
   // Group A — bootstrap & migration-before-access
@@ -1639,6 +1637,170 @@ async function main() {
     filterItemsByCollection(lItemsAfterDelete, lCollection1.collection.id).some(
       (i) => i.savedVocabularyItemId === lItemAId,
     ),
+  );
+
+  // ---------------------------------------------------------------------
+  // Group M — VOC-10 Phase 3C: bulk Collection actions. Phase 3A's own
+  // verify-vocabulary-collections.ts already exhaustively proves
+  // addItemToCollection/removeItemFromCollection/removeSavedVocabulary
+  // ItemById for a SINGLE call each (idempotency, cascades, dangling-row
+  // tolerance); Group L above already proves the resolved-composition
+  // layer for a single Collection. Neither loops N calls — that's the
+  // one genuinely new thing Phase 3C's bulk actions introduce at the
+  // data layer, so this group proves the LOOP behavior specifically:
+  // bulk-add is idempotent across a whole selection, create+bulk-add-
+  // from-a-picker-style flow, bulk-remove from one Collection leaves
+  // others and the vocabulary itself untouched, and bulk-delete across
+  // mixed source kinds cascades every affected Collection's resolved
+  // count correctly. Fresh, previously-unused real kakapo-demo entries.
+  // ---------------------------------------------------------------------
+  console.log("\nGroup M — VOC-10 Phase 3C: bulk Collection actions");
+
+  const M_NOW = new Date("2026-03-01T00:00:00.000Z");
+
+  const mItemAId = resolveOrCreateSavedVocabularyItemId({
+    entryId: "lex-vulnerable-to-predators",
+    lessonId: "kakapo-demo",
+    now: M_NOW,
+  });
+  const mItemBId = resolveOrCreateSavedVocabularyItemId({
+    entryId: "lex-plentiful",
+    lessonId: "kakapo-demo",
+    now: M_NOW,
+  });
+  const mItemCId = resolveOrCreateSavedVocabularyItemId({
+    entryId: "lex-mammalian-predators",
+    lessonId: "kakapo-demo",
+    now: M_NOW,
+  });
+  const mManualSelection = addManualLexiconSelection({
+    lessonId: "lesson-voc10-bulk-manual",
+    passageNumber: 1,
+    paragraphId: "p1",
+    selectedText: "a manual phrase for bulk actions",
+    contextSentence: "A manual phrase for bulk actions, in context.",
+  });
+  const mItemDId = resolveOrCreateSavedVocabularyItemId({
+    entryId: mManualSelection.id,
+    lessonId: "lesson-voc10-bulk-manual",
+    now: M_NOW,
+  });
+
+  const mBulkSelection = [mItemAId, mItemBId, mItemCId];
+
+  // M1 — bulk-add: loop addItemToCollection over the whole selection.
+  const mCollection1 = createVocabularyCollection("M Bulk Collection One");
+  if (!mCollection1.ok) throw new Error("Group M fixture setup failed: M Bulk Collection One");
+  for (const id of mBulkSelection) {
+    addItemToCollection(mCollection1.collection.id, id);
+  }
+  const mItemsAfterM1 = loadAllSavedVocabularyItems();
+  const mCollection1MembersAfterM1 = filterItemsByCollection(
+    mItemsAfterM1,
+    mCollection1.collection.id,
+  ).map((i) => i.savedVocabularyItemId);
+  check(
+    "M1: bulk-add adds every selected item to the target Collection, none missing/extra",
+    mCollection1MembersAfterM1.length === 3 &&
+      mBulkSelection.every((id) => mCollection1MembersAfterM1.includes(id)),
+  );
+
+  // M2 — bulk-add again over the SAME selection: idempotent, no duplicates.
+  for (const id of mBulkSelection) {
+    addItemToCollection(mCollection1.collection.id, id);
+  }
+  const mCollection1MembersAfterM2 = filterItemsByCollection(
+    loadAllSavedVocabularyItems(),
+    mCollection1.collection.id,
+  );
+  check(
+    "M2: re-running bulk-add over the same selection is idempotent — still exactly 3 members, no duplicates",
+    mCollection1MembersAfterM2.length === 3,
+  );
+
+  // M3 — create Collection + bulk-add ALL currently selected items, the
+  // exact "+ Tạo bộ mới" from-a-bulk-picker flow (create, then add every
+  // selected id, in one user-facing action).
+  const mCollection2 = createVocabularyCollection("M Bulk Collection Two");
+  if (!mCollection2.ok) throw new Error("Group M fixture setup failed: M Bulk Collection Two");
+  for (const id of mBulkSelection) {
+    addItemToCollection(mCollection2.collection.id, id);
+  }
+  const mCollection2MembersAfterM3 = filterItemsByCollection(
+    loadAllSavedVocabularyItems(),
+    mCollection2.collection.id,
+  ).map((i) => i.savedVocabularyItemId);
+  check(
+    "M3: create Collection + bulk-add adds every currently-selected item to the brand-new Collection",
+    mCollection2MembersAfterM3.length === 3 &&
+      mBulkSelection.every((id) => mCollection2MembersAfterM3.includes(id)),
+  );
+
+  // M4 — bulk-remove two of the three selected items from Collection ONE
+  // only: Collection Two and the vocabulary itself must be untouched.
+  for (const id of [mItemAId, mItemBId]) {
+    removeItemFromCollection(mCollection1.collection.id, id);
+  }
+  const mItemsAfterM4 = loadAllSavedVocabularyItems();
+  const mCollection1MembersAfterM4 = filterItemsByCollection(
+    mItemsAfterM4,
+    mCollection1.collection.id,
+  ).map((i) => i.savedVocabularyItemId);
+  const mCollection2MembersAfterM4 = filterItemsByCollection(
+    mItemsAfterM4,
+    mCollection2.collection.id,
+  ).map((i) => i.savedVocabularyItemId);
+  check(
+    "M4: bulk-remove from Collection One leaves only the un-removed item there",
+    mCollection1MembersAfterM4.length === 1 && mCollection1MembersAfterM4.includes(mItemCId),
+  );
+  check(
+    "M4: Collection Two (a DIFFERENT Collection) is completely untouched by the bulk-remove",
+    mCollection2MembersAfterM4.length === 3 &&
+      mBulkSelection.every((id) => mCollection2MembersAfterM4.includes(id)),
+  );
+  check(
+    "M4: the removed items' vocabulary itself is untouched (still in the full read model)",
+    mItemsAfterM4.some((i) => i.savedVocabularyItemId === mItemAId) &&
+      mItemsAfterM4.some((i) => i.savedVocabularyItemId === mItemBId),
+  );
+
+  // M5 — bulk-delete across MIXED source kinds (Teacher + Manual), one of
+  // which (mItemC) belongs to BOTH remaining Collections, proving the
+  // cascade fires per-item across every Collection it was a member of,
+  // not just the currently-active one.
+  addItemToCollection(mCollection2.collection.id, mItemDId); // now 4 members: A,B,C,D
+  const mCollection2CountBeforeM5 = filterItemsByCollection(
+    loadAllSavedVocabularyItems(),
+    mCollection2.collection.id,
+  ).length;
+  check("M5: sanity — Collection Two has 4 members before the bulk delete", mCollection2CountBeforeM5 === 4);
+
+  const mBulkDeleteSelection = loadAllSavedVocabularyItems().filter((i) =>
+    [mItemCId, mItemDId].includes(i.savedVocabularyItemId),
+  );
+  for (const item of mBulkDeleteSelection) {
+    if (item.sourceKind === "manual" || item.sourceKind === "quick_translate") {
+      removeManualLexiconSelection(item.id);
+    }
+    removeSavedVocabularyItemById(item.savedVocabularyItemId);
+  }
+  const mItemsAfterM5 = loadAllSavedVocabularyItems();
+  check(
+    "M5: bulk-deleted items are gone from the live read model",
+    !mItemsAfterM5.some((i) => i.savedVocabularyItemId === mItemCId) &&
+      !mItemsAfterM5.some((i) => i.savedVocabularyItemId === mItemDId),
+  );
+  const mCollectionsAfterM5 = listVocabularyCollectionsWithResolvedCounts(mItemsAfterM5);
+  const mCollection1AfterM5 = mCollectionsAfterM5.find((c) => c.id === mCollection1.collection.id)!;
+  const mCollection2AfterM5 = mCollectionsAfterM5.find((c) => c.id === mCollection2.collection.id)!;
+  check(
+    "M5: Collection One's resolved count drops to 0 (its one remaining member, mItemC, was bulk-deleted)",
+    mCollection1AfterM5.resolvedMemberCount === 0,
+  );
+  check(
+    "M5: Collection Two's resolved count drops from 4 to 2 (mItemC and mItemD both bulk-deleted, mItemA/mItemB survive)",
+    mCollection2AfterM5.resolvedMemberCount === 2,
   );
 
   console.log(`\n${pass} passed, ${fail} failed`);
