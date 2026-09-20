@@ -21,6 +21,7 @@ import {
 } from "../../lib/vocabulary/identity/classifyVocabularySource";
 import { migrateVocabularyIdentity } from "../../lib/vocabulary/identity/migrateVocabularyIdentity";
 import { createDefaultLocalIdFactory } from "../../lib/vocabulary/identity/localId";
+import { MS_PER_DAY } from "../../lib/vocabulary/reviewScheduler";
 
 /**
  * VOC-08 Foundation A/B — versioned storage, migration, and the live
@@ -352,13 +353,28 @@ export function resolveSavedVocabularyItemId({
  * worth surfacing loudly, not a legitimate "unresolved" case (which is
  * what Foundation A2's quarantine handles for pre-existing legacy data,
  * not new saves).
+ *
+ * VOC-10 New != Due V1 — a genuinely new mint (the branch below, never
+ * the early-return-on-existing-match branch above) seeds `nextReviewAt`
+ * one day past `createdAt`, from the SAME captured instant, so a freshly
+ * saved word is never immediately due. This is deliberately the only
+ * place this policy lives: reopening an already-saved item, editing a
+ * note, toggling Favorite, and reloading all go through different
+ * functions that never reach this branch, so none of them can postpone
+ * or reset it; a delete removes the provenance this branch's early-return
+ * matches against, so a later re-save is a genuinely new mint here again,
+ * with its own fresh delay. `now` is optional and internal-only — real
+ * callers never pass it; it exists so verifiers can inject a fixed
+ * instant instead of racing the wall clock.
  */
 export function resolveOrCreateSavedVocabularyItemId({
   entryId,
   lessonId,
+  now: injectedNow,
 }: {
   entryId: string;
   lessonId: string;
+  now?: Date;
 }): string {
   ensureVocabularyIdentityMigrated();
 
@@ -381,7 +397,8 @@ export function resolveOrCreateSavedVocabularyItemId({
     );
   }
 
-  const now = new Date().toISOString();
+  const nowDate = injectedNow ?? new Date();
+  const now = nowDate.toISOString();
   const newId = createDefaultLocalIdFactory("savedvocab")();
 
   const newItem: SavedVocabularyItem = {
@@ -394,6 +411,11 @@ export function resolveOrCreateSavedVocabularyItemId({
     correctCount: 0,
     wrongCount: 0,
     createdAt: now,
+    // New != Due V1: never immediately due. The existing SRS scheduler
+    // takes over unchanged from the first real grade onward (see
+    // getSchedulingState's own lastReviewedAt-gated fallback — this seed
+    // is never mistaken for a completed interval).
+    nextReviewAt: new Date(nowDate.getTime() + MS_PER_DAY).toISOString(),
   };
 
   const newProvenance: VocabularyProvenance = {

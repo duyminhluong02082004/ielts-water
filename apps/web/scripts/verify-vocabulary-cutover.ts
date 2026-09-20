@@ -158,8 +158,13 @@ async function main() {
     calculateVocabularyStats,
     filterAndSortVocabularyItems,
   } = await import("../src/lib/vocabulary/vocabularyData");
-  const { isVocabularyItemDue, getSchedulingState, buildVocabularyReviewQueue } =
-    await import("../src/lib/vocabulary/reviewQueue");
+  const {
+    isVocabularyItemDue,
+    getSchedulingState,
+    buildVocabularyReviewQueue,
+    summarizeVocabularyReviewQueue,
+  } = await import("../src/lib/vocabulary/reviewQueue");
+  const { MS_PER_DAY } = await import("../src/lib/vocabulary/reviewScheduler");
   const { buildGlobalVocabQuizPool } = await import(
     "../src/lib/vocabulary/vocabularyData"
   );
@@ -1254,6 +1259,230 @@ async function main() {
   check(
     "J8: favorite state is stable/preserved across independent read cycles",
     reloadReadA?.isFavorite === true && reloadReadB?.isFavorite === true,
+  );
+
+  // ---------------------------------------------------------------------
+  // Group K — VOC-10 New != Due V1
+  //
+  // Self-contained, fresh fixtures. Uses the injected `now` parameter
+  // (real callers never pass it) so every timing assertion is exact and
+  // deterministic, never a wall-clock race.
+  // ---------------------------------------------------------------------
+  console.log("\nGroup K — VOC-10 New != Due V1");
+
+  const K_NOW = new Date("2026-01-01T00:00:00.000Z");
+  const K_DUE_AT = new Date(K_NOW.getTime() + MS_PER_DAY);
+  const K_JUST_AFTER_DUE = new Date(K_DUE_AT.getTime() + 1000);
+
+  const K_TEACHER_ENTRY_ID = "lex-solitary";
+  const K_TEACHER_LESSON_ID = "kakapo-demo";
+
+  const kTeacherId = resolveOrCreateSavedVocabularyItemId({
+    entryId: K_TEACHER_ENTRY_ID,
+    lessonId: K_TEACHER_LESSON_ID,
+    now: K_NOW,
+  });
+
+  const kManualSelection = addManualLexiconSelection({
+    lessonId: "lesson-voc10-newdue-manual",
+    passageNumber: 1,
+    paragraphId: "p1",
+    selectedText: "a new-due manual phrase",
+    contextSentence: "A new-due manual phrase in context.",
+  });
+  const kManualId = resolveOrCreateSavedVocabularyItemId({
+    entryId: kManualSelection.id,
+    lessonId: "lesson-voc10-newdue-manual",
+    now: K_NOW,
+  });
+
+  const kQtSelection = addManualLexiconSelection({
+    lessonId: "lesson-voc10-newdue-qt",
+    passageNumber: 1,
+    paragraphId: "p1",
+    selectedText: "a new-due quick translate phrase",
+    contextSentence: "A new-due quick translate phrase in context.",
+    source: "QUICK_TRANSLATE",
+    translatedText: "cum tu moi khong den han ngay",
+  });
+  const kQtId = resolveOrCreateSavedVocabularyItemId({
+    entryId: kQtSelection.id,
+    lessonId: "lesson-voc10-newdue-qt",
+    now: K_NOW,
+  });
+
+  const kGroupIds = [kTeacherId, kManualId, kQtId];
+  const kGroupItems = () =>
+    loadAllSavedVocabularyItems().filter((i) =>
+      kGroupIds.includes(i.savedVocabularyItemId),
+    );
+
+  // K1-K3 — not due immediately, right at the save instant.
+  for (const [label, id] of [
+    ["Teacher", kTeacherId],
+    ["Manual", kManualId],
+    ["Quick Translate", kQtId],
+  ] as const) {
+    const item = kGroupItems().find((i) => i.savedVocabularyItemId === id);
+    check(
+      `K1-3: ${label} — new item is not due immediately`,
+      item !== undefined && !isVocabularyItemDue(item, K_NOW),
+    );
+  }
+
+  // K4 — exact deterministic math: nextReviewAt === createdAt + MS_PER_DAY.
+  const kTeacherStored = listSavedVocabularyItems().find((i) => i.id === kTeacherId)!;
+  check(
+    "K4: createdAt equals the injected save instant exactly",
+    kTeacherStored.createdAt === K_NOW.toISOString(),
+  );
+  check(
+    "K4: nextReviewAt equals createdAt + MS_PER_DAY exactly",
+    kTeacherStored.nextReviewAt === K_DUE_AT.toISOString(),
+  );
+
+  // K5 — still present in the read model (Recently Added source data) —
+  // never excluded from the item list itself, only from the due queue.
+  check(
+    "K5: new items remain in the full read model immediately (Recently Added source data)",
+    kGroupItems().length === 3,
+  );
+
+  // K6 — excluded from the review queue before due time.
+  const queueBeforeDue = buildVocabularyReviewQueue(kGroupItems(), { now: K_NOW });
+  check(
+    "K6: new items are excluded from the review queue before their due time",
+    queueBeforeDue.length === 0,
+  );
+
+  // K7 — excluded from due/newDue counts before due time.
+  const summaryBeforeDue = summarizeVocabularyReviewQueue(kGroupItems(), K_NOW);
+  check(
+    "K7: new items are excluded from dueCount/newDueCount before their due time",
+    summaryBeforeDue.dueCount === 0 && summaryBeforeDue.newDueCount === 0,
+  );
+
+  // K8 — at nextReviewAt + 1s, the item becomes due and enters the queue.
+  const summaryAfterDue = summarizeVocabularyReviewQueue(kGroupItems(), K_JUST_AFTER_DUE);
+  const queueAfterDue = buildVocabularyReviewQueue(kGroupItems(), {
+    now: K_JUST_AFTER_DUE,
+  });
+  check(
+    "K8: at nextReviewAt + 1s, all three items are due and enter the queue",
+    summaryAfterDue.dueCount === 3 &&
+      queueAfterDue.length === 3 &&
+      kGroupIds.every((id) => queueAfterDue.some((i) => i.savedVocabularyItemId === id)),
+  );
+
+  // K10 — duplicate save does not move nextReviewAt (early-return branch,
+  // never reaches the newItem/nextReviewAt-seeding code at all).
+  const teacherIdOnDuplicateSave = resolveOrCreateSavedVocabularyItemId({
+    entryId: K_TEACHER_ENTRY_ID,
+    lessonId: K_TEACHER_LESSON_ID,
+    now: new Date(K_NOW.getTime() + 60 * 60 * 1000), // one hour later
+  });
+  const kTeacherAfterDuplicateSave = listSavedVocabularyItems().find(
+    (i) => i.id === kTeacherId,
+  )!;
+  check(
+    "K10: duplicate save resolves the SAME identity, does not move nextReviewAt",
+    teacherIdOnDuplicateSave === kTeacherId &&
+      kTeacherAfterDuplicateSave.nextReviewAt === K_DUE_AT.toISOString(),
+  );
+
+  // K11 — reload (two independent reads) does not move nextReviewAt.
+  const readA = listSavedVocabularyItems().find((i) => i.id === kTeacherId)?.nextReviewAt;
+  const readB = listSavedVocabularyItems().find((i) => i.id === kTeacherId)?.nextReviewAt;
+  check(
+    "K11: reload/independent re-read does not move nextReviewAt",
+    readA === K_DUE_AT.toISOString() && readB === K_DUE_AT.toISOString(),
+  );
+
+  // K12 — Favorite toggle does not move nextReviewAt (reinforces J4's
+  // existing byte-for-byte coverage, applied here to this V1 field
+  // specifically, on a fresh fixture rather than relying on J's own).
+  setVocabularyItemFavorite(kManualId, true);
+  const kManualAfterFavorite = listSavedVocabularyItems().find((i) => i.id === kManualId)!;
+  check(
+    "K12: Favorite toggle does not move nextReviewAt",
+    kManualAfterFavorite.nextReviewAt === K_DUE_AT.toISOString(),
+  );
+
+  // K13 — delete -> re-save gets a genuinely new identity and a fresh
+  // +24h schedule computed from the RE-SAVE's own instant, not inherited.
+  removeSavedLexiconItem({
+    entryId: K_TEACHER_ENTRY_ID,
+    lessonId: K_TEACHER_LESSON_ID,
+  });
+  const K_RESAVE_NOW = new Date("2026-03-15T09:30:00.000Z");
+  const kTeacherResavedId = resolveOrCreateSavedVocabularyItemId({
+    entryId: K_TEACHER_ENTRY_ID,
+    lessonId: K_TEACHER_LESSON_ID,
+    now: K_RESAVE_NOW,
+  });
+  const kTeacherResaved = listSavedVocabularyItems().find(
+    (i) => i.id === kTeacherResavedId,
+  )!;
+  check(
+    "K13: delete -> re-save mints a new identity with its own fresh +24h schedule",
+    kTeacherResavedId !== kTeacherId &&
+      kTeacherResaved.nextReviewAt ===
+        new Date(K_RESAVE_NOW.getTime() + MS_PER_DAY).toISOString() &&
+      !isVocabularyItemDue(
+        loadAllSavedVocabularyItems().find(
+          (i) => i.savedVocabularyItemId === kTeacherResavedId,
+        )!,
+        K_RESAVE_NOW,
+      ),
+  );
+
+  // K9 — first scheduling state still has intervalDays === 0, and the
+  // first real grade produces the SAME outcome as today's unchanged
+  // first-ever-grade case, on a dedicated fixture never touched above.
+  const K_GRADE_ENTRY_ID = "lex-forage";
+  const kGradeId = resolveOrCreateSavedVocabularyItemId({
+    entryId: K_GRADE_ENTRY_ID,
+    lessonId: K_TEACHER_LESSON_ID,
+    now: K_NOW,
+  });
+  const kGradeItemBeforeGrade = listSavedVocabularyItems().find((i) => i.id === kGradeId)!;
+  const kGradeSchedulingState = getSchedulingState({
+    reviewIntervalDays: kGradeItemBeforeGrade.reviewIntervalDays,
+    lastReviewedAt: kGradeItemBeforeGrade.lastReviewedAt,
+    nextReviewAt: kGradeItemBeforeGrade.nextReviewAt,
+    difficulty: kGradeItemBeforeGrade.difficulty,
+    reviewCount: kGradeItemBeforeGrade.reviewCount,
+    status: kGradeItemBeforeGrade.status,
+  } as UnifiedVocabularyItem);
+  check(
+    "K9: first scheduling state has intervalDays === 0 (the +24h seed is never mistaken for a completed interval)",
+    kGradeSchedulingState.intervalDays === 0,
+  );
+
+  const kGradeOutcome = recordReviewQueueGrade({
+    entryId: K_GRADE_ENTRY_ID,
+    lessonId: K_TEACHER_LESSON_ID,
+    grade: "good",
+    state: kGradeSchedulingState,
+    now: K_JUST_AFTER_DUE,
+  });
+  check(
+    "K9: first 'good' grade produces the unchanged first-review scheduler outcome (intervalDays === 1, same as any other first-ever good grade)",
+    kGradeOutcome.intervalDays === 1 && kGradeOutcome.status === "learning",
+  );
+
+  // K14 — Quiz does not mutate nextReviewAt.
+  const kManualBeforeQuiz = listSavedVocabularyItems().find((i) => i.id === kManualId)!;
+  recordQuizAnswer({
+    entryId: kManualSelection.id,
+    lessonId: "lesson-voc10-newdue-manual",
+    mode: "multiple_choice",
+    result: "correct",
+  });
+  const kManualAfterQuiz = listSavedVocabularyItems().find((i) => i.id === kManualId)!;
+  check(
+    "K14: Quiz does not mutate nextReviewAt",
+    kManualAfterQuiz.nextReviewAt === kManualBeforeQuiz.nextReviewAt,
   );
 
   console.log(`\n${pass} passed, ${fail} failed`);
