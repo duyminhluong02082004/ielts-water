@@ -27,9 +27,22 @@ export function VocabularyReviewCompactBar({
   const hasDue = dueCount > 0;
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 px-4 py-3 shadow-sm flex items-center justify-between gap-3">
-      <p className="text-sm text-slate-700 truncate">
-        {hasDue ? `🗓️ ${dueCount} từ đang đến hạn ôn` : "Chưa có từ nào cần ôn"}
+    <div className="bg-white rounded-2xl border border-slate-200/80 px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+      {/* VOC-10 Phase 3D — this line was found truncating mid-word on
+          narrow mobile widths ("3 từ đang đế..."), squeezed by the two
+          buttons sharing its row. Two fixes together: (1) shortened to
+          match VocabularyReviewPreviewRail's own wording for the same
+          fact (dropping the redundant trailing "ôn"); (2) `flex-wrap` on
+          the row so that when the label plus both buttons genuinely don't
+          fit on one line, the buttons wrap to their own line instead of
+          squeezing the label into an ellipsis — verified in-browser this
+          keeps the full due-count line readable at 390px and 360px
+          without truncation, for any due-count magnitude, not just the
+          reported one. `min-w-0` still lets `truncate` apply as a last
+          resort if a single line is ever narrower than the label alone
+          (e.g. a very large due count on an even narrower device). */}
+      <p className="text-sm text-slate-700 truncate min-w-0">
+        {hasDue ? `🗓️ ${dueCount} từ đang đến hạn` : "Chưa có từ nào cần ôn"}
       </p>
       <div className="flex items-center gap-3 shrink-0">
         <button

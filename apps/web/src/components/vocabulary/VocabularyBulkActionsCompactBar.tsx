@@ -46,8 +46,15 @@ export function VocabularyBulkActionsCompactBar({
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200/80 px-4 py-3 shadow-sm">
-      <div className="flex items-center justify-between gap-2 mb-2">
-        <p className="text-sm font-semibold text-slate-800 truncate">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-2">
+        {/* VOC-10 Phase 3D — same min-w-0 + flex-wrap fix as
+            VocabularyReviewCompactBar's sibling text (see that component's
+            own doc comment): without min-w-0 a flex child can't shrink
+            below its content width, so `truncate` never gets a chance to
+            apply; flex-wrap means a large selection count ("12 từ đã
+            chọn") wraps the "Thoát chọn nhiều" button to its own line
+            instead of squeezing this label into an ellipsis. */}
+        <p className="text-sm font-semibold text-slate-800 truncate min-w-0">
           {hasSelection ? `${count} từ đã chọn` : "Chưa chọn từ nào"}
         </p>
         <button
