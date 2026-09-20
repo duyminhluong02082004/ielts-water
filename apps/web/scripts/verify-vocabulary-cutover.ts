@@ -157,7 +157,13 @@ async function main() {
     loadAllSavedVocabularyItems,
     calculateVocabularyStats,
     filterAndSortVocabularyItems,
+    listVocabularyCollectionsWithResolvedCounts,
+    filterItemsByCollection,
+    listResolvedCollectionsForItem,
   } = await import("../src/lib/vocabulary/vocabularyData");
+  const { createVocabularyCollection, addItemToCollection } = await import(
+    "../src/storage/reading-study/vocabularyCollectionStorage"
+  );
   const {
     isVocabularyItemDue,
     getSchedulingState,
@@ -1483,6 +1489,156 @@ async function main() {
   check(
     "K14: Quiz does not mutate nextReviewAt",
     kManualAfterQuiz.nextReviewAt === kManualBeforeQuiz.nextReviewAt,
+  );
+
+  // ---------------------------------------------------------------------
+  // Group L — VOC-10 Phase 3B: the resolved-Collection-membership
+  // composition layer (vocabularyData.ts's listVocabularyCollectionsWith
+  // ResolvedCounts / filterItemsByCollection / listResolvedCollectionsFor
+  // Item). Phase 3A's own verify-vocabulary-collections.ts already proves
+  // the storage layer (CRUD, cascades, idempotency) exhaustively — this
+  // group does not repeat that; it proves the READ-MODEL composition this
+  // file already owns (loadAllSavedVocabularyItems/
+  // filterAndSortVocabularyItems live here too). Fresh, previously-unused
+  // real kakapo-demo entries, so nothing here depends on any earlier
+  // group's mutations.
+  // ---------------------------------------------------------------------
+  console.log("\nGroup L — VOC-10 Phase 3B: resolved Collection membership composition");
+
+  const L_NOW = new Date("2026-02-01T00:00:00.000Z");
+
+  const lItemAId = resolveOrCreateSavedVocabularyItemId({
+    entryId: "lex-vegetarian",
+    lessonId: "kakapo-demo",
+    now: L_NOW,
+  });
+  const lItemBId = resolveOrCreateSavedVocabularyItemId({
+    entryId: "lex-incubation",
+    lessonId: "kakapo-demo",
+    now: L_NOW,
+  });
+  const lManualSelection = addManualLexiconSelection({
+    lessonId: "lesson-voc10-collection-view-manual",
+    passageNumber: 1,
+    paragraphId: "p1",
+    selectedText: "a manual phrase for the collection view group",
+    contextSentence: "A manual phrase for the collection view group, in context.",
+  });
+  const lItemCId = resolveOrCreateSavedVocabularyItemId({
+    entryId: lManualSelection.id,
+    lessonId: "lesson-voc10-collection-view-manual",
+    now: L_NOW,
+  });
+
+  const lCollection1 = createVocabularyCollection("L Test Collection One");
+  const lCollection2 = createVocabularyCollection("L Test Collection Two");
+  if (!lCollection1.ok || !lCollection2.ok) {
+    throw new Error("Group L fixture setup failed: could not create test collections");
+  }
+
+  addItemToCollection(lCollection1.collection.id, lItemAId);
+  addItemToCollection(lCollection1.collection.id, lItemBId);
+  // itemC deliberately never added to collection1 — the negative case for
+  // "shows the exact live member subset".
+  addItemToCollection(lCollection2.collection.id, lItemAId);
+
+  const lItemsBeforeDelete = loadAllSavedVocabularyItems();
+
+  check(
+    "L1: Collection scope resolves to exactly its live members, no more, no less",
+    (() => {
+      const scoped = filterItemsByCollection(lItemsBeforeDelete, lCollection1.collection.id);
+      const scopedIds = scoped.map((i) => i.savedVocabularyItemId).sort();
+      return (
+        scopedIds.length === 2 &&
+        scopedIds.includes(lItemAId) &&
+        scopedIds.includes(lItemBId) &&
+        !scopedIds.includes(lItemCId)
+      );
+    })(),
+  );
+
+  const lItemA = lItemsBeforeDelete.find((i) => i.savedVocabularyItemId === lItemAId)!;
+  check(
+    "L2: search/filter composition — collection scope narrows first, then the existing search filter composes on top",
+    (() => {
+      const scoped = filterItemsByCollection(lItemsBeforeDelete, lCollection1.collection.id);
+      const searched = filterAndSortVocabularyItems(scoped, {
+        searchQuery: lItemA.term,
+        sort: "newest",
+      });
+      return (
+        searched.length === 1 && searched[0].savedVocabularyItemId === lItemAId
+      );
+    })(),
+  );
+
+  check(
+    "L3: one item may belong to multiple Collections — resolved for the item, not just the raw row count",
+    (() => {
+      const resolved = listResolvedCollectionsForItem(lItemAId);
+      const resolvedIds = resolved.map((c) => c.id).sort();
+      return (
+        resolvedIds.length === 2 &&
+        resolvedIds.includes(lCollection1.collection.id) &&
+        resolvedIds.includes(lCollection2.collection.id)
+      );
+    })(),
+  );
+
+  // L4 — dangling membership (manually injected, bypassing every real
+  // API) must never inflate a resolved count.
+  const rawCollectionMembershipsKey = "ielts-water:vocabulary:collection-memberships";
+  const rawMembershipsBeforeInjection = JSON.parse(
+    window.localStorage.getItem(rawCollectionMembershipsKey) || "[]",
+  );
+  window.localStorage.setItem(
+    rawCollectionMembershipsKey,
+    JSON.stringify([
+      ...rawMembershipsBeforeInjection,
+      {
+        id: "membership-group-l-dangling",
+        collectionId: lCollection1.collection.id,
+        savedVocabularyItemId: "savedvocab-group-l-does-not-exist",
+        addedAt: L_NOW.toISOString(),
+      },
+    ]),
+  );
+  const lCollectionsWithCounts = listVocabularyCollectionsWithResolvedCounts(
+    loadAllSavedVocabularyItems(),
+  );
+  const lCollection1Resolved = lCollectionsWithCounts.find(
+    (c) => c.id === lCollection1.collection.id,
+  )!;
+  check(
+    "L4: a dangling membership row (manually injected, unreachable through any real API) never inflates the resolved Collection count",
+    lCollection1Resolved.resolvedMemberCount === 2,
+  );
+
+  // L5 — canonical vocabulary delete drops the resolved count and removes
+  // the item from the Collection's live-scoped set, without touching the
+  // Collection itself or its other members.
+  removeSavedLexiconItem({ entryId: "lex-incubation", lessonId: "kakapo-demo" });
+  const lItemsAfterDelete = loadAllSavedVocabularyItems();
+  const lCollectionsAfterDelete = listVocabularyCollectionsWithResolvedCounts(lItemsAfterDelete);
+  const lCollection1AfterDelete = lCollectionsAfterDelete.find(
+    (c) => c.id === lCollection1.collection.id,
+  )!;
+  check(
+    "L5: Collection's resolved count drops by exactly one after the canonical vocabulary delete of one of its members",
+    lCollection1AfterDelete.resolvedMemberCount === 1,
+  );
+  check(
+    "L5: the deleted item no longer appears in the Collection's live-scoped item set",
+    !filterItemsByCollection(lItemsAfterDelete, lCollection1.collection.id).some(
+      (i) => i.savedVocabularyItemId === lItemBId,
+    ),
+  );
+  check(
+    "L5: the Collection's OTHER member is untouched",
+    filterItemsByCollection(lItemsAfterDelete, lCollection1.collection.id).some(
+      (i) => i.savedVocabularyItemId === lItemAId,
+    ),
   );
 
   console.log(`\n${pass} passed, ${fail} failed`);

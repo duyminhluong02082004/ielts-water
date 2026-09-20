@@ -1,15 +1,31 @@
 "use client";
 
-import type { UnifiedVocabularyItem } from "../../lib/vocabulary/vocabularyData";
+import { useState } from "react";
+import {
+  listResolvedCollectionsForItem,
+  type UnifiedVocabularyItem,
+  type VocabularyCollectionWithResolvedCount,
+} from "../../lib/vocabulary/vocabularyData";
 import { speakEntryText } from "../../lib/reading-study/speech";
 import { setVocabularyItemFavorite } from "../../storage/reading-study/vocabPackStorage";
+import { removeItemFromCollection } from "../../storage/reading-study/vocabularyCollectionStorage";
 import { formatDueLabel } from "../../lib/vocabulary/reviewScheduler";
 import { formatVocabularyActivityDate } from "../../lib/vocabulary/formatVocabularyDate";
+import { VocabularyCollectionPicker } from "./VocabularyCollectionPicker";
 
 type VocabularyItemInspectorProps = {
   item: UnifiedVocabularyItem;
   onClose: () => void;
   onItemUpdated: () => void;
+  /** VOC-10 Phase 3B — already resolved-count-computed by the page, same
+   * data the nav renders from. */
+  collections: VocabularyCollectionWithResolvedCount[];
+  /** Fired after every membership change (add/remove/create-from-picker)
+   * so the page's resolved counts and the active Collection's contents
+   * stay in sync — separate from `onItemUpdated` because a membership
+   * change never touches the item's own fields (Favorite/note/schedule),
+   * only join records. */
+  onCollectionsChanged: () => void;
   /**
    * VOC-10 Phase 2C: merged onto this component's own root element,
    * never a wrapping `<div>` — `lg:sticky` requires this element to be
@@ -60,8 +76,12 @@ export function VocabularyItemInspector({
   item,
   onClose,
   onItemUpdated,
+  collections,
+  onCollectionsChanged,
   className = "",
 }: VocabularyItemInspectorProps) {
+  const [isPickerOpen, setIsPickerOpen] = useState(false);
+
   function handleToggleFavorite() {
     // Reuses the exact Phase-1B mutation VocabularyCard's own Favorite
     // button calls — same function, same savedVocabularyItemId key, no
@@ -71,6 +91,22 @@ export function VocabularyItemInspector({
     setVocabularyItemFavorite(item.savedVocabularyItemId, !item.isFavorite);
     onItemUpdated();
   }
+
+  // VOC-10 Phase 3B — removing a Collection membership only ever calls
+  // this one function, keyed on savedVocabularyItemId directly (never
+  // .id/term/sourceKind/lessonId, per the locked integrity boundary). It
+  // never touches Favorite, userNote, or any scheduler field — a
+  // Collection membership is fully independent of all of those.
+  function handleRemoveFromCollection(collectionId: string) {
+    removeItemFromCollection(collectionId, item.savedVocabularyItemId);
+    onCollectionsChanged();
+  }
+
+  // Re-derived fresh on every render (a cheap synchronous read over
+  // already-small arrays) rather than memoized — this re-runs whenever
+  // the page re-renders after onCollectionsChanged/onItemUpdated fires,
+  // which is exactly when it needs to.
+  const itemCollections = listResolvedCollectionsForItem(item.savedVocabularyItemId);
 
   const now = new Date();
 
@@ -133,6 +169,54 @@ export function VocabularyItemInspector({
           </h4>
           <p className="text-slate-700">{SOURCE_KIND_LABELS[item.sourceKind]}</p>
           <p className="text-slate-500 text-xs mt-0.5">📍 {item.lessonTitle}</p>
+        </div>
+
+        <div>
+          <h4 className="text-xs font-bold uppercase tracking-wide text-slate-400 mb-1">
+            Thuộc bộ từ
+          </h4>
+          {itemCollections.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5 mb-2">
+              {itemCollections.map((collection) => (
+                <span
+                  key={collection.id}
+                  className="inline-flex items-center gap-1 text-xs bg-cyan-50 text-cyan-800 border border-cyan-200 rounded-full pl-2.5 pr-1 py-1"
+                >
+                  <span className="truncate max-w-40">{collection.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveFromCollection(collection.id)}
+                    aria-label={`Bỏ "${item.term}" khỏi bộ từ ${collection.name}`}
+                    title="Bỏ khỏi bộ từ"
+                    className="w-4 h-4 rounded-full hover:bg-cyan-200 flex items-center justify-center shrink-0"
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p className="text-slate-500 text-xs mb-2">Chưa thuộc bộ từ nào</p>
+          )}
+
+          <div className="relative inline-block">
+            <button
+              type="button"
+              onClick={() => setIsPickerOpen((open) => !open)}
+              className="text-xs font-semibold text-cyan-700 hover:text-cyan-800 hover:bg-cyan-50 px-2 py-1 rounded-lg transition-colors"
+            >
+              + Thêm vào bộ từ
+            </button>
+            {isPickerOpen && (
+              <VocabularyCollectionPicker
+                savedVocabularyItemIds={[item.savedVocabularyItemId]}
+                collections={collections}
+                title={`Thêm "${item.term}" vào bộ từ`}
+                onClose={() => setIsPickerOpen(false)}
+                onChanged={onCollectionsChanged}
+              />
+            )}
+          </div>
         </div>
 
         {item.userNote && (

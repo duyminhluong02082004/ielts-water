@@ -685,6 +685,8 @@ export function VocabularyPage() {
                 item={selectedItem}
                 onClose={() => setSelectedItemId(null)}
                 onItemUpdated={reloadItems}
+                collections={collectionsWithCounts}
+                onCollectionsChanged={reloadCollections}
                 className="hidden lg:block"
               />
             ) : (
@@ -720,6 +722,8 @@ export function VocabularyPage() {
                 item={selectedItem}
                 onClose={() => setSelectedItemId(null)}
                 onItemUpdated={reloadItems}
+                collections={collectionsWithCounts}
+                onCollectionsChanged={reloadCollections}
               />
             </div>
           </div>
