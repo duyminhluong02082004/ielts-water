@@ -12,6 +12,7 @@ import {
   type VocabularyLibraryView,
 } from "./VocabularyLibraryNav";
 import { VocabularyReviewPreviewRail } from "./VocabularyReviewPreviewRail";
+import { VocabularyItemInspector } from "./VocabularyItemInspector";
 import {
   filterAndSortVocabularyItems,
   getLessonTitleMap,
@@ -249,6 +250,64 @@ export function VocabularyPage() {
     [items, query],
   );
 
+  // VOC-10 Phase 2B: selection, keyed by savedVocabularyItemId (the
+  // learner-owned identity — never legacy .id, term text, a source id, or
+  // array index). Held at page level, the one canonical value both the
+  // grid and the right rail read from.
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+
+  function handleToggleSelect(savedVocabularyItemId: string) {
+    setSelectedItemId((prev) =>
+      prev === savedVocabularyItemId ? null : savedVocabularyItemId,
+    );
+  }
+
+  // Derived from filteredItems, not the raw items list: this is what
+  // makes "deleted", "excluded by a view switch", and "excluded by
+  // search/filter" all resolve to the exact same outcome (selectedItem
+  // becomes null, the rail falls back to the review preview) without
+  // three separate cases to handle — a deleted item is absent from
+  // filteredItems for the same reason a filtered-out item is. Favoriting
+  // the selected item does NOT clear it through this path unless
+  // favoriting also happens to remove it from the currently active view
+  // (e.g. unfavoriting while on the "Yêu thích" view) — which is the
+  // correct behavior, not a special case to add.
+  const selectedItem = useMemo(
+    () =>
+      selectedItemId
+        ? (filteredItems.find(
+            (item) => item.savedVocabularyItemId === selectedItemId,
+          ) ?? null)
+        : null,
+    [filteredItems, selectedItemId],
+  );
+
+  // Keeps selectedItemId itself in sync with the derivation above — the
+  // derived `selectedItem` already goes null the instant filteredItems
+  // stops containing it, so this is bookkeeping (so a stale id doesn't
+  // linger in state), not what makes the UI correct. Same "adjust state
+  // during render" pattern as the lessonId-sync block above (not a
+  // useEffect — this repo's react-hooks/set-state-in-effect rule already
+  // caught that first draft here, same as it did for RD-21D): React
+  // re-renders before painting, so there's no visible flash and no
+  // effect-cascade.
+  if (
+    selectedItemId &&
+    !filteredItems.some((item) => item.savedVocabularyItemId === selectedItemId)
+  ) {
+    setSelectedItemId(null);
+  }
+
+  // Escape deselects. Hard reload is not expected to restore selection —
+  // this is transient UI state, a plain useState, never persisted.
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setSelectedItemId(null);
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
   const quizPool = useMemo(() => buildGlobalVocabQuizPool(items), [items]);
   const quizGate = useMemo(() => canStartVocabQuiz(quizPool), [quizPool]);
 
@@ -357,10 +416,10 @@ export function VocabularyPage() {
             )}
           </section>
         ) : (
-          /* VOC-10 Phase 2A: the default Library shell — left-rail nav /
-             center library / right-rail review preview. Item selection
-             and the one-selected inspector are Phase 2B; this rail only
-             ever renders its no-selection state for now.
+          /* VOC-10 Phase 2A/2B: the default Library shell — left-rail
+             nav / center library / right-rail (review preview when
+             nothing is selected, the item inspector when exactly one
+             card is). Multi-select/bulk actions remain Phase 3.
              Visual polish: rail tracks trimmed from 220/320px to 200/300px
              — neither needs more (4 short nav labels; a due-count blurb,
              up to 5 terms, one button, one quiet link) — reclaiming 40px
@@ -433,19 +492,33 @@ export function VocabularyPage() {
                       key={`${item.sourceKind}-${item.lessonId}-${item.id}`}
                       item={item}
                       onItemUpdated={reloadItems}
+                      isSelected={item.savedVocabularyItemId === selectedItemId}
+                      onToggleSelect={() =>
+                        handleToggleSelect(item.savedVocabularyItemId)
+                      }
                     />
                   ))}
                 </div>
               )}
             </section>
 
-            <VocabularyReviewPreviewRail
-              dueCount={reviewSummary.dueCount}
-              previewTerms={dueQueuePreview.map((item) => item.term)}
-              onStartReview={() => setIsReviewQueueOpen(true)}
-              onStartQuiz={() => setIsQuizOpen(true)}
-              canQuiz={quizGate.canStart}
-            />
+            {/* VOC-10 Phase 2B: exactly one of these two rail states at a
+                time — never both, never stacked. */}
+            {selectedItem ? (
+              <VocabularyItemInspector
+                item={selectedItem}
+                onClose={() => setSelectedItemId(null)}
+                onItemUpdated={reloadItems}
+              />
+            ) : (
+              <VocabularyReviewPreviewRail
+                dueCount={reviewSummary.dueCount}
+                previewTerms={dueQueuePreview.map((item) => item.term)}
+                onStartReview={() => setIsReviewQueueOpen(true)}
+                onStartQuiz={() => setIsQuizOpen(true)}
+                canQuiz={quizGate.canStart}
+              />
+            )}
           </div>
         )}
 

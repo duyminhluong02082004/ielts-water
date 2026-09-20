@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type KeyboardEvent } from "react";
 import type { UnifiedVocabularyItem } from "../../lib/vocabulary/vocabularyData";
 import { speakEntryText } from "../../lib/reading-study/speech";
 import {
@@ -15,9 +15,22 @@ import { isVocabularyItemDue } from "../../lib/vocabulary/reviewQueue";
 type VocabularyCardProps = {
   item: UnifiedVocabularyItem;
   onItemUpdated: () => void;
+  /**
+   * VOC-10 Phase 2B — both optional so the lesson-context grid (which has
+   * no right rail / inspector to select into) can keep rendering
+   * VocabularyCard exactly as before, with zero changes at that call
+   * site. Only the default Library shell passes these.
+   */
+  isSelected?: boolean;
+  onToggleSelect?: () => void;
 };
 
-export function VocabularyCard({ item, onItemUpdated }: VocabularyCardProps) {
+export function VocabularyCard({
+  item,
+  onItemUpdated,
+  isSelected = false,
+  onToggleSelect,
+}: VocabularyCardProps) {
   const [isEditingNote, setIsEditingNote] = useState(false);
   const [noteValue, setNoteValue] = useState(item.userNote || "");
   const [isDeleting, setIsDeleting] = useState(false);
@@ -71,8 +84,47 @@ export function VocabularyCard({ item, onItemUpdated }: VocabularyCardProps) {
   const isDue = isVocabularyItemDue(item, now);
   const dueLabel = formatDueLabel(item.nextReviewAt, now);
 
+  // VOC-10 Phase 2B: click-to-select, only when a selection handler was
+  // actually supplied (the lesson-context grid passes none, so the card
+  // stays a plain, non-interactive-at-the-root card there — unchanged
+  // behavior). Follows this repo's existing role="button" + Enter/Space
+  // convention (see LexiconOverviewModal's source cards) rather than
+  // introducing a new one. Every inner control below still calls
+  // event.stopPropagation() so Favorite/note/delete/audio never also
+  // toggle selection.
+  const isSelectable = Boolean(onToggleSelect);
+
+  function handleCardClick() {
+    onToggleSelect?.();
+  }
+
+  function handleCardKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      onToggleSelect?.();
+    }
+  }
+
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm hover:shadow-md transition-all duration-200 flex flex-col justify-between">
+    <div
+      className={`bg-white rounded-2xl border p-5 shadow-sm hover:shadow-md transition-all duration-200 flex flex-col justify-between ${
+        isSelected
+          ? "border-cyan-500 ring-2 ring-cyan-500/40"
+          : "border-slate-200/80"
+      } ${isSelectable ? "cursor-pointer" : ""}`}
+      {...(isSelectable
+        ? {
+            role: "button" as const,
+            tabIndex: 0,
+            onClick: handleCardClick,
+            onKeyDown: handleCardKeyDown,
+            "aria-pressed": isSelected,
+            "aria-label": isSelected
+              ? `Bỏ chọn từ ${item.term}`
+              : `Chọn từ ${item.term} để xem chi tiết`,
+          }
+        : {})}
+    >
       <div>
         {/* Header: Term, Type, Level, Audio — VOC-10 Phase 2A: the
             internal 4-state status pill (Mới lưu/Đang học/Đã thuộc/Ẩn) is
@@ -96,7 +148,10 @@ export function VocabularyCard({ item, onItemUpdated }: VocabularyCardProps) {
 
           <button
             type="button"
-            onClick={handlePlayAudio}
+            onClick={(event) => {
+              event.stopPropagation();
+              handlePlayAudio();
+            }}
             className="inline-flex items-center justify-center w-7 h-7 rounded-full text-slate-500 hover:text-cyan-700 hover:bg-cyan-50 transition-colors"
             title="Nghe phát âm"
             aria-label={`Nghe phát âm từ ${item.term}`}
@@ -156,9 +211,15 @@ export function VocabularyCard({ item, onItemUpdated }: VocabularyCardProps) {
           </div>
         )}
 
-        {/* User Note */}
+        {/* User Note — the whole editing block/display box get one
+            stopPropagation each (on their outer element) rather than on
+            every individual textarea/button inside, since any click
+            inside bubbles through that outer element first. */}
         {isEditingNote ? (
-          <div className="mt-2 mb-3 bg-amber-50/50 p-2 rounded-xl border border-amber-200">
+          <div
+            onClick={(event) => event.stopPropagation()}
+            className="mt-2 mb-3 bg-amber-50/50 p-2 rounded-xl border border-amber-200"
+          >
             <textarea
               className="w-full text-xs p-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-cyan-600 text-slate-800"
               rows={2}
@@ -186,7 +247,10 @@ export function VocabularyCard({ item, onItemUpdated }: VocabularyCardProps) {
         ) : (
           item.userNote && (
             <div
-              onClick={() => setIsEditingNote(true)}
+              onClick={(event) => {
+                event.stopPropagation();
+                setIsEditingNote(true);
+              }}
               className="text-xs bg-amber-50 text-amber-900 p-2 rounded-xl border border-amber-200/70 mb-3 cursor-pointer hover:bg-amber-100/70 transition-colors"
               title="Nhấn để sửa ghi chú"
             >
@@ -224,7 +288,10 @@ export function VocabularyCard({ item, onItemUpdated }: VocabularyCardProps) {
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div
+          onClick={(event) => event.stopPropagation()}
+          className="flex items-center gap-1.5 shrink-0"
+        >
           <button
             type="button"
             onClick={handleToggleFavorite}
