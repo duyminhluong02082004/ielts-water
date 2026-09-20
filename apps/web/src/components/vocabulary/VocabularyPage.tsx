@@ -360,8 +360,12 @@ export function VocabularyPage() {
           /* VOC-10 Phase 2A: the default Library shell — left-rail nav /
              center library / right-rail review preview. Item selection
              and the one-selected inspector are Phase 2B; this rail only
-             ever renders its no-selection state for now. */
-          <div className="grid grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)_320px] gap-6 items-start">
+             ever renders its no-selection state for now.
+             Visual polish: rail tracks trimmed from 220/320px to 200/300px
+             — neither needs more (4 short nav labels; a due-count blurb,
+             up to 5 terms, one button, one quiet link) — reclaiming 40px
+             for the center, which is the column meant to dominate. */
+          <div className="grid grid-cols-1 lg:grid-cols-[200px_minmax(0,1fr)_300px] gap-6 items-start">
             <VocabularyLibraryNav
               activeView={activeView}
               onSelectView={handleSelectView}
@@ -408,9 +412,22 @@ export function VocabularyPage() {
                   </button>
                 </div>
               ) : (
-                /* Cards Grid — narrower than the lesson-context grid above
-                   since the left/right rails now share the row with it. */
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 md:gap-5">
+                /* Cards Grid — Visual Polish: auto-fit/minmax instead of
+                   viewport-driven column counts (sm:/xl:), because this
+                   grid's real constraint is the CENTER column's own width
+                   (shrunk by the two rails sharing the row), not the
+                   viewport. xl:grid-cols-3 used to trigger off a 1440px+
+                   viewport even though the center here is only ~650-700px
+                   at that width, forcing ~220px cards. minmax(300px, 1fr)
+                   lets the browser fit however many 300px+ columns
+                   genuinely fit — 1 on mobile, usually 2 around 650-850px,
+                   naturally more on a wider center — with auto-fit (not
+                   auto-fill) so existing cards stretch to fill the row
+                   rather than leaving a reserved-but-empty track. 300px
+                   chosen by inspecting VocabularyCard's own content: enough
+                   room for its footer (due label + favorite + note +
+                   delete) to sit on one line without wrapping. */
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-4 md:gap-5">
                   {filteredItems.map((item) => (
                     <VocabularyCard
                       key={`${item.sourceKind}-${item.lessonId}-${item.id}`}

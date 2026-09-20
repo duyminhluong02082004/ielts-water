@@ -196,14 +196,26 @@ export function VocabularyCard({ item, onItemUpdated }: VocabularyCardProps) {
         )}
       </div>
 
-      {/* Footer: Origin Lesson & Actions */}
+      {/* Footer: Origin Lesson & Actions
+          Visual polish: the left info column now grows/shrinks with
+          whatever space the (fixed-width, flex-shrink-0) action buttons
+          on the right leave behind, rather than a fixed 180px cap —
+          truncation only kicks in when the card's actual width demands
+          it. Both lines get `truncate` + `whitespace-nowrap` so a tight
+          card ellipsizes cleanly instead of breaking mid-word/stacking
+          onto extra lines (e.g. "Chưa ôn lần nào" wrapping to 3 lines,
+          or "Ghi chú" splitting into "Ghi"/"chú" below). No labels
+          hidden — same actions, just robust at the new card minimum. */}
       <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
-        <div className="flex flex-col gap-0.5 min-w-0">
-          <span className="text-slate-500 truncate max-w-[180px]" title={item.lessonTitle}>
+        <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+          <span
+            className="text-slate-500 truncate whitespace-nowrap"
+            title={item.lessonTitle}
+          >
             📍 {item.lessonTitle}
           </span>
           <span
-            className={`text-[11px] font-medium ${
+            className={`text-[11px] font-medium truncate whitespace-nowrap ${
               isDue ? "text-cyan-700" : "text-slate-400"
             }`}
             title={`Số lần đã ôn: ${item.reviewCount}`}
@@ -212,7 +224,7 @@ export function VocabularyCard({ item, onItemUpdated }: VocabularyCardProps) {
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={handleToggleFavorite}
@@ -236,7 +248,7 @@ export function VocabularyCard({ item, onItemUpdated }: VocabularyCardProps) {
             <button
               type="button"
               onClick={() => setIsEditingNote(true)}
-              className="text-slate-400 hover:text-slate-600 px-1.5 py-0.5 rounded hover:bg-slate-100 transition-colors"
+              className="text-slate-400 hover:text-slate-600 px-1.5 py-0.5 rounded hover:bg-slate-100 transition-colors whitespace-nowrap"
               title="Thêm ghi chú cá nhân"
             >
               + Ghi chú

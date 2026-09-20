@@ -49,91 +49,103 @@ export function VocabularyFilterBar({
         )}
       </div>
 
-      {/* Secondary Filters: Lesson, Source, Level, Sort — retained as a
-          quiet row so this capability isn't lost, even though sourceKind's
-          Sources-nav promotion is deferred past Phase 2A. */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 text-xs">
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Lesson Filter */}
-          <div className="flex items-center gap-1.5">
-            <span className="text-slate-500 font-medium">Bài học:</span>
-            <select
-              value={query.lessonId || "all"}
-              onChange={(e) => onQueryChange({ lessonId: e.target.value })}
-              className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-600"
-            >
-              <option value="all">Tất cả bài học</option>
-              {lessonOptions.map((opt) => (
-                <option key={opt.id} value={opt.id}>
-                  {opt.title}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Level Filter */}
-          <div className="flex items-center gap-1.5">
-            <span className="text-slate-500 font-medium">Trình độ:</span>
-            <select
-              value={query.level || "all"}
-              onChange={(e) => onQueryChange({ level: e.target.value })}
-              className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-600"
-            >
-              <option value="all">Tất cả trình độ</option>
-              <option value="B1">B1</option>
-              <option value="B2">B2</option>
-              <option value="C1">C1</option>
-              <option value="C2">C2</option>
-            </select>
-          </div>
-
-          {/* Source Kind Filter */}
-          <div className="flex items-center gap-1.5">
-            <span className="text-slate-500 font-medium">Nguồn:</span>
-            <select
-              value={query.sourceKind || "all"}
-              onChange={(e) =>
-                onQueryChange({
-                  sourceKind: e.target
-                    .value as VocabularyFilterQuery["sourceKind"],
-                })
-              }
-              className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-600"
-            >
-              <option value="all">Tất cả nguồn</option>
-              <option value="teacher">Từ điển bài đọc (Teacher)</option>
-              <option value="manual">Từ tự bôi đen lưu (Manual)</option>
-              <option value="quick_translate">Dịch nhanh (Quick Translate)</option>
-            </select>
-          </div>
+      {/* Secondary Filters: Lesson, Level, Source, Sort, result count —
+          retained as a quiet row so this capability isn't lost, even
+          though sourceKind's Sources-nav promotion is deferred past
+          Phase 2A.
+          Visual polish: previously two pre-grouped blocks
+          (lesson/level/source on the left, count+sort pushed right via
+          ml-auto) that wrapped as whole blocks — fine at the old full
+          page width, but in the shell's narrower center the second block
+          had nowhere to go and dropped to its own line, reading as an
+          accidental wrap rather than a deliberate layout. Flattened into
+          one flex-wrap row of individual controls instead, so wrapping
+          (when it happens) moves one control at a time and looks
+          intentional at any width — the same "respond to real available
+          space, not a breakpoint" idea as the card grid above, just via
+          flex-wrap rather than CSS grid, since these controls are
+          naturally different widths and forcing them into equal grid
+          tracks would look worse, not better. */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-3 border-t border-slate-100 text-xs">
+        {/* Lesson Filter */}
+        <div className="flex items-center gap-1.5">
+          <span className="text-slate-500 font-medium">Bài học:</span>
+          <select
+            value={query.lessonId || "all"}
+            onChange={(e) => onQueryChange({ lessonId: e.target.value })}
+            className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-600"
+          >
+            <option value="all">Tất cả bài học</option>
+            {lessonOptions.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.title}
+              </option>
+            ))}
+          </select>
         </div>
 
-        {/* Sort & Result count */}
-        <div className="flex items-center gap-3 ml-auto">
-          <span className="text-slate-400">
-            Hiển thị: <strong className="text-slate-700 font-bold">{totalResults}</strong> từ
-          </span>
-
-          <div className="flex items-center gap-1.5">
-            <span className="text-slate-500 font-medium">Sắp xếp:</span>
-            <select
-              value={currentSort}
-              onChange={(e) =>
-                onQueryChange({
-                  sort: e.target.value as VocabularyFilterQuery["sort"],
-                })
-              }
-              className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-600"
-            >
-              <option value="newest">Mới lưu nhất</option>
-              <option value="oldest">Lưu cũ nhất</option>
-              <option value="az">A → Z</option>
-              <option value="za">Z → A</option>
-              <option value="due_soonest">Đến hạn sớm nhất</option>
-              <option value="review_needed">Cần ôn tập gấp</option>
-            </select>
-          </div>
+        {/* Level Filter */}
+        <div className="flex items-center gap-1.5">
+          <span className="text-slate-500 font-medium">Trình độ:</span>
+          <select
+            value={query.level || "all"}
+            onChange={(e) => onQueryChange({ level: e.target.value })}
+            className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-600"
+          >
+            <option value="all">Tất cả trình độ</option>
+            <option value="B1">B1</option>
+            <option value="B2">B2</option>
+            <option value="C1">C1</option>
+            <option value="C2">C2</option>
+          </select>
         </div>
+
+        {/* Source Kind Filter */}
+        <div className="flex items-center gap-1.5">
+          <span className="text-slate-500 font-medium">Nguồn:</span>
+          <select
+            value={query.sourceKind || "all"}
+            onChange={(e) =>
+              onQueryChange({
+                sourceKind: e.target
+                  .value as VocabularyFilterQuery["sourceKind"],
+              })
+            }
+            className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-600"
+          >
+            <option value="all">Tất cả nguồn</option>
+            <option value="teacher">Từ điển bài đọc (Teacher)</option>
+            <option value="manual">Từ tự bôi đen lưu (Manual)</option>
+            <option value="quick_translate">Dịch nhanh (Quick Translate)</option>
+          </select>
+        </div>
+
+        {/* Sort */}
+        <div className="flex items-center gap-1.5">
+          <span className="text-slate-500 font-medium">Sắp xếp:</span>
+          <select
+            value={currentSort}
+            onChange={(e) =>
+              onQueryChange({
+                sort: e.target.value as VocabularyFilterQuery["sort"],
+              })
+            }
+            className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-600"
+          >
+            <option value="newest">Mới lưu nhất</option>
+            <option value="oldest">Lưu cũ nhất</option>
+            <option value="az">A → Z</option>
+            <option value="za">Z → A</option>
+            <option value="due_soonest">Đến hạn sớm nhất</option>
+            <option value="review_needed">Cần ôn tập gấp</option>
+          </select>
+        </div>
+
+        {/* Result count — trails the controls; wraps onto its own line
+            alone (not dragging a whole block with it) if space is tight. */}
+        <span className="text-slate-400 ml-auto">
+          Hiển thị: <strong className="text-slate-700 font-bold">{totalResults}</strong> từ
+        </span>
       </div>
     </div>
   );
