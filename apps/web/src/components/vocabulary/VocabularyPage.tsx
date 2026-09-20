@@ -9,19 +9,25 @@ import { VocabularyFilterBar } from "./VocabularyFilterBar";
 import { VocabularyCard } from "./VocabularyCard";
 import {
   VocabularyLibraryNav,
+  type VocabularyLibraryScope,
   type VocabularyLibraryView,
 } from "./VocabularyLibraryNav";
+import { VocabularyCollectionHeader } from "./VocabularyCollectionHeader";
 import { VocabularyReviewPreviewRail } from "./VocabularyReviewPreviewRail";
 import { VocabularyReviewCompactBar } from "./VocabularyReviewCompactBar";
 import { VocabularyItemInspector } from "./VocabularyItemInspector";
 import {
   filterAndSortVocabularyItems,
+  filterItemsByCollection,
   getLessonTitleMap,
+  listVocabularyCollectionsWithResolvedCounts,
   loadAllSavedVocabularyItems,
   buildGlobalVocabQuizPool,
   type UnifiedVocabularyItem,
   type VocabularyFilterQuery,
 } from "../../lib/vocabulary/vocabularyData";
+import { createVocabularyCollection } from "../../storage/reading-study/vocabularyCollectionStorage";
+import type { CreateVocabularyCollectionResult } from "../../types/vocabularyCollection.types";
 import {
   buildVocabularyReviewQueue,
   summarizeVocabularyReviewQueue,
@@ -123,18 +129,41 @@ export function VocabularyPage() {
     currentLessonIdParam,
   );
 
-  // VOC-10 Phase 2A: which left-rail view is active — purely presentational
-  // (nav highlighting + the center's view title); the actual filtering
-  // happens through `query` below via VIEW_QUERY_PRESETS. Kept as its own
-  // state rather than derived from `query`, because "all" and "recent"
-  // are legitimately the same query shape for V1 (recent is ordering-only)
-  // — deriving one from the other would be ambiguous. Declared here, above
-  // the URL-sync block below, so that block can reset it too.
-  const [activeView, setActiveView] = useState<VocabularyLibraryView>("all");
+  // VOC-10 Phase 2A/3B: which left-rail scope is active — purely
+  // presentational (nav highlighting + the center's header); the actual
+  // filtering happens through `query` (system views, via
+  // VIEW_QUERY_PRESETS) or `scopeItems` (Collection scope, via
+  // filterItemsByCollection) below. Kept as its own state rather than
+  // derived from `query`, because "all" and "recent" are legitimately the
+  // same query shape for V1 (recent is ordering-only) — deriving one from
+  // the other would be ambiguous. Declared here, above the URL-sync block
+  // below, so that block can reset it too.
+  //
+  // VOC-10 Phase 3B: `VocabularyLibraryScope` deliberately keeps system
+  // views and Collections as two branches of one discriminated union,
+  // never a `collectionId` field folded into `VocabularyFilterQuery` —
+  // Collections are a navigation scope you switch INTO, not a secondary
+  // filter that composes underneath whichever scope is active (owner-
+  // locked).
+  const [activeScope, setActiveScope] = useState<VocabularyLibraryScope>({
+    kind: "system",
+    view: "all",
+  });
 
-  function handleSelectView(view: VocabularyLibraryView) {
-    setActiveView(view);
-    setQuery((prev) => ({ ...prev, ...VIEW_QUERY_PRESETS[view] }));
+  function handleSelectScope(scope: VocabularyLibraryScope) {
+    setActiveScope(scope);
+    if (scope.kind === "system") {
+      setQuery((prev) => ({ ...prev, ...VIEW_QUERY_PRESETS[scope.view] }));
+    } else {
+      // Owner-locked: activating a Collection must not accidentally
+      // retain a system view's hidden favoritesOnly/dueOnly/sort
+      // restriction — a Collection is a different navigation axis, not a
+      // 5th system view, so switching into one resets those back to
+      // neutral rather than silently carrying over whatever system view
+      // was active before. search/lesson/sourceKind/level are left
+      // untouched — those are legitimate cross-cutting secondary filters.
+      setQuery((prev) => ({ ...prev, favoritesOnly: false, dueOnly: false, sort: "newest" }));
+    }
   }
 
   if (currentLessonIdParam !== syncedLessonIdParam) {
@@ -153,9 +182,9 @@ export function VocabularyPage() {
       searchQuery: "",
     });
     // Arriving at a different (or bare) URL should return the left-rail
-    // nav to "all" too, not leave it stuck highlighting whatever view was
-    // active before the navigation.
-    setActiveView("all");
+    // nav to "all" too, not leave it stuck highlighting whatever
+    // scope was active before the navigation.
+    setActiveScope({ kind: "system", view: "all" });
   }
 
   const [isQuizOpen, setIsQuizOpen] = useState(false);
@@ -175,6 +204,61 @@ export function VocabularyPage() {
     }, 0);
     return () => clearTimeout(timer);
   }, [reloadItems]);
+
+  // VOC-10 Phase 3B: a cache-busting counter, not itself the data — every
+  // Collection/membership mutation (create/rename/delete a Collection,
+  // add/remove/create-from-picker a membership) calls this, the exact
+  // same "one reload signal, called after every mutation, no fine-
+  // grained distinction" shape `reloadItems` already uses. Needed as its
+  // own signal (separate from `items`) because a pure membership change
+  // touches neither `items` nor the `VocabularyCollection` records
+  // themselves — only join rows `useMemo` below has no other way to know
+  // changed.
+  const [membershipVersion, setMembershipVersion] = useState(0);
+  const reloadCollections = useCallback(() => {
+    setMembershipVersion((v) => v + 1);
+  }, []);
+
+  // VOC-10 Phase 3B: the composition/read-model layer — resolved counts
+  // computed from LIVE items only (see vocabularyData.ts's own comment on
+  // why this can't live in vocabularyCollectionStorage.ts). Recomputes on
+  // either `items` changing (e.g. a vocabulary delete drops a count) or
+  // `membershipVersion` bumping (a pure Collection/membership mutation).
+  // `membershipVersion` is deliberately not read inside the callback — it
+  // exists only to invalidate this memo when raw storage (Collections/
+  // memberships) changes underneath React with no other state to key
+  // off; same accepted pattern as VocabQuizModal.tsx's own
+  // exhaustive-deps suppressions in this codebase.
+  const collectionsWithCounts = useMemo(
+    () => listVocabularyCollectionsWithResolvedCounts(items),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [items, membershipVersion],
+  );
+
+  function handleCreateCollection(name: string): CreateVocabularyCollectionResult {
+    const result = createVocabularyCollection(name);
+    if (result.ok) reloadCollections();
+    return result;
+  }
+
+  // Defensive backstop, not the primary mechanism — deleting the active
+  // Collection already explicitly returns scope to "all" (see the
+  // VocabularyCollectionHeader onDeleted wiring below). This only
+  // catches the case where activeScope still names a Collection that no
+  // longer resolves for some other reason, mirroring the exact "adjust
+  // state during render" stale-cleanup pattern selectedItemId already
+  // uses further below, so no stale Collection scope can ever render.
+  if (
+    activeScope.kind === "collection" &&
+    !collectionsWithCounts.some((c) => c.id === activeScope.collectionId)
+  ) {
+    setActiveScope({ kind: "system", view: "all" });
+  }
+
+  const activeCollection =
+    activeScope.kind === "collection"
+      ? (collectionsWithCounts.find((c) => c.id === activeScope.collectionId) ?? null)
+      : null;
 
   const isLessonContext = Boolean(lessonContextId);
 
@@ -246,9 +330,29 @@ export function VocabularyPage() {
     }));
   }, [items]);
 
+  // VOC-10 Phase 3B: Collection scope narrows the set FIRST, then the
+  // existing secondary filters (search/lesson/sourceKind/level/sort)
+  // compose on top of that narrowed set exactly as they already do for
+  // system views — never a `collectionId` field inside `query` itself
+  // (owner-locked). `membershipVersion` is a dependency here too: adding/
+  // removing the active Collection's own membership (via the inspector's
+  // picker) must update the visible grid immediately, even though
+  // neither `items` nor `activeScope` changed.
+  const scopeItems = useMemo(() => {
+    if (activeScope.kind === "collection") {
+      return filterItemsByCollection(items, activeScope.collectionId);
+    }
+    return items;
+    // membershipVersion: same deliberate cache-invalidation signal as
+    // collectionsWithCounts above — adding/removing the active
+    // Collection's own membership must update the visible grid even
+    // though neither `items` nor `activeScope` itself changed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, activeScope, membershipVersion]);
+
   const filteredItems = useMemo(
-    () => filterAndSortVocabularyItems(items, query),
-    [items, query],
+    () => filterAndSortVocabularyItems(scopeItems, query),
+    [scopeItems, query],
   );
 
   // VOC-10 Phase 2B: selection, keyed by savedVocabularyItemId (the
@@ -317,7 +421,7 @@ export function VocabularyPage() {
   }
 
   function handleResetAllFilters() {
-    setActiveView("all");
+    setActiveScope({ kind: "system", view: "all" });
     setQuery({
       status: "all",
       lessonId: "all",
@@ -438,11 +542,13 @@ export function VocabularyPage() {
              column placement, which is driven by plain DOM order. */
           <div className="grid grid-cols-1 lg:grid-cols-[200px_minmax(0,1fr)_300px] gap-6 items-start">
             <VocabularyLibraryNav
-              activeView={activeView}
-              onSelectView={handleSelectView}
+              activeScope={activeScope}
+              onSelectScope={handleSelectScope}
               totalCount={items.length}
               favoritesCount={favoritesCount}
               dueCount={reviewSummary.dueCount}
+              collections={collectionsWithCounts}
+              onCreateCollection={handleCreateCollection}
             />
 
             {!selectedItem && (
@@ -457,16 +563,31 @@ export function VocabularyPage() {
             )}
 
             <section className="min-w-0 order-3 lg:order-0">
-              <div className="mb-4">
-                <h1 className="text-xl font-bold text-slate-900">
-                  {VIEW_TITLES[activeView]}
-                </h1>
-                {activeView !== "recent" && (
-                  <p className="text-sm text-slate-500 mt-0.5">
-                    {filteredItems.length} từ
-                  </p>
-                )}
-              </div>
+              {activeScope.kind === "collection" && activeCollection ? (
+                <VocabularyCollectionHeader
+                  collection={activeCollection}
+                  onRenamed={reloadCollections}
+                  onDeleted={() => {
+                    reloadCollections();
+                    // Owner-locked: after deleting the currently active
+                    // Collection, return safely to Tất cả — no stale
+                    // Collection scope left pointing at what no longer
+                    // exists.
+                    handleSelectScope({ kind: "system", view: "all" });
+                  }}
+                />
+              ) : (
+                <div className="mb-4">
+                  <h1 className="text-xl font-bold text-slate-900">
+                    {activeScope.kind === "system" ? VIEW_TITLES[activeScope.view] : ""}
+                  </h1>
+                  {activeScope.kind === "system" && activeScope.view !== "recent" && (
+                    <p className="text-sm text-slate-500 mt-0.5">
+                      {filteredItems.length} từ
+                    </p>
+                  )}
+                </div>
+              )}
 
               <VocabularyFilterBar
                 query={query}
@@ -475,7 +596,30 @@ export function VocabularyPage() {
                 totalResults={filteredItems.length}
               />
 
-              {filteredItems.length === 0 ? (
+              {activeScope.kind === "collection" &&
+              activeCollection &&
+              activeCollection.resolvedMemberCount === 0 ? (
+                /* Empty State: the Collection itself has zero live
+                   members — a calmer, truthful message than the generic
+                   "no search results" state below, since no filter
+                   caused this. */
+                <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center my-6">
+                  <div className="text-3xl mb-2">🗂️</div>
+                  <h3 className="text-base font-bold text-slate-800 mb-1">
+                    Bộ từ này chưa có từ nào.
+                  </h3>
+                  <p className="text-xs text-slate-500 mb-4">
+                    Chọn từ vựng trong Tất cả và thêm vào bộ này.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectScope({ kind: "system", view: "all" })}
+                    className="text-xs font-semibold px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors"
+                  >
+                    ← Xem Tất cả từ vựng
+                  </button>
+                </div>
+              ) : filteredItems.length === 0 ? (
                 /* Empty State: No search/filter results */
                 <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center my-6">
                   <div className="text-3xl mb-2">🔍</div>

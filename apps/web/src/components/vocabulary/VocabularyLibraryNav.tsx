@@ -1,15 +1,43 @@
 "use client";
 
 import { useState } from "react";
+import type { CreateVocabularyCollectionResult } from "../../types/vocabularyCollection.types";
+import {
+  formatVocabularyCollectionNameError,
+  type VocabularyCollectionWithResolvedCount,
+} from "../../lib/vocabulary/vocabularyData";
 
 export type VocabularyLibraryView = "all" | "favorites" | "recent" | "due";
 
+/**
+ * VOC-10 Phase 3B — the discriminated navigation scope. System views and
+ * learner-created Collections are two different navigation axes (locked
+ * by the owner) — deliberately NOT merged into one enum, and deliberately
+ * NOT a `collectionId` field bolted onto `VocabularyFilterQuery`
+ * (Collections are a scope you navigate INTO, not a secondary filter that
+ * composes underneath a scope; search/lesson/sourceKind/level/sort are
+ * the secondary filters, and they compose with either scope the same
+ * way). Exhaustive union so a caller can never construct an invalid
+ * "system collection" or omit the id a collection scope needs.
+ */
+export type VocabularyLibraryScope =
+  | { kind: "system"; view: VocabularyLibraryView }
+  | { kind: "collection"; collectionId: string };
+
 type VocabularyLibraryNavProps = {
-  activeView: VocabularyLibraryView;
-  onSelectView: (view: VocabularyLibraryView) => void;
+  activeScope: VocabularyLibraryScope;
+  onSelectScope: (scope: VocabularyLibraryScope) => void;
   totalCount: number;
   favoritesCount: number;
   dueCount: number;
+  /** Already resolved-count-computed by the caller (see
+   * `listVocabularyCollectionsWithResolvedCounts` in vocabularyData.ts) —
+   * this component never computes counts itself. */
+  collections: VocabularyCollectionWithResolvedCount[];
+  /** Returns the Phase 3A validation result so this component can show
+   * the owner-locked Vietnamese copy inline without the caller needing
+   * to know anything about error codes. */
+  onCreateCollection: (name: string) => CreateVocabularyCollectionResult;
 };
 
 // VOC-10 Phase 2A: four real, truthful views — each a preset over the
@@ -35,17 +63,29 @@ const NAV_ITEMS: {
 // with a single compact trigger showing only the active view, which opens
 // a small dropdown panel to switch — the same "trigger + backdrop-closes-
 // on-outside-click" shape as this app's other overlay/sheet UI (e.g.
-// AppHeader's mobile nav sheet), just sized for a 4-item local control
-// rather than the whole site's navigation. The lg: vertical list is
-// unchanged.
+// AppHeader's mobile nav sheet), just sized for a local control rather
+// than the whole site's navigation. The lg: vertical list is unchanged.
+//
+// VOC-10 Phase 3B: both the lg: vertical list and the compact dropdown
+// gain a second section below the 4 system views — "Bộ từ của tôi" — kept
+// visually and structurally separate (own header label, own button list),
+// never merged into NAV_ITEMS. The create-collection inline form's state
+// is declared once and referenced from both renders (same dual-mount
+// pattern the rest of this component already uses for its two
+// breakpoint variants), since only one is ever CSS-visible at a time.
 export function VocabularyLibraryNav({
-  activeView,
-  onSelectView,
+  activeScope,
+  onSelectScope,
   totalCount,
   favoritesCount,
   dueCount,
+  collections,
+  onCreateCollection,
 }: VocabularyLibraryNavProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const [isCreatingCollection, setIsCreatingCollection] = useState(false);
+  const [newCollectionName, setNewCollectionName] = useState("");
+  const [createCollectionError, setCreateCollectionError] = useState<string | null>(null);
 
   // "Mới thêm" deliberately has no count badge: for V1 it is an
   // ordering-oriented view over the same set "Tất cả" already shows, so a
@@ -58,12 +98,134 @@ export function VocabularyLibraryNav({
     return null;
   }
 
-  const activeItem = NAV_ITEMS.find((item) => item.view === activeView) ?? NAV_ITEMS[0];
-  const activeCount = countFor(activeView);
-
   function handleSelect(view: VocabularyLibraryView) {
-    onSelectView(view);
+    onSelectScope({ kind: "system", view });
     setIsOpen(false);
+  }
+
+  function handleSelectCollection(collectionId: string) {
+    onSelectScope({ kind: "collection", collectionId });
+    setIsOpen(false);
+  }
+
+  function handleCancelCreateCollection() {
+    setIsCreatingCollection(false);
+    setNewCollectionName("");
+    setCreateCollectionError(null);
+  }
+
+  function handleCreateCollection() {
+    const result = onCreateCollection(newCollectionName);
+    if (!result.ok) {
+      setCreateCollectionError(formatVocabularyCollectionNameError(result.error));
+      return;
+    }
+    // Owner-locked: successful creation makes the Collection available
+    // immediately — activating it as the current scope is what makes
+    // "immediately available" visible, including its truthful empty state.
+    onSelectScope({ kind: "collection", collectionId: result.collection.id });
+    setNewCollectionName("");
+    setCreateCollectionError(null);
+    setIsCreatingCollection(false);
+    setIsOpen(false);
+  }
+
+  const activeSystemItem =
+    activeScope.kind === "system"
+      ? (NAV_ITEMS.find((item) => item.view === activeScope.view) ?? NAV_ITEMS[0])
+      : null;
+  const activeCollection =
+    activeScope.kind === "collection"
+      ? (collections.find((c) => c.id === activeScope.collectionId) ?? null)
+      : null;
+
+  const triggerIcon = activeSystemItem?.icon ?? "🗂️";
+  const triggerLabel = activeSystemItem?.label ?? activeCollection?.name ?? "Tất cả";
+  const triggerCount = activeSystemItem
+    ? countFor(activeSystemItem.view)
+    : (activeCollection?.resolvedMemberCount ?? null);
+
+  function renderCollectionsSection(itemRoundedClass: string) {
+    return (
+      <>
+        <div className="px-3 pt-3 pb-1 text-[11px] font-bold uppercase tracking-wide text-slate-400">
+          Bộ từ của tôi
+        </div>
+
+        {collections.map((collection) => {
+          const isActive =
+            activeScope.kind === "collection" && activeScope.collectionId === collection.id;
+
+          return (
+            <button
+              key={collection.id}
+              type="button"
+              onClick={() => handleSelectCollection(collection.id)}
+              aria-current={isActive ? "true" : undefined}
+              className={`flex items-center justify-between gap-3 px-3 py-2.5 ${itemRoundedClass} text-sm font-semibold whitespace-nowrap text-left transition-colors ${
+                isActive ? "bg-cyan-700 text-white" : "text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              <span className="truncate">{collection.name}</span>
+              <span
+                className={`text-xs font-bold shrink-0 ${
+                  isActive ? "text-cyan-100" : "text-slate-400"
+                }`}
+              >
+                {collection.resolvedMemberCount}
+              </span>
+            </button>
+          );
+        })}
+
+        {isCreatingCollection ? (
+          <div className="px-3 py-2">
+            <input
+              type="text"
+              autoFocus
+              value={newCollectionName}
+              onChange={(event) => {
+                setNewCollectionName(event.target.value);
+                setCreateCollectionError(null);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") handleCreateCollection();
+                if (event.key === "Escape") handleCancelCreateCollection();
+              }}
+              placeholder="Tên bộ từ"
+              className="w-full text-sm px-2 py-1.5 rounded-lg border border-slate-300 focus:outline-none focus:ring-1 focus:ring-cyan-600"
+            />
+            {createCollectionError && (
+              <p className="text-xs text-red-600 mt-1">{createCollectionError}</p>
+            )}
+            <div className="flex justify-end gap-2 mt-1.5">
+              <button
+                type="button"
+                onClick={handleCancelCreateCollection}
+                className="text-xs px-2 py-1 text-slate-600 hover:bg-slate-100 rounded"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={handleCreateCollection}
+                className="text-xs px-3 py-1 bg-cyan-700 text-white rounded font-medium hover:bg-cyan-800"
+              >
+                Tạo
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setIsCreatingCollection(true)}
+            className={`flex items-center gap-2 px-3 py-2.5 ${itemRoundedClass} text-sm font-semibold text-left text-cyan-700 hover:bg-cyan-50 transition-colors`}
+          >
+            + Tạo bộ
+          </button>
+        )}
+      </>
+    );
   }
 
   return (
@@ -73,14 +235,14 @@ export function VocabularyLibraryNav({
         className="hidden lg:flex lg:flex-col gap-1.5"
       >
         {NAV_ITEMS.map(({ view, label, icon }) => {
-          const isActive = activeView === view;
+          const isActive = activeScope.kind === "system" && activeScope.view === view;
           const count = countFor(view);
 
           return (
             <button
               key={view}
               type="button"
-              onClick={() => onSelectView(view)}
+              onClick={() => handleSelect(view)}
               aria-current={isActive ? "true" : undefined}
               className={`flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap text-left transition-colors ${
                 isActive
@@ -104,6 +266,8 @@ export function VocabularyLibraryNav({
             </button>
           );
         })}
+
+        {renderCollectionsSection("rounded-xl")}
       </nav>
 
       <div className="lg:hidden relative">
@@ -114,14 +278,14 @@ export function VocabularyLibraryNav({
           aria-expanded={isOpen}
           className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 shadow-sm"
         >
-          <span className="flex items-center gap-2">
-            <span aria-hidden="true">{activeItem.icon}</span>
-            {activeItem.label}
-            {activeCount !== null && (
-              <span className="text-xs font-bold text-slate-400">{activeCount}</span>
+          <span className="flex items-center gap-2 min-w-0">
+            <span aria-hidden="true">{triggerIcon}</span>
+            <span className="truncate">{triggerLabel}</span>
+            {triggerCount !== null && (
+              <span className="text-xs font-bold text-slate-400 shrink-0">{triggerCount}</span>
             )}
           </span>
-          <span aria-hidden="true" className="text-slate-400">
+          <span aria-hidden="true" className="text-slate-400 shrink-0">
             {isOpen ? "▲" : "▼"}
           </span>
         </button>
@@ -133,9 +297,9 @@ export function VocabularyLibraryNav({
               onClick={() => setIsOpen(false)}
               aria-hidden="true"
             />
-            <div className="absolute left-0 right-0 mt-1.5 z-40 bg-white rounded-xl border border-slate-200 shadow-lg p-1.5 flex flex-col gap-1">
+            <div className="absolute left-0 right-0 mt-1.5 z-40 bg-white rounded-xl border border-slate-200 shadow-lg p-1.5 flex flex-col gap-1 max-h-[70vh] overflow-y-auto">
               {NAV_ITEMS.map(({ view, label, icon }) => {
-                const isActive = activeView === view;
+                const isActive = activeScope.kind === "system" && activeScope.view === view;
                 const count = countFor(view);
 
                 return (
@@ -166,6 +330,8 @@ export function VocabularyLibraryNav({
                   </button>
                 );
               })}
+
+              {renderCollectionsSection("rounded-lg")}
             </div>
           </>
         )}
