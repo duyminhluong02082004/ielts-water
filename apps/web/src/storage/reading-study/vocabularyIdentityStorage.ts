@@ -22,6 +22,10 @@ import {
 import { migrateVocabularyIdentity } from "../../lib/vocabulary/identity/migrateVocabularyIdentity";
 import { createDefaultLocalIdFactory } from "../../lib/vocabulary/identity/localId";
 import { MS_PER_DAY } from "../../lib/vocabulary/reviewScheduler";
+// VOC-10 Phase 3A — the one-directional edge this module -> collection
+// storage, never the reverse (see vocabularyCollectionStorage.ts's own
+// architecture comment). Only this one narrow cascade hook is imported.
+import { removeMembershipsForSavedVocabularyItemId } from "./vocabularyCollectionStorage";
 
 /**
  * VOC-08 Foundation A/B — versioned storage, migration, and the live
@@ -442,13 +446,21 @@ export function resolveOrCreateSavedVocabularyItemId({
 }
 
 /**
- * Removes a learner-owned item and its provenance record(s). Review logs
- * for this id are deliberately left in place, now orphaned from any live
+ * Removes a learner-owned item, its provenance record(s), and — VOC-10
+ * Phase 3A — every Collection's membership row for it. Review logs for
+ * this id are deliberately left in place, now orphaned from any live
  * identity — this matches the legacy `removeSavedLexiconItem`'s own
- * behavior (it never cascaded to `VocabReviewLog` either). See the
- * unresolved-row/delete-then-re-save findings: a later re-save of the
- * same source reference mints a genuinely NEW identity (found no
- * provenance to match), so these logs never silently reattach.
+ * behavior (it never cascaded to `VocabReviewLog` either), and review
+ * logs are history, not live join state, unlike Collection memberships.
+ * See the unresolved-row/delete-then-re-save findings: a later re-save of
+ * the same source reference mints a genuinely NEW identity (found no
+ * provenance to match), so neither review logs nor Collection
+ * memberships ever silently reattach to it.
+ *
+ * The Collection-membership cascade is part of THIS canonical deletion
+ * path, not a separate UI-only cleanup call — every caller of this
+ * function gets it automatically, the same way every caller already gets
+ * the provenance cascade above.
  */
 export function removeSavedVocabularyItemById(
   savedVocabularyItemId: string,
@@ -467,6 +479,7 @@ export function removeSavedVocabularyItemById(
       (provenance) => provenance.savedVocabularyItemId !== savedVocabularyItemId,
     ),
   );
+  removeMembershipsForSavedVocabularyItemId(savedVocabularyItemId);
 }
 
 /** Patches the learner-owned fields of a saved item (status, personal
