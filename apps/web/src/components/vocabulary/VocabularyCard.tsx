@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type KeyboardEvent } from "react";
+import { useState } from "react";
 import type { UnifiedVocabularyItem } from "../../lib/vocabulary/vocabularyData";
 import { speakEntryText } from "../../lib/reading-study/speech";
 import {
@@ -84,46 +84,44 @@ export function VocabularyCard({
   const isDue = isVocabularyItemDue(item, now);
   const dueLabel = formatDueLabel(item.nextReviewAt, now);
 
-  // VOC-10 Phase 2B: click-to-select, only when a selection handler was
-  // actually supplied (the lesson-context grid passes none, so the card
-  // stays a plain, non-interactive-at-the-root card there — unchanged
-  // behavior). Follows this repo's existing role="button" + Enter/Space
-  // convention (see LexiconOverviewModal's source cards) rather than
-  // introducing a new one. Every inner control below still calls
-  // event.stopPropagation() so Favorite/note/delete/audio never also
-  // toggle selection.
+  // VOC-10 Phase 2B (corrected post-audit): only when a selection handler
+  // was actually supplied (the lesson-context grid passes none, so the
+  // card stays exactly as it was there — no accessibility surface change
+  // at that call site at all).
+  //
+  // Audit finding: role="button" on the whole card — while it contains
+  // four independently-actionable *different* controls (audio, Favorite,
+  // note, delete) — is a real nested-interactive-content problem, not
+  // just a style choice. It's NOT equivalent to LexiconOverviewModal's
+  // source cards, which nest exactly one button that performs the SAME
+  // action the card itself already does; this card nested four unrelated
+  // ones. A screen reader landing on the card announced a single atomic
+  // button while four further, different buttons sat inside it —
+  // AT-dependent, unreliable, and the outer aria-label suppressed the
+  // card's own rich text (meaning/context/collocations) for anyone
+  // browsing by button role.
+  //
+  // Fix: the outer div is no longer role="button"/tabIndex — it keeps a
+  // plain onClick (mouse-anywhere-on-card convenience only, not exposed
+  // to the accessibility tree as interactive, so it can't misrepresent
+  // itself). The term becomes a real native <button> nested inside the
+  // <h3> (same shape as a clickable article headline — nesting a button
+  // inside a *heading* is standard; nesting a button inside another
+  // *button* was the actual anti-pattern). A native button gets Enter/
+  // Space and tab-focus for free, so this needs no manual keydown
+  // handling at all. Its own onClick stops propagation first, same as
+  // every other inner control, so a click on it can't double-toggle via
+  // the outer div's handler.
   const isSelectable = Boolean(onToggleSelect);
-
-  function handleCardClick() {
-    onToggleSelect?.();
-  }
-
-  function handleCardKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      onToggleSelect?.();
-    }
-  }
 
   return (
     <div
+      onClick={isSelectable ? () => onToggleSelect?.() : undefined}
       className={`bg-white rounded-2xl border p-5 shadow-sm hover:shadow-md transition-all duration-200 flex flex-col justify-between ${
         isSelected
           ? "border-cyan-500 ring-2 ring-cyan-500/40"
           : "border-slate-200/80"
       } ${isSelectable ? "cursor-pointer" : ""}`}
-      {...(isSelectable
-        ? {
-            role: "button" as const,
-            tabIndex: 0,
-            onClick: handleCardClick,
-            onKeyDown: handleCardKeyDown,
-            "aria-pressed": isSelected,
-            "aria-label": isSelected
-              ? `Bỏ chọn từ ${item.term}`
-              : `Chọn từ ${item.term} để xem chi tiết`,
-          }
-        : {})}
     >
       <div>
         {/* Header: Term, Type, Level, Audio — VOC-10 Phase 2A: the
@@ -132,7 +130,28 @@ export function VocabularyCard({
             in the footer below already carries the learner-useful part of
             that information without naming an internal scheduler state. */}
         <div className="flex flex-wrap items-center gap-2 mb-3">
-          <h3 className="text-xl font-bold text-slate-900">{item.term}</h3>
+          {isSelectable ? (
+            <h3 className="text-xl font-bold text-slate-900">
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onToggleSelect?.();
+                }}
+                className="text-left hover:underline focus-visible:ring-2 focus-visible:ring-cyan-500 rounded"
+                aria-pressed={isSelected}
+                aria-label={
+                  isSelected
+                    ? `Bỏ chọn từ ${item.term}`
+                    : `Chọn từ ${item.term} để xem chi tiết`
+                }
+              >
+                {item.term}
+              </button>
+            </h3>
+          ) : (
+            <h3 className="text-xl font-bold text-slate-900">{item.term}</h3>
+          )}
 
           {item.type && (
             <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
