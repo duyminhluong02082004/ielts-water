@@ -82,7 +82,7 @@ export function VocabularyCard({
 
   const now = new Date();
   const isDue = isVocabularyItemDue(item, now);
-  const dueLabel = formatDueLabel(item.nextReviewAt, now);
+  const dueLabel = formatDueLabel(item.nextReviewAt, item.reviewCount, now);
 
   // VOC-10 Phase 2B (corrected post-audit): only when a selection handler
   // was actually supplied (the lesson-context grid passes none, so the

@@ -3,7 +3,7 @@
 import type { UnifiedVocabularyItem } from "../../lib/vocabulary/vocabularyData";
 import { speakEntryText } from "../../lib/reading-study/speech";
 import { setVocabularyItemFavorite } from "../../storage/reading-study/vocabPackStorage";
-import { isVocabularyItemDue } from "../../lib/vocabulary/reviewQueue";
+import { formatDueLabel } from "../../lib/vocabulary/reviewScheduler";
 import { formatVocabularyActivityDate } from "../../lib/vocabulary/formatVocabularyDate";
 
 type VocabularyItemInspectorProps = {
@@ -21,23 +21,6 @@ const SOURCE_KIND_LABELS: Record<UnifiedVocabularyItem["sourceKind"], string> = 
   quick_translate: "Dịch nhanh (Quick Translate)",
 };
 
-// VOC-10 Phase 2B: a future date needs its own formatter, deliberately
-// NOT formatVocabularyActivityDate (that helper's `diffDays <= 0 ->
-// "Hôm nay"` rule is only safe for past timestamps — a future date one
-// day out would also read as "Hôm nay", the exact misleading-copy shape
-// formatDueLabel already has. Rather than touch either shared helper
-// (Phase 2C's job), this stays a plain absolute calendar date — never
-// ambiguous, nothing to get wrong.
-function formatAbsoluteDate(iso: string): string {
-  const ms = Date.parse(iso);
-  if (Number.isNaN(ms)) return "";
-  return new Intl.DateTimeFormat("vi-VN", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  }).format(ms);
-}
-
 // VOC-10 Phase 2B: the right rail's one-selected state. Deliberately
 // narrow — only the fields explicitly approved for learner-facing
 // display (term, meaning, Favorite, source/lesson, note, review count/
@@ -50,6 +33,14 @@ function formatAbsoluteDate(iso: string): string {
 // (vocabularyData.ts normalizes Teacher's SavedVocabularyItem.userNote
 // and Manual/Quick Translate's ManualLexiconSelection.note onto this
 // one field already — nothing source-specific to branch on here).
+//
+// VOC-10 Phase 2C: the "next review" line calls the shared, now-fixed
+// formatDueLabel — the same function VocabularyCard's footer calls, with
+// the same (nextReviewAt, reviewCount, now) inputs. Phase 2B had its own
+// local absolute-date formatter here specifically because formatDueLabel
+// was still misleading for a never-reviewed item at the time; now that
+// it isn't, this consolidates onto the one truthful source rather than
+// keeping a second timing formatter around.
 export function VocabularyItemInspector({
   item,
   onClose,
@@ -66,7 +57,6 @@ export function VocabularyItemInspector({
   }
 
   const now = new Date();
-  const isDue = isVocabularyItemDue(item, now);
 
   return (
     <aside className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm lg:sticky lg:top-6">
@@ -155,7 +145,7 @@ export function VocabularyItemInspector({
           {item.nextReviewAt && (
             <p className="text-slate-500 text-xs mt-0.5">
               Lần ôn tiếp theo:{" "}
-              {isDue ? "Đến hạn ôn" : formatAbsoluteDate(item.nextReviewAt)}
+              {formatDueLabel(item.nextReviewAt, item.reviewCount, now)}
             </p>
           )}
         </div>
