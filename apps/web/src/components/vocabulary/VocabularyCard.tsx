@@ -71,49 +71,38 @@ export function VocabularyCard({ item, onItemUpdated }: VocabularyCardProps) {
   const isDue = isVocabularyItemDue(item, now);
   const dueLabel = formatDueLabel(item.nextReviewAt, now);
 
-  const statusBadge = {
-    new: { label: "Mới lưu", bg: "bg-blue-50 text-blue-700 border-blue-200" },
-    learning: { label: "Đang học", bg: "bg-amber-50 text-amber-700 border-amber-200" },
-    known: { label: "Đã thuộc", bg: "bg-emerald-50 text-emerald-700 border-emerald-200" },
-    hidden: { label: "Ẩn", bg: "bg-slate-50 text-slate-500 border-slate-200" },
-  }[item.status];
-
   return (
     <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm hover:shadow-md transition-all duration-200 flex flex-col justify-between">
       <div>
-        {/* Header: Term, Type, Level, Audio, Status */}
-        <div className="flex items-start justify-between gap-2 mb-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-xl font-bold text-slate-900">{item.term}</h3>
+        {/* Header: Term, Type, Level, Audio — VOC-10 Phase 2A: the
+            internal 4-state status pill (Mới lưu/Đang học/Đã thuộc/Ẩn) is
+            deliberately not shown here anymore; the due/review-timing line
+            in the footer below already carries the learner-useful part of
+            that information without naming an internal scheduler state. */}
+        <div className="flex flex-wrap items-center gap-2 mb-3">
+          <h3 className="text-xl font-bold text-slate-900">{item.term}</h3>
 
-            {item.type && (
-              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                {item.type}
-              </span>
-            )}
-
-            {item.level && (
-              <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-cyan-50 text-cyan-700 border border-cyan-200">
-                {item.level}
-              </span>
-            )}
-
-            <button
-              type="button"
-              onClick={handlePlayAudio}
-              className="inline-flex items-center justify-center w-7 h-7 rounded-full text-slate-500 hover:text-cyan-700 hover:bg-cyan-50 transition-colors"
-              title="Nghe phát âm"
-              aria-label={`Nghe phát âm từ ${item.term}`}
-            >
-              🔊
-            </button>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <span className={`text-xs font-medium px-2.5 py-1 rounded-full border ${statusBadge.bg}`}>
-              {statusBadge.label}
+          {item.type && (
+            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+              {item.type}
             </span>
-          </div>
+          )}
+
+          {item.level && (
+            <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-cyan-50 text-cyan-700 border border-cyan-200">
+              {item.level}
+            </span>
+          )}
+
+          <button
+            type="button"
+            onClick={handlePlayAudio}
+            className="inline-flex items-center justify-center w-7 h-7 rounded-full text-slate-500 hover:text-cyan-700 hover:bg-cyan-50 transition-colors"
+            title="Nghe phát âm"
+            aria-label={`Nghe phát âm từ ${item.term}`}
+          >
+            🔊
+          </button>
         </div>
 
         {/* Phonetics */}

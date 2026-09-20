@@ -20,99 +20,38 @@ export function VocabularyFilterBar({
   lessonOptions,
   totalResults,
 }: VocabularyFilterBarProps) {
-  const currentStatus = query.status || "all";
   const currentSort = query.sort || "newest";
-
-  const statusTabs = [
-    { value: "all", label: "Tất cả" },
-    { value: "new", label: "Mới lưu" },
-    { value: "learning", label: "Đang học" },
-    { value: "known", label: "Đã thuộc" },
-  ] as const;
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm mb-6 flex flex-col gap-4">
-      {/* Search Input and Status Tabs */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-        {/* Search Bar */}
-        <div className="relative flex-1">
-          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm select-none">
-            🔍
-          </span>
-          <input
-            type="text"
-            className="w-full pl-9 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-cyan-600/30 text-slate-900 placeholder:text-slate-400 transition-all"
-            placeholder="Tìm theo từ tiếng Anh, nghĩa tiếng Việt, ghi chú..."
-            value={query.searchQuery || ""}
-            onChange={(e) => onQueryChange({ searchQuery: e.target.value })}
-          />
-          {query.searchQuery && (
-            <button
-              type="button"
-              onClick={() => onQueryChange({ searchQuery: "" })}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-600"
-            >
-              ✕
-            </button>
-          )}
-        </div>
-
-        {/* Due-only shortcut, then status tabs */}
-        <div className="flex items-center gap-2">
+      {/* Search Input — VOC-10 Phase 2A: Due/Favorites/status are now
+          first-class left-rail views, not filter-bar controls; keeping both
+          would be two competing UIs for the same state. */}
+      <div className="relative">
+        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm select-none">
+          🔍
+        </span>
+        <input
+          type="text"
+          className="w-full pl-9 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-cyan-600/30 text-slate-900 placeholder:text-slate-400 transition-all"
+          placeholder="Tìm theo từ tiếng Anh, nghĩa tiếng Việt, ghi chú..."
+          value={query.searchQuery || ""}
+          onChange={(e) => onQueryChange({ searchQuery: e.target.value })}
+        />
+        {query.searchQuery && (
           <button
             type="button"
-            onClick={() => onQueryChange({ dueOnly: !query.dueOnly })}
-            className={`text-xs font-semibold px-3 py-2 rounded-xl border whitespace-nowrap transition-colors ${
-              query.dueOnly
-                ? "bg-cyan-700 text-white border-cyan-700"
-                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-            }`}
-            title="Chỉ hiện những từ đã tới hạn ôn theo lịch"
+            onClick={() => onQueryChange({ searchQuery: "" })}
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-600"
           >
-            🗓️ Đến hạn ôn
+            ✕
           </button>
-
-          {/* VOC-10 Phase 1B: a temporary filter-bar toggle — the same
-              query-driven boolean pattern as "Đến hạn ôn" above. This chrome
-              location is expected to move to a left-rail "Favorites" item in
-              Phase 2; query.favoritesOnly itself is not expected to change. */}
-          <button
-            type="button"
-            onClick={() => onQueryChange({ favoritesOnly: !query.favoritesOnly })}
-            className={`text-xs font-semibold px-3 py-2 rounded-xl border whitespace-nowrap transition-colors ${
-              query.favoritesOnly
-                ? "bg-amber-500 text-white border-amber-500"
-                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-            }`}
-            title="Chỉ hiện những từ đã đánh dấu yêu thích"
-            aria-pressed={Boolean(query.favoritesOnly)}
-          >
-            ⭐ Yêu thích
-          </button>
-
-          <div className="flex items-center p-1 bg-slate-100/80 rounded-xl gap-1 overflow-x-auto">
-          {statusTabs.map((tab) => {
-            const isActive = currentStatus === tab.value;
-            return (
-              <button
-                key={tab.value}
-                type="button"
-                onClick={() => onQueryChange({ status: tab.value })}
-                className={`text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap transition-all ${
-                  isActive
-                    ? "bg-white text-cyan-900 shadow-sm"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-          </div>
-        </div>
+        )}
       </div>
 
-      {/* Secondary Filters: Lesson, Level, Sort */}
+      {/* Secondary Filters: Lesson, Source, Level, Sort — retained as a
+          quiet row so this capability isn't lost, even though sourceKind's
+          Sources-nav promotion is deferred past Phase 2A. */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 text-xs">
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Lesson Filter */}

@@ -4,15 +4,15 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ProductShell } from "../layout/ProductShell";
-import { VocabularyStatsHero } from "./VocabularyStatsHero";
-import { TodaysReviewCard } from "./TodaysReviewCard";
 import { LessonContextHeader } from "./LessonContextHeader";
-import { LessonVocabularyCard } from "./LessonVocabularyCard";
-import { RecentlySavedList } from "./RecentlySavedList";
 import { VocabularyFilterBar } from "./VocabularyFilterBar";
 import { VocabularyCard } from "./VocabularyCard";
 import {
-  calculateVocabularyStats,
+  VocabularyLibraryNav,
+  type VocabularyLibraryView,
+} from "./VocabularyLibraryNav";
+import { VocabularyReviewPreviewRail } from "./VocabularyReviewPreviewRail";
+import {
   filterAndSortVocabularyItems,
   getLessonTitleMap,
   loadAllSavedVocabularyItems,
@@ -20,15 +20,41 @@ import {
   type UnifiedVocabularyItem,
   type VocabularyFilterQuery,
 } from "../../lib/vocabulary/vocabularyData";
-import { summarizeVocabularyReviewQueue } from "../../lib/vocabulary/reviewQueue";
+import {
+  buildVocabularyReviewQueue,
+  summarizeVocabularyReviewQueue,
+} from "../../lib/vocabulary/reviewQueue";
 import { groupVocabularyByLesson } from "../../lib/vocabulary/lessonVocabularyGroups";
 import { canStartVocabQuiz } from "../../lib/reading-study/vocabQuizBuilder";
 import { VocabQuizModal } from "../reading-study/VocabQuizModal";
 import { VocabularyReviewQueueModal } from "./VocabularyReviewQueueModal";
 
-// RD-21C: how many of the most-recently-saved items "Recently Saved" shows
-// — a glance list, not another full grid.
-const RECENTLY_SAVED_LIMIT = 6;
+// VOC-10 Phase 2A: how many due terms the right rail's preview names —
+// a glance list, not the review session itself (that's
+// DEFAULT_REVIEW_SESSION_SIZE, a different, larger concern).
+const REVIEW_PREVIEW_LIMIT = 5;
+
+// VOC-10 Phase 2A: each left-rail view is a preset over the EXISTING
+// VocabularyFilterQuery shape (favoritesOnly/dueOnly/sort) — no new
+// filter concept. Switching views only touches these fields; search/
+// lesson/level/sourceKind are left untouched so they keep composing with
+// whichever view is active.
+const VIEW_QUERY_PRESETS: Record<
+  VocabularyLibraryView,
+  Partial<VocabularyFilterQuery>
+> = {
+  all: { favoritesOnly: false, dueOnly: false, sort: "newest" },
+  favorites: { favoritesOnly: true, dueOnly: false, sort: "newest" },
+  recent: { favoritesOnly: false, dueOnly: false, sort: "newest" },
+  due: { favoritesOnly: false, dueOnly: true, sort: "due_soonest" },
+};
+
+const VIEW_TITLES: Record<VocabularyLibraryView, string> = {
+  all: "Tất cả từ vựng",
+  favorites: "Từ yêu thích",
+  recent: "Mới thêm gần đây",
+  due: "Cần xem lại",
+};
 
 export function VocabularyPage() {
   const [items, setItems] = useState<UnifiedVocabularyItem[]>([]);
@@ -95,6 +121,20 @@ export function VocabularyPage() {
     currentLessonIdParam,
   );
 
+  // VOC-10 Phase 2A: which left-rail view is active — purely presentational
+  // (nav highlighting + the center's view title); the actual filtering
+  // happens through `query` below via VIEW_QUERY_PRESETS. Kept as its own
+  // state rather than derived from `query`, because "all" and "recent"
+  // are legitimately the same query shape for V1 (recent is ordering-only)
+  // — deriving one from the other would be ambiguous. Declared here, above
+  // the URL-sync block below, so that block can reset it too.
+  const [activeView, setActiveView] = useState<VocabularyLibraryView>("all");
+
+  function handleSelectView(view: VocabularyLibraryView) {
+    setActiveView(view);
+    setQuery((prev) => ({ ...prev, ...VIEW_QUERY_PRESETS[view] }));
+  }
+
   if (currentLessonIdParam !== syncedLessonIdParam) {
     setSyncedLessonIdParam(currentLessonIdParam);
 
@@ -110,6 +150,10 @@ export function VocabularyPage() {
       sort: "newest",
       searchQuery: "",
     });
+    // Arriving at a different (or bare) URL should return the left-rail
+    // nav to "all" too, not leave it stuck highlighting whatever view was
+    // active before the navigation.
+    setActiveView("all");
   }
 
   const [isQuizOpen, setIsQuizOpen] = useState(false);
@@ -131,8 +175,6 @@ export function VocabularyPage() {
   }, [reloadItems]);
 
   const isLessonContext = Boolean(lessonContextId);
-
-  const stats = useMemo(() => calculateVocabularyStats(items), [items]);
 
   // RD-21C: scoped to the active lesson context when present. Today's
   // Review's dashboard summary and the lesson-context header's due count
@@ -176,13 +218,22 @@ export function VocabularyPage() {
       ? getLessonTitleMap().get(lessonContextId) || lessonContextId
       : "");
 
-  const recentlySavedItems = useMemo(() => {
-    return [...items]
-      .sort(
-        (a, b) => new Date(b.savedAt).getTime() - new Date(a.savedAt).getTime(),
-      )
-      .slice(0, RECENTLY_SAVED_LIMIT);
-  }, [items]);
+  // VOC-10 Phase 2A: the right rail's due-terms preview — real queue
+  // construction (buildVocabularyReviewQueue), just capped to a glance-
+  // sized list rather than a full review session.
+  const dueQueuePreview = useMemo(
+    () =>
+      buildVocabularyReviewQueue(items, {
+        now: new Date(),
+        limit: REVIEW_PREVIEW_LIMIT,
+      }),
+    [items],
+  );
+
+  const favoritesCount = useMemo(
+    () => items.filter((item) => item.isFavorite).length,
+    [items],
+  );
 
   const lessonOptions = useMemo(() => {
     const titleMap = getLessonTitleMap();
@@ -205,18 +256,30 @@ export function VocabularyPage() {
     setQuery((prev) => ({ ...prev, ...partial }));
   }
 
+  function handleResetAllFilters() {
+    setActiveView("all");
+    setQuery({
+      status: "all",
+      lessonId: "all",
+      level: "all",
+      sourceKind: "all",
+      dueOnly: false,
+      favoritesOnly: false,
+      sort: "newest",
+      searchQuery: "",
+    });
+  }
+
   return (
     <ProductShell>
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12">
-        {isLessonContext ? (
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12">
+        {isLessonContext && (
           <LessonContextHeader
             lessonTitle={activeLessonTitle}
             savedCount={activeLessonGroup?.savedCount ?? 0}
             dueCount={reviewSummary.dueCount}
             onStartLessonReview={() => setIsReviewQueueOpen(true)}
           />
-        ) : (
-          <VocabularyStatsHero stats={stats} reviewSummary={reviewSummary} />
         )}
 
         {/* Content list or Empty states */}
@@ -246,42 +309,78 @@ export function VocabularyPage() {
               </Link>
             </div>
           </div>
-        ) : (
-          <>
-            {!isLessonContext && (
-              <>
-                <TodaysReviewCard
-                  dueCount={reviewSummary.dueCount}
-                  newDueCount={reviewSummary.newDueCount}
-                  learningDueCount={reviewSummary.learningDueCount}
-                  onStartReviewQueue={() => setIsReviewQueueOpen(true)}
-                  onStartQuiz={() => setIsQuizOpen(true)}
-                  canQuiz={quizGate.canStart}
-                />
+        ) : isLessonContext ? (
+          /* RD-21C lesson-context surface — a deep-linked, scoped view
+             reached only via Reading Review's ?lessonId= bridge, left
+             structurally as-is (filter bar + grid, no left/right rail):
+             the new Library shell below is the default-page redesign,
+             not a replacement for this separate, already-scoped surface. */
+          <section>
+            <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500 mb-3">
+              Từ vựng của bài học này
+            </h2>
 
-                {lessonGroups.length > 0 && (
-                  <section className="mb-8">
-                    <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500 mb-3">
-                      Từ các bài đọc của bạn
-                    </h2>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                      {lessonGroups.map((group) => (
-                        <LessonVocabularyCard key={group.lessonId} group={group} />
-                      ))}
-                    </div>
-                  </section>
-                )}
+            <VocabularyFilterBar
+              query={query}
+              onQueryChange={handleQueryChange}
+              lessonOptions={lessonOptions}
+              totalResults={filteredItems.length}
+            />
 
-                <RecentlySavedList items={recentlySavedItems} />
-              </>
+            {filteredItems.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center my-6">
+                <div className="text-3xl mb-2">🔍</div>
+                <h3 className="text-base font-bold text-slate-800 mb-1">
+                  Không tìm thấy từ vựng phù hợp
+                </h3>
+                <p className="text-xs text-slate-500 mb-4">
+                  Hãy thử đổi từ khóa tìm kiếm hoặc bỏ chọn một số bộ lọc bên trên.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleResetAllFilters}
+                  className="text-xs font-semibold px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors"
+                >
+                  Đặt lại toàn bộ bộ lọc
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-5">
+                {filteredItems.map((item) => (
+                  <VocabularyCard
+                    key={`${item.sourceKind}-${item.lessonId}-${item.id}`}
+                    item={item}
+                    onItemUpdated={reloadItems}
+                  />
+                ))}
+              </div>
             )}
+          </section>
+        ) : (
+          /* VOC-10 Phase 2A: the default Library shell — left-rail nav /
+             center library / right-rail review preview. Item selection
+             and the one-selected inspector are Phase 2B; this rail only
+             ever renders its no-selection state for now. */
+          <div className="grid grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)_320px] gap-6 items-start">
+            <VocabularyLibraryNav
+              activeView={activeView}
+              onSelectView={handleSelectView}
+              totalCount={items.length}
+              favoritesCount={favoritesCount}
+              dueCount={reviewSummary.dueCount}
+            />
 
-            <section>
-              <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500 mb-3">
-                {isLessonContext
-                  ? "Từ vựng của bài học này"
-                  : "Duyệt toàn bộ từ vựng"}
-              </h2>
+            <section className="min-w-0">
+              <div className="mb-4">
+                <h1 className="text-xl font-bold text-slate-900">
+                  {VIEW_TITLES[activeView]}
+                </h1>
+                {activeView !== "recent" && (
+                  <p className="text-sm text-slate-500 mt-0.5">
+                    {filteredItems.length} từ
+                  </p>
+                )}
+              </div>
 
               <VocabularyFilterBar
                 query={query}
@@ -302,26 +401,16 @@ export function VocabularyPage() {
                   </p>
                   <button
                     type="button"
-                    onClick={() =>
-                      setQuery({
-                        status: "all",
-                        lessonId: "all",
-                        level: "all",
-                        sourceKind: "all",
-                        dueOnly: false,
-                        favoritesOnly: false,
-                        sort: "newest",
-                        searchQuery: "",
-                      })
-                    }
+                    onClick={handleResetAllFilters}
                     className="text-xs font-semibold px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors"
                   >
                     Đặt lại toàn bộ bộ lọc
                   </button>
                 </div>
               ) : (
-                /* Cards Grid */
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-5">
+                /* Cards Grid — narrower than the lesson-context grid above
+                   since the left/right rails now share the row with it. */
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 md:gap-5">
                   {filteredItems.map((item) => (
                     <VocabularyCard
                       key={`${item.sourceKind}-${item.lessonId}-${item.id}`}
@@ -332,7 +421,15 @@ export function VocabularyPage() {
                 </div>
               )}
             </section>
-          </>
+
+            <VocabularyReviewPreviewRail
+              dueCount={reviewSummary.dueCount}
+              previewTerms={dueQueuePreview.map((item) => item.term)}
+              onStartReview={() => setIsReviewQueueOpen(true)}
+              onStartQuiz={() => setIsQuizOpen(true)}
+              canQuiz={quizGate.canStart}
+            />
+          </div>
         )}
 
         {/* Due-based Review Queue (VOC-02) — scoped to the active lesson
