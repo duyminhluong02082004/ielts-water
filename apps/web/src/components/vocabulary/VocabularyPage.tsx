@@ -4,31 +4,71 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ProductShell } from "../layout/ProductShell";
-import { VocabularyStatsHero } from "./VocabularyStatsHero";
-import { TodaysReviewCard } from "./TodaysReviewCard";
 import { LessonContextHeader } from "./LessonContextHeader";
-import { LessonVocabularyCard } from "./LessonVocabularyCard";
-import { RecentlySavedList } from "./RecentlySavedList";
 import { VocabularyFilterBar } from "./VocabularyFilterBar";
 import { VocabularyCard } from "./VocabularyCard";
 import {
-  calculateVocabularyStats,
+  VocabularyLibraryNav,
+  type VocabularyLibraryScope,
+  type VocabularyLibraryView,
+} from "./VocabularyLibraryNav";
+import { VocabularyCollectionHeader } from "./VocabularyCollectionHeader";
+import { VocabularyReviewPreviewRail } from "./VocabularyReviewPreviewRail";
+import { VocabularyReviewCompactBar } from "./VocabularyReviewCompactBar";
+import { VocabularyItemInspector } from "./VocabularyItemInspector";
+import { VocabularyBulkActionsPanel } from "./VocabularyBulkActionsPanel";
+import { VocabularyBulkActionsCompactBar } from "./VocabularyBulkActionsCompactBar";
+import {
+  deleteVocabularyLibraryItem,
   filterAndSortVocabularyItems,
+  filterItemsByCollection,
   getLessonTitleMap,
+  listVocabularyCollectionsWithResolvedCounts,
   loadAllSavedVocabularyItems,
   buildGlobalVocabQuizPool,
   type UnifiedVocabularyItem,
   type VocabularyFilterQuery,
 } from "../../lib/vocabulary/vocabularyData";
-import { summarizeVocabularyReviewQueue } from "../../lib/vocabulary/reviewQueue";
+import {
+  createVocabularyCollection,
+  removeItemFromCollection,
+} from "../../storage/reading-study/vocabularyCollectionStorage";
+import type { CreateVocabularyCollectionResult } from "../../types/vocabularyCollection.types";
+import {
+  buildVocabularyReviewQueue,
+  summarizeVocabularyReviewQueue,
+} from "../../lib/vocabulary/reviewQueue";
 import { groupVocabularyByLesson } from "../../lib/vocabulary/lessonVocabularyGroups";
 import { canStartVocabQuiz } from "../../lib/reading-study/vocabQuizBuilder";
 import { VocabQuizModal } from "../reading-study/VocabQuizModal";
 import { VocabularyReviewQueueModal } from "./VocabularyReviewQueueModal";
 
-// RD-21C: how many of the most-recently-saved items "Recently Saved" shows
-// — a glance list, not another full grid.
-const RECENTLY_SAVED_LIMIT = 6;
+// VOC-10 Phase 2A: how many due terms the right rail's preview names —
+// a glance list, not the review session itself (that's
+// DEFAULT_REVIEW_SESSION_SIZE, a different, larger concern).
+const REVIEW_PREVIEW_LIMIT = 5;
+
+// VOC-10 Phase 2A: each left-rail view is a preset over the EXISTING
+// VocabularyFilterQuery shape (favoritesOnly/dueOnly/sort) — no new
+// filter concept. Switching views only touches these fields; search/
+// lesson/level/sourceKind are left untouched so they keep composing with
+// whichever view is active.
+const VIEW_QUERY_PRESETS: Record<
+  VocabularyLibraryView,
+  Partial<VocabularyFilterQuery>
+> = {
+  all: { favoritesOnly: false, dueOnly: false, sort: "newest" },
+  favorites: { favoritesOnly: true, dueOnly: false, sort: "newest" },
+  recent: { favoritesOnly: false, dueOnly: false, sort: "newest" },
+  due: { favoritesOnly: false, dueOnly: true, sort: "due_soonest" },
+};
+
+const VIEW_TITLES: Record<VocabularyLibraryView, string> = {
+  all: "Tất cả từ vựng",
+  favorites: "Từ yêu thích",
+  recent: "Mới thêm gần đây",
+  due: "Cần xem lại",
+};
 
 export function VocabularyPage() {
   const [items, setItems] = useState<UnifiedVocabularyItem[]>([]);
@@ -95,6 +135,43 @@ export function VocabularyPage() {
     currentLessonIdParam,
   );
 
+  // VOC-10 Phase 2A/3B: which left-rail scope is active — purely
+  // presentational (nav highlighting + the center's header); the actual
+  // filtering happens through `query` (system views, via
+  // VIEW_QUERY_PRESETS) or `scopeItems` (Collection scope, via
+  // filterItemsByCollection) below. Kept as its own state rather than
+  // derived from `query`, because "all" and "recent" are legitimately the
+  // same query shape for V1 (recent is ordering-only) — deriving one from
+  // the other would be ambiguous. Declared here, above the URL-sync block
+  // below, so that block can reset it too.
+  //
+  // VOC-10 Phase 3B: `VocabularyLibraryScope` deliberately keeps system
+  // views and Collections as two branches of one discriminated union,
+  // never a `collectionId` field folded into `VocabularyFilterQuery` —
+  // Collections are a navigation scope you switch INTO, not a secondary
+  // filter that composes underneath whichever scope is active (owner-
+  // locked).
+  const [activeScope, setActiveScope] = useState<VocabularyLibraryScope>({
+    kind: "system",
+    view: "all",
+  });
+
+  function handleSelectScope(scope: VocabularyLibraryScope) {
+    setActiveScope(scope);
+    if (scope.kind === "system") {
+      setQuery((prev) => ({ ...prev, ...VIEW_QUERY_PRESETS[scope.view] }));
+    } else {
+      // Owner-locked: activating a Collection must not accidentally
+      // retain a system view's hidden favoritesOnly/dueOnly/sort
+      // restriction — a Collection is a different navigation axis, not a
+      // 5th system view, so switching into one resets those back to
+      // neutral rather than silently carrying over whatever system view
+      // was active before. search/lesson/sourceKind/level are left
+      // untouched — those are legitimate cross-cutting secondary filters.
+      setQuery((prev) => ({ ...prev, favoritesOnly: false, dueOnly: false, sort: "newest" }));
+    }
+  }
+
   if (currentLessonIdParam !== syncedLessonIdParam) {
     setSyncedLessonIdParam(currentLessonIdParam);
 
@@ -110,6 +187,10 @@ export function VocabularyPage() {
       sort: "newest",
       searchQuery: "",
     });
+    // Arriving at a different (or bare) URL should return the left-rail
+    // nav to "all" too, not leave it stuck highlighting whatever
+    // scope was active before the navigation.
+    setActiveScope({ kind: "system", view: "all" });
   }
 
   const [isQuizOpen, setIsQuizOpen] = useState(false);
@@ -130,9 +211,62 @@ export function VocabularyPage() {
     return () => clearTimeout(timer);
   }, [reloadItems]);
 
-  const isLessonContext = Boolean(lessonContextId);
+  // VOC-10 Phase 3B: a cache-busting counter, not itself the data — every
+  // Collection/membership mutation (create/rename/delete a Collection,
+  // add/remove/create-from-picker a membership) calls this, the exact
+  // same "one reload signal, called after every mutation, no fine-
+  // grained distinction" shape `reloadItems` already uses. Needed as its
+  // own signal (separate from `items`) because a pure membership change
+  // touches neither `items` nor the `VocabularyCollection` records
+  // themselves — only join rows `useMemo` below has no other way to know
+  // changed.
+  const [membershipVersion, setMembershipVersion] = useState(0);
+  const reloadCollections = useCallback(() => {
+    setMembershipVersion((v) => v + 1);
+  }, []);
 
-  const stats = useMemo(() => calculateVocabularyStats(items), [items]);
+  // VOC-10 Phase 3B: the composition/read-model layer — resolved counts
+  // computed from LIVE items only (see vocabularyData.ts's own comment on
+  // why this can't live in vocabularyCollectionStorage.ts). Recomputes on
+  // either `items` changing (e.g. a vocabulary delete drops a count) or
+  // `membershipVersion` bumping (a pure Collection/membership mutation).
+  // `membershipVersion` is deliberately not read inside the callback — it
+  // exists only to invalidate this memo when raw storage (Collections/
+  // memberships) changes underneath React with no other state to key
+  // off; same accepted pattern as VocabQuizModal.tsx's own
+  // exhaustive-deps suppressions in this codebase.
+  const collectionsWithCounts = useMemo(
+    () => listVocabularyCollectionsWithResolvedCounts(items),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [items, membershipVersion],
+  );
+
+  function handleCreateCollection(name: string): CreateVocabularyCollectionResult {
+    const result = createVocabularyCollection(name);
+    if (result.ok) reloadCollections();
+    return result;
+  }
+
+  // Defensive backstop, not the primary mechanism — deleting the active
+  // Collection already explicitly returns scope to "all" (see the
+  // VocabularyCollectionHeader onDeleted wiring below). This only
+  // catches the case where activeScope still names a Collection that no
+  // longer resolves for some other reason, mirroring the exact "adjust
+  // state during render" stale-cleanup pattern selectedItemId already
+  // uses further below, so no stale Collection scope can ever render.
+  if (
+    activeScope.kind === "collection" &&
+    !collectionsWithCounts.some((c) => c.id === activeScope.collectionId)
+  ) {
+    setActiveScope({ kind: "system", view: "all" });
+  }
+
+  const activeCollection =
+    activeScope.kind === "collection"
+      ? (collectionsWithCounts.find((c) => c.id === activeScope.collectionId) ?? null)
+      : null;
+
+  const isLessonContext = Boolean(lessonContextId);
 
   // RD-21C: scoped to the active lesson context when present. Today's
   // Review's dashboard summary and the lesson-context header's due count
@@ -176,13 +310,22 @@ export function VocabularyPage() {
       ? getLessonTitleMap().get(lessonContextId) || lessonContextId
       : "");
 
-  const recentlySavedItems = useMemo(() => {
-    return [...items]
-      .sort(
-        (a, b) => new Date(b.savedAt).getTime() - new Date(a.savedAt).getTime(),
-      )
-      .slice(0, RECENTLY_SAVED_LIMIT);
-  }, [items]);
+  // VOC-10 Phase 2A: the right rail's due-terms preview — real queue
+  // construction (buildVocabularyReviewQueue), just capped to a glance-
+  // sized list rather than a full review session.
+  const dueQueuePreview = useMemo(
+    () =>
+      buildVocabularyReviewQueue(items, {
+        now: new Date(),
+        limit: REVIEW_PREVIEW_LIMIT,
+      }),
+    [items],
+  );
+
+  const favoritesCount = useMemo(
+    () => items.filter((item) => item.isFavorite).length,
+    [items],
+  );
 
   const lessonOptions = useMemo(() => {
     const titleMap = getLessonTitleMap();
@@ -193,10 +336,209 @@ export function VocabularyPage() {
     }));
   }, [items]);
 
+  // VOC-10 Phase 3B: Collection scope narrows the set FIRST, then the
+  // existing secondary filters (search/lesson/sourceKind/level/sort)
+  // compose on top of that narrowed set exactly as they already do for
+  // system views — never a `collectionId` field inside `query` itself
+  // (owner-locked). `membershipVersion` is a dependency here too: adding/
+  // removing the active Collection's own membership (via the inspector's
+  // picker) must update the visible grid immediately, even though
+  // neither `items` nor `activeScope` changed.
+  const scopeItems = useMemo(() => {
+    if (activeScope.kind === "collection") {
+      return filterItemsByCollection(items, activeScope.collectionId);
+    }
+    return items;
+    // membershipVersion: same deliberate cache-invalidation signal as
+    // collectionsWithCounts above — adding/removing the active
+    // Collection's own membership must update the visible grid even
+    // though neither `items` nor `activeScope` itself changed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, activeScope, membershipVersion]);
+
   const filteredItems = useMemo(
-    () => filterAndSortVocabularyItems(items, query),
-    [items, query],
+    () => filterAndSortVocabularyItems(scopeItems, query),
+    [scopeItems, query],
   );
+
+  // VOC-10 Phase 2B: selection, keyed by savedVocabularyItemId (the
+  // learner-owned identity — never legacy .id, term text, a source id, or
+  // array index). Held at page level, the one canonical value both the
+  // grid and the right rail read from.
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+
+  function handleToggleSelect(savedVocabularyItemId: string) {
+    setSelectedItemId((prev) =>
+      prev === savedVocabularyItemId ? null : savedVocabularyItemId,
+    );
+  }
+
+  // Derived from filteredItems, not the raw items list: this is what
+  // makes "deleted", "excluded by a view switch", and "excluded by
+  // search/filter" all resolve to the exact same outcome (selectedItem
+  // becomes null, the rail falls back to the review preview) without
+  // three separate cases to handle — a deleted item is absent from
+  // filteredItems for the same reason a filtered-out item is. Favoriting
+  // the selected item does NOT clear it through this path unless
+  // favoriting also happens to remove it from the currently active view
+  // (e.g. unfavoriting while on the "Yêu thích" view) — which is the
+  // correct behavior, not a special case to add.
+  const selectedItem = useMemo(
+    () =>
+      selectedItemId
+        ? (filteredItems.find(
+            (item) => item.savedVocabularyItemId === selectedItemId,
+          ) ?? null)
+        : null,
+    [filteredItems, selectedItemId],
+  );
+
+  // Keeps selectedItemId itself in sync with the derivation above — the
+  // derived `selectedItem` already goes null the instant filteredItems
+  // stops containing it, so this is bookkeeping (so a stale id doesn't
+  // linger in state), not what makes the UI correct. Same "adjust state
+  // during render" pattern as the lessonId-sync block above (not a
+  // useEffect — this repo's react-hooks/set-state-in-effect rule already
+  // caught that first draft here, same as it did for RD-21D): React
+  // re-renders before painting, so there's no visible flash and no
+  // effect-cascade.
+  if (
+    selectedItemId &&
+    !filteredItems.some((item) => item.savedVocabularyItemId === selectedItemId)
+  ) {
+    setSelectedItemId(null);
+  }
+
+  // Escape deselects. Hard reload is not expected to restore selection —
+  // this is transient UI state, a plain useState, never persisted.
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setSelectedItemId(null);
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
+  // VOC-10 Phase 3C — multi-select, kept conceptually and structurally
+  // separate from single-item selection above (owner-locked): its own
+  // state, never overloading selectedItemId to also hold a Set. Keyed
+  // by savedVocabularyItemId exclusively, same as every other selection/
+  // membership concern on this page.
+  const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
+  const [multiSelectedIds, setMultiSelectedIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+
+  function handleEnterMultiSelect() {
+    // Single-item inspector must never coexist with bulk-selection state
+    // — clearing selectedItemId here (rather than relying on the card's
+    // own click-routing to eventually clear it) makes that true the
+    // instant multi-select mode turns on, not just once a card is
+    // clicked. activeScope/query are deliberately untouched, so the
+    // current Library scope, search and filters carry over unchanged.
+    setSelectedItemId(null);
+    setIsMultiSelectMode(true);
+    setMultiSelectedIds(new Set());
+  }
+
+  function handleExitMultiSelect() {
+    setIsMultiSelectMode(false);
+    setMultiSelectedIds(new Set());
+  }
+
+  // "Bỏ chọn" — deliberately distinct from handleExitMultiSelect above:
+  // clears the selection but keeps multi-select mode active, useful
+  // right after a bulk action when the learner wants to build a new
+  // selection without leaving the mode.
+  function handleClearMultiSelection() {
+    setMultiSelectedIds(new Set());
+  }
+
+  function handleToggleMultiSelect(savedVocabularyItemId: string) {
+    setMultiSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(savedVocabularyItemId)) next.delete(savedVocabularyItemId);
+      else next.add(savedVocabularyItemId);
+      return next;
+    });
+  }
+
+  // Owner-locked: "Chọn tất cả" selects exactly the current FINAL
+  // visible result set (scope + search + secondary filters already
+  // applied via filteredItems) — never a hidden superset. Toggles to
+  // "Bỏ chọn tất cả" once every visible item is already selected.
+  const allVisibleSelected =
+    filteredItems.length > 0 &&
+    filteredItems.every((item) => multiSelectedIds.has(item.savedVocabularyItemId));
+
+  function handleToggleSelectAllVisible() {
+    if (allVisibleSelected) {
+      setMultiSelectedIds(new Set());
+    } else {
+      setMultiSelectedIds(
+        new Set(filteredItems.map((item) => item.savedVocabularyItemId)),
+      );
+    }
+  }
+
+  // Owner-locked reconciliation: multiSelectedIds is reduced to its
+  // intersection with the current visible set on every render where
+  // filteredItems no longer contains everything previously selected —
+  // covers search changes, secondary-filter changes, system-view
+  // changes, Collection-scope changes, a selected item being deleted,
+  // and membership changes that remove selected items from the active
+  // Collection, all through the ONE mechanism (filteredItems already
+  // reacting to all of those), rather than six separate cases. Same
+  // "adjust state during render" pattern as selectedItemId's own
+  // cleanup above, extended from a single value to a Set. No hidden-
+  // but-selected vocabulary can survive this.
+  if (isMultiSelectMode && multiSelectedIds.size > 0) {
+    const visibleIds = new Set(
+      filteredItems.map((item) => item.savedVocabularyItemId),
+    );
+    let needsReconcile = false;
+    for (const id of multiSelectedIds) {
+      if (!visibleIds.has(id)) {
+        needsReconcile = true;
+        break;
+      }
+    }
+    if (needsReconcile) {
+      const reconciled = new Set<string>();
+      for (const id of multiSelectedIds) {
+        if (visibleIds.has(id)) reconciled.add(id);
+      }
+      setMultiSelectedIds(reconciled);
+    }
+  }
+
+  // Bulk Remove — only ever called when activeScope.kind === "collection"
+  // (the right-rail/compact-bar buttons that call this are themselves
+  // only rendered in that case), removing selected memberships from the
+  // ACTIVE Collection only. Never touches vocabulary, Favorite, review
+  // state, or provenance — removeItemFromCollection's own contract
+  // already guarantees that; this just loops it over the selection.
+  function handleBulkRemoveFromActiveCollection() {
+    if (activeScope.kind !== "collection") return;
+    for (const savedVocabularyItemId of multiSelectedIds) {
+      removeItemFromCollection(activeScope.collectionId, savedVocabularyItemId);
+    }
+    reloadCollections();
+  }
+
+  // Bulk Delete — VOC-10 Phase 3D: for each selected item, invoke the
+  // exact same top-level deleteVocabularyLibraryItem orchestration
+  // VocabularyCard's single-item Delete uses, rather than reimplementing
+  // its surrounding legacy-cleanup logic here.
+  function handleBulkDeleteSelected() {
+    const selectedItems = items.filter((item) =>
+      multiSelectedIds.has(item.savedVocabularyItemId),
+    );
+    for (const item of selectedItems) {
+      deleteVocabularyLibraryItem(item);
+    }
+    reloadItems();
+  }
 
   const quizPool = useMemo(() => buildGlobalVocabQuizPool(items), [items]);
   const quizGate = useMemo(() => canStartVocabQuiz(quizPool), [quizPool]);
@@ -205,18 +547,30 @@ export function VocabularyPage() {
     setQuery((prev) => ({ ...prev, ...partial }));
   }
 
+  function handleResetAllFilters() {
+    setActiveScope({ kind: "system", view: "all" });
+    setQuery({
+      status: "all",
+      lessonId: "all",
+      level: "all",
+      sourceKind: "all",
+      dueOnly: false,
+      favoritesOnly: false,
+      sort: "newest",
+      searchQuery: "",
+    });
+  }
+
   return (
     <ProductShell>
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12">
-        {isLessonContext ? (
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12">
+        {isLessonContext && (
           <LessonContextHeader
             lessonTitle={activeLessonTitle}
             savedCount={activeLessonGroup?.savedCount ?? 0}
             dueCount={reviewSummary.dueCount}
             onStartLessonReview={() => setIsReviewQueueOpen(true)}
           />
-        ) : (
-          <VocabularyStatsHero stats={stats} reviewSummary={reviewSummary} />
         )}
 
         {/* Content list or Empty states */}
@@ -246,42 +600,142 @@ export function VocabularyPage() {
               </Link>
             </div>
           </div>
+        ) : isLessonContext ? (
+          /* RD-21C lesson-context surface — a deep-linked, scoped view
+             reached only via Reading Review's ?lessonId= bridge, left
+             structurally as-is (filter bar + grid, no left/right rail):
+             the new Library shell below is the default-page redesign,
+             not a replacement for this separate, already-scoped surface. */
+          <section>
+            <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500 mb-3">
+              Từ vựng của bài học này
+            </h2>
+
+            <VocabularyFilterBar
+              query={query}
+              onQueryChange={handleQueryChange}
+              lessonOptions={lessonOptions}
+              totalResults={filteredItems.length}
+            />
+
+            {filteredItems.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center my-6">
+                <div className="text-3xl mb-2">🔍</div>
+                <h3 className="text-base font-bold text-slate-800 mb-1">
+                  Không tìm thấy từ vựng phù hợp
+                </h3>
+                <p className="text-xs text-slate-500 mb-4">
+                  Hãy thử đổi từ khóa tìm kiếm hoặc bỏ chọn một số bộ lọc bên trên.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleResetAllFilters}
+                  className="text-xs font-semibold px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors"
+                >
+                  Đặt lại toàn bộ bộ lọc
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-5">
+                {filteredItems.map((item) => (
+                  <VocabularyCard
+                    key={`${item.sourceKind}-${item.lessonId}-${item.id}`}
+                    item={item}
+                    onItemUpdated={reloadItems}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
         ) : (
-          <>
-            {!isLessonContext && (
-              <>
-                <TodaysReviewCard
-                  dueCount={reviewSummary.dueCount}
-                  newDueCount={reviewSummary.newDueCount}
-                  learningDueCount={reviewSummary.learningDueCount}
-                  onStartReviewQueue={() => setIsReviewQueueOpen(true)}
-                  onStartQuiz={() => setIsQuizOpen(true)}
-                  canQuiz={quizGate.canStart}
+          /* VOC-10 Phase 2A/2B/2C: the default Library shell.
+             Desktop (lg+, the reference layout) is unchanged: left-rail
+             nav / center library / right-rail (review preview when
+             nothing is selected, the item inspector when exactly one
+             card is). Multi-select/bulk actions remain Phase 3.
+             Visual polish: rail tracks trimmed from 220/320px to 200/300px
+             — neither needs more (4 short nav labels; a due-count blurb,
+             up to 5 terms, one button, one quiet link) — reclaiming 40px
+             for the center, which is the column meant to dominate.
+
+             Below lg, there is no permanent right rail — the desktop
+             slot is hidden entirely (see the `hidden lg:block` wrapper
+             below) rather than restacked under the grid: Review stays
+             reachable via the compact bar instead, and the inspector
+             opens as an overlay below the grid instead of occupying a
+             third column that doesn't exist at this width. `order-*` +
+             `lg:order-0` repositions the compact bar visually right
+             after the nav on mobile/tablet without touching desktop's
+             column placement, which is driven by plain DOM order. */
+          <div className="grid grid-cols-1 lg:grid-cols-[200px_minmax(0,1fr)_300px] gap-6 items-start">
+            <VocabularyLibraryNav
+              activeScope={activeScope}
+              onSelectScope={handleSelectScope}
+              totalCount={items.length}
+              favoritesCount={favoritesCount}
+              dueCount={reviewSummary.dueCount}
+              collections={collectionsWithCounts}
+              onCreateCollection={handleCreateCollection}
+            />
+
+            {/* VOC-10 Phase 3C: the compact-bar slot's three mutually
+                exclusive states, matching the desktop right rail's own
+                three states below — multi-select mode never shows the
+                due-review compact bar, and vice versa. */}
+            {isMultiSelectMode ? (
+              <div className="lg:hidden order-2">
+                <VocabularyBulkActionsCompactBar
+                  selectedIds={multiSelectedIds}
+                  collections={collectionsWithCounts}
+                  activeCollectionId={
+                    activeScope.kind === "collection" ? activeScope.collectionId : null
+                  }
+                  onCollectionsChanged={reloadCollections}
+                  onBulkRemoveFromActiveCollection={handleBulkRemoveFromActiveCollection}
+                  onBulkDeleteSelected={handleBulkDeleteSelected}
+                  onClearSelection={handleClearMultiSelection}
+                  onExitMultiSelect={handleExitMultiSelect}
                 />
-
-                {lessonGroups.length > 0 && (
-                  <section className="mb-8">
-                    <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500 mb-3">
-                      Từ các bài đọc của bạn
-                    </h2>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                      {lessonGroups.map((group) => (
-                        <LessonVocabularyCard key={group.lessonId} group={group} />
-                      ))}
-                    </div>
-                  </section>
-                )}
-
-                <RecentlySavedList items={recentlySavedItems} />
-              </>
+              </div>
+            ) : (
+              !selectedItem && (
+                <div className="lg:hidden order-2">
+                  <VocabularyReviewCompactBar
+                    dueCount={reviewSummary.dueCount}
+                    onStartReview={() => setIsReviewQueueOpen(true)}
+                    onStartQuiz={() => setIsQuizOpen(true)}
+                    canQuiz={quizGate.canStart}
+                  />
+                </div>
+              )
             )}
 
-            <section>
-              <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500 mb-3">
-                {isLessonContext
-                  ? "Từ vựng của bài học này"
-                  : "Duyệt toàn bộ từ vựng"}
-              </h2>
+            <section className="min-w-0 order-3 lg:order-0">
+              {activeScope.kind === "collection" && activeCollection ? (
+                <VocabularyCollectionHeader
+                  collection={activeCollection}
+                  onRenamed={reloadCollections}
+                  onDeleted={() => {
+                    reloadCollections();
+                    // Owner-locked: after deleting the currently active
+                    // Collection, return safely to Tất cả — no stale
+                    // Collection scope left pointing at what no longer
+                    // exists.
+                    handleSelectScope({ kind: "system", view: "all" });
+                  }}
+                />
+              ) : (
+                <div className="mb-4">
+                  <h1 className="text-xl font-bold text-slate-900">
+                    {activeScope.kind === "system" ? VIEW_TITLES[activeScope.view] : ""}
+                  </h1>
+                  {activeScope.kind === "system" && activeScope.view !== "recent" && (
+                    <p className="text-sm text-slate-500 mt-0.5">
+                      {filteredItems.length} từ
+                    </p>
+                  )}
+                </div>
+              )}
 
               <VocabularyFilterBar
                 query={query}
@@ -290,7 +744,60 @@ export function VocabularyPage() {
                 totalResults={filteredItems.length}
               />
 
-              {filteredItems.length === 0 ? (
+              {/* VOC-10 Phase 3C: one control slot that morphs between
+                  "enter multi-select" (normal mode) and "select all
+                  visible" (multi-select mode) — kept compact and single-
+                  purpose rather than showing both at once. "Chọn tất cả"
+                  operates on filteredItems exactly (scope + search +
+                  secondary filters already applied), never a hidden
+                  superset, per the locked Select-All semantics. */}
+              <div className="flex justify-end mb-3">
+                {!isMultiSelectMode ? (
+                  <button
+                    type="button"
+                    onClick={handleEnterMultiSelect}
+                    className="text-xs font-semibold text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 px-2.5 py-1.5 rounded-lg transition-colors"
+                  >
+                    ☑ Chọn nhiều
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleToggleSelectAllVisible}
+                    disabled={filteredItems.length === 0}
+                    className="text-xs font-semibold text-indigo-700 hover:text-indigo-800 hover:bg-indigo-50 px-2.5 py-1.5 rounded-lg transition-colors disabled:text-slate-300 disabled:cursor-not-allowed"
+                  >
+                    {allVisibleSelected
+                      ? "Bỏ chọn tất cả"
+                      : `Chọn tất cả (${filteredItems.length})`}
+                  </button>
+                )}
+              </div>
+
+              {activeScope.kind === "collection" &&
+              activeCollection &&
+              activeCollection.resolvedMemberCount === 0 ? (
+                /* Empty State: the Collection itself has zero live
+                   members — a calmer, truthful message than the generic
+                   "no search results" state below, since no filter
+                   caused this. */
+                <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center my-6">
+                  <div className="text-3xl mb-2">🗂️</div>
+                  <h3 className="text-base font-bold text-slate-800 mb-1">
+                    Bộ từ này chưa có từ nào.
+                  </h3>
+                  <p className="text-xs text-slate-500 mb-4">
+                    Chọn từ vựng trong Tất cả và thêm vào bộ này.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectScope({ kind: "system", view: "all" })}
+                    className="text-xs font-semibold px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors"
+                  >
+                    ← Xem Tất cả từ vựng
+                  </button>
+                </div>
+              ) : filteredItems.length === 0 ? (
                 /* Empty State: No search/filter results */
                 <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center my-6">
                   <div className="text-3xl mb-2">🔍</div>
@@ -302,36 +809,127 @@ export function VocabularyPage() {
                   </p>
                   <button
                     type="button"
-                    onClick={() =>
-                      setQuery({
-                        status: "all",
-                        lessonId: "all",
-                        level: "all",
-                        sourceKind: "all",
-                        dueOnly: false,
-                        sort: "newest",
-                        searchQuery: "",
-                      })
-                    }
+                    onClick={handleResetAllFilters}
                     className="text-xs font-semibold px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors"
                   >
                     Đặt lại toàn bộ bộ lọc
                   </button>
                 </div>
               ) : (
-                /* Cards Grid */
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-5">
+                /* Cards Grid — Visual Polish: auto-fit/minmax instead of
+                   viewport-driven column counts (sm:/xl:), because this
+                   grid's real constraint is the CENTER column's own width
+                   (shrunk by the two rails sharing the row), not the
+                   viewport. xl:grid-cols-3 used to trigger off a 1440px+
+                   viewport even though the center here is only ~650-700px
+                   at that width, forcing ~220px cards. minmax(300px, 1fr)
+                   lets the browser fit however many 300px+ columns
+                   genuinely fit — 1 on mobile, usually 2 around 650-850px,
+                   naturally more on a wider center — with auto-fit (not
+                   auto-fill) so existing cards stretch to fill the row
+                   rather than leaving a reserved-but-empty track. 300px
+                   chosen by inspecting VocabularyCard's own content: enough
+                   room for its footer (due label + favorite + note +
+                   delete) to sit on one line without wrapping. */
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-4 md:gap-5">
                   {filteredItems.map((item) => (
                     <VocabularyCard
                       key={`${item.sourceKind}-${item.lessonId}-${item.id}`}
                       item={item}
                       onItemUpdated={reloadItems}
+                      isSelected={item.savedVocabularyItemId === selectedItemId}
+                      onToggleSelect={() =>
+                        handleToggleSelect(item.savedVocabularyItemId)
+                      }
+                      isMultiSelectMode={isMultiSelectMode}
+                      isMultiSelected={multiSelectedIds.has(item.savedVocabularyItemId)}
+                      onToggleMultiSelect={() =>
+                        handleToggleMultiSelect(item.savedVocabularyItemId)
+                      }
                     />
                   ))}
                 </div>
               )}
             </section>
-          </>
+
+            {/* VOC-10 Phase 2B/2C/3C: exactly one of these THREE rail
+                states at a time — never stacked, never coexisting (a
+                single-item inspector must never show while multi-select
+                is active, per the locked instruction — enforced above by
+                clearing selectedItemId on entry, but this ternary's own
+                ordering, checking isMultiSelectMode first, is a second,
+                structural guarantee of the same invariant). Desktop-
+                only: below lg the inspector/bulk panel open as overlays/
+                compact bars instead, and the review preview is replaced
+                by the compact bar above. `hidden lg:block` is passed as
+                a className INTO each component's own root element, never
+                a wrapping `<div>` — a wrapper here would demote to being
+                the grid's direct child instead of the sticky-positioned
+                `<aside>`, which breaks `lg:sticky` (confirmed live in
+                Phase 2C: the rail scrolled off-screen instead of
+                sticking once a wrapper div sat between it and the
+                grid). */}
+            {isMultiSelectMode ? (
+              <VocabularyBulkActionsPanel
+                selectedIds={multiSelectedIds}
+                collections={collectionsWithCounts}
+                activeCollectionId={
+                  activeScope.kind === "collection" ? activeScope.collectionId : null
+                }
+                onCollectionsChanged={reloadCollections}
+                onBulkRemoveFromActiveCollection={handleBulkRemoveFromActiveCollection}
+                onBulkDeleteSelected={handleBulkDeleteSelected}
+                onClearSelection={handleClearMultiSelection}
+                onExitMultiSelect={handleExitMultiSelect}
+                className="hidden lg:block"
+              />
+            ) : selectedItem ? (
+              <VocabularyItemInspector
+                item={selectedItem}
+                onClose={() => setSelectedItemId(null)}
+                onItemUpdated={reloadItems}
+                collections={collectionsWithCounts}
+                onCollectionsChanged={reloadCollections}
+                className="hidden lg:block"
+              />
+            ) : (
+              <VocabularyReviewPreviewRail
+                dueCount={reviewSummary.dueCount}
+                previewTerms={dueQueuePreview.map((item) => item.term)}
+                onStartReview={() => setIsReviewQueueOpen(true)}
+                onStartQuiz={() => setIsQuizOpen(true)}
+                canQuiz={quizGate.canStart}
+                className="hidden lg:block"
+              />
+            )}
+          </div>
+        )}
+
+        {/* VOC-10 Phase 2C: below lg, selecting an item opens the same
+            VocabularyItemInspector as an overlay instead of an inline
+            rail column (there is none at this width) — reusing this
+            app's existing modal-backdrop convention (see
+            VocabularyReviewQueueModal) rather than introducing a new
+            overlay pattern. Escape already clears selectedItemId via the
+            keydown listener above, which closes this the same way it
+            closes the desktop inspector. */}
+        {selectedItem && (
+          <div
+            className="lg:hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-start sm:items-center justify-center p-3 sm:p-6 overflow-y-auto"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Chi tiết từ vựng"
+          >
+            <div className="w-full sm:max-w-md">
+              <VocabularyItemInspector
+                item={selectedItem}
+                onClose={() => setSelectedItemId(null)}
+                onItemUpdated={reloadItems}
+                collections={collectionsWithCounts}
+                onCollectionsChanged={reloadCollections}
+              />
+            </div>
+          </div>
         )}
 
         {/* Due-based Review Queue (VOC-02) — scoped to the active lesson
