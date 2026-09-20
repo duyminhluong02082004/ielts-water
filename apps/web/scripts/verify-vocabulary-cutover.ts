@@ -160,6 +160,7 @@ async function main() {
     listVocabularyCollectionsWithResolvedCounts,
     filterItemsByCollection,
     listResolvedCollectionsForItem,
+    deleteVocabularyLibraryItem,
   } = await import("../src/lib/vocabulary/vocabularyData");
   const { createVocabularyCollection, addItemToCollection, removeItemFromCollection } =
     await import("../src/storage/reading-study/vocabularyCollectionStorage");
@@ -176,10 +177,14 @@ async function main() {
   const { getLessonVocabularyBridgeSummary } = await import(
     "../src/components/reading-exam/review.utils"
   );
-  const { addManualLexiconSelection, removeManualLexiconSelection } =
-    await import("../src/storage/reading-study/manualLexiconStorage");
-  const { resolveOrCreateSavedVocabularyItemId, removeSavedVocabularyItemById } =
-    await import("../src/storage/reading-study/vocabularyIdentityStorage");
+  const {
+    addManualLexiconSelection,
+    removeManualLexiconSelection,
+    listAllManualLexiconSelections,
+  } = await import("../src/storage/reading-study/manualLexiconStorage");
+  const { resolveOrCreateSavedVocabularyItemId } = await import(
+    "../src/storage/reading-study/vocabularyIdentityStorage"
+  );
 
   // ---------------------------------------------------------------------
   // Group A — bootstrap & migration-before-access
@@ -1776,14 +1781,18 @@ async function main() {
   ).length;
   check("M5: sanity — Collection Two has 4 members before the bulk delete", mCollection2CountBeforeM5 === 4);
 
+  // VOC-10 Phase 3D — bulk Delete now invokes the same top-level
+  // deleteVocabularyLibraryItem orchestration VocabularyCard's single-item
+  // Delete uses (see that function's own doc comment for why the legacy
+  // Manual Selection cleanup lives there and not inside
+  // removeSavedVocabularyItemById itself). This mixed-source-kind bulk
+  // selection exercises that shared function directly, rather than a
+  // hand-inlined copy of its logic that could silently drift from it.
   const mBulkDeleteSelection = loadAllSavedVocabularyItems().filter((i) =>
     [mItemCId, mItemDId].includes(i.savedVocabularyItemId),
   );
   for (const item of mBulkDeleteSelection) {
-    if (item.sourceKind === "manual" || item.sourceKind === "quick_translate") {
-      removeManualLexiconSelection(item.id);
-    }
-    removeSavedVocabularyItemById(item.savedVocabularyItemId);
+    deleteVocabularyLibraryItem(item);
   }
   const mItemsAfterM5 = loadAllSavedVocabularyItems();
   check(
@@ -1801,6 +1810,10 @@ async function main() {
   check(
     "M5: Collection Two's resolved count drops from 4 to 2 (mItemC and mItemD both bulk-deleted, mItemA/mItemB survive)",
     mCollection2AfterM5.resolvedMemberCount === 2,
+  );
+  check(
+    "M5: deleteVocabularyLibraryItem also removed mItemD's underlying ManualLexiconSelection (the legacy cleanup step, not just the identity cascade)",
+    !listAllManualLexiconSelections().some((s) => s.id === mManualSelection.id),
   );
 
   console.log(`\n${pass} passed, ${fail} failed`);

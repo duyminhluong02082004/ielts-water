@@ -1,9 +1,13 @@
 import { readingLessonBundles } from "../../data/reading/reading-lessons";
-import { listAllManualLexiconSelections } from "../../storage/reading-study/manualLexiconStorage";
+import {
+  listAllManualLexiconSelections,
+  removeManualLexiconSelection,
+} from "../../storage/reading-study/manualLexiconStorage";
 import {
   getUnresolvedSavedVocabularyCount,
   listSavedVocabularyItems,
   listVocabularyProvenanceRecords,
+  removeSavedVocabularyItemById,
 } from "../../storage/reading-study/vocabularyIdentityStorage";
 import {
   buildManualLexiconSelectionMapForClassification,
@@ -527,6 +531,34 @@ export function listResolvedCollectionsForItem(
   return memberships
     .map((membership) => collectionById.get(membership.collectionId))
     .filter((collection): collection is VocabularyCollection => collection !== undefined);
+}
+
+/**
+ * VOC-10 Phase 3D — the one canonical "delete this Library item entirely"
+ * orchestration, shared by single-card Delete and bulk Delete so neither
+ * call site re-derives the sequence independently.
+ *
+ * Deliberately NOT folded into `removeSavedVocabularyItemById` itself
+ * (`vocabularyIdentityStorage.ts`): that function is also reached, via
+ * `vocabPackStorage.ts`'s `removeSavedLexiconItem`, by several Reading-side
+ * "un-save from My Lexicon" call sites (`LexiconOverviewModal.tsx`,
+ * `ReadingStudyPage.tsx`, `ReadingExamPage.tsx`, the attempt Review route,
+ * `useReviewManualLexiconSelections.ts`) that intentionally do NOT delete
+ * the underlying `ManualLexiconSelection` — per this project's own
+ * checkpoint, "My Lexicon Remove only removes the saved state, not the
+ * original Manual Selection source." Baking the legacy cleanup into the
+ * shared low-level primitive would silently turn every one of those
+ * unsave-only actions into a full destructive delete. The Library's
+ * Delete action means something stronger — removing the word entirely —
+ * so that extra step is composed here, one layer up, where only the
+ * Library's own two call sites (`VocabularyCard`'s single-item Delete and
+ * `VocabularyPage`'s bulk Delete) reach it.
+ */
+export function deleteVocabularyLibraryItem(item: UnifiedVocabularyItem): void {
+  if (item.sourceKind === "manual" || item.sourceKind === "quick_translate") {
+    removeManualLexiconSelection(item.id);
+  }
+  removeSavedVocabularyItemById(item.savedVocabularyItemId);
 }
 
 /**

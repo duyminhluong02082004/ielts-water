@@ -19,6 +19,7 @@ import { VocabularyItemInspector } from "./VocabularyItemInspector";
 import { VocabularyBulkActionsPanel } from "./VocabularyBulkActionsPanel";
 import { VocabularyBulkActionsCompactBar } from "./VocabularyBulkActionsCompactBar";
 import {
+  deleteVocabularyLibraryItem,
   filterAndSortVocabularyItems,
   filterItemsByCollection,
   getLessonTitleMap,
@@ -32,8 +33,6 @@ import {
   createVocabularyCollection,
   removeItemFromCollection,
 } from "../../storage/reading-study/vocabularyCollectionStorage";
-import { removeSavedVocabularyItemById } from "../../storage/reading-study/vocabularyIdentityStorage";
-import { removeManualLexiconSelection } from "../../storage/reading-study/manualLexiconStorage";
 import type { CreateVocabularyCollectionResult } from "../../types/vocabularyCollection.types";
 import {
   buildVocabularyReviewQueue,
@@ -527,27 +526,16 @@ export function VocabularyPage() {
     reloadCollections();
   }
 
-  // Bulk Delete — deletes the learner-owned vocabulary items themselves,
-  // through the exact canonical cascade removeSavedVocabularyItemById
-  // already owns (provenance + Collection memberships), never
-  // reimplemented here. The one thing that cascade deliberately does NOT
-  // own (see vocabularyIdentityStorage.ts) is the legacy Reading-side
-  // ManualLexiconSelection row for manual/quick_translate items — the
-  // same one extra step VocabularyCard's own single-item handleDelete
-  // already takes, replicated here per selected item rather than calling
-  // through the entryId-based removeSavedLexiconItem wrapper, since a
-  // bulk selection already holds the resolved savedVocabularyItemId
-  // directly and re-deriving it via entryId/lessonId would be pure
-  // overhead.
+  // Bulk Delete — VOC-10 Phase 3D: for each selected item, invoke the
+  // exact same top-level deleteVocabularyLibraryItem orchestration
+  // VocabularyCard's single-item Delete uses, rather than reimplementing
+  // its surrounding legacy-cleanup logic here.
   function handleBulkDeleteSelected() {
     const selectedItems = items.filter((item) =>
       multiSelectedIds.has(item.savedVocabularyItemId),
     );
     for (const item of selectedItems) {
-      if (item.sourceKind === "manual" || item.sourceKind === "quick_translate") {
-        removeManualLexiconSelection(item.id);
-      }
-      removeSavedVocabularyItemById(item.savedVocabularyItemId);
+      deleteVocabularyLibraryItem(item);
     }
     reloadItems();
   }

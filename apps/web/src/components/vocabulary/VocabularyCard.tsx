@@ -1,14 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import type { UnifiedVocabularyItem } from "../../lib/vocabulary/vocabularyData";
+import {
+  deleteVocabularyLibraryItem,
+  type UnifiedVocabularyItem,
+} from "../../lib/vocabulary/vocabularyData";
 import { speakEntryText } from "../../lib/reading-study/speech";
 import {
-  removeSavedLexiconItem,
   setVocabularyItemFavorite,
   updateSavedLexiconItemFields,
 } from "../../storage/reading-study/vocabPackStorage";
-import { removeManualLexiconSelection, updateManualLexiconSelectionNote } from "../../storage/reading-study/manualLexiconStorage";
+import { updateManualLexiconSelectionNote } from "../../storage/reading-study/manualLexiconStorage";
 import { formatDueLabel } from "../../lib/vocabulary/reviewScheduler";
 import { isVocabularyItemDue } from "../../lib/vocabulary/reviewQueue";
 
@@ -83,15 +85,12 @@ export function VocabularyCard({
   }
 
   function handleDelete() {
-    // Same reasoning as handleSaveNote above — a Quick Translate item's
-    // underlying ManualLexiconSelection record must be removed too, or it
-    // leaks as an orphaned record in manualLexiconStorage.
-    if (item.sourceKind === "manual" || item.sourceKind === "quick_translate") {
-      removeManualLexiconSelection(item.id);
-      removeSavedLexiconItem({ entryId: item.id, lessonId: item.lessonId });
-    } else {
-      removeSavedLexiconItem({ entryId: item.id, lessonId: item.lessonId });
-    }
+    // VOC-10 Phase 3D — the one canonical Library delete orchestration
+    // (identity + provenance/membership cascade, plus the legacy Manual
+    // Selection source when applicable), shared with bulk Delete. See
+    // deleteVocabularyLibraryItem's own doc comment for why this is not
+    // the same operation as Reading-side "un-save from My Lexicon."
+    deleteVocabularyLibraryItem(item);
     setIsDeleting(false);
     onItemUpdated();
   }
