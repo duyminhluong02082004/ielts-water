@@ -28,7 +28,7 @@ import {
 } from "../../storage/reading-study/vocabularyCollectionStorage";
 import type {
   VocabularyCollection,
-  VocabularyCollectionNameError,
+  VocabularyCollectionCreateError,
 } from "../../types/vocabularyCollection.types";
 
 export type UnifiedVocabularyItem = {
@@ -488,6 +488,36 @@ export function listVocabularyCollectionsWithResolvedCounts(
 }
 
 /**
+ * Folder Hierarchy Phase 1B — the explicit, safest current UI-compatibility
+ * contract: root folders only (`parentId === null`), for callers that
+ * still assume Collections are flat (every shipped UI today).
+ *
+ * `listVocabularyCollectionsWithResolvedCounts` above deliberately still
+ * returns EVERY folder, root or nested — it must not silently bury child
+ * folders forever inside the generic composition API; a future Organization
+ * Manager (Phase 2+) genuinely needs to see the whole tree through that
+ * same function. This helper exists so a root-only caller doesn't need to
+ * inline its own `.filter(c => c.parentId === null)` (and risk a future
+ * caller forgetting it) — it composes ON TOP of the generic function
+ * rather than duplicating its resolved-count logic.
+ *
+ * Not called from any UI yet in this phase (`VocabularyPage.tsx` /
+ * `VocabularyLibraryNav.tsx` are untouched) — today's behavior is already
+ * equivalent to this helper's output, because no shipped UI can create a
+ * non-root folder yet, so every real Collection already has
+ * `parentId === null`. This helper exists so that equivalence is an
+ * explicit, tested contract rather than an implicit accident that a future
+ * nested-folder fixture (verifier or otherwise) could silently break.
+ */
+export function listRootVocabularyCollectionsWithResolvedCounts(
+  items: UnifiedVocabularyItem[],
+): VocabularyCollectionWithResolvedCount[] {
+  return listVocabularyCollectionsWithResolvedCounts(items).filter(
+    (collection) => collection.parentId === null,
+  );
+}
+
+/**
  * The live vocabulary items belonging to one Collection — a pre-filter
  * step meant to run BEFORE `filterAndSortVocabularyItems` (search/lesson/
  * sourceKind/level/sort compose on top of this narrowed set, never the
@@ -562,11 +592,25 @@ export function deleteVocabularyLibraryItem(item: UnifiedVocabularyItem): void {
 }
 
 /**
- * Maps a Phase 3A validation failure to learner-facing Vietnamese copy —
- * owner-locked wording. Never exposes the raw error code to the UI layer.
+ * Maps a Collection create/rename validation failure to learner-facing
+ * Vietnamese copy — owner-locked wording for the original three; never
+ * exposes the raw error code to the UI layer.
+ *
+ * Folder Hierarchy Phase 1B: also accepts the three new parent/depth
+ * reasons `createVocabularyCollection` can now return for a non-null
+ * `parentId`. No shipped UI passes a non-null `parentId` yet, so these
+ * three branches are unreachable through the learner-facing app today —
+ * kept here (rather than narrowing this function back down) purely so the
+ * switch stays exhaustive against `VocabularyCollectionCreateError` and
+ * this one function remains the single place Collection/folder validation
+ * copy lives, the same "one function, reused by every caller" shape this
+ * codebase already uses for `formatDueLabel`. The existing rename call
+ * site (`VocabularyCollectionHeader.tsx`) is unaffected: it narrows
+ * `"not_found"` away before ever reaching this function, so it only ever
+ * passes the original three.
  */
 export function formatVocabularyCollectionNameError(
-  error: VocabularyCollectionNameError,
+  error: VocabularyCollectionCreateError,
 ): string {
   switch (error) {
     case "empty":
@@ -575,5 +619,11 @@ export function formatVocabularyCollectionNameError(
       return "Tên bộ từ tối đa 60 ký tự.";
     case "duplicate":
       return "Tên bộ từ này đã tồn tại.";
+    case "parent_not_found":
+      return "Không tìm thấy thư mục cha.";
+    case "parent_corrupted":
+      return "Cấu trúc thư mục bị lỗi.";
+    case "max_depth_exceeded":
+      return "Đã đạt độ sâu tối đa.";
   }
 }

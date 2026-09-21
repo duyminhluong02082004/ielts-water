@@ -1,12 +1,19 @@
 import type {
   CreateVocabularyCollectionResult,
+  DeleteVocabularyCollectionResult,
   RenameVocabularyCollectionResult,
   VocabularyCollection,
   VocabularyCollectionMembership,
   VocabularyCollectionNameError,
+  VocabularyCollectionParentError,
 } from "../../types/vocabularyCollection.types";
 import { VOCABULARY_COLLECTION_NAME_MAX_LENGTH } from "../../types/vocabularyCollection.types";
 import { createDefaultLocalIdFactory } from "../../lib/vocabulary/identity/localId";
+import {
+  validateCreateChildFolder,
+  type FolderChildCreationValidationReason,
+  type FolderTreeNode,
+} from "../../lib/vocabulary/folderTree";
 
 /**
  * VOC-10 Phase 3A — Collections/Albums persistence + integrity APIs.
@@ -39,6 +46,18 @@ import { createDefaultLocalIdFactory } from "../../lib/vocabulary/identity/local
  * storage folder) purely to match where `vocabularyIdentityStorage.ts`
  * itself already sits despite the same neutral key prefix — an existing
  * placement precedent, not a new inconsistency.
+ *
+ * Folder Hierarchy Phase 1B: `VocabularyCollection` now persists `parentId`
+ * (see that type's own doc comment). Tree math (depth, ancestry, subtree
+ * height, move/create-child validation, corruption safety) is never
+ * re-implemented here — this module projects its rows into the minimal
+ * `FolderTreeNode` shape `lib/vocabulary/folderTree.ts` expects and calls
+ * that module's pure functions. This phase adds no `moveVocabularyCollection`
+ * — an existing folder's `parentId` is never mutated by any function below;
+ * only migration (legacy rows only) and creation (a brand-new row) ever set
+ * it. Recursive subtree deletion is likewise out of scope: `deleteVocabularyCollection`
+ * refuses (rather than cascading, orphaning, or promoting) when the target
+ * has real child folders — see that function's own doc comment.
  */
 
 const VOCABULARY_COLLECTIONS_KEY = "ielts-water:vocabulary:collections";
@@ -71,7 +90,96 @@ function writeStorageArray<T>(key: string, items: T[]) {
   window.localStorage.setItem(key, JSON.stringify(items));
 }
 
+// ---------------------------------------------------------------------
+// Folder Hierarchy Phase 1B — versioned shape cutover.
+//
+// A pre-Phase-1B `VocabularyCollection` row has no `parentId` field at
+// all. Every function in this module that reads or writes Collection/
+// membership data calls `ensureVocabularyCollectionHierarchyMigrated`
+// first (the same "every entrypoint migrates itself, no caller needs to
+// remember" discipline `vocabularyIdentityStorage.ts`'s
+// `ensureVocabularyIdentityMigrated` already established) — so this is a
+// SHAPE cutover applied transparently before any normal operation touches
+// the data, never something a UI caller opts into.
+// ---------------------------------------------------------------------
+
+const COLLECTION_HIERARCHY_MIGRATION_VERSION_KEY =
+  "ielts-water:vocabulary:collection-hierarchy-migration-version";
+export const COLLECTION_HIERARCHY_MIGRATION_VERSION = "1";
+
+function getCollectionHierarchyMigrationVersion(): string | null {
+  if (!canUseLocalStorage()) return null;
+  return window.localStorage.getItem(COLLECTION_HIERARCHY_MIGRATION_VERSION_KEY);
+}
+
+/** The only shape a stored row can legally be in before migration: every
+ * Phase-1A-and-earlier field, plus an OPTIONAL `parentId` that may be
+ * entirely absent (true legacy), present and `null` (already-current
+ * root), or present and a real id (already-current nested folder — never
+ * reachable through any shipped UI yet, but reachable through this
+ * phase's own storage API / verifier fixtures, and migration must not
+ * disturb it). */
+type StoredCollectionRow = {
+  id: string;
+  name: string;
+  createdAt: string;
+  parentId?: string | null;
+};
+
+/**
+ * One-time, idempotent SHAPE cutover — never a tree repair. Every row
+ * gains a real `parentId`: `row.parentId ?? null` correctly resolves all
+ * three legal input shapes to the right outcome in one expression —
+ * missing key (`undefined`) and explicit `null` both become `null`
+ * (a root), and an already-present real id is carried forward completely
+ * unchanged. This migration never validates, repairs, or flattens
+ * ancestry — an existing (valid or invalid) non-null `parentId` is always
+ * preserved exactly as stored; that is Phase 1A's `folderTree.ts`
+ * functions' job at READ/validation time, not this migration's.
+ *
+ * `id`/`name`/`createdAt`/array order are never touched. Memberships need
+ * no migration at all: `VocabularyCollectionMembership` gained no new
+ * field, and it already references `collectionId` by opaque equality,
+ * unaffected by whether the row that id resolves to has gained a
+ * `parentId`.
+ *
+ * Retry-safety mirrors `ensureVocabularyIdentityMigrated` exactly: the
+ * CURRENT stored array is read fresh on every call before the marker is
+ * checked, the fully-migrated array is computed in memory, written as one
+ * whole-array replacement, and ONLY THEN is the version marker written —
+ * so a crash between the data write and the marker write is safe (a retry
+ * simply recomputes and rewrites the identical result), and a crash
+ * before the data write never touches storage at all. Once the marker is
+ * set, a repeat call is a single `localStorage.getItem` check — no data
+ * is re-read or re-written.
+ */
+function ensureVocabularyCollectionHierarchyMigrated(): void {
+  if (!canUseLocalStorage()) return;
+  if (
+    getCollectionHierarchyMigrationVersion() === COLLECTION_HIERARCHY_MIGRATION_VERSION
+  ) {
+    return;
+  }
+
+  const rawCollections = readStorageArray<StoredCollectionRow>(VOCABULARY_COLLECTIONS_KEY);
+
+  const migratedCollections: VocabularyCollection[] = rawCollections.map((row) => ({
+    id: row.id,
+    name: row.name,
+    createdAt: row.createdAt,
+    parentId: row.parentId ?? null,
+  }));
+
+  writeStorageArray(VOCABULARY_COLLECTIONS_KEY, migratedCollections);
+
+  window.localStorage.setItem(
+    COLLECTION_HIERARCHY_MIGRATION_VERSION_KEY,
+    COLLECTION_HIERARCHY_MIGRATION_VERSION,
+  );
+}
+
 function readCollections(): VocabularyCollection[] {
+  ensureVocabularyCollectionHierarchyMigrated();
   return readStorageArray<VocabularyCollection>(VOCABULARY_COLLECTIONS_KEY);
 }
 
@@ -80,6 +188,7 @@ function writeCollections(collections: VocabularyCollection[]) {
 }
 
 function readMemberships(): VocabularyCollectionMembership[] {
+  ensureVocabularyCollectionHierarchyMigrated();
   return readStorageArray<VocabularyCollectionMembership>(
     VOCABULARY_COLLECTION_MEMBERSHIPS_KEY,
   );
@@ -87,6 +196,26 @@ function readMemberships(): VocabularyCollectionMembership[] {
 
 function writeMemberships(memberships: VocabularyCollectionMembership[]) {
   writeStorageArray(VOCABULARY_COLLECTION_MEMBERSHIPS_KEY, memberships);
+}
+
+/** Projects the minimal shape `folderTree.ts`'s pure functions need —
+ * exactly the "caller trivially projects from its own real shape"
+ * contract that module's own doc comment anticipated. */
+function toFolderTreeNodes(collections: VocabularyCollection[]): FolderTreeNode[] {
+  return collections.map((c) => ({ id: c.id, parentId: c.parentId }));
+}
+
+function mapFolderCreateReason(
+  reason: FolderChildCreationValidationReason,
+): VocabularyCollectionParentError {
+  switch (reason) {
+    case "not_found":
+      return "parent_not_found";
+    case "corrupted":
+      return "parent_corrupted";
+    case "depth_exceeded":
+      return "max_depth_exceeded";
+  }
 }
 
 /** Trim + lower-case, for a case-insensitive duplicate-name comparison
@@ -104,10 +233,21 @@ function normalizeForNameComparison(name: string): string {
  * against every OTHER collection's name without rejecting a no-op rename
  * (e.g. "Environment" -> "environment" on itself) as a false duplicate of
  * itself.
+ *
+ * Phase 1B: uniqueness is scoped to SIBLINGS only — `siblingParentId` is
+ * the parent the name is being checked under (the new folder's intended
+ * parent for create, or the existing folder's OWN current `parentId` for
+ * rename — rename never changes scope, since it never moves the folder).
+ * Root folders are siblings of one another because `parentId === null`
+ * compares equal to itself; no special-casing needed. This intentionally
+ * replaced the old global-uniqueness check — "IELTS/Task 1" and
+ * "Teaching/Task 1" are two different folders with the same name under
+ * different parents, and that is valid.
  */
 function validateCollectionName(
   rawName: string,
   existingCollections: VocabularyCollection[],
+  siblingParentId: string | null,
   excludeCollectionId?: string,
 ): { ok: true; trimmedName: string } | { ok: false; error: VocabularyCollectionNameError } {
   const trimmedName = rawName.trim();
@@ -121,6 +261,7 @@ function validateCollectionName(
   const hasDuplicate = existingCollections.some(
     (collection) =>
       collection.id !== excludeCollectionId &&
+      collection.parentId === siblingParentId &&
       normalizeForNameComparison(collection.name) === normalizedIncoming,
   );
   if (hasDuplicate) return { ok: false, error: "duplicate" };
@@ -137,17 +278,41 @@ export function listVocabularyCollections(): VocabularyCollection[] {
  * suffixing it (owner-locked) — the caller decides what to show the
  * learner. `id`/`createdAt` are always freshly minted here; nothing else
  * in this module can produce a `VocabularyCollection`.
+ *
+ * `parentId` defaults to `null` — every existing call site (every shipped
+ * UI) calls this with only `name` and continues to create a root folder
+ * exactly as before, with zero code change required at those call sites.
+ * A non-null `parentId` is validated FIRST, before the name, by delegating
+ * to Phase 1A's `validateCreateChildFolder` (never re-implemented here):
+ * the parent must exist, its own ancestry must be walkable, and it must
+ * not already be at the maximum depth. Only once the parent is confirmed
+ * safe does sibling name-uniqueness get checked under it — checking name
+ * uniqueness against a parent that might not safely resolve wouldn't be a
+ * meaningful check at all.
  */
 export function createVocabularyCollection(
   name: string,
+  parentId: string | null = null,
 ): CreateVocabularyCollectionResult {
   const existingCollections = readCollections();
-  const validation = validateCollectionName(name, existingCollections);
+
+  if (parentId !== null) {
+    const parentValidation = validateCreateChildFolder(
+      parentId,
+      toFolderTreeNodes(existingCollections),
+    );
+    if (!parentValidation.valid) {
+      return { ok: false, error: mapFolderCreateReason(parentValidation.reason) };
+    }
+  }
+
+  const validation = validateCollectionName(name, existingCollections, parentId);
   if (!validation.ok) return validation;
 
   const collection: VocabularyCollection = {
     id: createCollectionId(),
     name: validation.trimmedName,
+    parentId,
     createdAt: new Date().toISOString(),
   };
 
@@ -156,10 +321,15 @@ export function createVocabularyCollection(
 }
 
 /**
- * Preserves `id`/`createdAt` unconditionally — only `name` can change.
- * `not_found` when `collectionId` doesn't resolve to a stored Collection;
- * validating that is within this module's own domain (Collection
- * records), unlike resolving a `savedVocabularyItemId`.
+ * Preserves `id`/`parentId`/`createdAt` unconditionally — only `name` can
+ * change. `not_found` when `collectionId` doesn't resolve to a stored
+ * Collection; validating that is within this module's own domain
+ * (Collection records), unlike resolving a `savedVocabularyItemId`.
+ *
+ * Rename never moves a folder: sibling uniqueness is checked against
+ * `target.parentId` — the folder's own CURRENT parent — never a
+ * caller-supplied value. There is deliberately no "rename + move"
+ * combined operation; changing `parentId` is a later, separate phase.
  */
 export function renameVocabularyCollection(
   collectionId: string,
@@ -169,7 +339,12 @@ export function renameVocabularyCollection(
   const target = existingCollections.find((c) => c.id === collectionId);
   if (!target) return { ok: false, error: "not_found" };
 
-  const validation = validateCollectionName(name, existingCollections, collectionId);
+  const validation = validateCollectionName(
+    name,
+    existingCollections,
+    target.parentId,
+    collectionId,
+  );
   if (!validation.ok) return validation;
 
   const renamed: VocabularyCollection = { ...target, name: validation.trimmedName };
@@ -183,16 +358,38 @@ export function renameVocabularyCollection(
  * Deletes the Collection and cascades: every membership row referencing
  * `collectionId` is removed too. Member vocabulary items are never
  * touched — this module has no reference to `SavedVocabularyItem` at all.
- * A no-op (not an error) when `collectionId` doesn't exist, matching this
- * codebase's existing "remove" convention (e.g.
+ * A no-op success (not an error) when `collectionId` doesn't exist,
+ * matching this codebase's existing "remove" convention (e.g.
  * `removeSavedVocabularyItemById`) of filtering unconditionally rather
  * than requiring the caller to check existence first.
+ *
+ * Phase 1B interim safety: if any OTHER folder has this one as its
+ * `parentId`, the delete is REFUSED (`has_child_folders`) rather than
+ * recursively deleting the subtree, orphaning the children (leaving them
+ * pointing at a `parentId` that no longer resolves), or silently
+ * promoting them to this folder's own parent — all three are real,
+ * different product decisions that belong to the later, dedicated
+ * recursive-deletion phase, not this one. This check is a plain O(n) scan
+ * (does any row have `parentId === collectionId`), not a tree traversal,
+ * so it needs none of `folderTree.ts`'s corruption-safety machinery — it
+ * cannot infinite-loop regardless of how corrupted the rest of the tree
+ * is. `SavedVocabularyItem` is never deleted by this function under any
+ * circumstance, refused or not.
  */
-export function deleteVocabularyCollection(collectionId: string): void {
-  writeCollections(readCollections().filter((c) => c.id !== collectionId));
+export function deleteVocabularyCollection(
+  collectionId: string,
+): DeleteVocabularyCollectionResult {
+  const existingCollections = readCollections();
+  const hasChildFolders = existingCollections.some((c) => c.parentId === collectionId);
+  if (hasChildFolders) {
+    return { ok: false, error: "has_child_folders" };
+  }
+
+  writeCollections(existingCollections.filter((c) => c.id !== collectionId));
   writeMemberships(
     readMemberships().filter((m) => m.collectionId !== collectionId),
   );
+  return { ok: true };
 }
 
 export function listVocabularyCollectionMemberships(): VocabularyCollectionMembership[] {
