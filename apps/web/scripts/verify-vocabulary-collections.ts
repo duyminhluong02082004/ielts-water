@@ -13,6 +13,18 @@
 // Teacher Lexicon fixtures use real, currently-existing kakapo-demo.ts
 // content, same convention as verify-vocabulary-cutover.ts.
 
+// Folder Hierarchy Phase 1B: forces this file to be treated as an ES
+// module (isolated top-level scope) rather than a global "script" — every
+// import below is a dynamic `await import()` inside main() (so the
+// localStorage shim is installed before any storage module first
+// evaluates), and a file with no top-level import/export at all is
+// otherwise ambient/global-scoped, which silently collides with any OTHER
+// verify:* script declaring the same top-level `pass`/`fail` names in the
+// same `tsc`/`next build` program — found the hard way when
+// verify-vocabulary-folder-storage.ts (the same dynamic-import-only shape)
+// was added alongside this file. Zero runtime effect.
+export {};
+
 let pass = 0;
 let fail = 0;
 
@@ -86,6 +98,17 @@ async function main() {
       createEnv.collection.name === "Environment" &&
       typeof createEnv.collection.createdAt === "string",
   );
+  // Folder Hierarchy Phase 1B: VocabularyCollection now persists parentId.
+  // The existing one-argument call shape (every call in this file) is the
+  // exact backward-compatible root-creation path — parentId must default
+  // to null with zero change to any call site below. Hierarchy-specific
+  // behavior (child creation, max-depth, corrupted-ancestry, sibling-scoped
+  // naming, interim delete-on-children refusal) has its own dedicated
+  // coverage in verify-vocabulary-folder-storage.ts, not duplicated here.
+  check(
+    "Phase 1B: a Collection created with only a name defaults to a root folder (parentId null)",
+    createEnv.ok && createEnv.collection.parentId === null,
+  );
 
   const createTrimmed = createVocabularyCollection("  Academic Writing  ");
   check(
@@ -148,6 +171,10 @@ async function main() {
       renamed.collection.id === originalId &&
       renamed.collection.createdAt === originalCreatedAt &&
       renamed.collection.name === "Alpha Renamed",
+  );
+  check(
+    "Phase 1B: rename also preserves parentId (root stays root; rename never moves a folder)",
+    renamed.ok && renamed.collection.parentId === null,
   );
 
   const renameCollision = renameVocabularyCollection(beta.collection.id, "alpha renamed");
@@ -279,7 +306,11 @@ async function main() {
   const teacherStillExistsBeforeCollectionDelete = listSavedVocabularyItems().some(
     (i) => i.id === teacherId,
   );
-  deleteVocabularyCollection(collectionCId);
+  const collectionCDeleteResult = deleteVocabularyCollection(collectionCId);
+  check(
+    "Phase 1B: deleting a childless Collection still succeeds ({ok: true}) — the interim children-refusal never fires for a leaf folder",
+    collectionCDeleteResult.ok,
+  );
   check(
     "delete Collection cascades: its memberships are gone",
     listMembershipsForCollection(collectionCId).length === 0,

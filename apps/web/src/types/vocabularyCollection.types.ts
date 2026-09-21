@@ -3,12 +3,12 @@
  * layer on top of the learner-owned vocabulary identity (`VOC-08`
  * Foundation A/`vocabularyIdentity.types.ts`).
  *
- * Product model, locked: Photos albums, not folders. A `SavedVocabularyItem`
- * may belong to zero, one, or many Collections; adding/removing it from a
- * Collection never duplicates or moves the underlying item; deleting a
- * Collection never deletes the vocabulary it contained. Collections are
- * independent of provenance, sourceKind, scheduler state and Favorite state
- * — none of that is read or written here.
+ * Product model: a `SavedVocabularyItem` may belong to zero, one, or many
+ * Collections; adding/removing it from a Collection never duplicates or
+ * moves the underlying item; deleting a Collection never deletes the
+ * vocabulary it contained. Collections are independent of provenance,
+ * sourceKind, scheduler state and Favorite state — none of that is read or
+ * written here.
  *
  * Two separate records (never an embedded `savedVocabularyItemIds[]` array
  * on `VocabularyCollection`) — a real many-to-many join, the same shape
@@ -17,17 +17,33 @@
  * cascading a delete in either direction, a "filter rows by one id"
  * operation instead of a "find and rewrite every array that might contain
  * this id" one.
+ *
+ * Folder Hierarchy Phase 1B: `VocabularyCollection` evolved in place into
+ * the hierarchy-capable entity — no parallel `VocabularyFolder` type exists
+ * or is planned. `parentId` is the ONLY new field; there is deliberately no
+ * stored `depth`, no ancestor-path array, no `childIds` array — the tree
+ * stays normalized by parent reference alone, and depth/ancestry/subtree
+ * height are always DERIVED by walking `parentId` via the pure functions in
+ * `lib/vocabulary/folderTree.ts` (never re-implemented here). Root folders
+ * have `parentId === null` and sit at depth 1; the maximum depth (4) and
+ * every tree invariant live in that module, not this one.
  */
 
 /**
- * A learner-created album. `id` is opaque and locally minted (see
- * `localId.ts`) — never derived from `name`. Renaming only ever changes
- * `name`; `id`/`createdAt` are immutable for the Collection's lifetime.
- * Flat in V1 — no parent/child relationship between Collections.
+ * A learner-created folder (root or nested — the same shape either way).
+ * `id` is opaque and locally minted (see `localId.ts`) — never derived from
+ * `name`. Renaming only ever changes `name`; `id`/`parentId`/`createdAt`
+ * are otherwise immutable for the folder's lifetime (moving a folder,
+ * i.e. changing its `parentId` through a dedicated move operation, is a
+ * later, separately-reviewable phase — Phase 1B never mutates an existing
+ * folder's `parentId`).
  */
 export type VocabularyCollection = {
   id: string;
   name: string;
+  /** `null` = root (depth 1). A real folder id = that folder's parent.
+   * Never derive tree structure from anything else stored here. */
+  parentId: string | null;
   createdAt: string;
 };
 
@@ -60,20 +76,68 @@ export type VocabularyCollectionMembership = {
  * thrown — a learner typing an empty or duplicate Collection name is
  * expected, valid input to reject with a message, not a caller bug (unlike
  * e.g. `resolveOrCreateSavedVocabularyItemId`'s throw, which guards a case
- * every real call site should already have made impossible). `"duplicate"`
- * is decided case-insensitively on the trimmed name — this is a UX
- * validation rule only; Collection identity always remains the opaque
+ * every real call site should already have made impossible).
+ *
+ * Phase 1B: `"duplicate"` is decided case-insensitively on the trimmed
+ * name, scoped to SIBLINGS only (same `parentId` — root folders are
+ * siblings of one another) — never globally across the whole tree. This is
+ * a UX validation rule only; Collection identity always remains the opaque
  * `id`, never the name, so this check never doubles as a lookup key.
  */
 export type VocabularyCollectionNameError = "empty" | "too_long" | "duplicate";
 
+/**
+ * Phase 1B: failure reasons specific to the PARENT a new folder is being
+ * created under — reachable only when a non-null `parentId` is passed to
+ * `createVocabularyCollection`, which no shipped UI does yet (every current
+ * call site omits `parentId`, defaulting to a root creation, so these are
+ * unreachable through the learner-facing app today). Kept as a separate
+ * union from `VocabularyCollectionNameError` rather than folded into it,
+ * since `RenameVocabularyCollectionResult` can never produce these (rename
+ * never touches a folder's parent) and shouldn't advertise that it could.
+ *
+ * - `parent_not_found` — the given `parentId` does not resolve to any
+ *   folder.
+ * - `parent_corrupted` — `parentId` resolves to a real folder, but that
+ *   folder's own ancestor chain cannot be safely walked (a cycle, a
+ *   self-parent, a missing ancestor further up, or a duplicate id anywhere
+ *   in the tree) — see `validateCreateChildFolder` in
+ *   `lib/vocabulary/folderTree.ts`, reused here rather than re-implemented.
+ * - `max_depth_exceeded` — the parent is real and its own ancestry is
+ *   sound, but it already sits at the maximum depth.
+ */
+export type VocabularyCollectionParentError =
+  | "parent_not_found"
+  | "parent_corrupted"
+  | "max_depth_exceeded";
+
+export type VocabularyCollectionCreateError =
+  | VocabularyCollectionNameError
+  | VocabularyCollectionParentError;
+
 export type CreateVocabularyCollectionResult =
   | { ok: true; collection: VocabularyCollection }
-  | { ok: false; error: VocabularyCollectionNameError };
+  | { ok: false; error: VocabularyCollectionCreateError };
 
 export type RenameVocabularyCollectionResult =
   | { ok: true; collection: VocabularyCollection }
   | { ok: false; error: VocabularyCollectionNameError | "not_found" };
+
+/**
+ * Phase 1B interim delete safety: a Collection that has real child folders
+ * refuses to delete rather than recursively deleting them, orphaning them,
+ * or silently promoting them to its own parent — recursive subtree
+ * deletion is a later, separately-reviewable phase. No shipped UI can
+ * reach this today (nothing creates a non-root folder yet), but the
+ * storage API itself must not allow a programmatic caller (e.g. a future
+ * phase, or this phase's own verifier fixtures) to silently orphan real
+ * child folders.
+ */
+export type VocabularyCollectionDeleteError = "has_child_folders";
+
+export type DeleteVocabularyCollectionResult =
+  | { ok: true }
+  | { ok: false; error: VocabularyCollectionDeleteError };
 
 /** Trimmed-name length ceiling — a UI budget, not a storage limit. */
 export const VOCABULARY_COLLECTION_NAME_MAX_LENGTH = 60;
