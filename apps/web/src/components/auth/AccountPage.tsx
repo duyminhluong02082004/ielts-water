@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { updateAccount } from "../../lib/api/authClient";
 import { useAccount } from "./AccountProvider";
+import { ChangePassword } from "./ChangePassword";
 import { LeaveAccount } from "./LeaveAccount";
 
 /**
@@ -156,15 +157,9 @@ export function AccountPage() {
         </Link>
       </div>
 
-      <LeaveAccount />
+      <ChangePassword />
 
-      {/* ACC-08 covered leaving; changing a password while signed in is
-          ACC-06 and has not landed. Stated rather than silently missing,
-          because a page that omits it reads as though it is impossible
-          rather than not yet built. */}
-      <p className="mt-8 text-xs leading-relaxed text-slate-500">
-        Đổi mật khẩu chưa có ở đây. Nếu bạn cần, nhắn cho nhóm phát triển.
-      </p>
+      <LeaveAccount />
     </main>
   );
 }

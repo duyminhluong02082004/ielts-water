@@ -20,10 +20,12 @@ import {
 } from "./current-user";
 import { AuthService, type AccountView } from "./auth.service";
 import {
+  ChangePasswordRequestSchema,
   ConfirmPasswordRequestSchema,
   LoginRequestSchema,
   RegisterRequestSchema,
   UpdateAccountRequestSchema,
+  type ChangePasswordRequest,
   type ConfirmPasswordRequest,
   type LoginRequest,
   type RegisterRequest,
@@ -121,6 +123,23 @@ export class AuthController {
     @Body(new ZodBodyPipe(UpdateAccountRequestSchema)) body: UpdateAccountRequest,
   ): Promise<AccountView> {
     return this.auth.updateAccount(user.id, body);
+  }
+
+  /**
+   * ACC-06 — change password. 204: there is nothing useful to return, and the
+   * one thing that changed (the session) travels in the cookie.
+   */
+  @Post("password")
+  @HttpCode(204)
+  @UseGuards(AuthenticatedUserGuard)
+  async changePassword(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodBodyPipe(ChangePasswordRequestSchema)) body: ChangePasswordRequest,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
+    const token = await this.auth.changePassword(user.id, body, userAgentOf(request));
+    setSessionCookie(response, token, { isProduction: this.isProduction });
   }
 
   /**

@@ -242,6 +242,53 @@ async function main(): Promise<void> {
       (await call("PATCH", "/auth/me", { body: { displayName: "nobody" } })).status === 401,
     );
 
+    // --- ACC-06: change password -------------------------------------------------
+    // Two sessions for the same learner, so the revocation can be proved
+    // rather than asserted: one changes the password, the other must die.
+    const otherDevice = sessionFrom(
+      (await call("POST", "/auth/login", { body: { email: emailA, password: passwordA } })).setCookie,
+    ) as string;
+    check("a second device has its own working session", (await call("GET", "/auth/me", { as: otherDevice })).status === 200);
+
+    const wrongCurrent = await call("POST", "/auth/password", {
+      as: userA,
+      body: { currentPassword: "not-the-password", newPassword: `${passwordA}-new` },
+    });
+    check("changing with the wrong current password → 401", wrongCurrent.status === 401);
+
+    const samePassword = await call("POST", "/auth/password", {
+      as: userA,
+      body: { currentPassword: passwordA, newPassword: passwordA },
+    });
+    check("…and re-submitting the same password → 400, not a silent no-op", samePassword.status === 400);
+
+    const newPassword = `${passwordA}-new`;
+    const changed = await call("POST", "/auth/password", {
+      as: userA,
+      body: { currentPassword: passwordA, newPassword },
+    });
+    check("change password → 204", changed.status === 204);
+    const rotated = sessionFrom(changed.setCookie) as string;
+    check("…the caller gets a fresh session rather than being signed out", Boolean(rotated) && rotated !== userA);
+    check("…which works", (await call("GET", "/auth/me", { as: rotated })).status === 200);
+    check(
+      "…the OTHER device's session is dead — a leaked password means a leaked session",
+      (await call("GET", "/auth/me", { as: otherDevice })).status === 401,
+    );
+    check("…and so is the caller's old token", (await call("GET", "/auth/me", { as: userA })).status === 401);
+    check(
+      "…exactly one session remains in the database",
+      (await prisma.session.count({ where: { userId: userAId } })) === 1,
+    );
+    check(
+      "…the old password no longer signs in",
+      (await call("POST", "/auth/login", { body: { email: emailA, password: passwordA } })).status === 401,
+    );
+    const withNew = await call("POST", "/auth/login", { body: { email: emailA, password: newPassword } });
+    check("…and the new one does", withNew.status === 200);
+    // Everything after this point uses the rotated session.
+    userA = sessionFrom(withNew.setCookie) ?? rotated;
+
     // --- ACC-08: deactivate, reactivate, delete ---------------------------------
     // A throwaway learner with real work attached, so deletion is proved
     // against data rather than against an empty row.

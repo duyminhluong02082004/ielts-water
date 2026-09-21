@@ -158,6 +158,21 @@ async function confirmed(path: string, password: string): Promise<
   return { ok: false, failure: await toFailure(response) };
 }
 
+/**
+ * ACC-06. Returns only success or failure: the one thing that changed is the
+ * session cookie, which the browser handles on its own.
+ */
+export async function changePassword(input: {
+  currentPassword: string;
+  newPassword: string;
+}): Promise<{ ok: true } | { ok: false; failure: AuthFailure }> {
+  const response = await post("/auth/password", input);
+  if (!response) return { ok: false, failure: { kind: "network" } };
+  if (response.ok) return { ok: true };
+
+  return { ok: false, failure: await toFailure(response) };
+}
+
 export const deactivateAccount = (password: string) => confirmed("/auth/deactivate", password);
 export const deleteAccount = (password: string) => confirmed("/auth/delete", password);
 
