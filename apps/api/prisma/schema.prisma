@@ -76,9 +76,17 @@ enum VocabularyStatus {
   HIDDEN
 }
 
+// QUICK_TRANSLATE is a third, genuinely distinct source, not a flavour of
+// MANUAL_SELECTION: RD-22B writes `source: "QUICK_TRANSLATE"` on a passage
+// selection and VOC-08 classifies it as its own `sourceKind` client-side.
+// Added while BE-03 was still in review rather than left for VOC-04 to
+// discover — collapsing it into MANUAL_SELECTION would have silently lost
+// the distinction on the learner's first sync, and widening an enum after
+// the table holds learner data is a migration nobody wants.
 enum VocabularySourceKind {
   TEACHER_LEXICON
   MANUAL_SELECTION
+  QUICK_TRANSLATE
 }
 
 enum VocabularyReviewMode {

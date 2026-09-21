@@ -21,6 +21,11 @@ import {
 } from "../../lib/vocabulary/identity/classifyVocabularySource";
 import { migrateVocabularyIdentity } from "../../lib/vocabulary/identity/migrateVocabularyIdentity";
 import { createDefaultLocalIdFactory } from "../../lib/vocabulary/identity/localId";
+import { MS_PER_DAY } from "../../lib/vocabulary/reviewScheduler";
+// VOC-10 Phase 3A — the one-directional edge this module -> collection
+// storage, never the reverse (see vocabularyCollectionStorage.ts's own
+// architecture comment). Only this one narrow cascade hook is imported.
+import { removeMembershipsForSavedVocabularyItemId } from "./vocabularyCollectionStorage";
 
 /**
  * VOC-08 Foundation A/B — versioned storage, migration, and the live
@@ -352,13 +357,28 @@ export function resolveSavedVocabularyItemId({
  * worth surfacing loudly, not a legitimate "unresolved" case (which is
  * what Foundation A2's quarantine handles for pre-existing legacy data,
  * not new saves).
+ *
+ * VOC-10 New != Due V1 — a genuinely new mint (the branch below, never
+ * the early-return-on-existing-match branch above) seeds `nextReviewAt`
+ * one day past `createdAt`, from the SAME captured instant, so a freshly
+ * saved word is never immediately due. This is deliberately the only
+ * place this policy lives: reopening an already-saved item, editing a
+ * note, toggling Favorite, and reloading all go through different
+ * functions that never reach this branch, so none of them can postpone
+ * or reset it; a delete removes the provenance this branch's early-return
+ * matches against, so a later re-save is a genuinely new mint here again,
+ * with its own fresh delay. `now` is optional and internal-only — real
+ * callers never pass it; it exists so verifiers can inject a fixed
+ * instant instead of racing the wall clock.
  */
 export function resolveOrCreateSavedVocabularyItemId({
   entryId,
   lessonId,
+  now: injectedNow,
 }: {
   entryId: string;
   lessonId: string;
+  now?: Date;
 }): string {
   ensureVocabularyIdentityMigrated();
 
@@ -381,7 +401,8 @@ export function resolveOrCreateSavedVocabularyItemId({
     );
   }
 
-  const now = new Date().toISOString();
+  const nowDate = injectedNow ?? new Date();
+  const now = nowDate.toISOString();
   const newId = createDefaultLocalIdFactory("savedvocab")();
 
   const newItem: SavedVocabularyItem = {
@@ -394,6 +415,11 @@ export function resolveOrCreateSavedVocabularyItemId({
     correctCount: 0,
     wrongCount: 0,
     createdAt: now,
+    // New != Due V1: never immediately due. The existing SRS scheduler
+    // takes over unchanged from the first real grade onward (see
+    // getSchedulingState's own lastReviewedAt-gated fallback — this seed
+    // is never mistaken for a completed interval).
+    nextReviewAt: new Date(nowDate.getTime() + MS_PER_DAY).toISOString(),
   };
 
   const newProvenance: VocabularyProvenance = {
@@ -420,13 +446,21 @@ export function resolveOrCreateSavedVocabularyItemId({
 }
 
 /**
- * Removes a learner-owned item and its provenance record(s). Review logs
- * for this id are deliberately left in place, now orphaned from any live
+ * Removes a learner-owned item, its provenance record(s), and — VOC-10
+ * Phase 3A — every Collection's membership row for it. Review logs for
+ * this id are deliberately left in place, now orphaned from any live
  * identity — this matches the legacy `removeSavedLexiconItem`'s own
- * behavior (it never cascaded to `VocabReviewLog` either). See the
- * unresolved-row/delete-then-re-save findings: a later re-save of the
- * same source reference mints a genuinely NEW identity (found no
- * provenance to match), so these logs never silently reattach.
+ * behavior (it never cascaded to `VocabReviewLog` either), and review
+ * logs are history, not live join state, unlike Collection memberships.
+ * See the unresolved-row/delete-then-re-save findings: a later re-save of
+ * the same source reference mints a genuinely NEW identity (found no
+ * provenance to match), so neither review logs nor Collection
+ * memberships ever silently reattach to it.
+ *
+ * The Collection-membership cascade is part of THIS canonical deletion
+ * path, not a separate UI-only cleanup call — every caller of this
+ * function gets it automatically, the same way every caller already gets
+ * the provenance cascade above.
  */
 export function removeSavedVocabularyItemById(
   savedVocabularyItemId: string,
@@ -445,18 +479,21 @@ export function removeSavedVocabularyItemById(
       (provenance) => provenance.savedVocabularyItemId !== savedVocabularyItemId,
     ),
   );
+  removeMembershipsForSavedVocabularyItemId(savedVocabularyItemId);
 }
 
 /** Patches the learner-owned fields of a saved item (status, personal
- * note) by id. Does nothing if no matching item exists. */
+ * note, favorite) by id. Does nothing if no matching item exists. */
 export function updateSavedVocabularyItemFieldsById(
   savedVocabularyItemId: string,
   {
     status,
     userNote,
+    isFavorite,
   }: {
     status?: SavedLexiconStatus;
     userNote?: string;
+    isFavorite?: boolean;
   },
 ): void {
   ensureVocabularyIdentityMigrated();
@@ -470,9 +507,30 @@ export function updateSavedVocabularyItemFieldsById(
         ...item,
         ...(status === undefined ? {} : { status }),
         ...(userNote === undefined ? {} : { userNote }),
+        ...(isFavorite === undefined ? {} : { isFavorite }),
       };
     }),
   );
+}
+
+/**
+ * VOC-10 Phase 1B — the one operation Favorites needs, narrowed to exactly
+ * that: flips `isFavorite` on a learner-owned item by its own id, through
+ * the same patch path every other learner-owned field already goes
+ * through. `isFavorite` is always passed as a defined boolean here (never
+ * `undefined`), so this can express both favorite (`true`) and unfavorite
+ * (`false`) — unlike `status`/`userNote` above, which can only be set, not
+ * explicitly cleared, through the shared merge pattern.
+ *
+ * Deliberately keyed on `savedVocabularyItemId` only, never on `entryId`/
+ * `lessonId`/`term`/`normalizedTerm` — there is no source-ref resolution
+ * step here at all, unlike `vocabPackStorage.ts`'s legacy-shaped wrappers.
+ */
+export function setSavedVocabularyItemFavoriteById(
+  savedVocabularyItemId: string,
+  isFavorite: boolean,
+): void {
+  updateSavedVocabularyItemFieldsById(savedVocabularyItemId, { isFavorite });
 }
 
 /**

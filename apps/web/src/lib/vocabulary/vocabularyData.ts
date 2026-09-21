@@ -1,9 +1,13 @@
 import { readingLessonBundles } from "../../data/reading/reading-lessons";
-import { listAllManualLexiconSelections } from "../../storage/reading-study/manualLexiconStorage";
+import {
+  listAllManualLexiconSelections,
+  removeManualLexiconSelection,
+} from "../../storage/reading-study/manualLexiconStorage";
 import {
   getUnresolvedSavedVocabularyCount,
   listSavedVocabularyItems,
   listVocabularyProvenanceRecords,
+  removeSavedVocabularyItemById,
 } from "../../storage/reading-study/vocabularyIdentityStorage";
 import {
   buildManualLexiconSelectionMapForClassification,
@@ -17,9 +21,26 @@ import type {
 import type { VocabularyProvenance } from "../../types/vocabularyIdentity.types";
 import type { VocabQuizPoolItem } from "../reading-study/vocabQuizBuilder";
 import { isVocabularyItemDue } from "./reviewQueue";
+import {
+  listMembershipsForItem,
+  listVocabularyCollectionMemberships,
+  listVocabularyCollections,
+} from "../../storage/reading-study/vocabularyCollectionStorage";
+import type {
+  VocabularyCollection,
+  VocabularyCollectionNameError,
+} from "../../types/vocabularyCollection.types";
 
 export type UnifiedVocabularyItem = {
-  id: string; // entryId or manual selection id
+  id: string; // entryId or manual selection id — legacy compatibility field, unchanged
+  /**
+   * VOC-10 Phase 0 — the real learner-owned identity (`SavedVocabularyItem.id`),
+   * additive alongside `id` above. `id` keeps its existing (source-ref)
+   * meaning for every current consumer; this field exists so future
+   * Favorites/Collections work has a stable id to key on without repointing
+   * anything that reads `id` today.
+   */
+  savedVocabularyItemId: string;
   term: string;
   normalizedTerm: string;
   type?: string;
@@ -55,6 +76,14 @@ export type UnifiedVocabularyItem = {
   nextReviewAt?: string;
   reviewIntervalDays?: number;
   userNote?: string;
+  /**
+   * VOC-10 Phase 1B — normalized from `SavedVocabularyItem.isFavorite`
+   * (`saved.isFavorite === true`), never left as `undefined`. The read
+   * model never needs to distinguish "never favorited" from "explicitly
+   * unfavorited" — both are `false` here, matching the persisted field's
+   * own "absence means not favorited" contract.
+   */
+  isFavorite: boolean;
   rawEntry?: LexiconEntry;
   rawManualSelection?: ManualLexiconSelection;
 };
@@ -67,6 +96,8 @@ export type VocabularyFilterQuery = {
   sourceKind?: "all" | "teacher" | "manual" | "quick_translate";
   /** Keeps only words the review scheduler considers due right now. */
   dueOnly?: boolean;
+  /** Keeps only favorited words — independent of every other filter here. */
+  favoritesOnly?: boolean;
   sort?: "newest" | "oldest" | "az" | "za" | "review_needed" | "due_soonest";
 };
 
@@ -118,8 +149,11 @@ export function getLessonTitleMap(): Map<string, string> {
  * translate items, alongside the (separately repointed)
  * `removeSavedLexiconItem`/`updateSavedLexiconItemFields`. Changing what
  * `.id` means here would silently break that existing behavior — exactly
- * the kind of redesign Foundation B must not introduce. `term`/
- * `normalizedTerm` DO come from the identity model directly
+ * the kind of redesign Foundation B must not introduce. VOC-10 Phase 0
+ * adds `savedVocabularyItemId` (= `saved.id`) alongside `.id` rather than
+ * repointing it — additive, not a redefinition, the same non-breaking
+ * pattern Foundation B established. `term`/`normalizedTerm` DO come from
+ * the identity model directly
  * (`SavedVocabularyItem.term`/`.normalizedTerm`, Foundation A2's canonical
  * fields) rather than being re-derived from content on every read.
  *
@@ -165,6 +199,7 @@ export function loadAllSavedVocabularyItems(): UnifiedVocabularyItem[] {
 
       results.push({
         id: provenance.authoredContentRef,
+        savedVocabularyItemId: saved.id,
         term: saved.term,
         normalizedTerm: saved.normalizedTerm,
         type: entry.type,
@@ -195,6 +230,7 @@ export function loadAllSavedVocabularyItems(): UnifiedVocabularyItem[] {
         nextReviewAt: saved.nextReviewAt,
         reviewIntervalDays: saved.reviewIntervalDays,
         userNote: saved.userNote,
+        isFavorite: saved.isFavorite === true,
         rawEntry: entry,
       });
       continue;
@@ -224,6 +260,7 @@ export function loadAllSavedVocabularyItems(): UnifiedVocabularyItem[] {
 
       results.push({
         id: provenance.occurrenceRef,
+        savedVocabularyItemId: saved.id,
         term: saved.term,
         normalizedTerm: saved.normalizedTerm,
         type: "từ chọn",
@@ -248,6 +285,7 @@ export function loadAllSavedVocabularyItems(): UnifiedVocabularyItem[] {
         nextReviewAt: saved.nextReviewAt,
         reviewIntervalDays: saved.reviewIntervalDays,
         userNote: manual.note,
+        isFavorite: saved.isFavorite === true,
         rawManualSelection: manual,
       });
       continue;
@@ -307,7 +345,13 @@ export function filterAndSortVocabularyItems(
     filtered = filtered.filter((item) => isVocabularyItemDue(item, now));
   }
 
-  // 7. Sort
+  // 7. Favorites filter — independent of every filter above, composes with
+  // all of them (search, status, lesson, level, source, due).
+  if (query.favoritesOnly) {
+    filtered = filtered.filter((item) => item.isFavorite);
+  }
+
+  // 8. Sort
   const sort = query.sort || "newest";
   filtered.sort((a, b) => {
     switch (sort) {
@@ -390,4 +434,146 @@ export function buildGlobalVocabQuizPool(items: UnifiedVocabularyItem[]): VocabQ
     level: item.level,
     createdAt: item.savedAt,
   }));
+}
+
+/**
+ * VOC-10 Phase 3B — the composition/read-model layer Phase 3A's storage
+ * boundary deliberately deferred to. `vocabularyCollectionStorage.ts`
+ * cannot know whether a `savedVocabularyItemId` still resolves to a real
+ * item (it must not import `vocabularyIdentityStorage.ts` at all — see
+ * that module's own architecture comment); this file already imports both
+ * sides (identity storage above, collection storage here), so this is
+ * where "dangling membership rows never count, never render" is actually
+ * enforced. No write-back GC happens here or anywhere in V1 — a dangling
+ * row is silently excluded from every function below, on every read,
+ * without ever being deleted from storage.
+ */
+export type VocabularyCollectionWithResolvedCount = VocabularyCollection & {
+  resolvedMemberCount: number;
+};
+
+/**
+ * Every Collection, with its member count computed from LIVE items only
+ * — never the raw membership-row count, which could be inflated by rows
+ * whose `savedVocabularyItemId` no longer resolves to anything (a deleted
+ * item, or a manually-edited storage row). `items` is the caller's
+ * already-loaded list (same pattern as `filterAndSortVocabularyItems`
+ * taking `items` as a parameter rather than re-loading it), so this never
+ * triggers a second, redundant `loadAllSavedVocabularyItems()` read.
+ */
+export function listVocabularyCollectionsWithResolvedCounts(
+  items: UnifiedVocabularyItem[],
+): VocabularyCollectionWithResolvedCount[] {
+  const collections = listVocabularyCollections();
+  const memberships = listVocabularyCollectionMemberships();
+  const liveSavedVocabularyItemIds = new Set(
+    items.map((item) => item.savedVocabularyItemId),
+  );
+
+  const resolvedCountByCollectionId = new Map<string, number>();
+  for (const membership of memberships) {
+    if (!liveSavedVocabularyItemIds.has(membership.savedVocabularyItemId)) {
+      continue; // dangling item reference — excluded, never counted
+    }
+    resolvedCountByCollectionId.set(
+      membership.collectionId,
+      (resolvedCountByCollectionId.get(membership.collectionId) ?? 0) + 1,
+    );
+  }
+
+  return collections.map((collection) => ({
+    ...collection,
+    resolvedMemberCount: resolvedCountByCollectionId.get(collection.id) ?? 0,
+  }));
+}
+
+/**
+ * The live vocabulary items belonging to one Collection — a pre-filter
+ * step meant to run BEFORE `filterAndSortVocabularyItems` (search/lesson/
+ * sourceKind/level/sort compose on top of this narrowed set, never the
+ * other way round). Never a Collection-specific card shape; the returned
+ * items are the exact same `UnifiedVocabularyItem`s `VocabularyCard`
+ * already knows how to render. A dangling membership (pointing at an id
+ * no longer in `items`) simply cannot match anything here — there is no
+ * separate exclusion step needed, filtering by real items already
+ * excludes it.
+ */
+export function filterItemsByCollection(
+  items: UnifiedVocabularyItem[],
+  collectionId: string,
+): UnifiedVocabularyItem[] {
+  const memberSavedVocabularyItemIds = new Set(
+    listVocabularyCollectionMemberships()
+      .filter((membership) => membership.collectionId === collectionId)
+      .map((membership) => membership.savedVocabularyItemId),
+  );
+  return items.filter((item) =>
+    memberSavedVocabularyItemIds.has(item.savedVocabularyItemId),
+  );
+}
+
+/**
+ * The Collections a single, already-live item currently belongs to —
+ * used by the inspector's "Thuộc bộ từ" section and the picker's checked-
+ * state. Takes `savedVocabularyItemId` directly (never `.id`/term/
+ * sourceKind/lessonId), per the locked integrity boundary. The only
+ * dangling case possible on this path is a membership row's
+ * `collectionId` pointing at a deleted Collection — filtered out via the
+ * same `collectionById` map, never surfaced as a phantom entry.
+ */
+export function listResolvedCollectionsForItem(
+  savedVocabularyItemId: string,
+): VocabularyCollection[] {
+  const memberships = listMembershipsForItem(savedVocabularyItemId);
+  const collectionById = new Map(
+    listVocabularyCollections().map((collection) => [collection.id, collection]),
+  );
+  return memberships
+    .map((membership) => collectionById.get(membership.collectionId))
+    .filter((collection): collection is VocabularyCollection => collection !== undefined);
+}
+
+/**
+ * VOC-10 Phase 3D — the one canonical "delete this Library item entirely"
+ * orchestration, shared by single-card Delete and bulk Delete so neither
+ * call site re-derives the sequence independently.
+ *
+ * Deliberately NOT folded into `removeSavedVocabularyItemById` itself
+ * (`vocabularyIdentityStorage.ts`): that function is also reached, via
+ * `vocabPackStorage.ts`'s `removeSavedLexiconItem`, by several Reading-side
+ * "un-save from My Lexicon" call sites (`LexiconOverviewModal.tsx`,
+ * `ReadingStudyPage.tsx`, `ReadingExamPage.tsx`, the attempt Review route,
+ * `useReviewManualLexiconSelections.ts`) that intentionally do NOT delete
+ * the underlying `ManualLexiconSelection` — per this project's own
+ * checkpoint, "My Lexicon Remove only removes the saved state, not the
+ * original Manual Selection source." Baking the legacy cleanup into the
+ * shared low-level primitive would silently turn every one of those
+ * unsave-only actions into a full destructive delete. The Library's
+ * Delete action means something stronger — removing the word entirely —
+ * so that extra step is composed here, one layer up, where only the
+ * Library's own two call sites (`VocabularyCard`'s single-item Delete and
+ * `VocabularyPage`'s bulk Delete) reach it.
+ */
+export function deleteVocabularyLibraryItem(item: UnifiedVocabularyItem): void {
+  if (item.sourceKind === "manual" || item.sourceKind === "quick_translate") {
+    removeManualLexiconSelection(item.id);
+  }
+  removeSavedVocabularyItemById(item.savedVocabularyItemId);
+}
+
+/**
+ * Maps a Phase 3A validation failure to learner-facing Vietnamese copy —
+ * owner-locked wording. Never exposes the raw error code to the UI layer.
+ */
+export function formatVocabularyCollectionNameError(
+  error: VocabularyCollectionNameError,
+): string {
+  switch (error) {
+    case "empty":
+      return "Nhập tên bộ từ.";
+    case "too_long":
+      return "Tên bộ từ tối đa 60 ký tự.";
+    case "duplicate":
+      return "Tên bộ từ này đã tồn tại.";
+  }
 }

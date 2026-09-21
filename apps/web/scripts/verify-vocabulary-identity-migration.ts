@@ -443,6 +443,40 @@ check(
   }).savedVocabularyItems.length === 6,
 );
 
+// VOC-10 New != Due V1 — migration compatibility. A dedicated, isolated
+// re-invocation (same pattern as the "running the pure core twice" check
+// above) rather than touching the shared savedLexiconItems fixture array,
+// so none of the sv0-sv5-indexed checks above are put at risk. The New !=
+// Due policy lives entirely inside resolveOrCreateSavedVocabularyItemId
+// (the LIVE save path) -- migrateVocabularyIdentity never calls it, and
+// must keep carrying a legacy row's own nextReviewAt forward verbatim,
+// undefined included, never fabricating migrationTime + 24h.
+check(
+  "legacy nextReviewAt === undefined migrates to nextReviewAt === undefined, never fabricated as migrationTime + 24h",
+  (() => {
+    const undatedLegacyItem = fixtureSavedItem({
+      entryId: "urban-lex-sustainable",
+      lessonId: "lesson-a",
+      savedAt: "2026-09-01T00:00:00.000Z",
+      // nextReviewAt intentionally omitted: a never-reviewed legacy row.
+    });
+    const migrationOfUndatedRow = migrateVocabularyIdentity({
+      savedLexiconItems: [undatedLegacyItem],
+      reviewLogs: [],
+      teacherMap,
+      manualMap,
+      createSavedVocabularyItemId: counterIdFactory("SV-NEWDUE"),
+      createProvenanceId: counterIdFactory("PROV-NEWDUE"),
+    });
+    const migratedRow = migrationOfUndatedRow.savedVocabularyItems[0];
+    return (
+      undatedLegacyItem.nextReviewAt === undefined &&
+      migratedRow !== undefined &&
+      migratedRow.nextReviewAt === undefined
+    );
+  })(),
+);
+
 // ---------------------------------------------------------------------
 // Group 2 — storage orchestration idempotence, against a minimal
 // in-memory localStorage shim (this is a Node script; no real browser

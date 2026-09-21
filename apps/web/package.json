@@ -10,6 +10,8 @@
     "verify:writing": "tsx scripts/verify-writing-library.ts",
     "verify:vocabulary-identity-migration": "tsx scripts/verify-vocabulary-identity-migration.ts",
     "verify:vocabulary-cutover": "tsx scripts/verify-vocabulary-cutover.ts",
+    "verify:vocabulary-copy": "tsx scripts/verify-vocabulary-copy.ts",
+    "verify:vocabulary-collections": "tsx scripts/verify-vocabulary-collections.ts",
     "verify:submissions": "tsx scripts/verify-writing-submissions.ts"
   },
   "dependencies": {
