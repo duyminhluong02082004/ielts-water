@@ -11,6 +11,7 @@ import {
   removeSavedVocabularyItemById,
   resolveOrCreateSavedVocabularyItemId,
   resolveSavedVocabularyItemId,
+  setSavedVocabularyItemFavoriteById,
   updateSavedVocabularyItemFieldsById,
 } from "./vocabularyIdentityStorage";
 
@@ -309,6 +310,22 @@ export function updateSavedLexiconItemFields({
     status,
     userNote,
   });
+}
+
+/**
+ * VOC-10 Phase 1B — the UI-facing Favorites mutation. Unlike every other
+ * function in this file, it takes `savedVocabularyItemId` directly rather
+ * than resolving one from `(entryId, lessonId)` — Favorites has no
+ * source-ref concept to resolve through, so there is nothing to look up.
+ * A thin pass-through to the identity module's own narrow operation, kept
+ * here only so UI code never imports `vocabularyIdentityStorage.ts`
+ * directly, matching every other call in this file.
+ */
+export function setVocabularyItemFavorite(
+  savedVocabularyItemId: string,
+  isFavorite: boolean,
+): void {
+  setSavedVocabularyItemFavoriteById(savedVocabularyItemId, isFavorite);
 }
 
 export function saveUserVocabPackWithLexiconItems(pack: UserVocabPack) {

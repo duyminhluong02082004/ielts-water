@@ -179,9 +179,25 @@ export function formatIntervalLabel(intervalDays: number): string {
   return months <= 1 ? "1 tháng" : `${months} tháng`;
 }
 
-/** Human-readable "when does this come back" for a stored due date. */
+/**
+ * Human-readable "when does this come back" for a stored due date.
+ *
+ * VOC-10 Phase 2C: `reviewCount` is required, not optional, because a
+ * never-reviewed item with a future `nextReviewAt` is a structurally
+ * different fact than an already-reviewed item with a future
+ * `nextReviewAt` — the former is New != Due V1's own seed
+ * (`createdAt + MS_PER_DAY`, see `resolveOrCreateSavedVocabularyItemId`),
+ * which has never "come back" for a review at all; the latter genuinely
+ * has, and is scheduled to again. Before this fix, both hit the same
+ * `diffDays <= 1 -> "Ôn lại trong hôm nay"` branch, so a word saved
+ * seconds ago could misleadingly read "review again today" — the
+ * deferred Phase-2 copy issue this closes. Both VocabularyCard and
+ * VocabularyItemInspector call this one function; no second timing
+ * formatter exists anywhere in the vocabulary UI.
+ */
 export function formatDueLabel(
   nextReviewAt: string | undefined,
+  reviewCount: number,
   now: Date,
 ): string {
   if (!nextReviewAt) return "Chưa ôn lần nào";
@@ -193,6 +209,11 @@ export function formatDueLabel(
   if (diffMs <= 0) return "Đến hạn ôn";
 
   const diffDays = Math.ceil(diffMs / MS_PER_DAY);
+
+  if (reviewCount === 0) {
+    return `Ôn lần đầu sau ${formatIntervalLabel(diffDays)}`;
+  }
+
   if (diffDays <= 1) return "Ôn lại trong hôm nay";
   return `Ôn lại sau ${formatIntervalLabel(diffDays)}`;
 }
