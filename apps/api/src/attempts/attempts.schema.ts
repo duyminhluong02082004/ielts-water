@@ -84,6 +84,20 @@ export const StartAttemptRequestSchema = z
      * endpoint's.
      */
     startedAt: z.iso.datetime().optional(),
+    /**
+     * BE-04. An opaque, client-minted reference that makes this call
+     * idempotent and gives drafts their uniqueness.
+     *
+     * The client decides what makes a draft unique — Reading uses
+     * (lessonId, attemptMode, scopeId), Writing uses promptId — and sends the
+     * result as one string. The server enforces that it is unique per learner
+     * without knowing what is in it, which is what keeps skill knowledge out
+     * of a schema BE-02 §2.1 deliberately kept skill-agnostic.
+     *
+     * Optional: BE-03's behaviour (every call creates) is unchanged when it
+     * is absent, so nothing that already calls this endpoint has to change.
+     */
+    clientRef: z.string().trim().min(1).max(200).optional(),
   })
   .strict();
 
@@ -100,6 +114,15 @@ export const UpdateAttemptRequestSchema = z
     scopeConfig: boundedJson(SCOPE_CONFIG_MAX_BYTES, "scopeConfig").optional(),
     timeSpentSeconds: z.number().int().min(0).max(86_400).optional(),
     status: z.literal("ABANDONED").optional(),
+    /**
+     * BE-04. The `draftVersion` this client last saw. When present, the
+     * autosave is refused if the draft has moved on — which is how a second
+     * device is stopped from silently overwriting the first.
+     *
+     * Optional, because a client that has no concurrency story is better off
+     * saving than failing, and because BE-03's callers predate this field.
+     */
+    expectedDraftVersion: z.number().int().min(0).optional(),
   })
   .strict()
   // An empty PATCH is a client bug, and answering 200 to it would hide that.
@@ -182,6 +205,8 @@ export type AttemptResource = {
   mode: (typeof LEARNING_MODES)[number];
   status: (typeof ATTEMPT_STATUSES)[number];
   contentRef: { lessonId: string; contentVersion: string | null };
+  clientRef: string | null;
+  draftVersion: number;
   scopeConfig: unknown;
   draftState: unknown;
   startedAt: string;

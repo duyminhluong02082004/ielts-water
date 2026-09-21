@@ -33,6 +33,8 @@ const ATTEMPT = {
   mode: "PRACTICE" as const,
   status: "IN_PROGRESS" as const,
   contentRef: { lessonId: "kakapo-demo", contentVersion: null },
+  clientRef: null,
+  draftVersion: 0,
   scopeConfig: null,
   draftState: null,
   startedAt: "2026-09-18T00:00:00.000Z",
@@ -186,6 +188,30 @@ describe("Attempt endpoints (e2e, no database)", () => {
       expect(notAMember.body.error.details.fields.skill).toBe("INVALID");
     });
 
+    it("accepts a clientRef and passes it through (BE-04)", async () => {
+      reset();
+      await request(app.getHttpServer())
+        .post("/api/v1/attempts")
+        .send({ ...START_BODY, clientRef: "reading:kakapo-demo:PRACTICE:scope-1" })
+        .expect(201);
+      expect((calls[0].args[0] as { clientRef?: string }).clientRef).toBe(
+        "reading:kakapo-demo:PRACTICE:scope-1",
+      );
+    });
+
+    it("rejects an empty clientRef rather than treating it as absent", async () => {
+      // "" and "not provided" would otherwise mean the same thing to the
+      // server and different things to the client — and an empty string that
+      // silently became null would quietly turn an idempotent start back into
+      // a duplicating one.
+      reset();
+      await request(app.getHttpServer())
+        .post("/api/v1/attempts")
+        .send({ ...START_BODY, clientRef: "   " })
+        .expect(400);
+      expect(calls).toHaveLength(0);
+    });
+
     it("bounds draftState rather than accepting unbounded client storage", async () => {
       reset();
       const response = await request(app.getHttpServer())
@@ -208,6 +234,36 @@ describe("Attempt endpoints (e2e, no database)", () => {
         .send({ draftState: { answers: { 1: "A" } }, timeSpentSeconds: 42 })
         .expect(200);
       expect(calls[0].method).toBe("update");
+    });
+
+    it("passes expectedDraftVersion through for optimistic concurrency (BE-04)", async () => {
+      reset();
+      await request(app.getHttpServer())
+        .patch("/api/v1/attempts/abc")
+        .send({ draftState: { answers: {} }, expectedDraftVersion: 3 })
+        .expect(200);
+      expect((calls[0].args[1] as { expectedDraftVersion?: number }).expectedDraftVersion).toBe(3);
+    });
+
+    it("accepts expectedDraftVersion 0 — a draft nobody has autosaved yet", async () => {
+      // Guards the classic falsy-zero bug: `if (expectedDraftVersion)` would
+      // skip the check entirely for a brand-new draft, which is exactly the
+      // one most likely to be open on two devices at once.
+      reset();
+      await request(app.getHttpServer())
+        .patch("/api/v1/attempts/abc")
+        .send({ draftState: { answers: {} }, expectedDraftVersion: 0 })
+        .expect(200);
+      expect((calls[0].args[1] as { expectedDraftVersion?: number }).expectedDraftVersion).toBe(0);
+    });
+
+    it("rejects a negative expectedDraftVersion", async () => {
+      reset();
+      await request(app.getHttpServer())
+        .patch("/api/v1/attempts/abc")
+        .send({ draftState: { answers: {} }, expectedDraftVersion: -1 })
+        .expect(400);
+      expect(calls).toHaveLength(0);
     });
 
     it("rejects an empty body rather than silently doing nothing", async () => {

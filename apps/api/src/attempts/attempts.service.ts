@@ -27,30 +27,63 @@ export class AttemptsService {
   /**
    * Starts an attempt — i.e. creates the draft.
    *
-   * This deliberately does **not** look for an existing `IN_PROGRESS` attempt
-   * to resume. BE-02 §2.2 left draft uniqueness to BE-04 on purpose: apps/web
-   * keys Reading drafts on `(lessonId, attemptMode, scopeId)` and Writing
-   * drafts on `promptId`, and which of those the server should enforce — and
-   * what happens when the same draft exists on two devices — is exactly
-   * BE-04's question. A find-or-create here would answer it with a guess, and
-   * a wrong guess silently merges two devices' drafts.
+   * **BE-04 answered the question BE-03 left open here.** BE-02 §2.2 refused
+   * to guess at draft uniqueness because apps/web keys Reading drafts on
+   * `(lessonId, attemptMode, scopeId)` and Writing drafts on `promptId`, and
+   * baking either into the server would have put skill knowledge in a schema
+   * kept deliberately skill-agnostic.
    *
-   * So: every call creates an attempt. RD-01/WRT-07 hold a client-side draft
-   * id until BE-04 says otherwise.
+   * The answer is to invert it: the **client** computes whatever makes its
+   * draft unique and sends the result as one opaque `clientRef`; the server
+   * enforces that it is unique per learner without knowing what is in it.
+   *
+   * - **With `clientRef`** this call is idempotent. A second start returns the
+   *   existing attempt untouched — a retry, or a second device opening the
+   *   same draft, never meant to discard what is already there.
+   * - **Without it** the BE-03 behaviour is unchanged: every call creates. No
+   *   existing caller has to change, and `api:check` still asserts it.
    */
   async start(userId: string, request: StartAttemptRequest): Promise<AttemptResource> {
-    const created = await this.prisma.attempt.create({
-      data: {
-        userId,
-        skill: request.skill,
-        mode: request.mode,
-        lessonId: request.contentRef.lessonId,
-        scopeConfig: request.scopeConfig as InputJsonValue | undefined,
-        draftState: request.draftState as InputJsonValue | undefined,
-        startedAt: request.startedAt ? new Date(request.startedAt) : new Date(),
-      },
-      select: { id: true },
-    });
+    // BE-04: with a clientRef, this call becomes idempotent and drafts gain
+    // uniqueness. The existing attempt is returned as-is rather than updated —
+    // a start that arrives twice is a retry or a second device opening the
+    // same draft, and in neither case did the caller mean to discard what is
+    // already there. Autosave is how a draft changes; starting is not.
+    if (request.clientRef) {
+      const existing = await this.prisma.attempt.findUnique({
+        where: { userId_clientRef: { userId, clientRef: request.clientRef } },
+        select: { id: true },
+      });
+      if (existing) return this.getOwned(userId, existing.id);
+    }
+
+    const data = {
+      userId,
+      skill: request.skill,
+      mode: request.mode,
+      lessonId: request.contentRef.lessonId,
+      clientRef: request.clientRef,
+      scopeConfig: request.scopeConfig as InputJsonValue | undefined,
+      draftState: request.draftState as InputJsonValue | undefined,
+      startedAt: request.startedAt ? new Date(request.startedAt) : new Date(),
+    };
+
+    let created: { id: string };
+    try {
+      created = await this.prisma.attempt.create({ data, select: { id: true } });
+    } catch (error) {
+      // The unique constraint is the real guard, not the read above: two
+      // devices attaching at once both pass that check. Losing the race is
+      // not an error — the row the winner made is the row both wanted.
+      if (request.clientRef && isUniqueViolation(error)) {
+        const winner = await this.prisma.attempt.findUnique({
+          where: { userId_clientRef: { userId, clientRef: request.clientRef } },
+          select: { id: true },
+        });
+        if (winner) return this.getOwned(userId, winner.id);
+      }
+      throw error;
+    }
 
     return this.getOwned(userId, created.id);
   }
@@ -114,9 +147,28 @@ export class AttemptsService {
       });
     }
 
+    // BE-04: optimistic concurrency. A caller that states the version it last
+    // saw is refused if the draft has moved on, so a second device cannot
+    // silently overwrite the first. The refusal carries the current attempt,
+    // because the client needs to show the learner what they are choosing
+    // between — a bare 409 would leave them with nothing to decide from.
+    if (
+      request.expectedDraftVersion !== undefined &&
+      request.expectedDraftVersion !== current.draftVersion
+    ) {
+      throw new ConflictException({
+        code: "DRAFT_VERSION_CONFLICT",
+        message: "This draft has changed since it was last read.",
+        details: { current: await this.getOwned(userId, id) },
+      });
+    }
+
     await this.prisma.attempt.update({
       where: { id },
       data: {
+        // Every autosave moves it, so a stale client is detected on its next
+        // write rather than at some later reconciliation.
+        draftVersion: { increment: 1 },
         // `null` clears the draft; omitting the field leaves it alone. Both
         // are meaningful, so the distinction has to survive the schema.
         //
@@ -225,10 +277,10 @@ export class AttemptsService {
   private async findOwned(
     userId: string,
     id: string,
-  ): Promise<{ status: string; startedAt: Date }> {
+  ): Promise<{ status: string; startedAt: Date; draftVersion: number }> {
     const found = await this.prisma.attempt.findFirst({
       where: { id, userId },
-      select: { status: true, startedAt: true },
+      select: { status: true, startedAt: true, draftVersion: true },
     });
     if (!found) throw notFound();
     return found;
@@ -242,6 +294,15 @@ export class AttemptsService {
     if (!row) throw notFound();
     return toResource(row);
   }
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code: unknown }).code === "P2002"
+  );
 }
 
 function notFound(): NotFoundException {
@@ -258,6 +319,8 @@ type AttemptRow = {
   status: AttemptResource["status"];
   lessonId: string;
   contentVersion: string | null;
+  clientRef: string | null;
+  draftVersion: number;
   scopeConfig: unknown;
   draftState: unknown;
   startedAt: Date;
@@ -287,6 +350,8 @@ function toResource(row: AttemptRow): AttemptResource {
     mode: row.mode,
     status: row.status,
     contentRef: { lessonId: row.lessonId, contentVersion: row.contentVersion },
+    clientRef: row.clientRef,
+    draftVersion: row.draftVersion,
     scopeConfig: row.scopeConfig ?? null,
     draftState: row.draftState ?? null,
     startedAt: row.startedAt.toISOString(),

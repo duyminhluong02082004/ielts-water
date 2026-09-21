@@ -488,6 +488,92 @@ async function main(): Promise<void> {
     );
 
     check("another learner's attempt list is empty", ((await call("GET", "/attempts", { as: userB })).json.items as unknown[]).length === 0);
+
+    // --- BE-04: clientRef and draft concurrency ----------------------------------
+    const clientRef = `reading:kakapo-demo:PRACTICE:scope-${stamp}`;
+    const withRef = { ...startBody("READING", "kakapo-demo"), clientRef };
+
+    const firstStart = await call("POST", "/attempts", { as: userA, body: withRef });
+    check("starting with a clientRef → 201", firstStart.status === 201);
+    check("…and the clientRef comes back", firstStart.json.clientRef === clientRef);
+    check("…with draftVersion 0", firstStart.json.draftVersion === 0);
+
+    const secondStart = await call("POST", "/attempts", { as: userA, body: withRef });
+    check(
+      "starting again with the same clientRef → the SAME attempt, not a duplicate",
+      secondStart.json.id === firstStart.json.id,
+    );
+    check(
+      "…confirmed in the database: exactly one row for that clientRef",
+      (await prisma.attempt.count({ where: { clientRef } })) === 1,
+    );
+
+    // A second device racing the first. Both calls are in flight before
+    // either has written, so the read-then-create check cannot help — the
+    // unique constraint is what actually decides, and losing the race must
+    // resolve to the winner's row rather than erroring.
+    const raced = await Promise.all([
+      call("POST", "/attempts", { as: userA, body: { ...withRef, clientRef: `${clientRef}-race` } }),
+      call("POST", "/attempts", { as: userA, body: { ...withRef, clientRef: `${clientRef}-race` } }),
+    ]);
+    check(
+      "two simultaneous starts with one clientRef → one attempt, no error",
+      raced[0].status < 400 && raced[1].status < 400 && raced[0].json.id === raced[1].json.id,
+      `${raced[0].status}/${raced[1].status}`,
+    );
+    check(
+      "…confirmed: one row",
+      (await prisma.attempt.count({ where: { clientRef: `${clientRef}-race` } })) === 1,
+    );
+
+    // The same clientRef belongs to one learner only — it is scoped, not global.
+    const bSameRef = await call("POST", "/attempts", {
+      as: userB,
+      body: withRef,
+    });
+    check("the same clientRef for a different learner is a different attempt", bSameRef.json.id !== firstStart.json.id);
+
+    const attemptWithRef = firstStart.json.id as string;
+
+    const save1 = await call("PATCH", `/attempts/${attemptWithRef}`, {
+      as: userA,
+      body: { draftState: { answers: { 1: "A" } }, expectedDraftVersion: 0 },
+    });
+    check("autosave stating the version it saw → 200", save1.status === 200);
+    check("…and draftVersion moves", save1.json.draftVersion === 1);
+
+    const stale = await call("PATCH", `/attempts/${attemptWithRef}`, {
+      as: userA,
+      body: { draftState: { answers: { 1: "WRONG" } }, expectedDraftVersion: 0 },
+    });
+    check(
+      "a second device autosaving from a stale version → 409 DRAFT_VERSION_CONFLICT",
+      stale.status === 409 && errorCode(stale.json) === "DRAFT_VERSION_CONFLICT",
+    );
+    check(
+      "…and the refusal carries the current draft, so the learner has something to choose between",
+      Boolean((stale.json.error as Json | undefined)?.details),
+    );
+    const afterConflict = await call("GET", `/attempts/${attemptWithRef}`, { as: userA });
+    check(
+      "…and nothing was overwritten",
+      JSON.stringify((afterConflict.json.draftState as Json).answers) === JSON.stringify({ 1: "A" }),
+    );
+
+    const blind = await call("PATCH", `/attempts/${attemptWithRef}`, {
+      as: userA,
+      body: { draftState: { answers: { 1: "B" } } },
+    });
+    check(
+      "an autosave that states no version still works — BE-03's callers are unchanged",
+      blind.status === 200 && blind.json.draftVersion === 2,
+    );
+
+    check(
+      "starting without a clientRef still creates every time (BE-03 behaviour intact)",
+      ((await call("POST", "/attempts", { as: userA, body: startBody("READING", "kakapo-demo") })).json.id) !==
+        ((await call("POST", "/attempts", { as: userA, body: startBody("READING", "kakapo-demo") })).json.id),
+    );
   } finally {
     // Leave nothing behind, whatever happened above. Deleted by email rather
     // than by id, because `userA`/`userB` hold session cookies since ACC-01 —
