@@ -133,9 +133,9 @@ The password functions are **not stubbed**. They are pure, they are where a mist
 
 | Not here | Task | Why |
 |---|---|---|
-| Email verification | `ACC-07` | The column exists and is truthfully `false`; nothing is gated on it |
+| Email verification | `ACC-04` | The column exists and is truthfully `false`; nothing is gated on it |
 | Password reset | `ACC-04` | Needs email delivery (`MSG-01`) |
-| Session list / "sign out everywhere" UI | `ACC-06` | `POST /auth/logout-all` exists because it was two lines; the screen does not |
+| Session list / "sign out everywhere" UI | `ACC-07` | `POST /auth/logout-all` exists because it was two lines; the screen does not |
 | Role gates on endpoints | `ACC-09` | `role` is on the identity and in `AuthenticatedUser`; no route branches on it yet |
 | Profile editing, avatars | `ACC-02` | |
 | Account deletion | `ACC-08` | The cascade `BE-02` §2.8 set up is what it will use |
@@ -150,7 +150,7 @@ The password functions are **not stubbed**. They are pure, they are where a mist
 |---|---|
 | `RD-01`, `VOC-04`, `WRT-07` | A real learner identity behind every core endpoint. Browser calls need `credentials: "include"` — `authClient.ts` is the worked example |
 | `ACC-09` | `AuthenticatedUser` carries `role`; add checks on top, ownership is already enforced by query scoping |
-| `ACC-06` | `Session` carries `createdAt`, `lastUsedAt` and `userAgent`; `logoutEverywhere` exists |
+| `ACC-07` | `Session` carries `createdAt`, `lastUsedAt` and `userAgent`; `logoutEverywhere` exists |
 | `MOB-02` | Cookies are awkward for a native client. Either the client holds a cookie jar, or this grows a bearer-token path — **do not** weaken the cookie to make a mobile client simpler |
 | `DEP-01` | §4.1 — one registrable domain for web and API, and `WEB_APP_ORIGIN` set to the real origin. `NODE_ENV=production` also turns on `Secure` |
 | `QA-02` | Sign-in, sign-out and the locked-account path are the flows to cover |

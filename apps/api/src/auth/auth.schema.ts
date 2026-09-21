@@ -46,7 +46,7 @@ export const LoginRequestSchema = z
  *
  * - `email` — changing it is an identity change and needs verification of the
  *   new address before it takes effect, or an account can be moved to an
- *   address its owner does not control. That is `ACC-07`'s machinery.
+ *   address its owner does not control. That is `ACC-04`'s machinery.
  * - `role` — granted, never self-assigned (`ACC-09`, `BE-02`). The strict
  *   schema means sending it is a 400 rather than a silent no-op, so an
  *   attempt is visible instead of merely ineffective.

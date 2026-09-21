@@ -55,10 +55,10 @@ export class AuthService {
    * reveal that the address has an account here. That is a real and known
    * trade, not an oversight: the alternative — always answering "check your
    * inbox" and saying nothing either way — needs email delivery to exist,
-   * which is `ACC-07`/`MSG-01`. Until then, a registration form that silently
+   * which is `ACC-04`/`MSG-01`. Until then, a registration form that silently
    * appeared to succeed and then would not log in would be a worse product
    * and a worse security story, because the learner could not tell what had
-   * happened. Revisited when `ACC-07` lands; recorded in the ACC-01 record §7.
+   * happened. Revisited when `ACC-04` lands; recorded in the ACC-01 record §7.
    */
   async register(request: RegisterRequest, userAgent: string | null): Promise<SessionIssued> {
     const email = normalizeEmail(request.email);
@@ -84,7 +84,7 @@ export class AuthService {
           passwordHash,
           displayName: request.displayName?.trim() || null,
           // ACC-01 creates unverified accounts and gates nothing on it.
-          // ACC-07 owns making that mean something.
+          // ACC-04 owns making that mean something.
           emailVerified: false,
         },
       });
@@ -183,7 +183,7 @@ export class AuthService {
     await this.prisma.session.deleteMany({ where: { tokenHash: hashSessionToken(token) } });
   }
 
-  /** Ends every session for a user. `ACC-06`'s "sign out everywhere". */
+  /** Ends every session for a user. `ACC-07`'s "sign out everywhere". */
   async logoutEverywhere(userId: string): Promise<number> {
     const { count } = await this.prisma.session.deleteMany({ where: { userId } });
     return count;

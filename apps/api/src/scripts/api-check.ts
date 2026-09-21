@@ -111,7 +111,7 @@ async function main(): Promise<void> {
     });
     check("register → 201", registered.status === 201, JSON.stringify(registered.json));
     check(
-      "…returns the account, unverified (ACC-07 owns verification)",
+      "…returns the account, unverified (ACC-04 owns verification)",
       registered.json.email === emailA && registered.json.emailVerified === false,
     );
     check("…with the default LEARNER role, never a self-assigned one (ACC-09)", registered.json.role === "LEARNER");
