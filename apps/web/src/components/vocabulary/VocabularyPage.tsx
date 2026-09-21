@@ -579,27 +579,6 @@ export function VocabularyPage() {
             <div className="inline-block animate-spin w-8 h-8 border-4 border-cyan-600 border-t-transparent rounded-full mb-3" />
             <p className="text-sm font-medium">Đang tải sổ từ vựng của bạn...</p>
           </div>
-        ) : items.length === 0 ? (
-          /* Empty State: No vocabulary saved at all */
-          <div className="bg-white rounded-3xl border border-slate-200/80 p-8 md:p-14 text-center max-w-2xl mx-auto shadow-sm my-6">
-            <div className="w-16 h-16 bg-cyan-50 rounded-2xl flex items-center justify-center text-3xl mx-auto mb-4 border border-cyan-100">
-              🔤
-            </div>
-            <h2 className="text-xl font-bold text-slate-900 mb-2">
-              Sổ từ vựng của bạn đang trống
-            </h2>
-            <p className="text-slate-600 text-sm leading-relaxed mb-6">
-              Khi làm bài tập Reading, bạn có thể bấm <strong>&quot;Lưu từ&quot;</strong> trong danh sách Teacher Lexicon hoặc <strong>bôi đen trực tiếp</strong> câu chữ trong bài đọc để lưu vào sổ từ vựng này.
-            </p>
-            <div className="flex flex-wrap justify-center gap-3">
-              <Link
-                href="/reading"
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white font-bold text-sm shadow-md transition-all"
-              >
-                <span>📖 Khám phá bài đọc ngay</span>
-              </Link>
-            </div>
-          </div>
         ) : isLessonContext ? (
           /* RD-21C lesson-context surface — a deep-linked, scoped view
              reached only via Reading Review's ?lessonId= bridge, left
@@ -683,7 +662,17 @@ export function VocabularyPage() {
                 three states below — multi-select mode never shows the
                 due-review compact bar, and vice versa. */}
             {isMultiSelectMode ? (
-              <div className="lg:hidden order-2">
+              // VLSS: fixed to the viewport bottom, not a normal in-flow
+              // grid item — the audit found "Thoát chọn nhiều" (and every
+              // bulk action) unreachable once a long card list scrolled
+              // this bar away, since unlike the desktop right rail it was
+              // never sticky. `order-2` is dropped: a `position: fixed`
+              // element no longer participates in the grid's layout, so it
+              // did nothing once fixed either way. The due-review compact
+              // bar in the other branch below is deliberately left exactly
+              // as it was — the audit only identified the multi-select
+              // exit control as unreachable, not that one.
+              <div className="lg:hidden fixed inset-x-0 bottom-0 z-40 px-4 sm:px-6 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                 <VocabularyBulkActionsCompactBar
                   selectedIds={multiSelectedIds}
                   collections={collectionsWithCounts}
@@ -774,9 +763,40 @@ export function VocabularyPage() {
                 )}
               </div>
 
-              {activeScope.kind === "collection" &&
-              activeCollection &&
-              activeCollection.resolvedMemberCount === 0 ? (
+              {items.length === 0 ? (
+                /* VLSS: the global empty state, moved here (same copy,
+                   unchanged) from what used to be a top-level branch that
+                   replaced the entire shell. The real Library shell — left
+                   nav (system views + Collections), toolbar, right rail —
+                   now stays mounted even with zero saved vocabulary; only
+                   this center content becomes the empty message. Checked
+                   before the Collection-empty/search-empty branches below:
+                   with zero vocabulary anywhere, every Collection is
+                   necessarily empty too, and this message is the truthful
+                   one (the Collection-empty copy below assumes vocabulary
+                   exists elsewhere to add, which would be false here). */
+                <div className="bg-white rounded-3xl border border-slate-200/80 p-8 md:p-14 text-center max-w-2xl mx-auto shadow-sm my-6">
+                  <div className="w-16 h-16 bg-cyan-50 rounded-2xl flex items-center justify-center text-3xl mx-auto mb-4 border border-cyan-100">
+                    🔤
+                  </div>
+                  <h2 className="text-xl font-bold text-slate-900 mb-2">
+                    Sổ từ vựng của bạn đang trống
+                  </h2>
+                  <p className="text-slate-600 text-sm leading-relaxed mb-6">
+                    Khi làm bài tập Reading, bạn có thể bấm <strong>&quot;Lưu từ&quot;</strong> trong danh sách Teacher Lexicon hoặc <strong>bôi đen trực tiếp</strong> câu chữ trong bài đọc để lưu vào sổ từ vựng này.
+                  </p>
+                  <div className="flex flex-wrap justify-center gap-3">
+                    <Link
+                      href="/reading"
+                      className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white font-bold text-sm shadow-md transition-all"
+                    >
+                      <span>📖 Khám phá bài đọc ngay</span>
+                    </Link>
+                  </div>
+                </div>
+              ) : activeScope.kind === "collection" &&
+                activeCollection &&
+                activeCollection.resolvedMemberCount === 0 ? (
                 /* Empty State: the Collection itself has zero live
                    members — a calmer, truthful message than the generic
                    "no search results" state below, since no filter
@@ -903,6 +923,16 @@ export function VocabularyPage() {
               />
             )}
           </div>
+        )}
+
+        {/* VLSS: reserves scroll room below the card grid so the fixed
+            bottom bulk-actions bar (below lg, multi-select only — see
+            above) never permanently covers the last card or the exit
+            control. Guarded on !isLessonContext too, matching exactly
+            when that fixed bar can actually be mounted (the lesson-context
+            surface's own grid never renders it). */}
+        {isMultiSelectMode && !isLessonContext && (
+          <div className="h-32 lg:hidden" aria-hidden="true" />
         )}
 
         {/* VOC-10 Phase 2C: below lg, selecting an item opens the same
