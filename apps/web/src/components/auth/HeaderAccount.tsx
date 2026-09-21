@@ -59,9 +59,17 @@ export function HeaderAccount({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <>
-      <span className="max-w-[16ch] truncate text-sm font-medium text-slate-700" title={label}>
+      {/* ACC-02 gave this somewhere to go. It was plain text until there was
+          an account page to link to — the same rule the placeholder this
+          component replaced was following. */}
+      <Link
+        href="/account"
+        onClick={onNavigate}
+        className="max-w-[16ch] truncate text-sm font-medium text-slate-700 hover:text-slate-900 hover:underline"
+        title={label}
+      >
         {label}
-      </span>
+      </Link>
       <button
         type="button"
         onClick={onSignOut}

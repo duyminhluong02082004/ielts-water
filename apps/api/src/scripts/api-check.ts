@@ -211,6 +211,37 @@ async function main(): Promise<void> {
       (await call("POST", "/auth/logout", { as: secondSession as string })).status === 204,
     );
 
+    // --- ACC-02: editing your own account ---------------------------------------
+    const named = await call("PATCH", "/auth/me", { as: userA, body: { displayName: "Mai Anh" } });
+    check("PATCH /auth/me updates the display name", named.status === 200 && named.json.displayName === "Mai Anh");
+    check("…and it persists", (await call("GET", "/auth/me", { as: userA })).json.displayName === "Mai Anh");
+
+    const cleared = await call("PATCH", "/auth/me", { as: userA, body: { displayName: null } });
+    check("…null clears it rather than storing an empty string", cleared.json.displayName === null);
+
+    for (const [field, body] of [
+      ["email", { email: "someone-else@example.invalid" }],
+      ["role", { role: "ADMIN" }],
+      ["emailVerified", { emailVerified: true }],
+    ] as [string, Json][]) {
+      const refused = await call("PATCH", "/auth/me", { as: userA, body });
+      check(`PATCH /auth/me refuses to change ${field}`, refused.status === 400);
+    }
+    const unchanged = await call("GET", "/auth/me", { as: userA });
+    check(
+      "…and none of them changed: still the original email, LEARNER, unverified",
+      unchanged.json.email === emailA && unchanged.json.role === "LEARNER" && unchanged.json.emailVerified === false,
+    );
+    check(
+      "…confirmed in the database, not just in the response",
+      (await prisma.user.findUnique({ where: { id: userAId } }))?.role === "LEARNER",
+    );
+
+    check(
+      "editing an account requires a session",
+      (await call("PATCH", "/auth/me", { body: { displayName: "nobody" } })).status === 401,
+    );
+
     // --- ACC-01: CSRF -----------------------------------------------------------
     const foreignOrigin = await call("POST", "/vocabulary", {
       as: userA,

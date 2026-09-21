@@ -58,6 +58,10 @@ describe("Auth endpoints (e2e, no database)", () => {
         },
         logoutEverywhere: () => Promise.resolve(1),
         getAccount: () => Promise.resolve(ACCOUNT),
+        updateAccount: (...args: unknown[]) => {
+          calls.push({ method: "updateAccount", args });
+          return Promise.resolve(ACCOUNT);
+        },
         resolveSession: () => Promise.resolve(resolvedUser),
       })
       .compile();
@@ -205,6 +209,79 @@ describe("Auth endpoints (e2e, no database)", () => {
       // implementation would look one up for every anonymous page view.
       reset();
       await request(app.getHttpServer()).get("/api/v1/auth/me").expect(401);
+    });
+
+    it("updates the display name (ACC-02)", async () => {
+      reset();
+      await request(app.getHttpServer())
+        .patch("/api/v1/auth/me")
+        .set("Cookie", `${SESSION_COOKIE_NAME}=stub-token`)
+        .send({ displayName: "Mai" })
+        .expect(200);
+      expect(calls[0].method).toBe("updateAccount");
+      expect(calls[0].args[0]).toBe(ACCOUNT.id);
+    });
+
+    it("accepts null to clear the display name, and rejects an empty string", async () => {
+      // null and "" would otherwise both arrive as "no name" while meaning
+      // different things to the form — one is a deliberate clear, the other is
+      // a field the learner has not filled in yet.
+      reset();
+      await request(app.getHttpServer())
+        .patch("/api/v1/auth/me")
+        .set("Cookie", `${SESSION_COOKIE_NAME}=stub-token`)
+        .send({ displayName: null })
+        .expect(200);
+
+      reset();
+      await request(app.getHttpServer())
+        .patch("/api/v1/auth/me")
+        .set("Cookie", `${SESSION_COOKIE_NAME}=stub-token`)
+        .send({ displayName: "   " })
+        .expect(400);
+      expect(calls).toHaveLength(0);
+    });
+
+    it("refuses to edit anything but the display name", async () => {
+      // The three that matter: email is an identity change needing
+      // verification (ACC-07), role is granted never self-assigned (ACC-09),
+      // and emailVerified is a claim about the world rather than a preference.
+      for (const body of [
+        { email: "someone-else@example.invalid" },
+        { role: "ADMIN" },
+        { emailVerified: true },
+      ]) {
+        reset();
+        const response = await request(app.getHttpServer())
+          .patch("/api/v1/auth/me")
+          .set("Cookie", `${SESSION_COOKIE_NAME}=stub-token`)
+          .send(body);
+
+        expect(response.status).toBe(400);
+        expect(response.body.error.details.fields[Object.keys(body)[0]]).toBe("UNKNOWN_FIELD");
+        expect(calls).toHaveLength(0);
+      }
+    });
+
+    it("rejects an empty PATCH rather than answering 200 to a no-op", async () => {
+      reset();
+      await request(app.getHttpServer())
+        .patch("/api/v1/auth/me")
+        .set("Cookie", `${SESSION_COOKIE_NAME}=stub-token`)
+        .send({})
+        .expect(400);
+      expect(calls).toHaveLength(0);
+    });
+
+    it("requires a session to edit an account", async () => {
+      reset();
+      resolvedUser = null;
+      await request(app.getHttpServer())
+        .patch("/api/v1/auth/me")
+        .set("Cookie", `${SESSION_COOKIE_NAME}=stub-token`)
+        .send({ displayName: "Mai" })
+        .expect(401);
+      expect(calls).toHaveLength(0);
     });
 
     it("logs out without a session, because that is the state being asked for", async () => {

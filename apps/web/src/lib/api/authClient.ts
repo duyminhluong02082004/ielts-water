@@ -40,10 +40,10 @@ type ErrorBody = {
   error?: { code?: string; details?: { fields?: Record<string, string> } };
 };
 
-async function post(path: string, body: unknown): Promise<Response | null> {
+async function send(method: string, path: string, body: unknown): Promise<Response | null> {
   try {
     return await fetch(`${getApiBaseUrl()}/api/v1${path}`, {
-      method: "POST",
+      method,
       headers: { "Content-Type": "application/json" },
       credentials: "include",
       body: JSON.stringify(body),
@@ -54,6 +54,8 @@ async function post(path: string, body: unknown): Promise<Response | null> {
     return null;
   }
 }
+
+const post = (path: string, body: unknown) => send("POST", path, body);
 
 /**
  * Maps the API's error envelope onto something the form can act on.
@@ -120,6 +122,23 @@ export async function logout(): Promise<void> {
  * separately, because "we could not tell" and "you are signed out" should
  * not look the same in the header.
  */
+/**
+ * ACC-02 — updates the display name. `null` clears it.
+ *
+ * Separate from the auth calls above because it is the one request here that
+ * requires an existing session rather than creating one, so a `401` means
+ * "your session ended", not "wrong password".
+ */
+export async function updateAccount(input: {
+  displayName: string | null;
+}): Promise<AuthResult> {
+  const response = await send("PATCH", "/auth/me", input);
+  if (!response) return { ok: false, failure: { kind: "network" } };
+  if (response.ok) return { ok: true, account: (await response.json()) as Account };
+
+  return { ok: false, failure: await toFailure(response) };
+}
+
 export async function fetchAccount(): Promise<
   { ok: true; account: Account | null } | { ok: false }
 > {

@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   HttpCode,
+  Patch,
   Post,
   Req,
   Res,
@@ -21,8 +22,10 @@ import { AuthService, type AccountView } from "./auth.service";
 import {
   LoginRequestSchema,
   RegisterRequestSchema,
+  UpdateAccountRequestSchema,
   type LoginRequest,
   type RegisterRequest,
+  type UpdateAccountRequest,
 } from "./auth.schema";
 import { clearSessionCookie, readSessionCookie, setSessionCookie } from "./session";
 
@@ -103,6 +106,19 @@ export class AuthController {
   @UseGuards(AuthenticatedUserGuard)
   async me(@CurrentUser() user: AuthenticatedUser): Promise<AccountView | null> {
     return this.auth.getAccount(user.id);
+  }
+
+  /**
+   * ACC-02 — edit your own account. The id comes from the resolved session and
+   * from nowhere else, so there is no request shape that edits another.
+   */
+  @Patch("me")
+  @UseGuards(AuthenticatedUserGuard)
+  async updateMe(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodBodyPipe(UpdateAccountRequestSchema)) body: UpdateAccountRequest,
+  ): Promise<AccountView> {
+    return this.auth.updateAccount(user.id, body);
   }
 
   /** `ACC-06`'s sign-out-everywhere, available now because it is two lines. */
