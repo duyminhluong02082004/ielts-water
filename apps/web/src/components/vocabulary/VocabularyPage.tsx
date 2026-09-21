@@ -739,29 +739,48 @@ export function VocabularyPage() {
                   purpose rather than showing both at once. "Chọn tất cả"
                   operates on filteredItems exactly (scope + search +
                   secondary filters already applied), never a hidden
-                  superset, per the locked Select-All semantics. */}
-              <div className="flex justify-end mb-3">
-                {!isMultiSelectMode ? (
-                  <button
-                    type="button"
-                    onClick={handleEnterMultiSelect}
-                    className="text-xs font-semibold text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 px-2.5 py-1.5 rounded-lg transition-colors"
-                  >
-                    ☑ Chọn nhiều
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleToggleSelectAllVisible}
-                    disabled={filteredItems.length === 0}
-                    className="text-xs font-semibold text-indigo-700 hover:text-indigo-800 hover:bg-indigo-50 px-2.5 py-1.5 rounded-lg transition-colors disabled:text-slate-300 disabled:cursor-not-allowed"
-                  >
-                    {allVisibleSelected
-                      ? "Bỏ chọn tất cả"
-                      : `Chọn tất cả (${filteredItems.length})`}
-                  </button>
-                )}
-              </div>
+                  superset, per the locked Select-All semantics.
+
+                  VLSS pre-merge fix: with a genuinely empty GLOBAL library
+                  (items.length === 0, not just a filtered/Collection-scoped
+                  view), offering "☑ Chọn nhiều" is an entry control with
+                  nothing to select — the owner asked for it to not be
+                  offered there. Gated on the OR with isMultiSelectMode
+                  (not a bare items.length > 0 check) so this slot keeps
+                  rendering its already-correct, already-disabled "Chọn tất
+                  cả (0)" state if multi-select is somehow still active when
+                  the library empties out mid-session (e.g. bulk-deleting
+                  every selected item) — that state doesn't crash or trap
+                  the learner today (Thoát chọn nhiều stays reachable via
+                  the rail/compact bar regardless), so it's left exactly as
+                  it already behaves rather than being special-cased here
+                  too. An empty search result or an empty Collection still
+                  has real vocabulary in the library, so items.length > 0
+                  there and this control is unaffected. */}
+              {(items.length > 0 || isMultiSelectMode) && (
+                <div className="flex justify-end mb-3">
+                  {!isMultiSelectMode ? (
+                    <button
+                      type="button"
+                      onClick={handleEnterMultiSelect}
+                      className="text-xs font-semibold text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 px-2.5 py-1.5 rounded-lg transition-colors"
+                    >
+                      ☑ Chọn nhiều
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleToggleSelectAllVisible}
+                      disabled={filteredItems.length === 0}
+                      className="text-xs font-semibold text-indigo-700 hover:text-indigo-800 hover:bg-indigo-50 px-2.5 py-1.5 rounded-lg transition-colors disabled:text-slate-300 disabled:cursor-not-allowed"
+                    >
+                      {allVisibleSelected
+                        ? "Bỏ chọn tất cả"
+                        : `Chọn tất cả (${filteredItems.length})`}
+                    </button>
+                  )}
+                </div>
+              )}
 
               {items.length === 0 ? (
                 /* VLSS: the global empty state, moved here (same copy,
