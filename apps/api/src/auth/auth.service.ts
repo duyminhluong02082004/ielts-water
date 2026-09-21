@@ -13,7 +13,7 @@ import {
   hashSessionToken,
 } from "./session";
 import type { AuthenticatedUser } from "./current-user";
-import type { LoginRequest, RegisterRequest } from "./auth.schema";
+import type { LoginRequest, RegisterRequest, UpdateAccountRequest } from "./auth.schema";
 
 /**
  * ACC-01 — registration, login, logout, and resolving a session back to a
@@ -202,6 +202,23 @@ export class AuthService {
   async getAccount(userId: string): Promise<AccountView | null> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     return user ? toAccountView(user) : null;
+  }
+
+  /**
+   * ACC-02 — updates the one field a learner owns about themselves.
+   *
+   * Scoped by id from the resolved session, never from the request, so there
+   * is no shape of call that edits somebody else's account.
+   */
+  async updateAccount(userId: string, request: UpdateAccountRequest): Promise<AccountView> {
+    const user = await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        ...(request.displayName === undefined ? {} : { displayName: request.displayName }),
+      },
+    });
+
+    return toAccountView(user);
   }
 
   // --- helpers ---------------------------------------------------------------

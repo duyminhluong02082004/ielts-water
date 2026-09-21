@@ -39,5 +39,32 @@ export const LoginRequestSchema = z
   })
   .strict();
 
+/**
+ * ACC-02 — the only thing a learner may change about their own account here.
+ *
+ * Deliberately **not** editable:
+ *
+ * - `email` — changing it is an identity change and needs verification of the
+ *   new address before it takes effect, or an account can be moved to an
+ *   address its owner does not control. That is `ACC-07`'s machinery.
+ * - `role` — granted, never self-assigned (`ACC-09`, `BE-02`). The strict
+ *   schema means sending it is a 400 rather than a silent no-op, so an
+ *   attempt is visible instead of merely ineffective.
+ * - `emailVerified` — a claim about the world, not a preference.
+ *
+ * `null` clears the display name; omitting the field leaves it alone. Both are
+ * meaningful, which is why this is nullable rather than just optional.
+ */
+export const UpdateAccountRequestSchema = z
+  .object({
+    displayName: z.string().trim().min(1).max(100).nullable().optional(),
+  })
+  .strict()
+  // An empty PATCH is a client bug, and a 200 would hide it.
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "at least one field must be present",
+  });
+
+export type UpdateAccountRequest = z.infer<typeof UpdateAccountRequestSchema>;
 export type RegisterRequest = z.infer<typeof RegisterRequestSchema>;
 export type LoginRequest = z.infer<typeof LoginRequestSchema>;
