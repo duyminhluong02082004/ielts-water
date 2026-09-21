@@ -79,6 +79,27 @@ export const ConfirmPasswordRequestSchema = z
   })
   .strict();
 
+/**
+ * ACC-06 — change password while signed in.
+ *
+ * `currentPassword` has no length floor: an existing password that predates a
+ * rule change must still be presentable, exactly as on login. `newPassword`
+ * does, because it is being created now.
+ */
+export const ChangePasswordRequestSchema = z
+  .object({
+    currentPassword: z.string().min(1).max(PASSWORD_MAX_LENGTH),
+    newPassword: PasswordSchema,
+  })
+  .strict()
+  // Re-submitting the same password is a no-op the learner thinks worked, and
+  // it would also revoke their other sessions for nothing.
+  .refine((value) => value.currentPassword !== value.newPassword, {
+    message: "the new password must be different from the current one",
+    path: ["newPassword"],
+  });
+
+export type ChangePasswordRequest = z.infer<typeof ChangePasswordRequestSchema>;
 export type ConfirmPasswordRequest = z.infer<typeof ConfirmPasswordRequestSchema>;
 export type UpdateAccountRequest = z.infer<typeof UpdateAccountRequestSchema>;
 export type RegisterRequest = z.infer<typeof RegisterRequestSchema>;

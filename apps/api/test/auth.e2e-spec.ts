@@ -62,6 +62,10 @@ describe("Auth endpoints (e2e, no database)", () => {
           calls.push({ method: "updateAccount", args });
           return Promise.resolve(ACCOUNT);
         },
+        changePassword: (...args: unknown[]) => {
+          calls.push({ method: "changePassword", args });
+          return Promise.resolve("rotated-token");
+        },
         deactivate: (...args: unknown[]) => {
           calls.push({ method: "deactivate", args });
           return Promise.resolve();
@@ -300,6 +304,63 @@ describe("Auth endpoints (e2e, no database)", () => {
       reset();
       resolvedUser = null;
       await request(app.getHttpServer()).post("/api/v1/auth/logout").expect(204);
+    });
+  });
+
+  // --- ACC-06 ---------------------------------------------------------------------
+
+  describe("changing a password", () => {
+    const valid = { currentPassword: "old-password", newPassword: "a-long-enough-password" };
+
+    it("rotates the cookie so the caller is not signed out of this device", async () => {
+      reset();
+      const response = await request(app.getHttpServer())
+        .post("/api/v1/auth/password")
+        .set("Cookie", `${SESSION_COOKIE_NAME}=stub-token`)
+        .send(valid)
+        .expect(204);
+
+      expect(calls[0].method).toBe("changePassword");
+      expect(String(response.headers["set-cookie"])).toContain(`${SESSION_COOKIE_NAME}=rotated-token`);
+    });
+
+    it("refuses a new password that is the same as the current one", async () => {
+      // Otherwise it is a no-op the learner thinks worked — and it would
+      // revoke their other sessions for nothing.
+      reset();
+      const response = await request(app.getHttpServer())
+        .post("/api/v1/auth/password")
+        .set("Cookie", `${SESSION_COOKIE_NAME}=stub-token`)
+        .send({ currentPassword: valid.newPassword, newPassword: valid.newPassword });
+
+      expect(response.status).toBe(400);
+      expect(calls).toHaveLength(0);
+    });
+
+    it("applies the length floor to the new password but not the current one", async () => {
+      // An existing password that predates a rule change must still be
+      // presentable, or raising the floor locks people out of changing it.
+      reset();
+      await request(app.getHttpServer())
+        .post("/api/v1/auth/password")
+        .set("Cookie", `${SESSION_COOKIE_NAME}=stub-token`)
+        .send({ currentPassword: "old", newPassword: "a-long-enough-password" })
+        .expect(204);
+
+      reset();
+      await request(app.getHttpServer())
+        .post("/api/v1/auth/password")
+        .set("Cookie", `${SESSION_COOKIE_NAME}=stub-token`)
+        .send({ currentPassword: "old-password", newPassword: "short" })
+        .expect(400);
+      expect(calls).toHaveLength(0);
+    });
+
+    it("requires a session", async () => {
+      reset();
+      resolvedUser = null;
+      await request(app.getHttpServer()).post("/api/v1/auth/password").send(valid).expect(401);
+      expect(calls).toHaveLength(0);
     });
   });
 

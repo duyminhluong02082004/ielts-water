@@ -14,6 +14,7 @@ import {
 } from "./session";
 import type { AuthenticatedUser } from "./current-user";
 import type {
+  ChangePasswordRequest,
   ConfirmPasswordRequest,
   LoginRequest,
   RegisterRequest,
@@ -225,6 +226,41 @@ export class AuthService {
     }
 
     return { id: session.user.id, role: session.user.role };
+  }
+
+  /**
+   * ACC-06 — change the password while signed in.
+   *
+   * **Every other session is revoked, and this one is replaced.** If the
+   * password is being changed because it leaked, a session somebody else
+   * holds is the thing that has to stop working — leaving those alive would
+   * make the change cosmetic. The caller gets a fresh token so the act of
+   * securing the account does not also sign them out of the device they are
+   * sitting at, which is how people end up not doing it.
+   *
+   * Returns the new token; the controller sets the cookie.
+   */
+  async changePassword(
+    userId: string,
+    request: ChangePasswordRequest,
+    userAgent: string | null,
+  ): Promise<string> {
+    await this.assertPassword(userId, request.currentPassword);
+
+    const passwordHash = await hashPassword(request.newPassword);
+
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: userId },
+        // A successful change also clears a lockout: the person proved they
+        // own the account, and leaving them locked out of the password they
+        // just set would be absurd.
+        data: { passwordHash, failedLoginAttempts: 0, lockedUntil: null },
+      }),
+      this.prisma.session.deleteMany({ where: { userId } }),
+    ]);
+
+    return this.issueSession(userId, userAgent);
   }
 
   /**
