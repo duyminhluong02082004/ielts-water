@@ -13,7 +13,7 @@
 //   publish, and the credit line shown to a learner is *derived* from the
 //   claim rather than typed beside it.
 //
-//   Group 3 is the audit in cnt-01 §4, pinned. It asserts the number of
+//   Group 3 is the audit in cnt-01 §5.2, pinned. It asserts the number of
 //   Reading lessons that carry no structured provenance is still what the
 //   record says. When the Reading author adds it, this check FAILS — on
 //   purpose: that failure means the record has gone stale and needs updating,
@@ -179,7 +179,7 @@ check(
 );
 
 // ---------------------------------------------------------------------
-group("3. The cnt-01 §4 audit, pinned so the record cannot go stale");
+group("3. The cnt-01 §5.2 audit, pinned so the record cannot go stale");
 // ---------------------------------------------------------------------
 
 const lessons = getAllReadingLessons();
@@ -193,15 +193,15 @@ for (const bundle of lessons) {
   console.log(`  ·       ${lesson.testId} — source: ${JSON.stringify(lesson.source ?? null)}`);
 }
 
-// As recorded in cnt-01 §4 on 18 September 2026: every Reading lesson has a
+// As recorded in cnt-01 §5.2 on 18 September 2026: every Reading lesson has a
 // free-text `source` and none has a structured claim. Pinned as a number so
-// that adding one anywhere fails this check and forces §4 to be rewritten.
+// that adding one anywhere fails this check and forces §5.2 to be rewritten.
 const AUDITED_READING_WITHOUT_PROVENANCE = lessons.length;
 
 check(
-  "no Reading lesson has structured provenance yet — matches the record in cnt-01 §4",
+  "no Reading lesson has structured provenance yet — matches the record in cnt-01 §5.2",
   readingWithoutProvenance.length === AUDITED_READING_WITHOUT_PROVENANCE,
-  `${readingWithoutProvenance.length} of ${lessons.length} — if this dropped, the Reading author has started adopting it and cnt-01 §4 must be updated`,
+  `${readingWithoutProvenance.length} of ${lessons.length} — if this dropped, the Reading author has started adopting it and cnt-01 §5.2 must be updated`,
 );
 
 check(

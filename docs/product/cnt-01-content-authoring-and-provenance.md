@@ -69,45 +69,70 @@ Audio is **not** like text. A recording carries a performer's rights as well as 
 
 ---
 
-## 4. How a provenance claim is made, and the one rule
+## 4. How a provenance claim is made, and what is actually enforced
 
 `apps/web/src/data/contentProvenance.ts`:
 
 ```ts
 ContentProvenance {
   origin: "ORIGINAL" | "ADAPTED" | "PUBLIC_DOMAIN" | "LICENSED" | "UNVERIFIED"
-  author            // a person or the project — never a bare role
+  author            // a person or the project — see §4.4
   sourceTitle?, sourceUrl?, licence?
   unverifiedReason? // what is unknown, and who can answer it
   note?
 }
 ```
 
+### 4.0 Which rules are checked, and where — because the distinction matters
+
+Two layers, and conflating them would overstate what this shape guarantees:
+
+| Rule | Checked by | Applies to |
+|---|---|---|
+| `author` is non-empty | `validateContentProvenance` | any content type that calls it |
+| `ADAPTED` / `PUBLIC_DOMAIN` / `LICENSED` name a source | `validateContentProvenance` | same |
+| `ADAPTED` / `LICENSED` state a licence | `validateContentProvenance` | same |
+| `UNVERIFIED` gives a reason | `validateContentProvenance` | same |
+| `ORIGINAL` does not also cite a source (§4.3) | `validateContentProvenance` | same |
+| `PUBLISHED` + `UNVERIFIED` is an error (§4.1) | `validateWritingPrompt` | **Writing only, so far** |
+| the credit line matches the claim (§4.2) | `validateWritingPrompt` | **Writing only, so far** |
+| `author` is not a bare role (§4.4) | **nobody — convention only** | everyone |
+
+Two consequences worth stating rather than leaving to be discovered:
+
+**The two rules that matter most are the two that are Writing-only.** They live in `validateWritingPrompt` because they need fields — `status`, `source` — that belong to the content item, not to the provenance claim. When Reading adopts the shape, `validateReadingLesson` has to add the same two checks or it gets the weaker half. That is a real gap, named here so adoption is not assumed to be free.
+
+**§4.4 is a convention, not a check** — see §4.4 for why no heuristic was added.
+
 ### 4.1 `UNVERIFIED` is a first-class value
 
 Content whose origin nobody has established is a **known-unknown**, not a bug to hide behind a confident-sounding string. Making it expressible is the point: the alternative is what this repo already had, where *"Teacher-created Demo"* reads like an answer and is not one.
 
-It carries one rule, enforced by the validator rather than by discipline:
+It carries one rule, enforced for Writing by `validateWritingPrompt`:
 
 > **`status: "PUBLISHED"` with `origin: "UNVERIFIED"` is an error.** `UNVERIFIED` is allowed to exist. It is not allowed to ship.
 
-`unverifiedReason` is required, so the state is actionable rather than a shrug.
+`unverifiedReason` is required by the shared validator, so the state is actionable rather than a shrug.
 
 ### 4.2 The credit line is derived, never typed twice
 
-`source` (the displayed string) is produced by `formatProvenance(provenance)`. The validator rejects a `source` that disagrees with the claim behind it — otherwise the credit a learner reads is not the claim anyone reviewed.
+`source` (the displayed string) is produced by `formatProvenance(provenance)`. `validateWritingPrompt` rejects a `source` that disagrees with the claim behind it — otherwise the credit a learner reads is not the claim anyone reviewed.
 
 ### 4.3 `ORIGINAL` may not also cite a source
 
 An `ORIGINAL` claim with a `sourceUrl` or `sourceTitle` is rejected. This specific check exists because it describes the realistic path by which an adapted passage acquires an "original" label: someone keeps the reference they worked from and changes only the origin field.
 
-### 4.4 `author` may not be a bare role
+### 4.4 `author` should not be a bare role — a convention, deliberately unchecked
 
 *"Teacher-created"* names no one. A role cannot be asked a follow-up question in six months, and answering that question is the entire value of recording provenance.
 
+**This is an authoring convention. Nothing enforces it**, and the validator only requires `author` to be non-empty. An earlier draft of this record described it alongside the checked rules, which overstated what the code does — caught in review by `@duyminhluong02082004`.
+
+No heuristic was added, and that is the right outcome rather than a gap to close later. Detecting a "bare role" means matching words like *teacher*, *admin*, *author* — which would reject a legitimate name containing one of them, accept `"the team"`, and vary by language in a project whose content is authored in Vietnamese and English. A check that is wrong in both directions is worse than a stated convention, because it would be trusted. Whether a name can actually be asked a question is a reviewer's judgement, and the PR is where that judgement already happens (§3).
+
 ---
 
-## 5. The audit, as of 18 September 2026
+## 5. The audit — taken 18 September 2026, answered by the Reading lane 21 September
 
 ### 5.1 Writing — declared, and checkable
 
@@ -132,9 +157,18 @@ Six lessons, six free-text `source` strings, and **no structured claim anywhere*
 
 **What is not true, and must not be claimed:** that a licensing problem has been found. It has not. This audit establishes that a claim has **not been made**, which is a weaker and more useful finding. The passages may well be entirely original — the point is that the repository does not say so, and the person who wrote them is the only one who can.
 
-**Open item, with an owner.** The Reading lessons are `@duyminhluong02082004`'s to declare, so this record does not touch those files. For each of the six: origin, and for anything not `ORIGINAL`, the source and the licence. The composite's field should hold a provenance claim, with the composition note moving to `note`.
+**Answered on 21 September 2026 by `@duyminhluong02082004`**, reviewing #56. Their determinations, recorded here as given:
 
-This is not a hypothetical concern for a graded project. A passage adapted from an encyclopaedia or lifted from a published practice test is an academic-integrity question as much as a legal one, and the difference between *"original"* and *"adapted, with attribution"* is one line of data recorded now versus an unanswerable question later.
+| Lesson | Determination | Claim to record |
+|---|---|---|
+| `urban-farming-demo` | Project-original; repo history confirms | `ORIGINAL` |
+| `urban-noise-demo` | Project-original; repo history confirms | `ORIGINAL` |
+| `expertise-practice-demo` | Project-original; repo history confirms | `ORIGINAL` |
+| `full-reading-test-demo` | A technical fixture, not learner content | `ORIGINAL`, with `note` saying it is a fixture |
+| `complete-ielts-reading-exam` | A composition of the three above — should reference its components rather than claim independent authorship | see §5.5 |
+| `kakapo-demo` | **Not `ORIGINAL`.** See §5.6 | `UNVERIFIED` |
+
+Applying these to the lesson files is still theirs — this record does not touch them, and `verify:provenance` group 3 stays pinned until they do.
 
 ### 5.3 The rubric framework — declared implicitly, not structurally
 
@@ -148,6 +182,41 @@ Recorded here rather than given a field: a single module does not need the per-i
 
 There is no `LICENSE` file. That is a separate question from content provenance — it governs the code — and it belongs to whoever decides how this repository is published after grading. Noted because an audit that mentions licensing and not this would be incomplete.
 
+### 5.5 A composite's provenance is no stronger than its weakest component
+
+`complete-ielts-reading-exam` has no passage text of its own: it remaps the paragraphs and questions of `urban-farming-demo`, `urban-noise-demo` and `expertise-practice-demo`. Claiming `ORIGINAL` for it would assert authorship of text it does not contain, and would leave the claim unchanged if a component's provenance later weakened.
+
+**Decision: a composite inherits, and inherits the weakest.** Its claim references its components, and its effective origin is the weakest of theirs — so if any component became `UNVERIFIED`, the composite is `UNVERIFIED` too, automatically rather than by someone remembering to update it. All three components are project-original today, so the composite is clean; the rule matters for the day one of them is not.
+
+The existing string — *"Composed from Urban Farming, …"* — is the right information in the wrong field. It belongs in `note`; the composition itself belongs in the claim.
+
+This needs a shape that `ContentProvenance` does not yet have (a component reference list). It is deliberately **not** invented here: `CNT-02` owns content identity and revision, a composite is exactly a content item whose identity depends on others', and designing the reference shape twice would be worse than designing it there.
+
+### 5.6 `kakapo-demo` — declared `UNVERIFIED`, and what that now means
+
+`@duyminhluong02082004`'s account, recorded as given: the passage began from **Cambridge IELTS 20, Test 1, Passage 1 — "The Kākāpō"** as a starting point, and was then rewritten into a different version with AI assistance. That work predates the current repository history, so Git cannot verify how much of the original survived. They chose `UNVERIFIED` over claiming either `ORIGINAL` or `ADAPTED`, and stated explicitly that this is not an admission that the repository contains an infringement.
+
+**That is the right call**, and it is §4.1 working as intended: `UNVERIFIED` exists precisely so that "I do not know" can be recorded instead of rounded to the nearest confident answer. A guessed `ORIGINAL` here would have been the §4.3 failure mode in its purest form.
+
+**But it has a consequence this record must not soften.** §4.1 says `PUBLISHED` + `UNVERIFIED` is an error, and `kakapo-demo` is `PUBLISHED` — it is the project's main demo lesson. Nothing breaks mechanically today, because that rule currently lives in `validateWritingPrompt` and Reading has not adopted the shape (§4.0). But the rule is a decision about content, not about Writing, and the honest reading is that **this lesson is currently outside it.**
+
+What is and is not at issue, as precisely as I can put it:
+
+- Copyright protects **expression**, not facts or topic. A passage that kept only the subject — a nocturnal flightless parrot, its conservation status — and was genuinely rewritten is not a derivative work. One that tracks the original's sentences, structure and phrasing closely is, however much was paraphrased.
+- Which of those happened is **an answerable question**, not a permanent unknown: the source is a published book, and comparing it against the shipped passage settles it. "Git cannot verify it" is true and is not the same as "it cannot be established".
+- Cambridge IELTS material is not licensed for redistribution or for derivative works, so if expression did survive, neither `ADAPTED` nor `LICENSED` would be available — those claims need a licence the project does not hold.
+- For a graded thesis this sits alongside the legal question rather than under it. Shipping a close derivative of a published practice test is an academic-integrity exposure that does not depend on anyone bringing a copyright claim.
+
+**I am not in a position to settle it**: I have not seen the Cambridge passage, and the legal judgement is not mine to make. What I can say is that the question is narrow, it is answerable by one comparison, and it is confined to this one lesson — the composite in §5.5 draws on the other three, so no other content is affected.
+
+Three routes, in the order I would take them:
+
+1. **Compare and resolve.** Read the shipped passage against Cambridge IELTS 20 Test 1 Passage 1. If no substantial expression survives, the claim becomes `ORIGINAL` with a `note` recording that the topic came from there and the comparison was done — verified rather than assumed, and the lesson stays published.
+2. **Rewrite from the facts.** If expression did survive, rewrite the passage from source material about kākāpō conservation without the original to hand. The topic is not the problem and does not need to change.
+3. **Unpublish while it is open.** `status: "DRAFT"` keeps the lesson in the repository and out of anything released. Worth knowing the cost before choosing it: `kakapo-demo` is referenced by `BE-02`'s worked examples, `api:check` fixtures and several records, so this is a visible change rather than a quiet one.
+
+Doing nothing is the one option this record argues against, because the cost of resolving it only rises — after submission, "we did not check" is not a position anyone can improve on.
+
 ---
 
 ## 6. What was verified
@@ -156,7 +225,9 @@ There is no `LICENSE` file. That is a separate question from content provenance 
 
 1. The validator fed deliberately broken claims: a blank author, `ADAPTED` with no source, `ADAPTED`/`LICENSED` with no licence, `PUBLIC_DOMAIN` with no source, `UNVERIFIED` with no reason, and `ORIGINAL` that also cites a source — each caught, on the right field. Plus `mayPublish` refusing `UNVERIFIED` and allowing the four established origins.
 2. Every Writing prompt: claim consistent, publishable, credit line derived. Then through the real `validateWritingPrompt`, including a `PUBLISHED` + `UNVERIFIED` prompt being rejected and a hand-typed credit line being rejected.
-3. §5.2's audit **pinned as a number**: if any Reading lesson gains a structured claim, this check fails with a message saying §5.2 is now out of date. A document that quietly stops being true is worse than one that breaks a build.
+3. §5.2's audit **pinned as a number**: if any Reading lesson gains a structured claim, this check fails with a message saying §5.2 is now out of date. A document that quietly stops being true is worse than one that breaks a build. Still pinned at six — §5.2's determinations were made in review but the lesson files have not been changed.
+
+What these assertions do **not** cover: §4.4's convention (nothing enforces it — §4.0), and the two Writing-only rules as applied to Reading, which do not exist yet.
 
 Also: `tsc` clean, `verify:writing`'s existing 55 assertions still pass unchanged against the new validator rules, and lint holds at `apps/web`'s baseline.
 
@@ -170,7 +241,8 @@ Also: `tsc` clean, `verify:writing`'s existing 55 assertions still pass unchange
 | `CNT-03` | Readiness scoring extends to Writing and Listening. A provenance claim that is missing or `UNVERIFIED` should count against readiness — `mayPublish` is the predicate |
 | `CNT-05` | **Not unblocked.** §3 says no content type moves off developer-only authoring yet, and names the trigger for each |
 | `LST-01` | §3.4 — provenance per audio asset, stated before any lesson is built on it |
-| Reading lane | §5.2 — six lessons to declare |
+| Reading lane | §5.2 — determinations made; applying them to the lesson files, and adding the two Writing-only checks to `validateReadingLesson` (§4.0), remain |
+| `kakapo-demo` | §5.6 — one comparison settles it; open until it is made |
 
 ---
 

@@ -33,7 +33,16 @@ type VocabularyReviewQueueModalProps = {
   onSessionProgress: () => void;
 };
 
-const GRADE_BUTTONS: {
+// VOC-10 Phase 1A: the default (and only) learner-facing choices. The
+// shortcut for "good" is "2" here, not its historical "3" — both the
+// render grid and the default keyboard lookup read this one array, so
+// the two can never drift apart (e.g. a state where "2" means "hard" in
+// one and "good" in the other). hard/easy stay fully supported where
+// compatibility actually matters — VocabReviewGrade (reviewScheduler.ts),
+// computeNextSchedule's grade switch, and VocabReviewLogV2.grade's
+// persisted history — none of that lives in this UI-only array, so there
+// is nothing to keep alive here for a not-yet-built Advanced mode.
+const PRIMARY_GRADE_BUTTONS: {
   grade: VocabReviewGrade;
   label: string;
   hint: string;
@@ -42,32 +51,17 @@ const GRADE_BUTTONS: {
 }[] = [
   {
     grade: "again",
-    label: "Học lại",
+    label: "Chưa nhớ",
     hint: "Chưa nhớ được",
     shortcut: "1",
     className: "bg-rose-50 hover:bg-rose-100 text-rose-800 border-rose-200",
   },
   {
-    grade: "hard",
-    label: "Khó",
-    hint: "Nhớ chật vật",
-    shortcut: "2",
-    className: "bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200",
-  },
-  {
     grade: "good",
-    label: "Tốt",
+    label: "Nhớ",
     hint: "Nhớ được",
-    shortcut: "3",
+    shortcut: "2",
     className: "bg-cyan-50 hover:bg-cyan-100 text-cyan-800 border-cyan-200",
-  },
-  {
-    grade: "easy",
-    label: "Dễ",
-    hint: "Nhớ ngay",
-    shortcut: "4",
-    className:
-      "bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200",
   },
 ];
 
@@ -186,7 +180,10 @@ export function VocabularyReviewQueueModal({
         return;
       }
 
-      const gradeButton = GRADE_BUTTONS.find(
+      // VOC-10 Phase 1A: looks up against the same array the UI renders,
+      // so the default keyboard shortcuts can only ever produce
+      // again/good, matching what's actually on screen.
+      const gradeButton = PRIMARY_GRADE_BUTTONS.find(
         (button) => button.shortcut === event.key,
       );
       if (gradeButton) {
@@ -398,8 +395,8 @@ export function VocabularyReviewQueueModal({
                   <p className="text-xs text-slate-500 text-center mb-2">
                     Bạn nhớ từ này ở mức nào?
                   </p>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    {GRADE_BUTTONS.map((button) => (
+                  <div className="grid grid-cols-2 gap-2">
+                    {PRIMARY_GRADE_BUTTONS.map((button) => (
                       <button
                         key={button.grade}
                         type="button"
@@ -419,7 +416,7 @@ export function VocabularyReviewQueueModal({
                     ))}
                   </div>
                   <p className="text-[11px] text-slate-400 text-center mt-2">
-                    Phím tắt: 1 · 2 · 3 · 4
+                    Phím tắt: 1 · 2 · Space
                   </p>
                 </div>
               </div>

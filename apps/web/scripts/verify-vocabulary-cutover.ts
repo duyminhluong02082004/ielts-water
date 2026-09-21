@@ -139,6 +139,7 @@ async function main() {
     upsertSavedLexiconItem,
     removeSavedLexiconItem,
     updateSavedLexiconItemFields,
+    setVocabularyItemFavorite,
   } = await import("../src/storage/reading-study/vocabPackStorage");
   const { recordReviewQueueGrade, recordQuizAnswer } = await import(
     "../src/storage/reading-study/vocabReviewStorage"
@@ -152,18 +153,35 @@ async function main() {
     getVocabularyIdentityMigrationVersion,
     IDENTITY_MIGRATION_VERSION,
   } = await import("../src/storage/reading-study/vocabularyIdentityStorage");
-  const { loadAllSavedVocabularyItems, calculateVocabularyStats } =
-    await import("../src/lib/vocabulary/vocabularyData");
-  const { isVocabularyItemDue, getSchedulingState, buildVocabularyReviewQueue } =
-    await import("../src/lib/vocabulary/reviewQueue");
+  const {
+    loadAllSavedVocabularyItems,
+    calculateVocabularyStats,
+    filterAndSortVocabularyItems,
+    listVocabularyCollectionsWithResolvedCounts,
+    filterItemsByCollection,
+    listResolvedCollectionsForItem,
+    deleteVocabularyLibraryItem,
+  } = await import("../src/lib/vocabulary/vocabularyData");
+  const { createVocabularyCollection, addItemToCollection, removeItemFromCollection } =
+    await import("../src/storage/reading-study/vocabularyCollectionStorage");
+  const {
+    isVocabularyItemDue,
+    getSchedulingState,
+    buildVocabularyReviewQueue,
+    summarizeVocabularyReviewQueue,
+  } = await import("../src/lib/vocabulary/reviewQueue");
+  const { MS_PER_DAY } = await import("../src/lib/vocabulary/reviewScheduler");
   const { buildGlobalVocabQuizPool } = await import(
     "../src/lib/vocabulary/vocabularyData"
   );
   const { getLessonVocabularyBridgeSummary } = await import(
     "../src/components/reading-exam/review.utils"
   );
-  const { addManualLexiconSelection, removeManualLexiconSelection } =
-    await import("../src/storage/reading-study/manualLexiconStorage");
+  const {
+    addManualLexiconSelection,
+    removeManualLexiconSelection,
+    listAllManualLexiconSelections,
+  } = await import("../src/storage/reading-study/manualLexiconStorage");
   const { resolveOrCreateSavedVocabularyItemId } = await import(
     "../src/storage/reading-study/vocabularyIdentityStorage"
   );
@@ -927,6 +945,875 @@ async function main() {
     "H7: old review evidence remains queryable under the old, now-orphaned id",
     listVocabReviewLogsBySavedVocabularyItemId(preH7DeleteId ?? "").length ===
       h7LogsBeforeDelete.length,
+  );
+
+  // ---------------------------------------------------------------------
+  // Group I — VOC-10 Phase 0: savedVocabularyItemId exposure
+  //
+  // Self-contained (fresh, never-before-used ids in this script) so it
+  // does not depend on where earlier groups left TEACHER_ENTRY_ID/
+  // manualSelection/quickTranslateSelection — several of those are
+  // deleted or delete->re-saved by Groups E-H. Covers Teacher, Manual and
+  // Quick Translate, per VOC-10 Phase 0's explicit scope: no new resolver
+  // logic, no normalized-term lookup, no source-id promotion — this group
+  // only proves the additive read-model field is correct.
+  // ---------------------------------------------------------------------
+  console.log("\nGroup I — VOC-10 Phase 0: savedVocabularyItemId");
+
+  const PHASE0_TEACHER_ENTRY_ID = "lex-nocturnal";
+  const PHASE0_TEACHER_LESSON_ID = "kakapo-demo";
+  upsertSavedLexiconItem({
+    entryId: PHASE0_TEACHER_ENTRY_ID,
+    lessonId: PHASE0_TEACHER_LESSON_ID,
+  });
+
+  const phase0Manual = addManualLexiconSelection({
+    lessonId: "lesson-voc10-phase0-manual",
+    passageNumber: 1,
+    paragraphId: "p1",
+    selectedText: "a phase zero manual phrase",
+    contextSentence: "A phase zero manual phrase in context.",
+  });
+  upsertSavedLexiconItem({
+    entryId: phase0Manual.id,
+    lessonId: "lesson-voc10-phase0-manual",
+  });
+
+  const phase0QuickTranslate = addManualLexiconSelection({
+    lessonId: "lesson-voc10-phase0-qt",
+    passageNumber: 1,
+    paragraphId: "p1",
+    selectedText: "spread the cost",
+    contextSentence: "They spread the cost across the year.",
+    source: "QUICK_TRANSLATE",
+    translatedText: "dàn trải chi phí",
+  });
+  upsertSavedLexiconItem({
+    entryId: phase0QuickTranslate.id,
+    lessonId: "lesson-voc10-phase0-qt",
+  });
+
+  // Two independent read-model calls — proves stability across
+  // reload/read cycles, not just within a single array.
+  const phase0ReadA = loadAllSavedVocabularyItems();
+  const phase0ReadB = loadAllSavedVocabularyItems();
+
+  const phase0Cases = [
+    {
+      label: "Teacher",
+      legacyId: PHASE0_TEACHER_ENTRY_ID,
+      canonicalId: resolveSavedVocabularyItemId({
+        entryId: PHASE0_TEACHER_ENTRY_ID,
+        lessonId: PHASE0_TEACHER_LESSON_ID,
+      }),
+      a: phase0ReadA.find(
+        (i) => i.sourceKind === "teacher" && i.id === PHASE0_TEACHER_ENTRY_ID,
+      ),
+      b: phase0ReadB.find(
+        (i) => i.sourceKind === "teacher" && i.id === PHASE0_TEACHER_ENTRY_ID,
+      ),
+    },
+    {
+      label: "Manual",
+      legacyId: phase0Manual.id,
+      canonicalId: resolveSavedVocabularyItemId({
+        entryId: phase0Manual.id,
+        lessonId: "lesson-voc10-phase0-manual",
+      }),
+      a: phase0ReadA.find((i) => i.id === phase0Manual.id),
+      b: phase0ReadB.find((i) => i.id === phase0Manual.id),
+    },
+    {
+      label: "Quick Translate",
+      legacyId: phase0QuickTranslate.id,
+      canonicalId: resolveSavedVocabularyItemId({
+        entryId: phase0QuickTranslate.id,
+        lessonId: "lesson-voc10-phase0-qt",
+      }),
+      a: phase0ReadA.find((i) => i.id === phase0QuickTranslate.id),
+      b: phase0ReadB.find((i) => i.id === phase0QuickTranslate.id),
+    },
+  ];
+
+  for (const { label, legacyId, canonicalId, a, b } of phase0Cases) {
+    check(
+      `${label}: read model resolves the item`,
+      a !== undefined && b !== undefined,
+    );
+    check(
+      `${label}: savedVocabularyItemId is present and non-empty`,
+      typeof a?.savedVocabularyItemId === "string" &&
+        a.savedVocabularyItemId.length > 0,
+    );
+    check(
+      `${label}: savedVocabularyItemId equals the canonical SavedVocabularyItem.id`,
+      canonicalId !== null && a?.savedVocabularyItemId === canonicalId,
+    );
+    check(
+      `${label}: savedVocabularyItemId is stable across two independent read calls`,
+      a?.savedVocabularyItemId === b?.savedVocabularyItemId,
+    );
+    check(
+      `${label}: legacy .id is unchanged (still the source ref, not the new id)`,
+      a?.id === legacyId && a?.id !== a?.savedVocabularyItemId,
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // Group J — VOC-10 Phase 1B: Favorites
+  //
+  // Self-contained (fresh, never-before-used ids), same isolation
+  // reasoning as Group I. Covers Teacher, Manual and Quick Translate.
+  // ---------------------------------------------------------------------
+  console.log("\nGroup J — VOC-10 Phase 1B: Favorites");
+
+  const FAV_TEACHER_ENTRY_ID = "lex-flightless";
+  const FAV_TEACHER_LESSON_ID = "kakapo-demo";
+  upsertSavedLexiconItem({
+    entryId: FAV_TEACHER_ENTRY_ID,
+    lessonId: FAV_TEACHER_LESSON_ID,
+  });
+  const favTeacherId = resolveSavedVocabularyItemId({
+    entryId: FAV_TEACHER_ENTRY_ID,
+    lessonId: FAV_TEACHER_LESSON_ID,
+  })!;
+
+  const favManual = addManualLexiconSelection({
+    lessonId: "lesson-voc10-favorites-manual",
+    passageNumber: 1,
+    paragraphId: "p1",
+    selectedText: "a favorites-test manual phrase",
+    contextSentence: "A favorites-test manual phrase in context.",
+  });
+  upsertSavedLexiconItem({
+    entryId: favManual.id,
+    lessonId: "lesson-voc10-favorites-manual",
+  });
+  const favManualId = resolveSavedVocabularyItemId({
+    entryId: favManual.id,
+    lessonId: "lesson-voc10-favorites-manual",
+  })!;
+
+  const favQuickTranslate = addManualLexiconSelection({
+    lessonId: "lesson-voc10-favorites-qt",
+    passageNumber: 1,
+    paragraphId: "p1",
+    selectedText: "a favorites-test QT phrase",
+    contextSentence: "A favorites-test QT phrase in context.",
+    source: "QUICK_TRANSLATE",
+    translatedText: "cụm từ kiểm tra yêu thích",
+  });
+  upsertSavedLexiconItem({
+    entryId: favQuickTranslate.id,
+    lessonId: "lesson-voc10-favorites-qt",
+  });
+  const favQtId = resolveSavedVocabularyItemId({
+    entryId: favQuickTranslate.id,
+    lessonId: "lesson-voc10-favorites-qt",
+  })!;
+
+  // J1 — an item nobody has favorited yet reads as false, never undefined.
+  const preFavRead = loadAllSavedVocabularyItems();
+  const preFavTeacher = preFavRead.find((i) => i.savedVocabularyItemId === favTeacherId);
+  const preFavManual = preFavRead.find((i) => i.savedVocabularyItemId === favManualId);
+  const preFavQt = preFavRead.find((i) => i.savedVocabularyItemId === favQtId);
+  check(
+    "J1: never-favorited items read isFavorite === false (Teacher/Manual/Quick Translate)",
+    preFavTeacher?.isFavorite === false &&
+      preFavManual?.isFavorite === false &&
+      preFavQt?.isFavorite === false,
+  );
+
+  // J2 — favoriting writes true and the read model reflects it, for all three.
+  const preFavTeacherSnapshot = listSavedVocabularyItems().find((i) => i.id === favTeacherId)!;
+  setVocabularyItemFavorite(favTeacherId, true);
+  setVocabularyItemFavorite(favQtId, true);
+  const afterFavTeacher = loadAllSavedVocabularyItems().find(
+    (i) => i.savedVocabularyItemId === favTeacherId,
+  );
+  const afterFavQt = loadAllSavedVocabularyItems().find(
+    (i) => i.savedVocabularyItemId === favQtId,
+  );
+  check(
+    "J2: favoriting writes isFavorite = true, read model reflects it (Teacher)",
+    afterFavTeacher?.isFavorite === true,
+  );
+  check(
+    "J2: favoriting writes isFavorite = true, read model reflects it (Quick Translate)",
+    afterFavQt?.isFavorite === true,
+  );
+  check(
+    "J2: Manual item (never favorited) is unaffected by favoriting the other two",
+    loadAllSavedVocabularyItems().find((i) => i.savedVocabularyItemId === favManualId)
+      ?.isFavorite === false,
+  );
+
+  // J3 — unfavoriting writes false, read model reflects it (round-trip on Teacher).
+  setVocabularyItemFavorite(favTeacherId, false);
+  const afterUnfav = loadAllSavedVocabularyItems().find(
+    (i) => i.savedVocabularyItemId === favTeacherId,
+  );
+  check("J3: unfavoriting writes isFavorite = false", afterUnfav?.isFavorite === false);
+  setVocabularyItemFavorite(favTeacherId, true); // restore for the filter checks below
+
+  // J4 — favorite toggling leaves every scheduler/history field untouched.
+  const teacherAfterFavorite = listSavedVocabularyItems().find((i) => i.id === favTeacherId)!;
+  const provenanceCountAroundFavorite = listVocabularyProvenanceRecords().length;
+  const logCountAroundFavorite = listVocabReviewLogsBySavedVocabularyItemId(favTeacherId).length;
+  check(
+    "J4: favorite toggling leaves status/difficulty/reviewCount/correctCount/wrongCount/nextReviewAt/reviewIntervalDays unchanged",
+    teacherAfterFavorite.status === preFavTeacherSnapshot.status &&
+      teacherAfterFavorite.difficulty === preFavTeacherSnapshot.difficulty &&
+      teacherAfterFavorite.reviewCount === preFavTeacherSnapshot.reviewCount &&
+      teacherAfterFavorite.correctCount === preFavTeacherSnapshot.correctCount &&
+      teacherAfterFavorite.wrongCount === preFavTeacherSnapshot.wrongCount &&
+      teacherAfterFavorite.nextReviewAt === preFavTeacherSnapshot.nextReviewAt &&
+      teacherAfterFavorite.reviewIntervalDays === preFavTeacherSnapshot.reviewIntervalDays,
+  );
+  check(
+    "J4: favorite toggling appends no review log and mints no new provenance record",
+    logCountAroundFavorite === 0 &&
+      listVocabularyProvenanceRecords().length === provenanceCountAroundFavorite,
+  );
+
+  // J5 — favoritesOnly filter returns exactly the favorited subset
+  // (Teacher + Quick Translate favorited, Manual not), and composes with
+  // an existing filter (sourceKind) and with search.
+  const allItemsForFilter = loadAllSavedVocabularyItems();
+  const favoritesOnlyResult = filterAndSortVocabularyItems(allItemsForFilter, {
+    favoritesOnly: true,
+  });
+  const favoritesOnlyIds = new Set(favoritesOnlyResult.map((i) => i.savedVocabularyItemId));
+  check(
+    "J5: favoritesOnly returns exactly the favorited subset (Teacher + Quick Translate, not Manual)",
+    favoritesOnlyIds.has(favTeacherId) &&
+      favoritesOnlyIds.has(favQtId) &&
+      !favoritesOnlyIds.has(favManualId),
+  );
+
+  const favoritesPlusSourceKind = filterAndSortVocabularyItems(allItemsForFilter, {
+    favoritesOnly: true,
+    sourceKind: "teacher",
+  });
+  check(
+    "J5: favoritesOnly composes with sourceKind filter (favorited Teacher only, excludes favorited Quick Translate)",
+    favoritesPlusSourceKind.some((i) => i.savedVocabularyItemId === favTeacherId) &&
+      !favoritesPlusSourceKind.some((i) => i.savedVocabularyItemId === favQtId),
+  );
+
+  const favoritesPlusSearch = filterAndSortVocabularyItems(allItemsForFilter, {
+    favoritesOnly: true,
+    searchQuery: "flightless",
+  });
+  check(
+    "J5: favoritesOnly composes with search (matches the favorited Teacher term, excludes the favorited Quick Translate item)",
+    favoritesPlusSearch.some((i) => i.savedVocabularyItemId === favTeacherId) &&
+      !favoritesPlusSearch.some((i) => i.savedVocabularyItemId === favQtId),
+  );
+
+  // J6 — no source-id-keyed favorite matching exists: an unrelated id is a
+  // safe no-op, never resolves/flips anything by term/entryId/lessonId.
+  const favoriteCountBeforeNoopCall = listSavedVocabularyItems().filter(
+    (i) => i.isFavorite === true,
+  ).length;
+  setVocabularyItemFavorite("savedvocab-does-not-exist", true);
+  const favoriteCountAfterNoopCall = listSavedVocabularyItems().filter(
+    (i) => i.isFavorite === true,
+  ).length;
+  check(
+    "J6: favoriting a nonexistent savedVocabularyItemId is a safe no-op (proves the key is the opaque id, not a fuzzy source match)",
+    favoriteCountAfterNoopCall === favoriteCountBeforeNoopCall,
+  );
+
+  // J7 — deletion removes the favorite state with the row; delete -> re-save
+  // mints a new identity that starts unfavorited (no reattachment by term,
+  // normalizedTerm, lessonId, entryId, or source reference).
+  removeSavedLexiconItem({
+    entryId: FAV_TEACHER_ENTRY_ID,
+    lessonId: FAV_TEACHER_LESSON_ID,
+  });
+  check(
+    "J7: deleting a favorited item leaves no saved item and no dangling favorite state",
+    !listSavedVocabularyItems().some((i) => i.id === favTeacherId) &&
+      !loadAllSavedVocabularyItems().some((i) => i.savedVocabularyItemId === favTeacherId),
+  );
+
+  upsertSavedLexiconItem({
+    entryId: FAV_TEACHER_ENTRY_ID,
+    lessonId: FAV_TEACHER_LESSON_ID,
+  });
+  const favTeacherResavedId = resolveSavedVocabularyItemId({
+    entryId: FAV_TEACHER_ENTRY_ID,
+    lessonId: FAV_TEACHER_LESSON_ID,
+  });
+  const favTeacherResaved = loadAllSavedVocabularyItems().find(
+    (i) => i.savedVocabularyItemId === favTeacherResavedId,
+  );
+  check(
+    "J7: delete -> re-save mints a new identity and the new item is NOT favorited",
+    favTeacherResavedId !== null &&
+      favTeacherResavedId !== favTeacherId &&
+      favTeacherResaved?.isFavorite === false,
+  );
+
+  // J8 — a read/reload cycle preserves favorite state (two independent
+  // reads of the still-favorited Quick Translate item, same as Group I's
+  // stability proof).
+  const reloadReadA = loadAllSavedVocabularyItems().find(
+    (i) => i.savedVocabularyItemId === favQtId,
+  );
+  const reloadReadB = loadAllSavedVocabularyItems().find(
+    (i) => i.savedVocabularyItemId === favQtId,
+  );
+  check(
+    "J8: favorite state is stable/preserved across independent read cycles",
+    reloadReadA?.isFavorite === true && reloadReadB?.isFavorite === true,
+  );
+
+  // ---------------------------------------------------------------------
+  // Group K — VOC-10 New != Due V1
+  //
+  // Self-contained, fresh fixtures. Uses the injected `now` parameter
+  // (real callers never pass it) so every timing assertion is exact and
+  // deterministic, never a wall-clock race.
+  // ---------------------------------------------------------------------
+  console.log("\nGroup K — VOC-10 New != Due V1");
+
+  const K_NOW = new Date("2026-01-01T00:00:00.000Z");
+  const K_DUE_AT = new Date(K_NOW.getTime() + MS_PER_DAY);
+  const K_JUST_AFTER_DUE = new Date(K_DUE_AT.getTime() + 1000);
+
+  const K_TEACHER_ENTRY_ID = "lex-solitary";
+  const K_TEACHER_LESSON_ID = "kakapo-demo";
+
+  const kTeacherId = resolveOrCreateSavedVocabularyItemId({
+    entryId: K_TEACHER_ENTRY_ID,
+    lessonId: K_TEACHER_LESSON_ID,
+    now: K_NOW,
+  });
+
+  const kManualSelection = addManualLexiconSelection({
+    lessonId: "lesson-voc10-newdue-manual",
+    passageNumber: 1,
+    paragraphId: "p1",
+    selectedText: "a new-due manual phrase",
+    contextSentence: "A new-due manual phrase in context.",
+  });
+  const kManualId = resolveOrCreateSavedVocabularyItemId({
+    entryId: kManualSelection.id,
+    lessonId: "lesson-voc10-newdue-manual",
+    now: K_NOW,
+  });
+
+  const kQtSelection = addManualLexiconSelection({
+    lessonId: "lesson-voc10-newdue-qt",
+    passageNumber: 1,
+    paragraphId: "p1",
+    selectedText: "a new-due quick translate phrase",
+    contextSentence: "A new-due quick translate phrase in context.",
+    source: "QUICK_TRANSLATE",
+    translatedText: "cum tu moi khong den han ngay",
+  });
+  const kQtId = resolveOrCreateSavedVocabularyItemId({
+    entryId: kQtSelection.id,
+    lessonId: "lesson-voc10-newdue-qt",
+    now: K_NOW,
+  });
+
+  const kGroupIds = [kTeacherId, kManualId, kQtId];
+  const kGroupItems = () =>
+    loadAllSavedVocabularyItems().filter((i) =>
+      kGroupIds.includes(i.savedVocabularyItemId),
+    );
+
+  // K1-K3 — not due immediately, right at the save instant.
+  for (const [label, id] of [
+    ["Teacher", kTeacherId],
+    ["Manual", kManualId],
+    ["Quick Translate", kQtId],
+  ] as const) {
+    const item = kGroupItems().find((i) => i.savedVocabularyItemId === id);
+    check(
+      `K1-3: ${label} — new item is not due immediately`,
+      item !== undefined && !isVocabularyItemDue(item, K_NOW),
+    );
+  }
+
+  // K4 — exact deterministic math: nextReviewAt === createdAt + MS_PER_DAY.
+  const kTeacherStored = listSavedVocabularyItems().find((i) => i.id === kTeacherId)!;
+  check(
+    "K4: createdAt equals the injected save instant exactly",
+    kTeacherStored.createdAt === K_NOW.toISOString(),
+  );
+  check(
+    "K4: nextReviewAt equals createdAt + MS_PER_DAY exactly",
+    kTeacherStored.nextReviewAt === K_DUE_AT.toISOString(),
+  );
+
+  // K5 — still present in the read model (Recently Added source data) —
+  // never excluded from the item list itself, only from the due queue.
+  check(
+    "K5: new items remain in the full read model immediately (Recently Added source data)",
+    kGroupItems().length === 3,
+  );
+
+  // K6 — excluded from the review queue before due time.
+  const queueBeforeDue = buildVocabularyReviewQueue(kGroupItems(), { now: K_NOW });
+  check(
+    "K6: new items are excluded from the review queue before their due time",
+    queueBeforeDue.length === 0,
+  );
+
+  // K7 — excluded from due/newDue counts before due time.
+  const summaryBeforeDue = summarizeVocabularyReviewQueue(kGroupItems(), K_NOW);
+  check(
+    "K7: new items are excluded from dueCount/newDueCount before their due time",
+    summaryBeforeDue.dueCount === 0 && summaryBeforeDue.newDueCount === 0,
+  );
+
+  // K8 — at nextReviewAt + 1s, the item becomes due and enters the queue.
+  const summaryAfterDue = summarizeVocabularyReviewQueue(kGroupItems(), K_JUST_AFTER_DUE);
+  const queueAfterDue = buildVocabularyReviewQueue(kGroupItems(), {
+    now: K_JUST_AFTER_DUE,
+  });
+  check(
+    "K8: at nextReviewAt + 1s, all three items are due and enter the queue",
+    summaryAfterDue.dueCount === 3 &&
+      queueAfterDue.length === 3 &&
+      kGroupIds.every((id) => queueAfterDue.some((i) => i.savedVocabularyItemId === id)),
+  );
+
+  // K10 — duplicate save does not move nextReviewAt (early-return branch,
+  // never reaches the newItem/nextReviewAt-seeding code at all).
+  const teacherIdOnDuplicateSave = resolveOrCreateSavedVocabularyItemId({
+    entryId: K_TEACHER_ENTRY_ID,
+    lessonId: K_TEACHER_LESSON_ID,
+    now: new Date(K_NOW.getTime() + 60 * 60 * 1000), // one hour later
+  });
+  const kTeacherAfterDuplicateSave = listSavedVocabularyItems().find(
+    (i) => i.id === kTeacherId,
+  )!;
+  check(
+    "K10: duplicate save resolves the SAME identity, does not move nextReviewAt",
+    teacherIdOnDuplicateSave === kTeacherId &&
+      kTeacherAfterDuplicateSave.nextReviewAt === K_DUE_AT.toISOString(),
+  );
+
+  // K11 — reload (two independent reads) does not move nextReviewAt.
+  const readA = listSavedVocabularyItems().find((i) => i.id === kTeacherId)?.nextReviewAt;
+  const readB = listSavedVocabularyItems().find((i) => i.id === kTeacherId)?.nextReviewAt;
+  check(
+    "K11: reload/independent re-read does not move nextReviewAt",
+    readA === K_DUE_AT.toISOString() && readB === K_DUE_AT.toISOString(),
+  );
+
+  // K12 — Favorite toggle does not move nextReviewAt (reinforces J4's
+  // existing byte-for-byte coverage, applied here to this V1 field
+  // specifically, on a fresh fixture rather than relying on J's own).
+  setVocabularyItemFavorite(kManualId, true);
+  const kManualAfterFavorite = listSavedVocabularyItems().find((i) => i.id === kManualId)!;
+  check(
+    "K12: Favorite toggle does not move nextReviewAt",
+    kManualAfterFavorite.nextReviewAt === K_DUE_AT.toISOString(),
+  );
+
+  // K13 — delete -> re-save gets a genuinely new identity and a fresh
+  // +24h schedule computed from the RE-SAVE's own instant, not inherited.
+  removeSavedLexiconItem({
+    entryId: K_TEACHER_ENTRY_ID,
+    lessonId: K_TEACHER_LESSON_ID,
+  });
+  const K_RESAVE_NOW = new Date("2026-03-15T09:30:00.000Z");
+  const kTeacherResavedId = resolveOrCreateSavedVocabularyItemId({
+    entryId: K_TEACHER_ENTRY_ID,
+    lessonId: K_TEACHER_LESSON_ID,
+    now: K_RESAVE_NOW,
+  });
+  const kTeacherResaved = listSavedVocabularyItems().find(
+    (i) => i.id === kTeacherResavedId,
+  )!;
+  check(
+    "K13: delete -> re-save mints a new identity with its own fresh +24h schedule",
+    kTeacherResavedId !== kTeacherId &&
+      kTeacherResaved.nextReviewAt ===
+        new Date(K_RESAVE_NOW.getTime() + MS_PER_DAY).toISOString() &&
+      !isVocabularyItemDue(
+        loadAllSavedVocabularyItems().find(
+          (i) => i.savedVocabularyItemId === kTeacherResavedId,
+        )!,
+        K_RESAVE_NOW,
+      ),
+  );
+
+  // K9 — first scheduling state still has intervalDays === 0, and the
+  // first real grade produces the SAME outcome as today's unchanged
+  // first-ever-grade case, on a dedicated fixture never touched above.
+  const K_GRADE_ENTRY_ID = "lex-forage";
+  const kGradeId = resolveOrCreateSavedVocabularyItemId({
+    entryId: K_GRADE_ENTRY_ID,
+    lessonId: K_TEACHER_LESSON_ID,
+    now: K_NOW,
+  });
+  const kGradeItemBeforeGrade = listSavedVocabularyItems().find((i) => i.id === kGradeId)!;
+  const kGradeSchedulingState = getSchedulingState({
+    reviewIntervalDays: kGradeItemBeforeGrade.reviewIntervalDays,
+    lastReviewedAt: kGradeItemBeforeGrade.lastReviewedAt,
+    nextReviewAt: kGradeItemBeforeGrade.nextReviewAt,
+    difficulty: kGradeItemBeforeGrade.difficulty,
+    reviewCount: kGradeItemBeforeGrade.reviewCount,
+    status: kGradeItemBeforeGrade.status,
+  } as UnifiedVocabularyItem);
+  check(
+    "K9: first scheduling state has intervalDays === 0 (the +24h seed is never mistaken for a completed interval)",
+    kGradeSchedulingState.intervalDays === 0,
+  );
+
+  const kGradeOutcome = recordReviewQueueGrade({
+    entryId: K_GRADE_ENTRY_ID,
+    lessonId: K_TEACHER_LESSON_ID,
+    grade: "good",
+    state: kGradeSchedulingState,
+    now: K_JUST_AFTER_DUE,
+  });
+  check(
+    "K9: first 'good' grade produces the unchanged first-review scheduler outcome (intervalDays === 1, same as any other first-ever good grade)",
+    kGradeOutcome.intervalDays === 1 && kGradeOutcome.status === "learning",
+  );
+
+  // K14 — Quiz does not mutate nextReviewAt.
+  const kManualBeforeQuiz = listSavedVocabularyItems().find((i) => i.id === kManualId)!;
+  recordQuizAnswer({
+    entryId: kManualSelection.id,
+    lessonId: "lesson-voc10-newdue-manual",
+    mode: "multiple_choice",
+    result: "correct",
+  });
+  const kManualAfterQuiz = listSavedVocabularyItems().find((i) => i.id === kManualId)!;
+  check(
+    "K14: Quiz does not mutate nextReviewAt",
+    kManualAfterQuiz.nextReviewAt === kManualBeforeQuiz.nextReviewAt,
+  );
+
+  // ---------------------------------------------------------------------
+  // Group L — VOC-10 Phase 3B: the resolved-Collection-membership
+  // composition layer (vocabularyData.ts's listVocabularyCollectionsWith
+  // ResolvedCounts / filterItemsByCollection / listResolvedCollectionsFor
+  // Item). Phase 3A's own verify-vocabulary-collections.ts already proves
+  // the storage layer (CRUD, cascades, idempotency) exhaustively — this
+  // group does not repeat that; it proves the READ-MODEL composition this
+  // file already owns (loadAllSavedVocabularyItems/
+  // filterAndSortVocabularyItems live here too). Fresh, previously-unused
+  // real kakapo-demo entries, so nothing here depends on any earlier
+  // group's mutations.
+  // ---------------------------------------------------------------------
+  console.log("\nGroup L — VOC-10 Phase 3B: resolved Collection membership composition");
+
+  const L_NOW = new Date("2026-02-01T00:00:00.000Z");
+
+  const lItemAId = resolveOrCreateSavedVocabularyItemId({
+    entryId: "lex-vegetarian",
+    lessonId: "kakapo-demo",
+    now: L_NOW,
+  });
+  const lItemBId = resolveOrCreateSavedVocabularyItemId({
+    entryId: "lex-incubation",
+    lessonId: "kakapo-demo",
+    now: L_NOW,
+  });
+  const lManualSelection = addManualLexiconSelection({
+    lessonId: "lesson-voc10-collection-view-manual",
+    passageNumber: 1,
+    paragraphId: "p1",
+    selectedText: "a manual phrase for the collection view group",
+    contextSentence: "A manual phrase for the collection view group, in context.",
+  });
+  const lItemCId = resolveOrCreateSavedVocabularyItemId({
+    entryId: lManualSelection.id,
+    lessonId: "lesson-voc10-collection-view-manual",
+    now: L_NOW,
+  });
+
+  const lCollection1 = createVocabularyCollection("L Test Collection One");
+  const lCollection2 = createVocabularyCollection("L Test Collection Two");
+  if (!lCollection1.ok || !lCollection2.ok) {
+    throw new Error("Group L fixture setup failed: could not create test collections");
+  }
+
+  addItemToCollection(lCollection1.collection.id, lItemAId);
+  addItemToCollection(lCollection1.collection.id, lItemBId);
+  // itemC deliberately never added to collection1 — the negative case for
+  // "shows the exact live member subset".
+  addItemToCollection(lCollection2.collection.id, lItemAId);
+
+  const lItemsBeforeDelete = loadAllSavedVocabularyItems();
+
+  check(
+    "L1: Collection scope resolves to exactly its live members, no more, no less",
+    (() => {
+      const scoped = filterItemsByCollection(lItemsBeforeDelete, lCollection1.collection.id);
+      const scopedIds = scoped.map((i) => i.savedVocabularyItemId).sort();
+      return (
+        scopedIds.length === 2 &&
+        scopedIds.includes(lItemAId) &&
+        scopedIds.includes(lItemBId) &&
+        !scopedIds.includes(lItemCId)
+      );
+    })(),
+  );
+
+  const lItemA = lItemsBeforeDelete.find((i) => i.savedVocabularyItemId === lItemAId)!;
+  check(
+    "L2: search/filter composition — collection scope narrows first, then the existing search filter composes on top",
+    (() => {
+      const scoped = filterItemsByCollection(lItemsBeforeDelete, lCollection1.collection.id);
+      const searched = filterAndSortVocabularyItems(scoped, {
+        searchQuery: lItemA.term,
+        sort: "newest",
+      });
+      return (
+        searched.length === 1 && searched[0].savedVocabularyItemId === lItemAId
+      );
+    })(),
+  );
+
+  check(
+    "L3: one item may belong to multiple Collections — resolved for the item, not just the raw row count",
+    (() => {
+      const resolved = listResolvedCollectionsForItem(lItemAId);
+      const resolvedIds = resolved.map((c) => c.id).sort();
+      return (
+        resolvedIds.length === 2 &&
+        resolvedIds.includes(lCollection1.collection.id) &&
+        resolvedIds.includes(lCollection2.collection.id)
+      );
+    })(),
+  );
+
+  // L4 — dangling membership (manually injected, bypassing every real
+  // API) must never inflate a resolved count.
+  const rawCollectionMembershipsKey = "ielts-water:vocabulary:collection-memberships";
+  const rawMembershipsBeforeInjection = JSON.parse(
+    window.localStorage.getItem(rawCollectionMembershipsKey) || "[]",
+  );
+  window.localStorage.setItem(
+    rawCollectionMembershipsKey,
+    JSON.stringify([
+      ...rawMembershipsBeforeInjection,
+      {
+        id: "membership-group-l-dangling",
+        collectionId: lCollection1.collection.id,
+        savedVocabularyItemId: "savedvocab-group-l-does-not-exist",
+        addedAt: L_NOW.toISOString(),
+      },
+    ]),
+  );
+  const lCollectionsWithCounts = listVocabularyCollectionsWithResolvedCounts(
+    loadAllSavedVocabularyItems(),
+  );
+  const lCollection1Resolved = lCollectionsWithCounts.find(
+    (c) => c.id === lCollection1.collection.id,
+  )!;
+  check(
+    "L4: a dangling membership row (manually injected, unreachable through any real API) never inflates the resolved Collection count",
+    lCollection1Resolved.resolvedMemberCount === 2,
+  );
+
+  // L5 — canonical vocabulary delete drops the resolved count and removes
+  // the item from the Collection's live-scoped set, without touching the
+  // Collection itself or its other members.
+  removeSavedLexiconItem({ entryId: "lex-incubation", lessonId: "kakapo-demo" });
+  const lItemsAfterDelete = loadAllSavedVocabularyItems();
+  const lCollectionsAfterDelete = listVocabularyCollectionsWithResolvedCounts(lItemsAfterDelete);
+  const lCollection1AfterDelete = lCollectionsAfterDelete.find(
+    (c) => c.id === lCollection1.collection.id,
+  )!;
+  check(
+    "L5: Collection's resolved count drops by exactly one after the canonical vocabulary delete of one of its members",
+    lCollection1AfterDelete.resolvedMemberCount === 1,
+  );
+  check(
+    "L5: the deleted item no longer appears in the Collection's live-scoped item set",
+    !filterItemsByCollection(lItemsAfterDelete, lCollection1.collection.id).some(
+      (i) => i.savedVocabularyItemId === lItemBId,
+    ),
+  );
+  check(
+    "L5: the Collection's OTHER member is untouched",
+    filterItemsByCollection(lItemsAfterDelete, lCollection1.collection.id).some(
+      (i) => i.savedVocabularyItemId === lItemAId,
+    ),
+  );
+
+  // ---------------------------------------------------------------------
+  // Group M — VOC-10 Phase 3C: bulk Collection actions. Phase 3A's own
+  // verify-vocabulary-collections.ts already exhaustively proves
+  // addItemToCollection/removeItemFromCollection/removeSavedVocabulary
+  // ItemById for a SINGLE call each (idempotency, cascades, dangling-row
+  // tolerance); Group L above already proves the resolved-composition
+  // layer for a single Collection. Neither loops N calls — that's the
+  // one genuinely new thing Phase 3C's bulk actions introduce at the
+  // data layer, so this group proves the LOOP behavior specifically:
+  // bulk-add is idempotent across a whole selection, create+bulk-add-
+  // from-a-picker-style flow, bulk-remove from one Collection leaves
+  // others and the vocabulary itself untouched, and bulk-delete across
+  // mixed source kinds cascades every affected Collection's resolved
+  // count correctly. Fresh, previously-unused real kakapo-demo entries.
+  // ---------------------------------------------------------------------
+  console.log("\nGroup M — VOC-10 Phase 3C: bulk Collection actions");
+
+  const M_NOW = new Date("2026-03-01T00:00:00.000Z");
+
+  const mItemAId = resolveOrCreateSavedVocabularyItemId({
+    entryId: "lex-vulnerable-to-predators",
+    lessonId: "kakapo-demo",
+    now: M_NOW,
+  });
+  const mItemBId = resolveOrCreateSavedVocabularyItemId({
+    entryId: "lex-plentiful",
+    lessonId: "kakapo-demo",
+    now: M_NOW,
+  });
+  const mItemCId = resolveOrCreateSavedVocabularyItemId({
+    entryId: "lex-mammalian-predators",
+    lessonId: "kakapo-demo",
+    now: M_NOW,
+  });
+  const mManualSelection = addManualLexiconSelection({
+    lessonId: "lesson-voc10-bulk-manual",
+    passageNumber: 1,
+    paragraphId: "p1",
+    selectedText: "a manual phrase for bulk actions",
+    contextSentence: "A manual phrase for bulk actions, in context.",
+  });
+  const mItemDId = resolveOrCreateSavedVocabularyItemId({
+    entryId: mManualSelection.id,
+    lessonId: "lesson-voc10-bulk-manual",
+    now: M_NOW,
+  });
+
+  const mBulkSelection = [mItemAId, mItemBId, mItemCId];
+
+  // M1 — bulk-add: loop addItemToCollection over the whole selection.
+  const mCollection1 = createVocabularyCollection("M Bulk Collection One");
+  if (!mCollection1.ok) throw new Error("Group M fixture setup failed: M Bulk Collection One");
+  for (const id of mBulkSelection) {
+    addItemToCollection(mCollection1.collection.id, id);
+  }
+  const mItemsAfterM1 = loadAllSavedVocabularyItems();
+  const mCollection1MembersAfterM1 = filterItemsByCollection(
+    mItemsAfterM1,
+    mCollection1.collection.id,
+  ).map((i) => i.savedVocabularyItemId);
+  check(
+    "M1: bulk-add adds every selected item to the target Collection, none missing/extra",
+    mCollection1MembersAfterM1.length === 3 &&
+      mBulkSelection.every((id) => mCollection1MembersAfterM1.includes(id)),
+  );
+
+  // M2 — bulk-add again over the SAME selection: idempotent, no duplicates.
+  for (const id of mBulkSelection) {
+    addItemToCollection(mCollection1.collection.id, id);
+  }
+  const mCollection1MembersAfterM2 = filterItemsByCollection(
+    loadAllSavedVocabularyItems(),
+    mCollection1.collection.id,
+  );
+  check(
+    "M2: re-running bulk-add over the same selection is idempotent — still exactly 3 members, no duplicates",
+    mCollection1MembersAfterM2.length === 3,
+  );
+
+  // M3 — create Collection + bulk-add ALL currently selected items, the
+  // exact "+ Tạo bộ mới" from-a-bulk-picker flow (create, then add every
+  // selected id, in one user-facing action).
+  const mCollection2 = createVocabularyCollection("M Bulk Collection Two");
+  if (!mCollection2.ok) throw new Error("Group M fixture setup failed: M Bulk Collection Two");
+  for (const id of mBulkSelection) {
+    addItemToCollection(mCollection2.collection.id, id);
+  }
+  const mCollection2MembersAfterM3 = filterItemsByCollection(
+    loadAllSavedVocabularyItems(),
+    mCollection2.collection.id,
+  ).map((i) => i.savedVocabularyItemId);
+  check(
+    "M3: create Collection + bulk-add adds every currently-selected item to the brand-new Collection",
+    mCollection2MembersAfterM3.length === 3 &&
+      mBulkSelection.every((id) => mCollection2MembersAfterM3.includes(id)),
+  );
+
+  // M4 — bulk-remove two of the three selected items from Collection ONE
+  // only: Collection Two and the vocabulary itself must be untouched.
+  for (const id of [mItemAId, mItemBId]) {
+    removeItemFromCollection(mCollection1.collection.id, id);
+  }
+  const mItemsAfterM4 = loadAllSavedVocabularyItems();
+  const mCollection1MembersAfterM4 = filterItemsByCollection(
+    mItemsAfterM4,
+    mCollection1.collection.id,
+  ).map((i) => i.savedVocabularyItemId);
+  const mCollection2MembersAfterM4 = filterItemsByCollection(
+    mItemsAfterM4,
+    mCollection2.collection.id,
+  ).map((i) => i.savedVocabularyItemId);
+  check(
+    "M4: bulk-remove from Collection One leaves only the un-removed item there",
+    mCollection1MembersAfterM4.length === 1 && mCollection1MembersAfterM4.includes(mItemCId),
+  );
+  check(
+    "M4: Collection Two (a DIFFERENT Collection) is completely untouched by the bulk-remove",
+    mCollection2MembersAfterM4.length === 3 &&
+      mBulkSelection.every((id) => mCollection2MembersAfterM4.includes(id)),
+  );
+  check(
+    "M4: the removed items' vocabulary itself is untouched (still in the full read model)",
+    mItemsAfterM4.some((i) => i.savedVocabularyItemId === mItemAId) &&
+      mItemsAfterM4.some((i) => i.savedVocabularyItemId === mItemBId),
+  );
+
+  // M5 — bulk-delete across MIXED source kinds (Teacher + Manual), one of
+  // which (mItemC) belongs to BOTH remaining Collections, proving the
+  // cascade fires per-item across every Collection it was a member of,
+  // not just the currently-active one.
+  addItemToCollection(mCollection2.collection.id, mItemDId); // now 4 members: A,B,C,D
+  const mCollection2CountBeforeM5 = filterItemsByCollection(
+    loadAllSavedVocabularyItems(),
+    mCollection2.collection.id,
+  ).length;
+  check("M5: sanity — Collection Two has 4 members before the bulk delete", mCollection2CountBeforeM5 === 4);
+
+  // VOC-10 Phase 3D — bulk Delete now invokes the same top-level
+  // deleteVocabularyLibraryItem orchestration VocabularyCard's single-item
+  // Delete uses (see that function's own doc comment for why the legacy
+  // Manual Selection cleanup lives there and not inside
+  // removeSavedVocabularyItemById itself). This mixed-source-kind bulk
+  // selection exercises that shared function directly, rather than a
+  // hand-inlined copy of its logic that could silently drift from it.
+  const mBulkDeleteSelection = loadAllSavedVocabularyItems().filter((i) =>
+    [mItemCId, mItemDId].includes(i.savedVocabularyItemId),
+  );
+  for (const item of mBulkDeleteSelection) {
+    deleteVocabularyLibraryItem(item);
+  }
+  const mItemsAfterM5 = loadAllSavedVocabularyItems();
+  check(
+    "M5: bulk-deleted items are gone from the live read model",
+    !mItemsAfterM5.some((i) => i.savedVocabularyItemId === mItemCId) &&
+      !mItemsAfterM5.some((i) => i.savedVocabularyItemId === mItemDId),
+  );
+  const mCollectionsAfterM5 = listVocabularyCollectionsWithResolvedCounts(mItemsAfterM5);
+  const mCollection1AfterM5 = mCollectionsAfterM5.find((c) => c.id === mCollection1.collection.id)!;
+  const mCollection2AfterM5 = mCollectionsAfterM5.find((c) => c.id === mCollection2.collection.id)!;
+  check(
+    "M5: Collection One's resolved count drops to 0 (its one remaining member, mItemC, was bulk-deleted)",
+    mCollection1AfterM5.resolvedMemberCount === 0,
+  );
+  check(
+    "M5: Collection Two's resolved count drops from 4 to 2 (mItemC and mItemD both bulk-deleted, mItemA/mItemB survive)",
+    mCollection2AfterM5.resolvedMemberCount === 2,
+  );
+  check(
+    "M5: deleteVocabularyLibraryItem also removed mItemD's underlying ManualLexiconSelection (the legacy cleanup step, not just the identity cascade)",
+    !listAllManualLexiconSelections().some((s) => s.id === mManualSelection.id),
   );
 
   console.log(`\n${pass} passed, ${fail} failed`);
