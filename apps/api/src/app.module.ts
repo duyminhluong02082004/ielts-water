@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
+import { AuthModule } from "./auth/auth.module";
 import { HealthModule } from "./health/health.module";
 import { PrismaModule } from "./prisma/prisma.module";
 import { QuickTranslateModule } from "./quick-translate/quick-translate.module";
@@ -13,6 +14,9 @@ import { validateEnv } from "./config/env.schema";
       validate: validateEnv,
     }),
     PrismaModule,
+    // Imported at the root so ACC-01's CsrfOriginGuard is registered as an
+    // APP_GUARD for every route, not only for modules that import AuthModule.
+    AuthModule,
     HealthModule,
     QuickTranslateModule,
     VocabularyModule,

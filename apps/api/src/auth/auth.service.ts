@@ -1,0 +1,281 @@
+import { ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
+import { PrismaService } from "../prisma/prisma.service";
+import {
+  DUMMY_PASSWORD_HASH_PROMISE,
+  hashPassword,
+  needsRehash,
+  verifyPassword,
+} from "./password";
+import {
+  SESSION_ABSOLUTE_LIFETIME_MS,
+  SESSION_TOUCH_INTERVAL_MS,
+  createSessionToken,
+  hashSessionToken,
+} from "./session";
+import type { AuthenticatedUser } from "./current-user";
+import type { LoginRequest, RegisterRequest } from "./auth.schema";
+
+/**
+ * ACC-01 — registration, login, logout, and resolving a session back to a
+ * user. The identity half of the seam `BE-03` built and left open.
+ */
+
+/** Failed attempts before an account is briefly locked. */
+const MAX_FAILED_ATTEMPTS = 8;
+/** How long the lock lasts. Long enough to make online guessing useless. */
+const LOCKOUT_MS = 15 * 60 * 1000;
+
+export type AccountView = {
+  id: string;
+  email: string;
+  displayName: string | null;
+  role: AuthenticatedUser["role"];
+  emailVerified: boolean;
+  createdAt: string;
+};
+
+export type SessionIssued = {
+  token: string;
+  account: AccountView;
+};
+
+@Injectable()
+export class AuthService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * Registration.
+   *
+   * A duplicate email answers `409 EMAIL_ALREADY_REGISTERED`, which does
+   * reveal that the address has an account here. That is a real and known
+   * trade, not an oversight: the alternative — always answering "check your
+   * inbox" and saying nothing either way — needs email delivery to exist,
+   * which is `ACC-07`/`MSG-01`. Until then, a registration form that silently
+   * appeared to succeed and then would not log in would be a worse product
+   * and a worse security story, because the learner could not tell what had
+   * happened. Revisited when `ACC-07` lands; recorded in the ACC-01 record §7.
+   */
+  async register(request: RegisterRequest, userAgent: string | null): Promise<SessionIssued> {
+    const email = normalizeEmail(request.email);
+
+    const existing = await this.prisma.user.findUnique({ where: { email }, select: { id: true } });
+    if (existing) {
+      throw new ConflictException({
+        code: "EMAIL_ALREADY_REGISTERED",
+        message: "An account already exists for this email address.",
+      });
+    }
+
+    const passwordHash = await hashPassword(request.password);
+
+    // Unique(email) is the real guard, not the check above: two simultaneous
+    // registrations both pass that read. Prisma raises P2002 here and it is
+    // translated to the same 409 rather than a 500.
+    let user;
+    try {
+      user = await this.prisma.user.create({
+        data: {
+          email,
+          passwordHash,
+          displayName: request.displayName?.trim() || null,
+          // ACC-01 creates unverified accounts and gates nothing on it.
+          // ACC-07 owns making that mean something.
+          emailVerified: false,
+        },
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException({
+          code: "EMAIL_ALREADY_REGISTERED",
+          message: "An account already exists for this email address.",
+        });
+      }
+      throw error;
+    }
+
+    const token = await this.issueSession(user.id, userAgent);
+    return { token, account: toAccountView(user) };
+  }
+
+  /**
+   * Login.
+   *
+   * Every failure answers the same `401 INVALID_CREDENTIALS`: unknown email,
+   * wrong password, and an account with no password set are indistinguishable
+   * to the caller. The timing is levelled too — an unknown email still
+   * verifies against a dummy hash, so the "no such account" path costs the
+   * same ~100ms as the real one. Wording alone does not prevent enumeration
+   * when the two paths take visibly different times.
+   *
+   * The one failure that answers differently is a locked account, and that is
+   * deliberate: it only happens after eight failures against an account the
+   * caller already knows exists, and telling a real learner why they cannot
+   * get in is worth more than the little it concedes.
+   */
+  async login(request: LoginRequest, userAgent: string | null): Promise<SessionIssued> {
+    const email = normalizeEmail(request.email);
+    const user = await this.prisma.user.findUnique({ where: { email } });
+
+    if (user?.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
+      throw new UnauthorizedException({
+        code: "ACCOUNT_TEMPORARILY_LOCKED",
+        message: "Too many failed sign-in attempts. Try again later.",
+      });
+    }
+
+    const storedHash = user?.passwordHash ?? (await DUMMY_PASSWORD_HASH_PROMISE);
+    const passwordMatches = await verifyPassword(request.password, storedHash);
+
+    // `user.passwordHash === null` means an account that exists but cannot be
+    // signed into with a password. The dummy verification above has already
+    // been paid, so this reads as an ordinary failure from outside.
+    if (!user || !user.passwordHash || !passwordMatches) {
+      if (user) await this.recordFailedAttempt(user.id, user.failedLoginAttempts);
+      throw invalidCredentials();
+    }
+
+    if (user.failedLoginAttempts > 0 || user.lockedUntil) {
+      await this.prisma.user.update({
+        where: { id: user.id },
+        data: { failedLoginAttempts: 0, lockedUntil: null },
+      });
+    }
+
+    // The one moment the plaintext is in hand, so the only moment a weaker
+    // stored hash can be upgraded.
+    if (needsRehash(user.passwordHash)) {
+      await this.prisma.user.update({
+        where: { id: user.id },
+        data: { passwordHash: await hashPassword(request.password) },
+      });
+    }
+
+    const token = await this.issueSession(user.id, userAgent);
+    return { token, account: toAccountView(user) };
+  }
+
+  /**
+   * Ends one session. Deleting by hash means a token that was never valid and
+   * one that has already been used to log out are the same no-op — logout is
+   * idempotent, which matters because a browser can and does retry it.
+   */
+  async logout(token: string | null): Promise<void> {
+    if (!token) return;
+    await this.prisma.session.deleteMany({ where: { tokenHash: hashSessionToken(token) } });
+  }
+
+  /** Ends every session for a user. `ACC-06`'s "sign out everywhere". */
+  async logoutEverywhere(userId: string): Promise<number> {
+    const { count } = await this.prisma.session.deleteMany({ where: { userId } });
+    return count;
+  }
+
+  /**
+   * Resolves a cookie token to a user, or `null`.
+   *
+   * An expired session is deleted rather than merely ignored, so the table
+   * does not accumulate dead rows waiting for a cleanup job that does not
+   * exist yet.
+   */
+  async resolveSession(token: string): Promise<AuthenticatedUser | null> {
+    const session = await this.prisma.session.findUnique({
+      where: { tokenHash: hashSessionToken(token) },
+      include: { user: { select: { id: true, role: true } } },
+    });
+
+    if (!session) return null;
+
+    if (session.expiresAt.getTime() <= Date.now()) {
+      await this.prisma.session.delete({ where: { id: session.id } }).catch(() => undefined);
+      return null;
+    }
+
+    if (Date.now() - session.lastUsedAt.getTime() > SESSION_TOUCH_INTERVAL_MS) {
+      await this.prisma.session
+        .update({ where: { id: session.id }, data: { lastUsedAt: new Date() } })
+        .catch(() => undefined);
+    }
+
+    return { id: session.user.id, role: session.user.role };
+  }
+
+  async getAccount(userId: string): Promise<AccountView | null> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    return user ? toAccountView(user) : null;
+  }
+
+  // --- helpers ---------------------------------------------------------------
+
+  private async issueSession(userId: string, userAgent: string | null): Promise<string> {
+    const token = createSessionToken();
+
+    await this.prisma.session.create({
+      data: {
+        userId,
+        tokenHash: hashSessionToken(token),
+        expiresAt: new Date(Date.now() + SESSION_ABSOLUTE_LIFETIME_MS),
+        // Truncated: a client controls this string, and it is only ever
+        // displayed back to the learner who owns the session.
+        userAgent: userAgent ? userAgent.slice(0, 400) : null,
+      },
+    });
+
+    return token;
+  }
+
+  private async recordFailedAttempt(userId: string, current: number): Promise<void> {
+    const attempts = current + 1;
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        failedLoginAttempts: attempts,
+        lockedUntil: attempts >= MAX_FAILED_ATTEMPTS ? new Date(Date.now() + LOCKOUT_MS) : null,
+      },
+    });
+  }
+}
+
+function invalidCredentials(): UnauthorizedException {
+  return new UnauthorizedException({
+    code: "INVALID_CREDENTIALS",
+    message: "Email or password is incorrect.",
+  });
+}
+
+/**
+ * Lower-cased and trimmed. Addresses are case-insensitive in practice, and a
+ * learner who registers as `Mai@example.com` and signs in as
+ * `mai@example.com` must reach the same account rather than be told their
+ * password is wrong.
+ */
+export function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code: unknown }).code === "P2002"
+  );
+}
+
+function toAccountView(user: {
+  id: string;
+  email: string;
+  displayName: string | null;
+  role: AuthenticatedUser["role"];
+  emailVerified: boolean;
+  createdAt: Date;
+}): AccountView {
+  return {
+    id: user.id,
+    email: user.email,
+    displayName: user.displayName,
+    role: user.role,
+    emailVerified: user.emailVerified,
+    createdAt: user.createdAt.toISOString(),
+  };
+}

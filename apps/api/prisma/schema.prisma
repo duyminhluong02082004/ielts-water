@@ -113,11 +113,64 @@ model User {
   // The role field ACC-01 folds into the identity record. Default LEARNER;
   // TEACHER/ADMIN are granted, never self-assigned (ACC-09).
   role        UserRole @default(LEARNER)
-  createdAt   DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  // ACC-01 credentials.
+  //
+  // Nullable on purpose, and it is not an oversight: a User can exist
+  // without a password. BE-02's fixtures create users directly, and a future
+  // OAuth or invited-teacher account would have no password either. The rule
+  // that follows is enforced in the service, not by the column — a user with
+  // no passwordHash cannot authenticate by password, and the verify step
+  // still runs a dummy hash so the timing does not reveal which case it was.
+  passwordHash String?
+  // ACC-07 owns verification itself. The column is here because adding it
+  // later would be a migration on a table holding live accounts, and because
+  // "unverified" is the truthful state of every account ACC-01 creates.
+  // Nothing is gated on it yet.
+  emailVerified Boolean @default(false)
+
+  // Login throttling (§6 of the ACC-01 record). Deliberately per-account and
+  // not a general rate limiter — PLAT-02 left that open.
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime? @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
   attempts        Attempt[]
   savedVocabulary SavedVocabularyItem[]
+  sessions        Session[]
+}
+
+/// ACC-01 — a logged-in session, server-side and revocable.
+///
+/// The cookie carries an opaque random token; this table stores only its
+/// SHA-256 hash. A database leak therefore does not hand an attacker a set of
+/// live sessions, which is the same reason passwords are not stored either.
+/// The token has no structure and means nothing on its own, so there is
+/// nothing in it to forge, tamper with or mis-parse.
+model Session {
+  id     String @id @default(uuid(7)) @db.Uuid
+  userId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// SHA-256 of the cookie token, hex. Unique so a lookup is one indexed
+  /// read; never the token itself.
+  tokenHash String @unique
+
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  /// Absolute expiry. A session is over at this instant whatever happens in
+  /// between, so a stolen cookie cannot be renewed indefinitely.
+  expiresAt  DateTime @db.Timestamptz(3)
+  /// Updated on use, and what the sliding window extends from.
+  lastUsedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  /// Recorded so a learner can eventually recognise their own sessions
+  /// (ACC-06). Never used for authentication — a client controls both.
+  userAgent String?
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 // --- attempts: Reading and Writing, drafts and submissions -------------------

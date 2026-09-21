@@ -1,0 +1,140 @@
+import { getApiBaseUrl } from "./apiConfig";
+
+/**
+ * ACC-01's browser client.
+ *
+ * There is deliberately **no token handling here**. The session lives in an
+ * httpOnly cookie the browser attaches by itself, so this file never reads,
+ * stores or forwards a credential — which is the point: a token this code
+ * could touch would be a token an injected script could touch too.
+ *
+ * `credentials: "include"` is required on every call because apps/web and
+ * apps/api are separate origins (PLAT-01). Without it the browser sends no
+ * cookie and every authenticated request looks like a signed-out one, which
+ * is a confusing failure to debug — so it is set once, here, rather than at
+ * each call site.
+ */
+
+export type Account = {
+  id: string;
+  email: string;
+  displayName: string | null;
+  role: "LEARNER" | "TEACHER" | "ADMIN";
+  emailVerified: boolean;
+  createdAt: string;
+};
+
+export type AuthFailure =
+  | { kind: "invalid_credentials" }
+  | { kind: "email_taken" }
+  | { kind: "locked" }
+  | { kind: "validation"; fields: Record<string, string> }
+  | { kind: "network" }
+  | { kind: "unexpected"; status: number };
+
+export type AuthResult =
+  | { ok: true; account: Account }
+  | { ok: false; failure: AuthFailure };
+
+type ErrorBody = {
+  error?: { code?: string; details?: { fields?: Record<string, string> } };
+};
+
+async function post(path: string, body: unknown): Promise<Response | null> {
+  try {
+    return await fetch(`${getApiBaseUrl()}/api/v1${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify(body),
+    });
+  } catch {
+    // A genuine network failure and a CORS rejection are indistinguishable
+    // from fetch(), exactly as quickTranslateClient.ts already found.
+    return null;
+  }
+}
+
+/**
+ * Maps the API's error envelope onto something the form can act on.
+ *
+ * The `code` is the contract (PLAT-02 §5) and the only thing branched on;
+ * `message` is English developer copy and is never shown to a learner. The
+ * Vietnamese a learner reads is chosen by the component from `kind`.
+ */
+async function toFailure(response: Response): Promise<AuthFailure> {
+  let body: ErrorBody = {};
+  try {
+    body = (await response.json()) as ErrorBody;
+  } catch {
+    // An error response with no JSON body is still an error.
+  }
+
+  const code = body.error?.code;
+
+  if (code === "INVALID_CREDENTIALS") return { kind: "invalid_credentials" };
+  if (code === "EMAIL_ALREADY_REGISTERED") return { kind: "email_taken" };
+  if (code === "ACCOUNT_TEMPORARILY_LOCKED") return { kind: "locked" };
+  if (code === "VALIDATION_FAILED") {
+    return { kind: "validation", fields: body.error?.details?.fields ?? {} };
+  }
+
+  return { kind: "unexpected", status: response.status };
+}
+
+export async function register(input: {
+  email: string;
+  password: string;
+  displayName?: string;
+}): Promise<AuthResult> {
+  const response = await post("/auth/register", input);
+  if (!response) return { ok: false, failure: { kind: "network" } };
+  if (response.ok) return { ok: true, account: (await response.json()) as Account };
+
+  return { ok: false, failure: await toFailure(response) };
+}
+
+export async function login(input: { email: string; password: string }): Promise<AuthResult> {
+  const response = await post("/auth/login", input);
+  if (!response) return { ok: false, failure: { kind: "network" } };
+  if (response.ok) return { ok: true, account: (await response.json()) as Account };
+
+  return { ok: false, failure: await toFailure(response) };
+}
+
+/**
+ * Always resolves. Logging out is the state the caller wants, so a failure
+ * to reach the server must not leave the UI claiming they are still signed
+ * in — the caller clears local state either way, and the cookie is the
+ * server's to revoke when it next hears from this browser.
+ */
+export async function logout(): Promise<void> {
+  await post("/auth/logout", {});
+}
+
+/**
+ * The signed-in account, or `null`.
+ *
+ * `401` is the ordinary answer for a visitor who is not signed in, so it
+ * returns `null` rather than throwing. Only a network failure is reported
+ * separately, because "we could not tell" and "you are signed out" should
+ * not look the same in the header.
+ */
+export async function fetchAccount(): Promise<
+  { ok: true; account: Account | null } | { ok: false }
+> {
+  let response: Response;
+
+  try {
+    response = await fetch(`${getApiBaseUrl()}/api/v1/auth/me`, {
+      credentials: "include",
+    });
+  } catch {
+    return { ok: false };
+  }
+
+  if (response.status === 401) return { ok: true, account: null };
+  if (!response.ok) return { ok: false };
+
+  return { ok: true, account: (await response.json()) as Account };
+}

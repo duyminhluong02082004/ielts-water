@@ -1,21 +1,32 @@
 import { Module } from "@nestjs/common";
+import { APP_GUARD } from "@nestjs/core";
 import { PrismaModule } from "../prisma/prisma.module";
 import { AUTHENTICATED_USER_PROVIDER, AuthenticatedUserGuard } from "./current-user";
-import { DevHeaderUserProvider } from "./dev-header-user.provider";
+import { AuthController } from "./auth.controller";
+import { AuthService } from "./auth.service";
+import { CsrfOriginGuard } from "./csrf-origin.guard";
+import { SessionUserProvider } from "./session-user.provider";
 
 /**
- * The single place ACC-01 changes to make identity real: swap the provider
- * bound to AUTHENTICATED_USER_PROVIDER. The guard, the @CurrentUser decorator
- * and every controller that uses them stay exactly as they are.
+ * ACC-01 filled in the binding BE-03 left open: AUTHENTICATED_USER_PROVIDER
+ * now resolves a real session cookie. `DevHeaderUserProvider` — which trusted
+ * an `x-dev-user-id` header and threw at bootstrap under NODE_ENV=production
+ * — is deleted, not disabled. A header-trusting provider that merely happens
+ * to be unbound is one wiring mistake away from an authorization bypass.
+ *
+ * CsrfOriginGuard is registered as an APP_GUARD, so it covers every route in
+ * the application including ones added later. Registering it per-controller
+ * would mean a new controller is unprotected until someone remembers.
  */
 @Module({
-  // DevHeaderUserProvider looks the header's user up, so this module
-  // needs PrismaService — ACC-01's provider will need it too.
   imports: [PrismaModule],
+  controllers: [AuthController],
   providers: [
-    { provide: AUTHENTICATED_USER_PROVIDER, useClass: DevHeaderUserProvider },
+    AuthService,
+    { provide: AUTHENTICATED_USER_PROVIDER, useClass: SessionUserProvider },
     AuthenticatedUserGuard,
+    { provide: APP_GUARD, useClass: CsrfOriginGuard },
   ],
-  exports: [AUTHENTICATED_USER_PROVIDER, AuthenticatedUserGuard],
+  exports: [AUTHENTICATED_USER_PROVIDER, AuthenticatedUserGuard, AuthService],
 })
 export class AuthModule {}

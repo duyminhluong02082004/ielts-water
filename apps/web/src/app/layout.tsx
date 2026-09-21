@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Be_Vietnam_Pro, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { AccountProvider } from "../components/auth/AccountProvider";
 
 const beVietnamPro = Be_Vietnam_Pro({
   variable: "--font-be-vietnam-pro",
@@ -29,7 +30,12 @@ export default function RootLayout({
       lang="en"
       className={`${beVietnamPro.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      {/* ACC-01: the signed-in account is read once here and shared, so
+          the header and every page agree about who is signed in and only
+          one /auth/me request is made per page load. */}
+      <body className="min-h-full flex flex-col">
+        <AccountProvider>{children}</AccountProvider>
+      </body>
     </html>
   );
 }
