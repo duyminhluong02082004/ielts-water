@@ -46,7 +46,43 @@ export interface AuthenticatedUserProvider {
 // waiting to happen.
 const REQUEST_USER_KEY = "ieltsWaterUser";
 
-type RequestWithUser = Request & { [REQUEST_USER_KEY]?: AuthenticatedUser };
+// Marks that resolution has already been attempted on this request, so a
+// second guard does not repeat the lookup — and so "resolved to nobody" is
+// distinguishable from "not asked yet".
+const REQUEST_RESOLVED_KEY = "ieltsWaterUserResolved";
+
+type RequestWithUser = Request & {
+  [REQUEST_USER_KEY]?: AuthenticatedUser;
+  [REQUEST_RESOLVED_KEY]?: boolean;
+};
+
+/**
+ * Resolves the caller once per request and caches the answer.
+ *
+ * ACC-09 made this necessary, and a test found out why. Nest runs **global
+ * guards before controller- and route-level guards**, so ACC-09's globally
+ * registered `RolesGuard` executes before `AuthenticatedUserGuard` has parked
+ * anything on the request. The first version of `RolesGuard` read the parked
+ * user, found nothing and failed closed with 401 — which would have meant
+ * every role-gated route answering 401 to a legitimate TEACHER, with `TCH-01`
+ * left to discover it.
+ *
+ * Sharing the resolution removes the ordering question rather than working
+ * around it: whichever guard runs first does the lookup, the other reuses it,
+ * and no request pays for two.
+ */
+export async function resolveAuthenticatedUser(
+  request: RequestWithUser,
+  provider: AuthenticatedUserProvider,
+): Promise<AuthenticatedUser | null> {
+  if (request[REQUEST_RESOLVED_KEY]) return request[REQUEST_USER_KEY] ?? null;
+
+  const user = await provider.resolve(request);
+  request[REQUEST_RESOLVED_KEY] = true;
+  if (user) request[REQUEST_USER_KEY] = user;
+
+  return user;
+}
 
 @Injectable()
 export class AuthenticatedUserGuard implements CanActivate {
@@ -57,7 +93,7 @@ export class AuthenticatedUserGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<RequestWithUser>();
-    const user = await this.provider.resolve(request);
+    const user = await resolveAuthenticatedUser(request, this.provider);
 
     if (!user) {
       throw new UnauthorizedException({
@@ -66,7 +102,8 @@ export class AuthenticatedUserGuard implements CanActivate {
       });
     }
 
-    request[REQUEST_USER_KEY] = user;
+    // Parking it is the helper's job now, so the two guards cannot disagree
+    // about where the user lives.
     return true;
   }
 }

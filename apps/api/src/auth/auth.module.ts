@@ -5,6 +5,7 @@ import { AUTHENTICATED_USER_PROVIDER, AuthenticatedUserGuard } from "./current-u
 import { AuthController } from "./auth.controller";
 import { AuthService } from "./auth.service";
 import { CsrfOriginGuard } from "./csrf-origin.guard";
+import { RolesGuard } from "./roles.guard";
 import { SessionUserProvider } from "./session-user.provider";
 
 /**
@@ -26,6 +27,10 @@ import { SessionUserProvider } from "./session-user.provider";
     { provide: AUTHENTICATED_USER_PROVIDER, useClass: SessionUserProvider },
     AuthenticatedUserGuard,
     { provide: APP_GUARD, useClass: CsrfOriginGuard },
+    // ACC-09. Global for the same reason: a route carrying @Roles must be
+    // enforced wherever it lives, and metadata without a guard is a comment
+    // that looks like a control.
+    { provide: APP_GUARD, useClass: RolesGuard },
   ],
   exports: [AUTHENTICATED_USER_PROVIDER, AuthenticatedUserGuard, AuthService],
 })
