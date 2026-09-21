@@ -1,5 +1,5 @@
 import type { WritingTask2Prompt } from "../../../types/writing.types";
-import { ORIGINAL_SOURCE, task2Body } from "./shared";
+import { ORIGINAL_PROVENANCE, ORIGINAL_SOURCE, task2Body } from "./shared";
 
 export const t2OpinionChooseWhereToWork: WritingTask2Prompt = {
   id: "wrt-t2-opinion-choose-where-to-work",
@@ -12,6 +12,7 @@ export const t2OpinionChooseWhereToWork: WritingTask2Prompt = {
   topic: "Work",
   difficulty: "Band 6.0-7.0",
   source: ORIGINAL_SOURCE,
+  provenance: ORIGINAL_PROVENANCE,
 
   prompt: task2Body(
     "Companies should allow employees to decide for themselves where they work, rather than requiring them to come to an office. To what extent do you agree or disagree?",

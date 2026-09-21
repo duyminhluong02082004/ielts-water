@@ -1,5 +1,5 @@
 import type { WritingTask2Prompt } from "../../../types/writing.types";
-import { ORIGINAL_SOURCE, task2Body } from "./shared";
+import { ORIGINAL_PROVENANCE, ORIGINAL_SOURCE, task2Body } from "./shared";
 
 export const t2AdvantageDisadvantageLanguageApps: WritingTask2Prompt = {
   id: "wrt-t2-advantage-disadvantage-language-apps",
@@ -13,6 +13,7 @@ export const t2AdvantageDisadvantageLanguageApps: WritingTask2Prompt = {
   topic: "Technology",
   difficulty: "Band 6.0-7.0",
   source: ORIGINAL_SOURCE,
+  provenance: ORIGINAL_PROVENANCE,
 
   prompt: task2Body(
     "An increasing number of people are choosing to learn a foreign language through mobile applications rather than in a classroom with a teacher. Do the advantages of this development outweigh the disadvantages?",
