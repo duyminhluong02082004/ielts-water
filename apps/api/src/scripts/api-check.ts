@@ -242,6 +242,115 @@ async function main(): Promise<void> {
       (await call("PATCH", "/auth/me", { body: { displayName: "nobody" } })).status === 401,
     );
 
+    // --- ACC-08: deactivate, reactivate, delete ---------------------------------
+    // A throwaway learner with real work attached, so deletion is proved
+    // against data rather than against an empty row.
+    const leaverEmail = `leaver-${stamp}@example.invalid`;
+    const leaverPassword = `leaver-password-${stamp}`;
+    const leaver = await call("POST", "/auth/register", {
+      body: { email: leaverEmail, password: leaverPassword },
+    });
+    const leaverSession = sessionFrom(leaver.setCookie) as string;
+    const leaverId = leaver.json.id as string;
+
+    await call("POST", "/vocabulary", { as: leaverSession, body: saveBody(`leaving-${stamp}`) });
+    await call("POST", "/attempts", {
+      as: leaverSession,
+      body: { skill: "READING", mode: "PRACTICE", contentRef: { lessonId: "kakapo-demo" } },
+    });
+    check(
+      "a leaving learner starts with real work attached",
+      (await prisma.savedVocabularyItem.count({ where: { userId: leaverId } })) === 1 &&
+        (await prisma.attempt.count({ where: { userId: leaverId } })) === 1,
+    );
+
+    const wrongConfirm = await call("POST", "/auth/deactivate", {
+      as: leaverSession,
+      body: { password: "not-the-password" },
+    });
+    check(
+      "deactivating with the wrong password → 401, a session alone is not enough",
+      wrongConfirm.status === 401 && errorCode(wrongConfirm.json) === "INVALID_CREDENTIALS",
+    );
+    check(
+      "…and the account is untouched",
+      (await prisma.user.findUnique({ where: { id: leaverId } }))?.deactivatedAt === null,
+    );
+
+    const deactivated = await call("POST", "/auth/deactivate", {
+      as: leaverSession,
+      body: { password: leaverPassword },
+    });
+    check("deactivate → 204", deactivated.status === 204);
+    check(
+      "…every session is revoked, including the one that asked",
+      (await prisma.session.count({ where: { userId: leaverId } })) === 0,
+    );
+    check("…and that cookie no longer authenticates", (await call("GET", "/auth/me", { as: leaverSession })).status === 401);
+    check(
+      "…but nothing was destroyed",
+      (await prisma.savedVocabularyItem.count({ where: { userId: leaverId } })) === 1 &&
+        (await prisma.attempt.count({ where: { userId: leaverId } })) === 1,
+    );
+
+    const deactivatedLogin = await call("POST", "/auth/login", {
+      body: { email: leaverEmail, password: leaverPassword },
+    });
+    check(
+      "signing in to a deactivated account → 401 ACCOUNT_DEACTIVATED, not a confusing wrong-password",
+      deactivatedLogin.status === 401 && errorCode(deactivatedLogin.json) === "ACCOUNT_DEACTIVATED",
+    );
+    check(
+      "…and a WRONG password on a deactivated account still says INVALID_CREDENTIALS, so the state is not an oracle",
+      errorCode(
+        (await call("POST", "/auth/login", { body: { email: leaverEmail, password: "wrong" } })).json,
+      ) === "INVALID_CREDENTIALS",
+    );
+    check(
+      "…and login did not silently reactivate it",
+      Boolean((await prisma.user.findUnique({ where: { id: leaverId } }))?.deactivatedAt),
+    );
+
+    const reactivated = await call("POST", "/auth/reactivate", {
+      body: { email: leaverEmail, password: leaverPassword },
+    });
+    const revivedSession = sessionFrom(reactivated.setCookie) as string;
+    check("reactivate → 200 and a fresh session", reactivated.status === 200 && Boolean(revivedSession));
+    check(
+      "…the account is live again and the work is still there",
+      (await prisma.user.findUnique({ where: { id: leaverId } }))?.deactivatedAt === null &&
+        (await prisma.attempt.count({ where: { userId: leaverId } })) === 1,
+    );
+
+    const wrongDelete = await call("POST", "/auth/delete", {
+      as: revivedSession,
+      body: { password: "not-the-password" },
+    });
+    check("deleting with the wrong password → 401", wrongDelete.status === 401);
+    check("…and the account still exists", (await prisma.user.count({ where: { id: leaverId } })) === 1);
+
+    const sharedTerm = `leaving-${stamp}`;
+    const deleted = await call("POST", "/auth/delete", {
+      as: revivedSession,
+      body: { password: leaverPassword },
+    });
+    check("delete → 204", deleted.status === 204);
+    check("…the user row is gone", (await prisma.user.count({ where: { id: leaverId } })) === 0);
+    check(
+      "…and the cascade really took the learner's work with it (BE-02 §2.8)",
+      (await prisma.attempt.count({ where: { userId: leaverId } })) === 0 &&
+        (await prisma.savedVocabularyItem.count({ where: { userId: leaverId } })) === 0 &&
+        (await prisma.session.count({ where: { userId: leaverId } })) === 0,
+    );
+    check(
+      "…while the SHARED VocabularyItem survives — identity is not one learner's to remove",
+      (await prisma.vocabularyItem.count({ where: { normalizedTerm: sharedTerm } })) === 1,
+    );
+    check(
+      "…and the email is free again, so the person can come back",
+      (await call("POST", "/auth/register", { body: { email: leaverEmail, password: leaverPassword } })).status === 201,
+    );
+
     // --- ACC-01: CSRF -----------------------------------------------------------
     const foreignOrigin = await call("POST", "/vocabulary", {
       as: userA,
@@ -611,10 +720,16 @@ async function main(): Promise<void> {
     // and because this must still clean up when the run failed before an id
     // was ever read. Deleting the user cascades to its sessions (BE-02 §2.8).
     await prisma.user
-      .deleteMany({ where: { email: { in: [emailA, emailB, `weak-${stamp}@example.invalid`] } } })
+      .deleteMany({
+        where: {
+          email: {
+            in: [emailA, emailB, `weak-${stamp}@example.invalid`, `leaver-${stamp}@example.invalid`],
+          },
+        },
+      })
       .catch(() => undefined);
     await prisma.vocabularyItem
-      .deleteMany({ where: { normalizedTerm: { in: terms } } })
+      .deleteMany({ where: { normalizedTerm: { in: [...terms, `leaving-${stamp}`] } } })
       .catch(() => undefined);
     await app.close();
   }

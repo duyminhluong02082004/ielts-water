@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { updateAccount } from "../../lib/api/authClient";
 import { useAccount } from "./AccountProvider";
+import { LeaveAccount } from "./LeaveAccount";
 
 /**
  * ACC-02 — the learner's own account.
@@ -155,12 +156,16 @@ export function AccountPage() {
         </Link>
       </div>
 
-      {/* Stated rather than silently missing. Changing a password and closing
-          an account are both things a learner reasonably looks for here, and
-          an account page that simply omits them reads as though they are
-          impossible rather than not yet built. */}
+      <LeaveAccount />
+
+      {/* ACC-08 covered leaving; changing a password while signed in still has
+          nowhere to live. Stated rather than silently missing, because a page
+          that omits it reads as though it is impossible rather than not yet
+          built. It is not ACC-04 either — that is the forgot-password reset,
+          which needs email delivery; this one only needs the current password
+          and has no task of its own yet. */}
       <p className="mt-8 text-xs leading-relaxed text-slate-500">
-        Đổi mật khẩu và xoá tài khoản chưa có ở đây. Nếu bạn cần, nhắn cho nhóm phát triển.
+        Đổi mật khẩu chưa có ở đây. Nếu bạn cần, nhắn cho nhóm phát triển.
       </p>
     </main>
   );

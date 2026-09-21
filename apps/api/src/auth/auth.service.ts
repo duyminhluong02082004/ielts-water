@@ -13,7 +13,12 @@ import {
   hashSessionToken,
 } from "./session";
 import type { AuthenticatedUser } from "./current-user";
-import type { LoginRequest, RegisterRequest, UpdateAccountRequest } from "./auth.schema";
+import type {
+  ConfirmPasswordRequest,
+  LoginRequest,
+  RegisterRequest,
+  UpdateAccountRequest,
+} from "./auth.schema";
 
 /**
  * ACC-01 — registration, login, logout, and resolving a session back to a
@@ -116,6 +121,20 @@ export class AuthService {
     const email = normalizeEmail(request.email);
     const user = await this.prisma.user.findUnique({ where: { email } });
 
+    if (user?.deactivatedAt) {
+      // Answered distinctly, and only after the password has been checked
+      // below — see the ordering note there. A learner who deactivated on
+      // purpose needs to be told that is what happened, or "wrong password"
+      // sends them to reset a password that was never wrong.
+      const matches = await verifyPassword(request.password, user.passwordHash ?? (await DUMMY_PASSWORD_HASH_PROMISE));
+      if (!matches) throw invalidCredentials();
+
+      throw new UnauthorizedException({
+        code: "ACCOUNT_DEACTIVATED",
+        message: "This account is deactivated. Reactivate it to sign in.",
+      });
+    }
+
     if (user?.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
       throw new UnauthorizedException({
         code: "ACCOUNT_TEMPORARILY_LOCKED",
@@ -180,12 +199,21 @@ export class AuthService {
   async resolveSession(token: string): Promise<AuthenticatedUser | null> {
     const session = await this.prisma.session.findUnique({
       where: { tokenHash: hashSessionToken(token) },
-      include: { user: { select: { id: true, role: true } } },
+      include: { user: { select: { id: true, role: true, deactivatedAt: true } } },
     });
 
     if (!session) return null;
 
     if (session.expiresAt.getTime() <= Date.now()) {
+      await this.prisma.session.delete({ where: { id: session.id } }).catch(() => undefined);
+      return null;
+    }
+
+    // Belt and braces. `deactivate` revokes every session in the same
+    // transaction, so this should be unreachable — but it is one already-loaded
+    // field, and the failure it guards against is a deactivated account still
+    // being served as if nothing had happened.
+    if (session.user.deactivatedAt) {
       await this.prisma.session.delete({ where: { id: session.id } }).catch(() => undefined);
       return null;
     }
@@ -197,6 +225,68 @@ export class AuthService {
     }
 
     return { id: session.user.id, role: session.user.role };
+  }
+
+  /**
+   * ACC-08 — deactivate. Reversible, and nothing is destroyed.
+   *
+   * Every session is revoked, including the one making the request: the
+   * learner asked to stop being signed in everywhere, and leaving the current
+   * device signed in would be answering a different question.
+   */
+  async deactivate(userId: string, request: ConfirmPasswordRequest): Promise<void> {
+    await this.assertPassword(userId, request.password);
+
+    await this.prisma.$transaction([
+      this.prisma.user.update({ where: { id: userId }, data: { deactivatedAt: new Date() } }),
+      this.prisma.session.deleteMany({ where: { userId } }),
+    ]);
+  }
+
+  /**
+   * Reactivation is a separate, explicit call rather than something a login
+   * does silently. Someone who deactivated to take a break should not have
+   * that undone by a stray sign-in attempt — and a product that quietly
+   * reverses a deliberate decision is not one to trust with the irreversible
+   * one next door.
+   */
+  async reactivate(request: LoginRequest, userAgent: string | null): Promise<SessionIssued> {
+    const email = normalizeEmail(request.email);
+    const user = await this.prisma.user.findUnique({ where: { email } });
+
+    const storedHash = user?.passwordHash ?? (await DUMMY_PASSWORD_HASH_PROMISE);
+    const matches = await verifyPassword(request.password, storedHash);
+    if (!user || !user.passwordHash || !matches) throw invalidCredentials();
+
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { deactivatedAt: null, failedLoginAttempts: 0, lockedUntil: null },
+    });
+
+    const token = await this.issueSession(user.id, userAgent);
+    return { token, account: toAccountView({ ...user, deactivatedAt: null }) };
+  }
+
+  /**
+   * ACC-08 — delete. Irreversible, and it really deletes.
+   *
+   * The row goes, and BE-02 §2.8's cascade takes attempts, responses, saved
+   * vocabulary, provenance, review logs and sessions with it in one statement
+   * — which is the reason that cascade was written the way it was.
+   *
+   * The shared `VocabularyItem` survives, because BE-02 restricts deleting one
+   * another learner still has saved. Identity is shared; one learner leaving
+   * must not remove another learner's word.
+   *
+   * No anonymised tombstone is kept. Retaining someone's learning history
+   * minus their name, after they asked for it to be gone, in order to serve an
+   * analytics feature that does not exist, is not a trade this product gets to
+   * make on their behalf. If aggregate retention is ever wanted it needs a
+   * consent story, and `PROG-03` owns that conversation.
+   */
+  async deleteAccount(userId: string, request: ConfirmPasswordRequest): Promise<void> {
+    await this.assertPassword(userId, request.password);
+    await this.prisma.user.delete({ where: { id: userId } });
   }
 
   async getAccount(userId: string): Promise<AccountView | null> {
@@ -222,6 +312,23 @@ export class AuthService {
   }
 
   // --- helpers ---------------------------------------------------------------
+
+  /**
+   * Re-checks the password for an action a session alone should not authorise.
+   * Throws the same `INVALID_CREDENTIALS` as login, so a wrong password here
+   * reads the same way it does everywhere else.
+   */
+  private async assertPassword(userId: string, password: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { passwordHash: true },
+    });
+
+    const storedHash = user?.passwordHash ?? (await DUMMY_PASSWORD_HASH_PROMISE);
+    if (!user?.passwordHash || !(await verifyPassword(password, storedHash))) {
+      throw invalidCredentials();
+    }
+  }
 
   private async issueSession(userId: string, userAgent: string | null): Promise<string> {
     const token = createSessionToken();
@@ -286,6 +393,7 @@ function toAccountView(user: {
   role: AuthenticatedUser["role"];
   emailVerified: boolean;
   createdAt: Date;
+  deactivatedAt?: Date | null;
 }): AccountView {
   return {
     id: user.id,
