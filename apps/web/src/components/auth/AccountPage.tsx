@@ -7,6 +7,7 @@ import { updateAccount } from "../../lib/api/authClient";
 import { useAccount } from "./AccountProvider";
 import { ChangePassword } from "./ChangePassword";
 import { LeaveAccount } from "./LeaveAccount";
+import { SessionList } from "./SessionList";
 
 /**
  * ACC-02 — the learner's own account.
@@ -158,6 +159,8 @@ export function AccountPage() {
       </div>
 
       <ChangePassword />
+
+      <SessionList />
 
       <LeaveAccount />
     </main>

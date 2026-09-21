@@ -40,6 +40,25 @@ export type AccountView = {
   createdAt: string;
 };
 
+/**
+ * ACC-07 — one row in the learner's session list.
+ *
+ * `userAgent` is returned as the client sent it, truncated, and deliberately
+ * NOT parsed into "Chrome on Windows". User-agent parsing is guesswork that
+ * is wrong often enough to matter, and a device list that confidently names
+ * the wrong device is worse than one that shows a raw string: the whole point
+ * of this screen is recognising a session that is not yours.
+ */
+export type SessionView = {
+  id: string;
+  createdAt: string;
+  lastUsedAt: string;
+  expiresAt: string;
+  userAgent: string | null;
+  /** Whether this is the session making the request. */
+  current: boolean;
+};
+
 export type SessionIssued = {
   token: string;
   account: AccountView;
@@ -184,9 +203,60 @@ export class AuthService {
     await this.prisma.session.deleteMany({ where: { tokenHash: hashSessionToken(token) } });
   }
 
-  /** Ends every session for a user. `ACC-07`'s "sign out everywhere". */
+  /** Ends every session for a user, including the caller's. */
   async logoutEverywhere(userId: string): Promise<number> {
     const { count } = await this.prisma.session.deleteMany({ where: { userId } });
+    return count;
+  }
+
+  /**
+   * ACC-07 — the learner's own sessions, newest first.
+   *
+   * Scoped by `userId` like everything else, so there is no call that lists
+   * somebody else's. Session ids are returned because `ACC-07` may later want
+   * to end one specific session; the token itself never is, and cannot be —
+   * only its hash is stored.
+   */
+  async listSessions(userId: string, currentToken: string | null): Promise<SessionView[]> {
+    const currentHash = currentToken ? hashSessionToken(currentToken) : null;
+
+    const rows = await this.prisma.session.findMany({
+      where: { userId, expiresAt: { gt: new Date() } },
+      orderBy: { lastUsedAt: "desc" },
+    });
+
+    return rows.map((row) => ({
+      id: row.id,
+      createdAt: row.createdAt.toISOString(),
+      lastUsedAt: row.lastUsedAt.toISOString(),
+      expiresAt: row.expiresAt.toISOString(),
+      userAgent: row.userAgent,
+      current: currentHash !== null && row.tokenHash === currentHash,
+    }));
+  }
+
+  /**
+   * ACC-07 — end every session except the one asking.
+   *
+   * Distinct from `logoutEverywhere`, and the difference is the point: this is
+   * "I am at my own device and want the others gone", which is what someone
+   * reaches for after leaving themselves signed in somewhere. Signing out of
+   * everything *including* here is a different intent and stays a separate
+   * call, rather than one endpoint with a flag that is easy to pass wrongly.
+   *
+   * Deleted by hash rather than by id so the caller cannot name which session
+   * to keep — it is always the one they are holding.
+   */
+  async revokeOtherSessions(userId: string, currentToken: string | null): Promise<number> {
+    const currentHash = currentToken ? hashSessionToken(currentToken) : null;
+
+    const { count } = await this.prisma.session.deleteMany({
+      where: {
+        userId,
+        ...(currentHash ? { NOT: { tokenHash: currentHash } } : {}),
+      },
+    });
+
     return count;
   }
 

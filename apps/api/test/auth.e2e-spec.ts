@@ -57,6 +57,23 @@ describe("Auth endpoints (e2e, no database)", () => {
           return Promise.resolve();
         },
         logoutEverywhere: () => Promise.resolve(1),
+        listSessions: (...args: unknown[]) => {
+          calls.push({ method: "listSessions", args });
+          return Promise.resolve([
+            {
+              id: "s1",
+              createdAt: "2026-09-21T00:00:00.000Z",
+              lastUsedAt: "2026-09-21T01:00:00.000Z",
+              expiresAt: "2026-10-21T00:00:00.000Z",
+              userAgent: "curl/8",
+              current: true,
+            },
+          ]);
+        },
+        revokeOtherSessions: (...args: unknown[]) => {
+          calls.push({ method: "revokeOtherSessions", args });
+          return Promise.resolve(2);
+        },
         getAccount: () => Promise.resolve(ACCOUNT),
         updateAccount: (...args: unknown[]) => {
           calls.push({ method: "updateAccount", args });
@@ -304,6 +321,56 @@ describe("Auth endpoints (e2e, no database)", () => {
       reset();
       resolvedUser = null;
       await request(app.getHttpServer()).post("/api/v1/auth/logout").expect(204);
+    });
+  });
+
+  // --- ACC-07 ---------------------------------------------------------------------
+
+  describe("session lifecycle", () => {
+    it("lists the caller's sessions as { items }, never a bare array", async () => {
+      reset();
+      const response = await request(app.getHttpServer())
+        .get("/api/v1/auth/sessions")
+        .set("Cookie", `${SESSION_COOKIE_NAME}=stub-token`)
+        .expect(200);
+
+      // PLAT-02 §4.1 — an object so it can gain fields without a breaking
+      // change; a bare array cannot.
+      expect(Array.isArray(response.body)).toBe(false);
+      expect(response.body.items).toHaveLength(1);
+      expect(response.body.items[0].current).toBe(true);
+    });
+
+    it("passes the caller's own token so 'current' is theirs, not a guess", async () => {
+      reset();
+      await request(app.getHttpServer())
+        .get("/api/v1/auth/sessions")
+        .set("Cookie", `${SESSION_COOKIE_NAME}=stub-token`)
+        .expect(200);
+
+      expect(calls[0].args[0]).toBe(ACCOUNT.id);
+      expect(calls[0].args[1]).toBe("stub-token");
+    });
+
+    it("revoke-others answers 204 and does NOT clear the cookie", async () => {
+      // Staying signed in here is the entire point of this action, as opposed
+      // to logout-all.
+      reset();
+      const response = await request(app.getHttpServer())
+        .post("/api/v1/auth/sessions/revoke-others")
+        .set("Cookie", `${SESSION_COOKIE_NAME}=stub-token`)
+        .expect(204);
+
+      expect(calls[0].method).toBe("revokeOtherSessions");
+      expect(response.headers["set-cookie"]).toBeUndefined();
+    });
+
+    it("both require a session", async () => {
+      reset();
+      resolvedUser = null;
+      await request(app.getHttpServer()).get("/api/v1/auth/sessions").expect(401);
+      await request(app.getHttpServer()).post("/api/v1/auth/sessions/revoke-others").expect(401);
+      expect(calls).toHaveLength(0);
     });
   });
 
