@@ -84,6 +84,17 @@ class ThrowOnSetForKey extends MemoryLocalStorage {
   }
 }
 
+/** Throws on ANY setItem call, regardless of key. Used to prove the
+ * "marker already current" short-circuit truly returns before attempting
+ * any write at all — a stronger proof than comparing before/after JSON
+ * (which could theoretically stay identical even if a write happened to
+ * reproduce the same bytes). */
+class ThrowOnAnySet extends MemoryLocalStorage {
+  setItem(key: string): void {
+    throw new Error(`unexpected write attempted for key: ${key}`);
+  }
+}
+
 function resetStorage(shim: MemoryLocalStorage = new MemoryLocalStorage()) {
   (globalThis as unknown as { window: { localStorage: MemoryLocalStorage } }).window = {
     localStorage: shim,
@@ -199,6 +210,40 @@ async function main() {
       COLLECTION_HIERARCHY_MIGRATION_VERSION,
   );
 
+  // 9b: the marker-current short-circuit, proven directly rather than
+  // inferred from before/after equality (test 8) — swap to a shim that
+  // throws on ANY write, seeded with already-migrated data AND the
+  // completed marker (the exact state a real "marker current" call would
+  // find). If the short-circuit genuinely returns before attempting any
+  // write, this call succeeds with zero throws; if it ever rewrote
+  // "unnecessarily" (even reproducing identical bytes), this would catch
+  // it, which comparing stored JSON alone could not.
+  {
+    const alreadyMigratedRaw = window.localStorage.getItem(COLLECTIONS_KEY)!;
+    resetStorage(
+      new ThrowOnAnySet({
+        [COLLECTIONS_KEY]: alreadyMigratedRaw,
+        [MIGRATION_VERSION_KEY]: COLLECTION_HIERARCHY_MIGRATION_VERSION,
+      }),
+    );
+    let unexpectedWrite = false;
+    let resultWhenMarkerCurrent: unknown;
+    try {
+      resultWhenMarkerCurrent = listVocabularyCollections();
+    } catch {
+      unexpectedWrite = true;
+    }
+    check(
+      "9b: when the marker is already current, migration attempts NO write at all (not just 'happens to produce identical bytes')",
+      !unexpectedWrite,
+    );
+    check(
+      "9b (data still correct): the short-circuited read still returns the already-migrated data untouched",
+      Array.isArray(resultWhenMarkerCurrent) &&
+        (resultWhenMarkerCurrent as { id: string }[])[0]?.id === "idem-1",
+    );
+  }
+
   // 10: marker-last ordering, verified by actual fault injection — the
   // data write is made to throw, and we confirm the marker was NEVER set
   // as a result (proving the marker write does not happen before, or
@@ -240,6 +285,101 @@ async function main() {
       "10d: retry sets the version marker",
       window.localStorage.getItem(MIGRATION_VERSION_KEY) ===
         COLLECTION_HIERARCHY_MIGRATION_VERSION,
+    );
+  }
+
+  // 10e-10l: the DISTINCT half of the marker-last window — the Collection
+  // DATA write SUCCEEDS, but the marker write itself then fails. This is
+  // not the same failure as 10a-10d (which fails the data write); proving
+  // marker-last safety requires both directions: (1) the marker is never
+  // written if the data write fails (10a-10d), and (2) if the data write
+  // succeeds but the marker write fails, the ALREADY-migrated data is not
+  // lost or re-mutated, and a retry from that exact intermediate state is
+  // still safe, non-duplicating, and eventually completes.
+  {
+    const legacyMembershipsRaw = JSON.stringify([
+      {
+        id: "marker-fail-membership-1",
+        collectionId: "marker-fail-1",
+        savedVocabularyItemId: "savedvocab-marker-fail-1",
+        addedAt: "2026-01-01T00:00:00.000Z",
+      },
+    ]);
+    const legacyCollectionsRaw = JSON.stringify([
+      { id: "marker-fail-1", name: "Marker Fail Test", createdAt: "2026-01-01T00:00:00.000Z" },
+    ]);
+
+    resetStorage(
+      new ThrowOnSetForKey(MIGRATION_VERSION_KEY, {
+        [COLLECTIONS_KEY]: legacyCollectionsRaw,
+        [MEMBERSHIPS_KEY]: legacyMembershipsRaw,
+      }),
+    );
+
+    let markerWriteThrew = false;
+    try {
+      listVocabularyCollections();
+    } catch {
+      markerWriteThrew = true;
+    }
+    check(
+      "10e (A): a marker-write failure throws, the same controlled-failure contract as a data-write failure",
+      markerWriteThrew,
+    );
+
+    const collectionsAfterMarkerFailure = JSON.parse(
+      window.localStorage.getItem(COLLECTIONS_KEY) || "[]",
+    );
+    check(
+      "10f (B): the Collection data was ALREADY successfully migrated before the marker write failed (parentId: null, id/name/createdAt unchanged)",
+      collectionsAfterMarkerFailure.length === 1 &&
+        collectionsAfterMarkerFailure[0].id === "marker-fail-1" &&
+        collectionsAfterMarkerFailure[0].name === "Marker Fail Test" &&
+        collectionsAfterMarkerFailure[0].createdAt === "2026-01-01T00:00:00.000Z" &&
+        collectionsAfterMarkerFailure[0].parentId === null,
+    );
+    check(
+      "10g (C): the migration marker is still absent after the marker write failed",
+      window.localStorage.getItem(MIGRATION_VERSION_KEY) === null,
+    );
+    check(
+      "10h (D): membership data is completely unchanged (this migration never touches it)",
+      window.localStorage.getItem(MEMBERSHIPS_KEY) === legacyMembershipsRaw,
+    );
+
+    // (E) Retry with normal storage, carrying forward the intermediate
+    // state a real retry would actually find on disk: the ALREADY-migrated
+    // collection data (marker still absent) plus the untouched memberships.
+    resetStorage(
+      new MemoryLocalStorage({
+        [COLLECTIONS_KEY]: window.localStorage.getItem(COLLECTIONS_KEY)!,
+        [MEMBERSHIPS_KEY]: legacyMembershipsRaw,
+      }),
+    );
+    const retried = listVocabularyCollections();
+    check(
+      "10i (E): retry does not remint the id — same id as the already-migrated intermediate state",
+      retried[0]?.id === collectionsAfterMarkerFailure[0].id,
+    );
+    check(
+      "10j (E): retry does not duplicate the row (still exactly one)",
+      retried.length === 1,
+    );
+    check(
+      "10k (E): retry preserves the already-migrated parentId value, and this time writes the marker successfully",
+      retried[0]?.parentId === null &&
+        window.localStorage.getItem(MIGRATION_VERSION_KEY) ===
+          COLLECTION_HIERARCHY_MIGRATION_VERSION,
+    );
+
+    // (F) A third run, now that the marker is complete, must be a strict,
+    // byte-identical no-op — not just identical-looking output.
+    const rawBeforeThirdRun = window.localStorage.getItem(COLLECTIONS_KEY);
+    listVocabularyCollections();
+    const rawAfterThirdRun = window.localStorage.getItem(COLLECTIONS_KEY);
+    check(
+      "10l (F): a third run after marker completion is a byte-identical no-op",
+      rawBeforeThirdRun === rawAfterThirdRun,
     );
   }
 
