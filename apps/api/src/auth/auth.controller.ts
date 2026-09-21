@@ -18,7 +18,7 @@ import {
   CurrentUser,
   type AuthenticatedUser,
 } from "./current-user";
-import { AuthService, type AccountView } from "./auth.service";
+import { AuthService, type AccountView, type SessionView } from "./auth.service";
 import {
   ChangePasswordRequestSchema,
   ConfirmPasswordRequestSchema,
@@ -194,7 +194,37 @@ export class AuthController {
     clearSessionCookie(response, { isProduction: this.isProduction });
   }
 
-  /** `ACC-07`'s sign-out-everywhere, available now because it is two lines. */
+  /**
+   * ACC-07 — the learner's own sessions. `GET`, so the Origin guard leaves it
+   * alone; it changes nothing.
+   */
+  @Get("sessions")
+  @UseGuards(AuthenticatedUserGuard)
+  async sessions(
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() request: Request,
+  ): Promise<{ items: SessionView[] }> {
+    // `{ items }` rather than a bare array, per PLAT-02 §4.1 — a collection is
+    // an object so it can gain fields later without becoming a breaking change.
+    // No cursor: a learner has a handful of sessions, not a pageable history.
+    return { items: await this.auth.listSessions(user.id, readSessionCookie(request)) };
+  }
+
+  /**
+   * ACC-07 — end every session except this one. The cookie is deliberately
+   * NOT cleared: staying signed in here is the entire point.
+   */
+  @Post("sessions/revoke-others")
+  @HttpCode(204)
+  @UseGuards(AuthenticatedUserGuard)
+  async revokeOtherSessions(
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() request: Request,
+  ): Promise<void> {
+    await this.auth.revokeOtherSessions(user.id, readSessionCookie(request));
+  }
+
+  /** Sign out everywhere, this device included — a different intent from above. */
   @Post("logout-all")
   @HttpCode(204)
   @UseGuards(AuthenticatedUserGuard)

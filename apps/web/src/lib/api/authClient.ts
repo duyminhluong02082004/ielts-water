@@ -158,6 +158,42 @@ async function confirmed(path: string, password: string): Promise<
   return { ok: false, failure: await toFailure(response) };
 }
 
+/** ACC-07 — one of the learner's own sessions. */
+export type SessionSummary = {
+  id: string;
+  createdAt: string;
+  lastUsedAt: string;
+  expiresAt: string;
+  userAgent: string | null;
+  current: boolean;
+};
+
+export async function fetchSessions(): Promise<
+  { ok: true; sessions: SessionSummary[] } | { ok: false }
+> {
+  let response: Response;
+  try {
+    response = await fetch(`${getApiBaseUrl()}/api/v1/auth/sessions`, {
+      credentials: "include",
+    });
+  } catch {
+    return { ok: false };
+  }
+
+  if (!response.ok) return { ok: false };
+
+  const body = (await response.json()) as { items: SessionSummary[] };
+  return { ok: true, sessions: body.items };
+}
+
+/**
+ * Ends every session except this one. Always resolves: the caller re-reads the
+ * list afterwards, which is a more honest source of truth than this return.
+ */
+export async function revokeOtherSessions(): Promise<void> {
+  await post("/auth/sessions/revoke-others", {});
+}
+
 /**
  * ACC-06. Returns only success or failure: the one thing that changed is the
  * session cookie, which the browser handles on its own.

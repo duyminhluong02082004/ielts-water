@@ -242,6 +242,56 @@ async function main(): Promise<void> {
       (await call("PATCH", "/auth/me", { body: { displayName: "nobody" } })).status === 401,
     );
 
+    // --- ACC-07: session list and revoke-others ---------------------------------
+    const deviceTwo = sessionFrom(
+      (await call("POST", "/auth/login", { body: { email: emailA, password: passwordA } })).setCookie,
+    ) as string;
+    const deviceThree = sessionFrom(
+      (await call("POST", "/auth/login", { body: { email: emailA, password: passwordA } })).setCookie,
+    ) as string;
+
+    const sessions = await call("GET", "/auth/sessions", { as: deviceTwo });
+    const items = sessions.json.items as Json[];
+    check("session list → { items }", sessions.status === 200 && Array.isArray(items));
+    check("…listing every live session for this learner", items.length === 3, String(items.length));
+    check(
+      "…with exactly one marked current, and it is the caller's",
+      items.filter((i) => i.current === true).length === 1,
+    );
+    check(
+      "…and no token or hash is ever returned",
+      !JSON.stringify(items).includes(deviceTwo) && !JSON.stringify(items).includes("tokenHash"),
+    );
+    // A throwaway second learner, created here rather than reusing learner B:
+    // B is registered further down, after ACC-06 has changed learner A's
+    // password, and reaching forward for it is how a check ends up depending
+    // on the order of the section above it.
+    const bystanderEmail = `bystander-${stamp}@example.invalid`;
+    const bystander = sessionFrom(
+      (await call("POST", "/auth/register", {
+        body: { email: bystanderEmail, password: `${passwordA}-bystander` },
+      })).setCookie,
+    ) as string;
+    check(
+      "another learner's list shows only their own session",
+      ((await call("GET", "/auth/sessions", { as: bystander })).json.items as unknown[]).length === 1,
+    );
+
+    const revoked = await call("POST", "/auth/sessions/revoke-others", { as: deviceTwo });
+    check("revoke-others → 204", revoked.status === 204);
+    check("…the caller stays signed in", (await call("GET", "/auth/me", { as: deviceTwo })).status === 200);
+    check("…the other devices do not", (await call("GET", "/auth/me", { as: deviceThree })).status === 401);
+    check(
+      "…exactly one session row is left",
+      (await prisma.session.count({ where: { userId: userAId } })) === 1,
+    );
+    check(
+      "…and it did not touch the other learner's session",
+      (await call("GET", "/auth/me", { as: bystander })).status === 200,
+    );
+    // Continue from the surviving session.
+    userA = deviceTwo;
+
     // --- ACC-06: change password -------------------------------------------------
     // Two sessions for the same learner, so the revocation can be proved
     // rather than asserted: one changes the password, the other must die.
@@ -770,7 +820,13 @@ async function main(): Promise<void> {
       .deleteMany({
         where: {
           email: {
-            in: [emailA, emailB, `weak-${stamp}@example.invalid`, `leaver-${stamp}@example.invalid`],
+            in: [
+              emailA,
+              emailB,
+              `weak-${stamp}@example.invalid`,
+              `leaver-${stamp}@example.invalid`,
+              `bystander-${stamp}@example.invalid`,
+            ],
           },
         },
       })
