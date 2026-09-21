@@ -70,30 +70,49 @@ export type FolderMoveValidationResult =
 
 /** Reasons `validateCreateChildFolder` can reject creating a subfolder.
  * Smaller than the move taxonomy on purpose — creating a brand-new folder
- * can never produce a cycle (the new folder doesn't exist yet to be
- * anyone's ancestor), so only existence and depth matter. A parent whose
- * own depth cannot be safely determined (missing link, or an existing
- * cycle elsewhere in the tree) is reported as `not_found` too — from a
- * "can I create a child here" caller's perspective both cases mean the
- * same thing: this parent cannot currently be used. */
-export type FolderChildCreationValidationReason = "not_found" | "depth_exceeded";
+ * can never produce a cycle by itself (the new folder doesn't exist yet to
+ * be anyone's ancestor) — but the EXISTING tree it would be created into
+ * can still be corrupted, and that is kept distinct from `not_found`
+ * rather than folded into it:
+ * - `not_found` — `parentId` does not resolve to any folder in `folders`
+ *   at all.
+ * - `corrupted` — `folders` contains a duplicate id anywhere (identity
+ *   itself is ambiguous), OR `parentId` DOES resolve to a real folder but
+ *   that folder's own ancestor chain cannot be safely walked (a cycle, a
+ *   self-parent, or a missing ancestor further up). A caller cannot tell
+ *   "this parent doesn't exist" from "this parent exists but the tree
+ *   around it is broken" without this distinction. */
+export type FolderChildCreationValidationReason =
+  | "not_found"
+  | "corrupted"
+  | "depth_exceeded";
 
 export type FolderChildCreationValidationResult =
   | { valid: true }
   | { valid: false; reason: FolderChildCreationValidationReason };
 
 /**
- * Indexes `folders` by id for O(1) lookup. Duplicate ids are not detected
- * or repaired here — a `Map` built this way silently keeps whichever
- * occurrence appears LAST in `folders`. That is a deterministic, safe
- * (non-crashing, non-hanging) contract for already-corrupted input, not a
- * claim that the result is semantically correct — real ids are always
- * unique in practice (minted by `createDefaultLocalIdFactory`), so this
- * only matters for adversarial/corrupted test data.
+ * Indexes `folders` by id for O(1) lookup — or reports that the tree
+ * cannot be trusted at all.
+ *
+ * Owner-decided contract: folder ids define the graph itself, so ANY
+ * duplicate id anywhere in `folders` makes the whole tree's identity
+ * ambiguous, not just the traversals that happen to touch it — depth/
+ * ancestry/subtree/move validation cannot safely prove correctness once
+ * two nodes claim the same identity. This function therefore returns
+ * `null` the moment it finds a repeated id, rather than silently keeping
+ * "first wins" or "last wins" — every public function below treats that
+ * `null` as an unconditional, whole-tree corruption signal, checked before
+ * anything else, regardless of whether the specific ids that function was
+ * asked about are the ones duplicated. This is deliberately simpler than
+ * trying to prove a duplicate is "relevant" to one query. Real ids are
+ * always unique in practice (minted by `createDefaultLocalIdFactory`), so
+ * this path only matters for adversarial/corrupted input.
  */
-function buildFolderIndex(folders: FolderTreeNode[]): Map<string, FolderTreeNode> {
+function buildFolderIndex(folders: FolderTreeNode[]): Map<string, FolderTreeNode> | null {
   const byId = new Map<string, FolderTreeNode>();
   for (const folder of folders) {
+    if (byId.has(folder.id)) return null; // duplicate id — identity is ambiguous
     byId.set(folder.id, folder);
   }
   return byId;
@@ -103,9 +122,10 @@ function buildFolderIndex(folders: FolderTreeNode[]): Map<string, FolderTreeNode
  * A folder's depth, walking UP from `folderId` toward the root.
  *
  * Returns `null` — never throws, never loops — when depth cannot be safely
- * determined: `folderId` itself is unknown, an ancestor link points at an
- * id that isn't in `folders` (a missing parent), or the walk revisits an id
- * it has already seen (a cycle, including the degenerate self-parent case
+ * determined: `folders` contains a duplicate id anywhere (identity itself
+ * is ambiguous), `folderId` is unknown, an ancestor link points at an id
+ * that isn't in `folders` (a missing parent), or the walk revisits an id it
+ * has already seen (a cycle, including the degenerate self-parent case
  * `folder.parentId === folder.id`). Cycle protection is a `Set` of ids seen
  * during THIS walk — the walk can therefore never take more steps than
  * `folders.length`, so it always terminates regardless of how corrupted the
@@ -113,6 +133,8 @@ function buildFolderIndex(folders: FolderTreeNode[]): Map<string, FolderTreeNode
  */
 export function getFolderDepth(folderId: string, folders: FolderTreeNode[]): number | null {
   const byId = buildFolderIndex(folders);
+  if (byId === null) return null; // duplicate id anywhere in the tree
+
   const visited = new Set<string>();
 
   let currentId: string | null = folderId;
@@ -142,9 +164,10 @@ export function getFolderDepth(folderId: string, folders: FolderTreeNode[]): num
  * inside the folder being moved?"
  *
  * Returns `null` (not `false`) if the walk cannot be completed safely (a
- * cycle, or a missing link) — a caller using this as a safety gate (see
- * `validateFolderMove`) must treat `null` as "cannot prove this is safe",
- * never as "confirmed not a descendant".
+ * duplicate id anywhere in `folders`, a cycle, or a missing link) — a
+ * caller using this as a safety gate (see `validateFolderMove`) must treat
+ * `null` as "cannot prove this is safe", never as "confirmed not a
+ * descendant".
  */
 export function isDescendantOf(
   candidateDescendantId: string,
@@ -152,6 +175,8 @@ export function isDescendantOf(
   folders: FolderTreeNode[],
 ): boolean | null {
   const byId = buildFolderIndex(folders);
+  if (byId === null) return null; // duplicate id anywhere in the tree
+
   const startNode = byId.get(candidateDescendantId);
   if (!startNode) return null;
 
@@ -177,16 +202,18 @@ export function isDescendantOf(
  * `1 + max(subtreeHeight(child))` over its direct children.
  *
  * Returns `null` under the same "cannot be safely determined" contract as
- * `getFolderDepth`/`isDescendantOf`: unknown `folderId`, or a cycle
- * discovered while descending. Cycle protection here is a per-PATH visited
- * set (a fresh copy extended at each recursive step) — the correct check
- * for "would this node be its own ancestor on the way down", as opposed to
- * a single global set, though for this single-parent shape the two turn out
- * to coincide in practice; the per-path form is kept because it is the
- * standard, unambiguously-correct one for a tree/DAG descent.
+ * `getFolderDepth`/`isDescendantOf`: a duplicate id anywhere in `folders`,
+ * an unknown `folderId`, or a cycle discovered while descending. Cycle
+ * protection here is a per-PATH visited set (a fresh copy extended at each
+ * recursive step) — the correct check for "would this node be its own
+ * ancestor on the way down", as opposed to a single global set, though for
+ * this single-parent shape the two turn out to coincide in practice; the
+ * per-path form is kept because it is the standard, unambiguously-correct
+ * one for a tree/DAG descent.
  */
 export function getSubtreeHeight(folderId: string, folders: FolderTreeNode[]): number | null {
   const byId = buildFolderIndex(folders);
+  if (byId === null) return null; // duplicate id anywhere in the tree
   if (!byId.has(folderId)) return null;
 
   const childrenByParentId = new Map<string, string[]>();
@@ -223,14 +250,17 @@ export function getSubtreeHeight(folderId: string, folders: FolderTreeNode[]): n
  * root, if `null`) is valid.
  *
  * Checked in this order, matching the owner-approved invariants:
- * 1. both ids exist in `folders`;
- * 2. self-guard — `targetParentId === folderId`;
- * 3. descendant-guard — `targetParentId` is not inside `folderId`'s own
+ * 1. `folders` contains no duplicate id anywhere — checked first and
+ *    unconditionally, regardless of whether `folderId`/`targetParentId`
+ *    are themselves duplicated, per `buildFolderIndex`'s contract;
+ * 2. both ids exist in `folders`;
+ * 3. self-guard — `targetParentId === folderId`;
+ * 4. descendant-guard — `targetParentId` is not inside `folderId`'s own
  *    subtree. Checked independently of the depth arithmetic below, never
  *    inferred from it — a cycle must always be caught by this explicit
  *    walk, not assumed to be prevented as a side effect of the depth
  *    formula;
- * 4. depth arithmetic:
+ * 5. depth arithmetic:
  *    - moving to root: `newDepth(folder) = 1`, so the move is valid iff
  *      `subtreeHeight(folder) <= MAX_VOCABULARY_FOLDER_DEPTH`;
  *    - moving under a real target: `newDepth(folder) = depth(target) + 1`,
@@ -248,6 +278,9 @@ export function validateFolderMove(
   folders: FolderTreeNode[],
 ): FolderMoveValidationResult {
   const byId = buildFolderIndex(folders);
+  if (byId === null) {
+    return { valid: false, reason: "corrupted" }; // duplicate id anywhere in the tree
+  }
 
   if (!byId.has(folderId)) {
     return { valid: false, reason: "not_found" };
@@ -302,18 +335,36 @@ export function validateFolderMove(
  * general move-validity inequality collapses to
  * `depth(parent) + 1 <= MAX_VOCABULARY_FOLDER_DEPTH` — equivalently, the
  * parent's OWN depth must be strictly less than the max.
+ *
+ * The duplicate-id check runs first and unconditionally — even a root
+ * creation (`parentId === null`) is refused as `corrupted` if `folders`
+ * itself contains a duplicate id anywhere, per the owner's decision that a
+ * tree with ambiguous identity must fail safely rather than accept a new
+ * node on top of it.
  */
 export function validateCreateChildFolder(
   parentId: string | null,
   folders: FolderTreeNode[],
 ): FolderChildCreationValidationResult {
+  const byId = buildFolderIndex(folders);
+  if (byId === null) {
+    return { valid: false, reason: "corrupted" }; // duplicate id anywhere in the tree
+  }
+
   if (parentId === null) {
     return { valid: true };
   }
 
+  if (!byId.has(parentId)) {
+    return { valid: false, reason: "not_found" };
+  }
+
   const parentDepth = getFolderDepth(parentId, folders);
   if (parentDepth === null) {
-    return { valid: false, reason: "not_found" };
+    // parentId is real, but its own ancestor chain cannot be safely
+    // walked (cycle / self-parent / missing ancestor) — distinct from
+    // "not_found", per the owner's decision.
+    return { valid: false, reason: "corrupted" };
   }
 
   if (parentDepth + 1 > MAX_VOCABULARY_FOLDER_DEPTH) {

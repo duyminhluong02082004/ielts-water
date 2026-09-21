@@ -264,6 +264,11 @@ function main() {
       "24b: missing parent -> subtree height is still computable (M1 is a leaf)",
       getSubtreeHeight("M1", missingParentTree) === 1,
     );
+    const createResult = validateCreateChildFolder("M1", missingParentTree);
+    check(
+      "24c: create-child under a folder that exists but has a missing ancestor -> corrupted, not not_found",
+      createResult.valid === false && createResult.reason === "corrupted",
+    );
   }
 
   // 25: self-parent corruption.
@@ -276,6 +281,11 @@ function main() {
     check(
       "25b: self-parent -> subtree height is null, not a hang",
       getSubtreeHeight("S1", selfParentTree) === null,
+    );
+    const createResult = validateCreateChildFolder("S1", selfParentTree);
+    check(
+      "25c: create-child under a self-parented folder -> corrupted, not not_found",
+      createResult.valid === false && createResult.reason === "corrupted",
     );
   }
 
@@ -316,6 +326,11 @@ function main() {
       "26e: moving an outside folder under a member of an already-corrupted cycle is refused as 'corrupted', not a hang",
       moveResult.valid === false && moveResult.reason === "corrupted",
     );
+    const createResult = validateCreateChildFolder("CA", cycleTree);
+    check(
+      "26f: create-child under a folder that exists but sits inside a cycle -> corrupted, not not_found",
+      createResult.valid === false && createResult.reason === "corrupted",
+    );
   }
 
   // 27: unknown folder id.
@@ -345,17 +360,48 @@ function main() {
     );
   }
 
-  // 29: duplicate ids — the index keeps the LAST occurrence in array order,
-  //     deterministically, and never throws/hangs.
+  // 29: duplicate ids — owner-decided contract: ANY duplicate id anywhere
+  //     in the tree makes the whole tree's identity ambiguous, so every
+  //     function fails safely (null / corrupted) rather than picking a
+  //     "first wins" or "last wins" reading — checked here across all five
+  //     public functions, including that even a root creation is refused
+  //     on a globally-corrupted tree.
   {
     const duplicateIdTree: FolderTreeNode[] = [
       { id: "A", parentId: null },
       { id: "dup", parentId: null },
-      { id: "dup", parentId: "A" }, // later occurrence wins
+      { id: "dup", parentId: "A" },
     ];
     check(
-      "29: duplicate id resolves deterministically to the LAST occurrence (depth 2 via A, not depth 1)",
-      getFolderDepth("dup", duplicateIdTree) === 2,
+      "29: duplicate id -> getFolderDepth is null (no last-wins)",
+      getFolderDepth("dup", duplicateIdTree) === null,
+    );
+    check(
+      "29b: duplicate id -> getFolderDepth of an UNRELATED id (A) is also null (whole tree is untrustworthy)",
+      getFolderDepth("A", duplicateIdTree) === null,
+    );
+    check(
+      "29c: duplicate id -> getSubtreeHeight is null",
+      getSubtreeHeight("A", duplicateIdTree) === null,
+    );
+    check(
+      "29d: duplicate id -> isDescendantOf cannot rely on last-wins, reports null",
+      isDescendantOf("dup", "A", duplicateIdTree) === null,
+    );
+    const moveResult = validateFolderMove("A", null, duplicateIdTree);
+    check(
+      "29e: duplicate id -> validateFolderMove is corrupted",
+      moveResult.valid === false && moveResult.reason === "corrupted",
+    );
+    const createChildResult = validateCreateChildFolder("A", duplicateIdTree);
+    check(
+      "29f: duplicate id -> validateCreateChildFolder(parent) is corrupted",
+      createChildResult.valid === false && createChildResult.reason === "corrupted",
+    );
+    const createRootResult = validateCreateChildFolder(null, duplicateIdTree);
+    check(
+      "29g: duplicate id -> even root creation (parentId null) is refused as corrupted, never created on top of ambiguous state",
+      createRootResult.valid === false && createRootResult.reason === "corrupted",
     );
   }
 
