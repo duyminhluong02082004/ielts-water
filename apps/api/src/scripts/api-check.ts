@@ -195,6 +195,159 @@ async function main(): Promise<void> {
       "…but the shared VocabularyItem survives (VOC-03: identity is not one learner's to remove)",
       (await prisma.vocabularyItem.count({ where: { normalizedTerm: terms[0] } })) === 1,
     );
+    // --- attempts -------------------------------------------------------------
+    const startBody = (skill: string, lessonId: string) => ({
+      skill,
+      mode: "PRACTICE",
+      contentRef: { lessonId },
+      draftState: { answers: { 1: "A" }, remainingSecondsAtSave: 900 },
+    });
+
+    const started = await call("POST", "/attempts", { as: userA, body: startBody("READING", "kakapo-demo") });
+    check("start an attempt → 201 IN_PROGRESS", started.status === 201 && started.json.status === "IN_PROGRESS", JSON.stringify(started.json));
+    const attemptId = started.json.id as string;
+    check(
+      "…with the draft state stored and the contentRef echoed",
+      Boolean(started.json.draftState) && (started.json.contentRef as Json).lessonId === "kakapo-demo",
+    );
+    check("…and no responses yet", (started.json.responses as unknown[]).length === 0);
+
+    // BE-02 §2.2 leaves draft uniqueness to BE-04, so starting the same lesson
+    // again must create a second attempt rather than resume the first.
+    // Asserted so that adding find-or-create later is a visible change.
+    const startedTwice = await call("POST", "/attempts", { as: userA, body: startBody("READING", "kakapo-demo") });
+    check("starting the same lesson again creates a separate attempt (BE-04 owns uniqueness)", startedTwice.json.id !== attemptId);
+    await call("PATCH", `/attempts/${startedTwice.json.id as string}`, { as: userA, body: { status: "ABANDONED" } });
+
+    const autosaved = await call("PATCH", `/attempts/${attemptId}`, {
+      as: userA,
+      body: {
+        draftState: { answers: { 1: "A", 2: "C" }, remainingSecondsAtSave: 600 },
+        timeSpentSeconds: 300,
+      },
+    });
+    check("autosave replaces the draft state and records time spent", autosaved.status === 200 && autosaved.json.timeSpentSeconds === 300);
+    check(
+      "…and the new answers are what comes back",
+      JSON.stringify((autosaved.json.draftState as Json).answers) === JSON.stringify({ 1: "A", 2: "C" }),
+    );
+
+    // Isolation, the same three ways as vocabulary.
+    check("another learner reading A's attempt → 404", (await call("GET", `/attempts/${attemptId}`, { as: userB })).status === 404);
+    check(
+      "another learner autosaving A's attempt → 404",
+      (await call("PATCH", `/attempts/${attemptId}`, { as: userB, body: { timeSpentSeconds: 1 } })).status === 404,
+    );
+    const bSubmits = await call("POST", `/attempts/${attemptId}/submit`, {
+      as: userB,
+      body: { submittedAt: new Date().toISOString(), responses: [] },
+    });
+    check("another learner submitting A's attempt → 404, not 403", bSubmits.status === 404 && errorCode(bSubmits.json) === "ATTEMPT_NOT_FOUND");
+    check("…and A's attempt is still in progress", (await call("GET", `/attempts/${attemptId}`, { as: userA })).json.status === "IN_PROGRESS");
+
+    // A device clock that disagrees with itself must not produce an attempt
+    // handed in before it began.
+    const backwards = await call("POST", `/attempts/${attemptId}/submit`, {
+      as: userA,
+      body: { submittedAt: "2020-01-01T00:00:00.000Z", responses: [] },
+    });
+    check("submittedAt before startedAt → 400, not a negative duration", backwards.status === 400 && errorCode(backwards.json) === "VALIDATION_FAILED");
+
+    const submitBody = {
+      submittedAt: new Date().toISOString(),
+      timeSpentSeconds: 1800,
+      score: 2,
+      maxScore: 3,
+      bandEstimate: 6.5,
+      responses: [
+        { responseType: "SELECT", questionId: 1, questionNumber: 1, userAnswer: "A", isCorrect: true, score: 1, maxScore: 1 },
+        { responseType: "TEXT", questionId: 2, questionNumber: 2, userAnswer: "nocturnal", isCorrect: true, score: 1, maxScore: 1 },
+        { responseType: "CHECKBOX", questionId: 3, questionNumber: 3, userAnswer: "B,C", isCorrect: false, score: 0, maxScore: 1 },
+      ],
+    };
+    const submitted = await call("POST", `/attempts/${attemptId}/submit`, { as: userA, body: submitBody });
+    check("submit → 200, not 201 (it transitions an attempt, it does not create one)", submitted.status === 200, String(submitted.status));
+    check(
+      "…status SUBMITTED with the score and the band the learner was shown",
+      submitted.json.status === "SUBMITTED" && submitted.json.score === 2 && submitted.json.bandEstimate === 6.5,
+    );
+    check("…the draft state is cleared (BE-02 §2.2)", submitted.json.draftState === null);
+    check(
+      "…and all three answers are stored, in question order",
+      (submitted.json.responses as Json[]).map((r) => r.questionNumber).join(",") === "1,2,3",
+    );
+
+    // The retry PLAT-02 §3.3 raised: the connection drops after the server
+    // commits, and the client sends the same submit again.
+    const resubmitted = await call("POST", `/attempts/${attemptId}/submit`, { as: userA, body: submitBody });
+    check("submitting again → 200 with the same attempt, not an error", resubmitted.status === 200 && resubmitted.json.id === attemptId);
+    check("…and the answers are NOT duplicated", (resubmitted.json.responses as unknown[]).length === 3);
+    check(
+      "…confirmed in the database: still exactly three answer rows",
+      (await prisma.attemptResponse.count({ where: { attemptId } })) === 3,
+    );
+
+    const lateAutosave = await call("PATCH", `/attempts/${attemptId}`, { as: userA, body: { timeSpentSeconds: 9999 } });
+    check(
+      "an autosave arriving after the submit → 409 ATTEMPT_NOT_IN_PROGRESS",
+      lateAutosave.status === 409 && errorCode(lateAutosave.json) === "ATTEMPT_NOT_IN_PROGRESS",
+    );
+    check("…and it changed nothing", (await call("GET", `/attempts/${attemptId}`, { as: userA })).json.timeSpentSeconds === 1800);
+
+    const abandoned = await call("POST", "/attempts", { as: userA, body: startBody("WRITING", "wrt-t2-opinion-demo") });
+    await call("PATCH", `/attempts/${abandoned.json.id as string}`, { as: userA, body: { status: "ABANDONED" } });
+    const submitAbandoned = await call("POST", `/attempts/${abandoned.json.id as string}/submit`, {
+      as: userA,
+      body: { submittedAt: new Date().toISOString(), responses: [] },
+    });
+    check("submitting an abandoned attempt → 409", submitAbandoned.status === 409);
+
+    // WRT-01 §7: a Writing submission is one whole-attempt ESSAY response.
+    const essayAttempt = await call("POST", "/attempts", { as: userA, body: startBody("WRITING", "wrt-t2-opinion-demo") });
+    const essaySubmitted = await call("POST", `/attempts/${essayAttempt.json.id as string}/submit`, {
+      as: userA,
+      body: {
+        submittedAt: new Date().toISOString(),
+        responses: [{ responseType: "ESSAY", userAnswer: "Some essay text with no question id." }],
+      },
+    });
+    check(
+      "a Writing attempt submits as one ESSAY response with no questionId",
+      essaySubmitted.status === 200 && (essaySubmitted.json.responses as Json[])[0].questionId === null,
+    );
+
+    // --- list, filters, cursor --------------------------------------------------
+    // Four by now: the Reading attempt that was submitted, the second Reading
+    // one abandoned, the abandoned Writing one, and the Writing essay.
+    const allAttempts = await call("GET", "/attempts", { as: userA });
+    check(
+      "list returns { items, nextCursor } with every attempt",
+      (allAttempts.json.items as unknown[]).length === 4 && allAttempts.json.nextCursor === null,
+      String((allAttempts.json.items as unknown[]).length),
+    );
+
+    const writingOnly = await call("GET", "/attempts?skill=WRITING", { as: userA });
+    check(
+      "the skill filter returns only that skill",
+      (writingOnly.json.items as Json[]).every((a) => a.skill === "WRITING") &&
+        (writingOnly.json.items as unknown[]).length === 2,
+      String((writingOnly.json.items as unknown[]).length),
+    );
+
+    const submittedOnly = await call("GET", "/attempts?status=SUBMITTED", { as: userA });
+    check("the status filter returns only submitted attempts", (submittedOnly.json.items as unknown[]).length === 2, String((submittedOnly.json.items as unknown[]).length));
+
+    const aPage1 = await call("GET", "/attempts?limit=2", { as: userA });
+    check("limit=2 returns 2 attempts and a cursor", (aPage1.json.items as unknown[]).length === 2 && typeof aPage1.json.nextCursor === "string");
+    const aPage2 = await call("GET", `/attempts?limit=2&cursor=${encodeURIComponent(aPage1.json.nextCursor as string)}`, { as: userA });
+    check("the cursor returns the last two and no further cursor", (aPage2.json.items as unknown[]).length === 2 && aPage2.json.nextCursor === null);
+    const attemptIds = [...(aPage1.json.items as Json[]), ...(aPage2.json.items as Json[])].map((a) => a.id);
+    check(
+      "…with all 4 present and none repeated or skipped across the boundary",
+      attemptIds.length === 4 && new Set(attemptIds).size === 4,
+    );
+
+    check("another learner's attempt list is empty", ((await call("GET", "/attempts", { as: userB })).json.items as unknown[]).length === 0);
   } finally {
     // Leave nothing behind, whatever happened above.
     for (const id of [userA, userB]) {
