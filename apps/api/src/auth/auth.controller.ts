@@ -1,0 +1,124 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Post,
+  Req,
+  Res,
+  UseGuards,
+} from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import type { Request, Response } from "express";
+import type { Env } from "../config/env.schema";
+import { ZodBodyPipe } from "../common/validation/zod-body.pipe";
+import {
+  AuthenticatedUserGuard,
+  CurrentUser,
+  type AuthenticatedUser,
+} from "./current-user";
+import { AuthService, type AccountView } from "./auth.service";
+import {
+  LoginRequestSchema,
+  RegisterRequestSchema,
+  type LoginRequest,
+  type RegisterRequest,
+} from "./auth.schema";
+import { clearSessionCookie, readSessionCookie, setSessionCookie } from "./session";
+
+/**
+ * /api/v1/auth — ACC-01.
+ *
+ * The session token is returned **only** as an httpOnly cookie and never in a
+ * response body. A body-returned token would end up in `localStorage`, which
+ * is readable by any script that gets onto the page; the point of the cookie
+ * is that it is not. That also means the browser client needs no token
+ * handling at all — `credentials: "include"` and the browser does the rest.
+ */
+@Controller("auth")
+export class AuthController {
+  constructor(
+    private readonly auth: AuthService,
+    private readonly config: ConfigService<Env, true>,
+  ) {}
+
+  private get isProduction(): boolean {
+    return this.config.get("NODE_ENV", { infer: true }) === "production";
+  }
+
+  @Post("register")
+  @HttpCode(201)
+  async register(
+    @Body(new ZodBodyPipe(RegisterRequestSchema)) body: RegisterRequest,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<AccountView> {
+    const { token, account } = await this.auth.register(body, userAgentOf(request));
+    setSessionCookie(response, token, { isProduction: this.isProduction });
+    return account;
+  }
+
+  /**
+   * 200, not 201: logging in creates a session, but the resource the caller
+   * addressed is their account, which already existed.
+   */
+  @Post("login")
+  @HttpCode(200)
+  async login(
+    @Body(new ZodBodyPipe(LoginRequestSchema)) body: LoginRequest,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<AccountView> {
+    const { token, account } = await this.auth.login(body, userAgentOf(request));
+    setSessionCookie(response, token, { isProduction: this.isProduction });
+    return account;
+  }
+
+  /**
+   * Deliberately **not** behind the guard, and it always answers 204.
+   *
+   * Logging out with an expired or missing session is not an error — it is
+   * the state the caller was asking for. Returning 401 here would leave a
+   * learner whose session had already lapsed with a "sign out" button that
+   * appears to fail, and their cookie still sitting in the browser. The
+   * cookie is cleared either way.
+   */
+  @Post("logout")
+  @HttpCode(204)
+  async logout(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
+    await this.auth.logout(readSessionCookie(request));
+    clearSessionCookie(response, { isProduction: this.isProduction });
+  }
+
+  /**
+   * Who the caller is. The web app uses this on load to decide whether the
+   * header shows an account or a sign-in link, so `401` is the normal,
+   * expected answer for a signed-out visitor rather than an error worth
+   * reporting.
+   */
+  @Get("me")
+  @UseGuards(AuthenticatedUserGuard)
+  async me(@CurrentUser() user: AuthenticatedUser): Promise<AccountView | null> {
+    return this.auth.getAccount(user.id);
+  }
+
+  /** `ACC-06`'s sign-out-everywhere, available now because it is two lines. */
+  @Post("logout-all")
+  @HttpCode(204)
+  @UseGuards(AuthenticatedUserGuard)
+  async logoutAll(
+    @CurrentUser() user: AuthenticatedUser,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
+    await this.auth.logoutEverywhere(user.id);
+    clearSessionCookie(response, { isProduction: this.isProduction });
+  }
+}
+
+function userAgentOf(request: Request): string | null {
+  const value = request.headers["user-agent"];
+  return typeof value === "string" ? value : null;
+}

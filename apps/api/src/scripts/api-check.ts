@@ -3,7 +3,7 @@ import { NestFactory } from "@nestjs/core";
 import { AppModule } from "../app.module";
 import { HttpExceptionFilter } from "../common/filters/http-exception.filter";
 import { PrismaService } from "../prisma/prisma.service";
-import { DEV_USER_HEADER } from "../auth/dev-header-user.provider";
+import { SESSION_COOKIE_NAME } from "../auth/session";
 
 /**
  * Behavioural proof of BE-03's vocabulary endpoints against a real PostgreSQL,
@@ -14,6 +14,13 @@ import { DEV_USER_HEADER } from "../auth/dev-header-user.provider";
  * Two learners are created so isolation is tested for real: learner B must
  * never see, read, change or delete learner A's row, and must get the same
  * 404 as for a row that does not exist.
+ *
+ * Since ACC-01 those two learners are created by **registering through the
+ * API and carrying the session cookie it sets**, not by inserting rows and
+ * naming a user in a header. That makes this the one place the whole chain —
+ * register, cookie, session lookup, ownership scoping — runs end to end
+ * against a real database, and it means the isolation checks below prove
+ * something about real sessions rather than about a test double.
  *
  * Requires the Compose Postgres. Usage: npm run api:check
  */
@@ -54,18 +61,32 @@ async function main(): Promise<void> {
   const call = async (
     method: string,
     path: string,
-    { as, body }: { as?: string; body?: unknown } = {},
-  ): Promise<{ status: number; json: Json }> => {
+    { as, body, origin }: { as?: string; body?: unknown; origin?: string } = {},
+  ): Promise<{ status: number; json: Json; setCookie: string | null }> => {
     const response = await fetch(`${base}/api/v1${path}`, {
       method,
       headers: {
         "Content-Type": "application/json",
-        ...(as ? { [DEV_USER_HEADER]: as } : {}),
+        // `as` is a session cookie value now, not a user id.
+        ...(as ? { cookie: `${SESSION_COOKIE_NAME}=${as}` } : {}),
+        ...(origin ? { origin } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await response.text();
-    return { status: response.status, json: text ? (JSON.parse(text) as Json) : {} };
+    return {
+      status: response.status,
+      json: text ? (JSON.parse(text) as Json) : {},
+      setCookie: response.headers.get("set-cookie"),
+    };
+  };
+
+  /** Pulls the session token out of a Set-Cookie header, or null. */
+  const sessionFrom = (setCookie: string | null): string | null => {
+    if (!setCookie) return null;
+    const match = new RegExp(`${SESSION_COOKIE_NAME}=([^;]*)`).exec(setCookie);
+    const value = match?.[1] ?? "";
+    return value.length > 0 ? value : null;
   };
 
   const saveBody = (term: string, skill = "READING", sourceKind?: string) => ({
@@ -78,24 +99,143 @@ async function main(): Promise<void> {
     },
   });
 
+  const emailA = `api-check-a-${stamp}@example.invalid`;
+  const emailB = `api-check-b-${stamp}@example.invalid`;
+  const passwordA = `check-password-${stamp}`;
+  let userAId = "";
+
   try {
-    const [a, b] = await Promise.all([
-      prisma.user.create({ data: { email: `api-check-a-${stamp}@example.invalid` } }),
-      prisma.user.create({ data: { email: `api-check-b-${stamp}@example.invalid` } }),
-    ]);
-    userA = a.id;
-    userB = b.id;
-
-    // --- the seam, for real ---------------------------------------------------
-    const anonymous = await call("GET", "/vocabulary");
-    check("no identity header → 401 UNAUTHENTICATED", anonymous.status === 401);
-
-    const unknownUser = await call("GET", "/vocabulary", { as: "0192f3a4-0000-7000-8000-00000000dead" });
-    check("header naming a non-existent user → 401, and no user is created", unknownUser.status === 401);
+    // --- ACC-01: registration and the session cookie ---------------------------
+    const registered = await call("POST", "/auth/register", {
+      body: { email: emailA, password: passwordA, displayName: "Learner A" },
+    });
+    check("register → 201", registered.status === 201, JSON.stringify(registered.json));
     check(
-      "…confirmed: that id still does not exist",
-      (await prisma.user.count({ where: { id: "0192f3a4-0000-7000-8000-00000000dead" } })) === 0,
+      "…returns the account, unverified (ACC-07 owns verification)",
+      registered.json.email === emailA && registered.json.emailVerified === false,
     );
+    check("…with the default LEARNER role, never a self-assigned one (ACC-09)", registered.json.role === "LEARNER");
+
+    userA = sessionFrom(registered.setCookie) ?? undefined;
+    userAId = registered.json.id as string;
+    check("…and sets a session cookie", Boolean(userA));
+    check(
+      "…httpOnly and SameSite=Lax, so script cannot read it and a cross-site POST cannot ride it",
+      /HttpOnly/i.test(registered.setCookie ?? "") && /SameSite=Lax/i.test(registered.setCookie ?? ""),
+      registered.setCookie ?? "",
+    );
+    check(
+      "…and the token is NOT in the response body, so it can never reach localStorage",
+      !JSON.stringify(registered.json).includes(userA as string),
+    );
+
+    const storedSessions = await prisma.session.findMany({ where: { userId: userAId } });
+    check("…one session row exists", storedSessions.length === 1);
+    check(
+      "…and the database holds only a SHA-256 of the token, never the token",
+      storedSessions[0].tokenHash !== userA && storedSessions[0].tokenHash.length === 64,
+    );
+    const storedUser = await prisma.user.findUnique({ where: { id: userAId } });
+    check(
+      "…and the password is stored as a scrypt hash, not recoverably",
+      Boolean(storedUser?.passwordHash?.startsWith("scrypt$")) && !storedUser?.passwordHash?.includes(passwordA),
+    );
+
+    const duplicate = await call("POST", "/auth/register", {
+      body: { email: emailA.toUpperCase(), password: passwordA },
+    });
+    check(
+      "registering the same email again → 409, case-insensitively",
+      duplicate.status === 409 && errorCode(duplicate.json) === "EMAIL_ALREADY_REGISTERED",
+    );
+
+    const weak = await call("POST", "/auth/register", {
+      body: { email: `weak-${stamp}@example.invalid`, password: "short" },
+    });
+    check(
+      "a password below the length floor → 400 VALIDATION_FAILED",
+      weak.status === 400 && errorCode(weak.json) === "VALIDATION_FAILED",
+    );
+
+    // --- ACC-01: login ---------------------------------------------------------
+    const wrongPassword = await call("POST", "/auth/login", {
+      body: { email: emailA, password: "not-the-password" },
+    });
+    const unknownEmail = await call("POST", "/auth/login", {
+      body: { email: `nobody-${stamp}@example.invalid`, password: passwordA },
+    });
+    check(
+      "a wrong password → 401 INVALID_CREDENTIALS",
+      wrongPassword.status === 401 && errorCode(wrongPassword.json) === "INVALID_CREDENTIALS",
+    );
+    check(
+      "…and an unknown email answers identically, so login does not enumerate accounts",
+      unknownEmail.status === wrongPassword.status && errorCode(unknownEmail.json) === errorCode(wrongPassword.json),
+    );
+    check(
+      "…and neither sets a cookie",
+      !sessionFrom(wrongPassword.setCookie) && !sessionFrom(unknownEmail.setCookie),
+    );
+
+    const loggedIn = await call("POST", "/auth/login", {
+      body: { email: emailA.toUpperCase(), password: passwordA },
+    });
+    check("login → 200, email matched case-insensitively", loggedIn.status === 200);
+    const secondSession = sessionFrom(loggedIn.setCookie);
+    check("…issues a second, different session rather than reusing the first", Boolean(secondSession) && secondSession !== userA);
+    check(
+      "…and the first session still works — signing in elsewhere is not signing out here",
+      (await call("GET", "/auth/me", { as: userA })).status === 200,
+    );
+
+    // --- ACC-01: identity and logout -------------------------------------------
+    const anonymousMe = await call("GET", "/auth/me");
+    check("no cookie → 401 UNAUTHENTICATED", anonymousMe.status === 401 && errorCode(anonymousMe.json) === "UNAUTHENTICATED");
+
+    const forged = await call("GET", "/auth/me", { as: "not-a-real-session-token" });
+    check("a forged cookie → 401", forged.status === 401);
+    check("…and creates nothing: still exactly the two real sessions", (await prisma.session.count({ where: { userId: userAId } })) === 2);
+
+    const me = await call("GET", "/auth/me", { as: userA });
+    check("/auth/me returns the caller's own account", me.status === 200 && me.json.id === userAId);
+
+    const loggedOut = await call("POST", "/auth/logout", { as: secondSession as string });
+    check("logout → 204", loggedOut.status === 204);
+    check(
+      "…the session row is deleted server-side, not merely forgotten by the browser",
+      (await prisma.session.count({ where: { userId: userAId } })) === 1,
+    );
+    check("…that token no longer authenticates", (await call("GET", "/auth/me", { as: secondSession as string })).status === 401);
+    check(
+      "…and logging out again is still 204 — it is the state the caller asked for",
+      (await call("POST", "/auth/logout", { as: secondSession as string })).status === 204,
+    );
+
+    // --- ACC-01: CSRF -----------------------------------------------------------
+    const foreignOrigin = await call("POST", "/vocabulary", {
+      as: userA,
+      origin: "https://evil.example",
+      body: saveBody(`csrf-${stamp}`),
+    });
+    check(
+      "a state-changing request from a foreign Origin → 403 ORIGIN_NOT_ALLOWED",
+      foreignOrigin.status === 403 && errorCode(foreignOrigin.json) === "ORIGIN_NOT_ALLOWED",
+    );
+    check(
+      "…and it wrote nothing",
+      (await prisma.vocabularyItem.count({ where: { normalizedTerm: `csrf-${stamp}` } })) === 0,
+    );
+    check(
+      "…while the allowed Origin is accepted",
+      (await call("GET", "/vocabulary", { as: userA, origin: "http://localhost:3000" })).status === 200,
+    );
+
+    // --- a second learner, for the isolation checks ------------------------------
+    const registeredB = await call("POST", "/auth/register", {
+      body: { email: emailB, password: `${passwordA}-b` },
+    });
+    userB = sessionFrom(registeredB.setCookie) ?? undefined;
+    check("a second learner registers and gets their own session", Boolean(userB) && userB !== userA);
 
     // --- save -----------------------------------------------------------------
     const saved = await call("POST", "/vocabulary", { as: userA, body: saveBody(terms[0]) });
@@ -349,10 +489,13 @@ async function main(): Promise<void> {
 
     check("another learner's attempt list is empty", ((await call("GET", "/attempts", { as: userB })).json.items as unknown[]).length === 0);
   } finally {
-    // Leave nothing behind, whatever happened above.
-    for (const id of [userA, userB]) {
-      if (id) await prisma.user.delete({ where: { id } }).catch(() => undefined);
-    }
+    // Leave nothing behind, whatever happened above. Deleted by email rather
+    // than by id, because `userA`/`userB` hold session cookies since ACC-01 —
+    // and because this must still clean up when the run failed before an id
+    // was ever read. Deleting the user cascades to its sessions (BE-02 §2.8).
+    await prisma.user
+      .deleteMany({ where: { email: { in: [emailA, emailB, `weak-${stamp}@example.invalid`] } } })
+      .catch(() => undefined);
     await prisma.vocabularyItem
       .deleteMany({ where: { normalizedTerm: { in: terms } } })
       .catch(() => undefined);

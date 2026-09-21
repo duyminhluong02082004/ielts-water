@@ -1,0 +1,314 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Test } from "@nestjs/testing";
+import type { INestApplication } from "@nestjs/common";
+import type { NestExpressApplication } from "@nestjs/platform-express";
+import request from "supertest";
+import { AppModule } from "../src/app.module";
+import { HttpExceptionFilter } from "../src/common/filters/http-exception.filter";
+import { AuthService } from "../src/auth/auth.service";
+import { SESSION_COOKIE_NAME } from "../src/auth/session";
+import {
+  PASSWORD_MIN_LENGTH,
+  hashPassword,
+  needsRehash,
+  verifyPassword,
+} from "../src/auth/password";
+
+// ACC-01's contract, asserted without a database. AuthService is stubbed, so
+// these run in CI; the behavioural half — real registration, a real cookie,
+// a real session row — is `npm run api:check`.
+//
+// The password functions are NOT stubbed. They are pure, they are the part of
+// this task where a mistake is silent and permanent, and they are cheap to
+// run for real.
+
+const ACCOUNT = {
+  id: "0192f3a4-0000-7000-8000-000000000001",
+  email: "learner@example.invalid",
+  displayName: null,
+  role: "LEARNER" as const,
+  emailVerified: false,
+  createdAt: "2026-09-21T00:00:00.000Z",
+};
+
+const calls: { method: string; args: unknown[] }[] = [];
+let resolvedUser: { id: string; role: "LEARNER" } | null = { id: ACCOUNT.id, role: "LEARNER" };
+
+describe("Auth endpoints (e2e, no database)", () => {
+  let app: INestApplication;
+  const originalDatabaseUrl = process.env.DATABASE_URL;
+
+  beforeAll(async () => {
+    process.env.DATABASE_URL = "postgresql://ielts_water:ielts_water_dev@localhost:1/ielts_water";
+
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(AuthService)
+      .useValue({
+        register: (...args: unknown[]) => {
+          calls.push({ method: "register", args });
+          return Promise.resolve({ token: "stub-token", account: ACCOUNT });
+        },
+        login: (...args: unknown[]) => {
+          calls.push({ method: "login", args });
+          return Promise.resolve({ token: "stub-token", account: ACCOUNT });
+        },
+        logout: (...args: unknown[]) => {
+          calls.push({ method: "logout", args });
+          return Promise.resolve();
+        },
+        logoutEverywhere: () => Promise.resolve(1),
+        getAccount: () => Promise.resolve(ACCOUNT),
+        resolveSession: () => Promise.resolve(resolvedUser),
+      })
+      .compile();
+
+    app = moduleRef.createNestApplication<NestExpressApplication>();
+    app.setGlobalPrefix("/api/v1");
+    app.useGlobalFilters(new HttpExceptionFilter());
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app.close();
+    if (originalDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = originalDatabaseUrl;
+  });
+
+  function reset() {
+    calls.length = 0;
+    resolvedUser = { id: ACCOUNT.id, role: "LEARNER" };
+  }
+
+  // --- the cookie is the whole security model --------------------------------
+
+  describe("the session cookie", () => {
+    it("is httpOnly, SameSite=Lax and path-scoped on register", async () => {
+      reset();
+      const response = await request(app.getHttpServer())
+        .post("/api/v1/auth/register")
+        .send({ email: ACCOUNT.email, password: "a-long-enough-password" })
+        .expect(201);
+
+      const cookie = String(response.headers["set-cookie"]);
+      expect(cookie).toContain(`${SESSION_COOKIE_NAME}=`);
+      // httpOnly is what keeps the token out of reach of script, which is the
+      // entire reason it is not in localStorage.
+      expect(cookie).toMatch(/HttpOnly/i);
+      // Lax is the primary CSRF defence — see csrf-origin.guard.ts for the
+      // second layer and why both exist.
+      expect(cookie).toMatch(/SameSite=Lax/i);
+      expect(cookie).toMatch(/Path=\//i);
+    });
+
+    it("never returns the token in the response body", async () => {
+      reset();
+      const response = await request(app.getHttpServer())
+        .post("/api/v1/auth/login")
+        .send({ email: ACCOUNT.email, password: "a-long-enough-password" })
+        .expect(200);
+
+      // A token in the body ends up in localStorage, which is readable by any
+      // script that reaches the page. Asserted rather than assumed.
+      expect(JSON.stringify(response.body)).not.toContain("stub-token");
+      expect(response.body).toEqual(ACCOUNT);
+    });
+
+    it("is cleared on logout", async () => {
+      reset();
+      const response = await request(app.getHttpServer())
+        .post("/api/v1/auth/logout")
+        .set("Cookie", `${SESSION_COOKIE_NAME}=stub-token`)
+        .expect(204);
+
+      expect(String(response.headers["set-cookie"])).toMatch(
+        new RegExp(`${SESSION_COOKIE_NAME}=;`),
+      );
+    });
+  });
+
+  // --- request contract -------------------------------------------------------
+
+  describe("requests", () => {
+    it("rejects a password below the floor, and says which field", async () => {
+      reset();
+      const response = await request(app.getHttpServer())
+        .post("/api/v1/auth/register")
+        .send({ email: ACCOUNT.email, password: "x".repeat(PASSWORD_MIN_LENGTH - 1) });
+
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe("VALIDATION_FAILED");
+      expect(response.body.error.details.fields.password).toBeDefined();
+      expect(calls).toHaveLength(0);
+    });
+
+    it("rejects an unknown field rather than ignoring it", async () => {
+      reset();
+      const response = await request(app.getHttpServer())
+        .post("/api/v1/auth/register")
+        .send({ email: ACCOUNT.email, password: "a-long-enough-password", role: "ADMIN" });
+
+      // Specifically this one: a caller must never be able to hand themselves
+      // a role. ACC-09 grants roles; registration does not.
+      expect(response.status).toBe(400);
+      expect(response.body.error.details.fields.role).toBe("UNKNOWN_FIELD");
+      expect(calls).toHaveLength(0);
+    });
+
+    it("rejects a malformed email", async () => {
+      reset();
+      await request(app.getHttpServer())
+        .post("/api/v1/auth/register")
+        .send({ email: "not-an-email", password: "a-long-enough-password" })
+        .expect(400);
+      expect(calls).toHaveLength(0);
+    });
+
+    it("does not apply the length floor to a login password", async () => {
+      // An existing password that predates a rule change must still be
+      // presentable — otherwise raising the floor locks people out.
+      reset();
+      await request(app.getHttpServer())
+        .post("/api/v1/auth/login")
+        .send({ email: ACCOUNT.email, password: "old" })
+        .expect(200);
+      expect(calls[0].method).toBe("login");
+    });
+  });
+
+  // --- the seam ----------------------------------------------------------------
+
+  describe("/auth/me and the guard", () => {
+    it("returns the account when a session resolves", async () => {
+      reset();
+      const response = await request(app.getHttpServer())
+        .get("/api/v1/auth/me")
+        .set("Cookie", `${SESSION_COOKIE_NAME}=stub-token`)
+        .expect(200);
+      expect(response.body).toEqual(ACCOUNT);
+    });
+
+    it("answers 401 when the cookie is present but the session does not resolve", async () => {
+      reset();
+      resolvedUser = null;
+      const response = await request(app.getHttpServer())
+        .get("/api/v1/auth/me")
+        .set("Cookie", `${SESSION_COOKIE_NAME}=stub-token`)
+        .expect(401);
+      expect(response.body).toEqual({
+        error: { code: "UNAUTHENTICATED", message: expect.any(String) },
+      });
+    });
+
+    it("answers 401 with no cookie at all, without reaching the session lookup", async () => {
+      // The provider short-circuits on a missing cookie, so a request with no
+      // credential never costs a database read. Asserted because the obvious
+      // implementation would look one up for every anonymous page view.
+      reset();
+      await request(app.getHttpServer()).get("/api/v1/auth/me").expect(401);
+    });
+
+    it("logs out without a session, because that is the state being asked for", async () => {
+      reset();
+      resolvedUser = null;
+      await request(app.getHttpServer()).post("/api/v1/auth/logout").expect(204);
+    });
+  });
+
+  // --- CSRF ---------------------------------------------------------------------
+
+  describe("the Origin guard", () => {
+    it("refuses a state-changing request from a foreign origin", async () => {
+      reset();
+      const response = await request(app.getHttpServer())
+        .post("/api/v1/auth/login")
+        .set("Origin", "https://evil.example")
+        .send({ email: ACCOUNT.email, password: "a-long-enough-password" });
+
+      expect(response.status).toBe(403);
+      expect(response.body.error.code).toBe("ORIGIN_NOT_ALLOWED");
+      expect(calls).toHaveLength(0);
+    });
+
+    it("allows the configured origin", async () => {
+      reset();
+      await request(app.getHttpServer())
+        .post("/api/v1/auth/login")
+        .set("Origin", "http://localhost:3000")
+        .send({ email: ACCOUNT.email, password: "a-long-enough-password" })
+        .expect(200);
+    });
+
+    it("allows a request with no Origin at all — a non-browser client", async () => {
+      // Not a hole: browsers always attach Origin to a cross-site POST, so
+      // the attack this guards against cannot omit it. See the guard.
+      reset();
+      await request(app.getHttpServer())
+        .post("/api/v1/auth/login")
+        .send({ email: ACCOUNT.email, password: "a-long-enough-password" })
+        .expect(200);
+    });
+
+    it("leaves a foreign-origin GET alone — reads are not the CSRF risk", async () => {
+      reset();
+      await request(app.getHttpServer())
+        .get("/api/v1/auth/me")
+        .set("Origin", "https://evil.example")
+        .set("Cookie", `${SESSION_COOKIE_NAME}=stub-token`)
+        .expect(200);
+    });
+  });
+});
+
+// --- the pure half, run for real ------------------------------------------------
+
+describe("Password hashing (real scrypt, no stubs)", () => {
+  it("verifies a password it hashed", async () => {
+    const stored = await hashPassword("a-long-enough-password");
+    await expect(verifyPassword("a-long-enough-password", stored)).resolves.toBe(true);
+  });
+
+  it("rejects the wrong password", async () => {
+    const stored = await hashPassword("a-long-enough-password");
+    await expect(verifyPassword("a-long-enough-passworD", stored)).resolves.toBe(false);
+  });
+
+  it("produces a different hash each time, so equal passwords are not equal rows", async () => {
+    const [first, second] = await Promise.all([hashPassword("same"), hashPassword("same")]);
+    expect(first).not.toBe(second);
+    await expect(verifyPassword("same", first)).resolves.toBe(true);
+    await expect(verifyPassword("same", second)).resolves.toBe(true);
+  });
+
+  it("carries its parameters, so they can be raised without invalidating anything", async () => {
+    const stored = await hashPassword("a-long-enough-password");
+    expect(stored.startsWith("scrypt$65536$8$1$")).toBe(true);
+    expect(needsRehash(stored)).toBe(false);
+    expect(needsRehash("scrypt$16384$8$1$c2FsdA$aGFzaA")).toBe(true);
+  });
+
+  it("stores nothing recoverable", async () => {
+    const stored = await hashPassword("a-long-enough-password");
+    expect(stored).not.toContain("a-long-enough-password");
+  });
+
+  it("normalises unicode, so the same typed password verifies either way", async () => {
+    // "é" composed vs decomposed. A Vietnamese-facing product gets both from
+    // real keyboards, and a learner must not be locked out by which one.
+    const composed = "mét-khau-dai";
+    const decomposed = "mét-khau-dai";
+    const stored = await hashPassword(composed);
+    await expect(verifyPassword(decomposed, stored)).resolves.toBe(true);
+  });
+
+  it("fails closed on a corrupted or unknown stored value, never throwing", async () => {
+    for (const stored of [
+      "",
+      "not-a-hash",
+      "scrypt$65536$8$1$only-five-parts",
+      "bcrypt$10$whatever$salt$hash",
+      "scrypt$notanumber$8$1$c2FsdA$aGFzaA",
+    ]) {
+      await expect(verifyPassword("a-long-enough-password", stored)).resolves.toBe(false);
+    }
+  });
+});

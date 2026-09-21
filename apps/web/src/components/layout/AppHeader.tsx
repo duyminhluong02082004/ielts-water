@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import styles from "../../styles/site.module.css";
+import { HeaderAccount } from "../auth/HeaderAccount";
 import {
   skillDestinations,
   learningToolDestinations,
@@ -75,22 +76,16 @@ export function AppHeader() {
         </div>
 
         <div className={styles.headerActions}>
-          {/* Layout placeholder for the future account area — plain
-              text/emoji, not buttons or links: no click handler, no
-              href, nothing that could route anywhere. The muted
-              group styling + trailing tag are what say "not live
-              yet"; this establishes where notifications/Đăng nhập/
-              Đăng ký will sit once auth is real, without pretending
-              they work today. */}
+          {/* ACC-01 made this real. It was a muted, hrefless placeholder
+              that said "Sắp ra mắt"; the notification bell stays a
+              placeholder because NOTIF-01 has not happened, so it keeps
+              its muted treatment and this row no longer claims the whole
+              group is unbuilt. */}
           <span className={styles.headerAccountArea}>
-            <span className={styles.headerIconSlot} aria-hidden="true">
+            <span className={styles.headerIconSlot} aria-hidden="true" title="Thông báo — sắp ra mắt">
               🔔
             </span>
-            <span className={styles.headerAuthSlot}>Đăng nhập</span>
-            <span className={`${styles.headerAuthSlot} ${styles.headerAuthSlotPrimary}`}>
-              Đăng ký
-            </span>
-            <span className={styles.headerAccountTag}>Sắp ra mắt</span>
+            <HeaderAccount />
           </span>
 
           <button
@@ -121,6 +116,14 @@ export function AppHeader() {
               {destination.label}
             </Link>
           ))}
+
+          {/* The desktop account area is display:none at this width, so
+              the mobile sheet carries its own copy — otherwise signing in
+              would be unreachable on a phone, which is most of this
+              product's learners. */}
+          <div className={styles.mobileSheetAccount}>
+            <HeaderAccount onNavigate={() => setIsMenuOpen(false)} />
+          </div>
 
           <p className={styles.mobileSheetLabel}>Sắp ra mắt</p>
 

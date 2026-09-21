@@ -22,7 +22,15 @@ async function bootstrap(): Promise<void> {
   // vs 3001). General app-wide seam, not Quick-Translate-specific: any
   // future browser-facing endpoint is already covered. Explicit allowlisted
   // origin from config, never "*".
-  app.enableCors({ origin: configService.get("WEB_APP_ORIGIN", { infer: true }) });
+  // ACC-01 added `credentials`: the session cookie is only sent on a
+  // cross-origin request when the server says so here AND the client asks
+  // with `credentials: "include"`. Both halves are required, and neither is
+  // safe with `origin: "*"` — the browser refuses that combination outright,
+  // which is why the allowlist above was never a placeholder.
+  app.enableCors({
+    origin: configService.get("WEB_APP_ORIGIN", { infer: true }),
+    credentials: true,
+  });
 
   await app.listen(configService.get("PORT", { infer: true }));
 }
