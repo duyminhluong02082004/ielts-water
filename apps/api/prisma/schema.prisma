@@ -207,6 +207,28 @@ model Attempt {
   // VOC-03 keeps location payloads opaque: each skill shapes its own.
   draftState Json?
 
+  // BE-04. An opaque, client-minted reference for reconciliation — never a
+  // key, never promoted to `id` (PLAT-02 §3.1).
+  //
+  // It is what lets the server enforce draft uniqueness WITHOUT knowing what
+  // makes a draft unique. apps/web keys Reading drafts on
+  // (lessonId, attemptMode, scopeId) and Writing drafts on promptId; encoding
+  // either of those here would put skill knowledge in a schema that BE-02 §2.1
+  // deliberately kept skill-agnostic. So the skill computes its own key, the
+  // server enforces that it is unique per learner, and neither has to know the
+  // other's business.
+  //
+  // It does double duty for ACC-03: attaching local data is a replayable
+  // operation, because a second attach with the same clientRef resolves to the
+  // row it already made instead of creating another.
+  clientRef String?
+
+  // BE-04, optimistic concurrency on the draft. Incremented on every autosave;
+  // a PATCH may state the version it last saw and is refused if it has moved.
+  // This is what stops a second device silently overwriting the first — see
+  // the BE-04 record §3.
+  draftVersion Int @default(0)
+
   startedAt        DateTime  @db.Timestamptz(3)
   submittedAt      DateTime? @db.Timestamptz(3)
   timeSpentSeconds Int?
@@ -230,6 +252,11 @@ model Attempt {
 
   responses AttemptResponse[]
 
+  // One learner cannot hold two rows under the same client reference. Null is
+  // exempt — Postgres treats NULLs as distinct in a unique index — so an
+  // attempt created without one (the BE-03 behaviour, still supported) is
+  // unaffected.
+  @@unique([userId, clientRef])
   @@index([userId, skill, startedAt(sort: Desc)])
   @@index([userId, status])
 }
