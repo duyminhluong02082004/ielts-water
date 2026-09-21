@@ -175,7 +175,7 @@ export class AuthController {
     clearSessionCookie(response, { isProduction: this.isProduction });
   }
 
-  /** `ACC-06`'s sign-out-everywhere, available now because it is two lines. */
+  /** `ACC-07`'s sign-out-everywhere, available now because it is two lines. */
   @Post("logout-all")
   @HttpCode(204)
   @UseGuards(AuthenticatedUserGuard)

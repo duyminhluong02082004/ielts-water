@@ -7,7 +7,7 @@ import type { Request, Response } from "express";
  * **Why an opaque token and not a JWT.** A JWT's advantage is that it can be
  * verified without touching the database; its cost is that it cannot be
  * revoked without one. This product needs revocation — `ACC-08` deletes an
- * account, `ACC-06` will list and end sessions, and logging out must actually
+ * account, `ACC-07` will list and end sessions, and logging out must actually
  * end the session rather than ask the browser politely to forget it. Paying a
  * single indexed lookup per request to get that is the right trade at any
  * scale this project will see. An opaque token also has no structure to

@@ -123,7 +123,7 @@ model User {
   // no passwordHash cannot authenticate by password, and the verify step
   // still runs a dummy hash so the timing does not reveal which case it was.
   passwordHash String?
-  // ACC-07 owns verification itself. The column is here because adding it
+  // ACC-04 owns verification itself. The column is here because adding it
   // later would be a migration on a table holding live accounts, and because
   // "unverified" is the truthful state of every account ACC-01 creates.
   // Nothing is gated on it yet.
@@ -176,7 +176,7 @@ model Session {
   lastUsedAt DateTime @default(now()) @db.Timestamptz(3)
 
   /// Recorded so a learner can eventually recognise their own sessions
-  /// (ACC-06). Never used for authentication — a client controls both.
+  /// (ACC-07). Never used for authentication — a client controls both.
   userAgent String?
 
   @@index([userId])
