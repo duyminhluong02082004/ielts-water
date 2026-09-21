@@ -1,6 +1,7 @@
 # VOC-04 handoff — where VOC-08's client shapes and BE-02/BE-03's server shapes diverge
 
-**Status:** Findings, not decisions — `VOC-04` owns every choice below
+**Status:** Findings. §2's conflict was **decided on 21 September 2026**; the rest still stands as findings
+**Decision:** `normalizedTerm` is **not** an identity key and **not** an auto-merge key — learner vocabulary identity stays `SavedVocabularyItem.id`. Made by `@duyminhluong02082004` reviewing PR #56
 **Date:** 18 September 2026
 **Written by:** `@itsmire`, from the `BE-03` side, after `VOC-08` merged
 **Sources compared:** `apps/web/src/types/vocabularyIdentity.types.ts` (VOC-08) · `apps/api/prisma/schema.prisma` + `apps/api/src/vocabulary/vocabulary.schema.ts` (BE-02/BE-03)
@@ -46,13 +47,23 @@ Take a learner who has two separate client rows that normalise to the same strin
 
 No error is raised. Nothing logs. It looks like a successful sync, and it violates the invariant `VOC-08` wrote a verification script to protect.
 
-### What `VOC-04` has to pick (I am not picking it here)
+### Decided, 21 September 2026
+
+> `normalizedTerm` is not an identity key and must not be used as an auto-merge key. Learner vocabulary identity remains `SavedVocabularyItem.id` / `savedVocabularyItemId`. The server-side divergence must be reconciled **before** client and server vocabulary are connected.
+>
+> — `@duyminhluong02082004`, reviewing PR #56
+
+So `VOC-08`'s position holds and the server moves. **(a) below is ruled out.** The choice between (b) and (c) is still open, and it is a schema change rather than a sync detail — recorded here so `VOC-04` does not reopen the settled half.
+
+My recommendation is **(c)**: it is the smallest change that keeps both invariants, and it keeps the cross-skill grouping rather than discarding it. Not made unilaterally — it alters a table both lanes have standing on.
+
+### The three options as costed (a) is now ruled out
 
 - **(a) Server identity stays `normalizedTerm`; the client accepts merging.** Cheapest server-side, but it overturns a documented `VOC-08` decision and is irreversible for real learner data. If this is the answer it needs to be an explicit product decision about duplicates, not a sync detail.
 - **(b) Server identity becomes the learner's opaque id; `normalizedTerm` becomes descriptive.** Honours both records. Means `SavedVocabularyItem` carries `term`/`normalizedTerm` itself and `VocabularyItem` either loses its unique constraint or stops being a table. Cross-skill "one word, many encounters" then has to be re-expressed some other way — it is currently the *reason* the shared table exists.
 - **(c) Keep the shared item, drop the unique constraint, add a client-supplied `clientItemId` on `SavedVocabularyItem`.** Two rows normalising alike stay two rows; the shared item becomes a lexical grouping rather than an identity. Probably the smallest change that keeps both invariants, but it makes `VocabularyItem` mean something new, so it belongs in a record, not in a commit.
 
-**Cost note, since it decides urgency:** these tables hold no learner data today. (b) and (c) are cheap right now and expensive the day after the first real sync.
+**Cost note, and it is now the live one:** these tables hold no learner data today, so (b) and (c) are close to free. That stops being true on the day `VOC-04` first syncs real vocabulary, and the reconciliation is a prerequisite for that sync rather than part of it. Doing it before `VOC-04` opens is the difference between a migration on empty tables and one on a learner's saved words.
 
 ---
 
