@@ -1,5 +1,5 @@
 import type { WritingTask1Prompt } from "../../../types/writing.types";
-import { ORIGINAL_SOURCE, task1Body } from "./shared";
+import { ORIGINAL_PROVENANCE, ORIGINAL_SOURCE, task1Body } from "./shared";
 
 // Figures are authored for this prompt — plausible, internally consistent,
 // and not taken from any published dataset. The percentage column is derived
@@ -16,6 +16,7 @@ export const t1TableInternationalStudents: WritingTask1Prompt = {
   topic: "Education",
   difficulty: "Band 6.0-7.0",
   source: ORIGINAL_SOURCE,
+  provenance: ORIGINAL_PROVENANCE,
 
   prompt: task1Body(
     "The table below shows the number of international students enrolled at universities in four countries in 2013 and 2023, and the percentage change over that period.",

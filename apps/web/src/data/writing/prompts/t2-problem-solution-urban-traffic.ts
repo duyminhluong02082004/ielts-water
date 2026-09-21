@@ -1,5 +1,5 @@
 import type { WritingTask2Prompt } from "../../../types/writing.types";
-import { ORIGINAL_SOURCE, task2Body } from "./shared";
+import { ORIGINAL_PROVENANCE, ORIGINAL_SOURCE, task2Body } from "./shared";
 
 export const t2ProblemSolutionUrbanTraffic: WritingTask2Prompt = {
   id: "wrt-t2-problem-solution-urban-traffic",
@@ -12,6 +12,7 @@ export const t2ProblemSolutionUrbanTraffic: WritingTask2Prompt = {
   topic: "Cities",
   difficulty: "Band 6.0-7.0",
   source: ORIGINAL_SOURCE,
+  provenance: ORIGINAL_PROVENANCE,
 
   prompt: task2Body(
     "In many large cities, traffic congestion is becoming worse every year. What are the main causes of this problem, and what measures could be taken to reduce it?",

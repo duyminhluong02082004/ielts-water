@@ -1,5 +1,5 @@
 import type { WritingTask1Prompt } from "../../../types/writing.types";
-import { ORIGINAL_SOURCE, task1Body } from "./shared";
+import { ORIGINAL_PROVENANCE, ORIGINAL_SOURCE, task1Body } from "./shared";
 
 // Figures are authored for this prompt — plausible, internally consistent,
 // and not taken from any published dataset.
@@ -14,6 +14,7 @@ export const t1BarChartLeisureHoursByAge: WritingTask1Prompt = {
   topic: "Society",
   difficulty: "Band 5.5-6.5",
   source: ORIGINAL_SOURCE,
+  provenance: ORIGINAL_PROVENANCE,
 
   prompt: task1Body(
     "The chart below shows the average number of hours per week that people in two age groups in one country spent on five leisure activities in 2023.",
