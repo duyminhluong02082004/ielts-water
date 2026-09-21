@@ -12,6 +12,7 @@
     "verify:vocabulary-cutover": "tsx scripts/verify-vocabulary-cutover.ts",
     "verify:vocabulary-copy": "tsx scripts/verify-vocabulary-copy.ts",
     "verify:vocabulary-collections": "tsx scripts/verify-vocabulary-collections.ts",
+    "verify:vocabulary-folder-tree": "tsx scripts/verify-vocabulary-folder-tree.ts",
     "verify:submissions": "tsx scripts/verify-writing-submissions.ts",
     "verify:provenance": "tsx scripts/verify-content-provenance.ts"
   },
