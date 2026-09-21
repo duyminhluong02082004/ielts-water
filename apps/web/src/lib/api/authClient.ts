@@ -28,6 +28,7 @@ export type AuthFailure =
   | { kind: "invalid_credentials" }
   | { kind: "email_taken" }
   | { kind: "locked" }
+  | { kind: "deactivated" }
   | { kind: "validation"; fields: Record<string, string> }
   | { kind: "network" }
   | { kind: "unexpected"; status: number };
@@ -77,6 +78,7 @@ async function toFailure(response: Response): Promise<AuthFailure> {
   if (code === "INVALID_CREDENTIALS") return { kind: "invalid_credentials" };
   if (code === "EMAIL_ALREADY_REGISTERED") return { kind: "email_taken" };
   if (code === "ACCOUNT_TEMPORARILY_LOCKED") return { kind: "locked" };
+  if (code === "ACCOUNT_DEACTIVATED") return { kind: "deactivated" };
   if (code === "VALIDATION_FAILED") {
     return { kind: "validation", fields: body.error?.details?.fields ?? {} };
   }
@@ -133,6 +135,35 @@ export async function updateAccount(input: {
   displayName: string | null;
 }): Promise<AuthResult> {
   const response = await send("PATCH", "/auth/me", input);
+  if (!response) return { ok: false, failure: { kind: "network" } };
+  if (response.ok) return { ok: true, account: (await response.json()) as Account };
+
+  return { ok: false, failure: await toFailure(response) };
+}
+
+/**
+ * ACC-08 — both require the current password, because a live session alone is
+ * not enough authorisation to end an account.
+ *
+ * They return only success or failure: there is no account left to return in
+ * either case, and the caller's next move is to leave the page.
+ */
+async function confirmed(path: string, password: string): Promise<
+  { ok: true } | { ok: false; failure: AuthFailure }
+> {
+  const response = await post(path, { password });
+  if (!response) return { ok: false, failure: { kind: "network" } };
+  if (response.ok) return { ok: true };
+
+  return { ok: false, failure: await toFailure(response) };
+}
+
+export const deactivateAccount = (password: string) => confirmed("/auth/deactivate", password);
+export const deleteAccount = (password: string) => confirmed("/auth/delete", password);
+
+/** Reactivates a deactivated account and signs in, in one step. */
+export async function reactivate(input: { email: string; password: string }): Promise<AuthResult> {
+  const response = await post("/auth/reactivate", input);
   if (!response) return { ok: false, failure: { kind: "network" } };
   if (response.ok) return { ok: true, account: (await response.json()) as Account };
 

@@ -65,6 +65,21 @@ export const UpdateAccountRequestSchema = z
     message: "at least one field must be present",
   });
 
+/**
+ * ACC-08 — both leaving actions require the current password.
+ *
+ * A live session is not enough authorisation to end an account. A borrowed
+ * laptop, or a session token that leaked, would otherwise be able to delete
+ * someone's work irreversibly — and unlike every other action here, that one
+ * cannot be undone by signing back in.
+ */
+export const ConfirmPasswordRequestSchema = z
+  .object({
+    password: z.string().min(1).max(PASSWORD_MAX_LENGTH),
+  })
+  .strict();
+
+export type ConfirmPasswordRequest = z.infer<typeof ConfirmPasswordRequestSchema>;
 export type UpdateAccountRequest = z.infer<typeof UpdateAccountRequestSchema>;
 export type RegisterRequest = z.infer<typeof RegisterRequestSchema>;
 export type LoginRequest = z.infer<typeof LoginRequestSchema>;

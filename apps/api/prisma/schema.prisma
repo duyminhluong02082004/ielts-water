@@ -134,6 +134,16 @@ model User {
   failedLoginAttempts Int       @default(0)
   lockedUntil         DateTime? @db.Timestamptz(3)
 
+  // ACC-08. Deactivation is the reversible half: the account and every piece
+  // of the learner's work stay exactly as they were, sessions are revoked, and
+  // sign-in is refused with a code that lets the client offer reactivation.
+  //
+  // Deletion is NOT represented here, on purpose. It removes the row and lets
+  // BE-02 §2.8's cascade do the rest, because a "deleted" flag that leaves the
+  // data in place is a product telling a learner it forgot something it still
+  // has. See the ACC-08 record §2.
+  deactivatedAt DateTime? @db.Timestamptz(3)
+
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 

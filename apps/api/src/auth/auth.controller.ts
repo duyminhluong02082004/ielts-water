@@ -20,9 +20,11 @@ import {
 } from "./current-user";
 import { AuthService, type AccountView } from "./auth.service";
 import {
+  ConfirmPasswordRequestSchema,
   LoginRequestSchema,
   RegisterRequestSchema,
   UpdateAccountRequestSchema,
+  type ConfirmPasswordRequest,
   type LoginRequest,
   type RegisterRequest,
   type UpdateAccountRequest,
@@ -119,6 +121,58 @@ export class AuthController {
     @Body(new ZodBodyPipe(UpdateAccountRequestSchema)) body: UpdateAccountRequest,
   ): Promise<AccountView> {
     return this.auth.updateAccount(user.id, body);
+  }
+
+  /**
+   * ACC-08 — deactivate. Reversible; nothing is destroyed. The cookie is
+   * cleared because every session, including this one, has just been revoked.
+   */
+  @Post("deactivate")
+  @HttpCode(204)
+  @UseGuards(AuthenticatedUserGuard)
+  async deactivate(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodBodyPipe(ConfirmPasswordRequestSchema)) body: ConfirmPasswordRequest,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
+    await this.auth.deactivate(user.id, body);
+    clearSessionCookie(response, { isProduction: this.isProduction });
+  }
+
+  /**
+   * ACC-08 — reactivate, and sign in. Not behind the guard: a deactivated
+   * learner has no session, which is the whole point.
+   */
+  @Post("reactivate")
+  @HttpCode(200)
+  async reactivate(
+    @Body(new ZodBodyPipe(LoginRequestSchema)) body: LoginRequest,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<AccountView> {
+    const { token, account } = await this.auth.reactivate(body, userAgentOf(request));
+    setSessionCookie(response, token, { isProduction: this.isProduction });
+    return account;
+  }
+
+  /**
+   * ACC-08 — delete. Irreversible.
+   *
+   * `POST` rather than `DELETE /auth/me`, because it carries a body: the
+   * password that authorises it. A `DELETE` with a body is legal but widely
+   * mishandled by proxies and clients, and this is the one request in the app
+   * that must not be quietly stripped of its confirmation.
+   */
+  @Post("delete")
+  @HttpCode(204)
+  @UseGuards(AuthenticatedUserGuard)
+  async deleteAccount(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodBodyPipe(ConfirmPasswordRequestSchema)) body: ConfirmPasswordRequest,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
+    await this.auth.deleteAccount(user.id, body);
+    clearSessionCookie(response, { isProduction: this.isProduction });
   }
 
   /** `ACC-06`'s sign-out-everywhere, available now because it is two lines. */

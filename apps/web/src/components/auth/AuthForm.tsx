@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { login, register, type AuthFailure } from "../../lib/api/authClient";
+import { login, reactivate, register, type AuthFailure } from "../../lib/api/authClient";
 import { useAccount } from "./AccountProvider";
 
 /**
@@ -31,6 +31,10 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [displayName, setDisplayName] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // ACC-08. Reactivation is a separate call, so a deactivated account needs an
+  // explicit offer here — telling the learner to "just sign in again" would be
+  // a dead end, since login answers ACCOUNT_DEACTIVATED every time.
+  const [canReactivate, setCanReactivate] = useState(false);
 
   const isRegister = mode === "register";
 
@@ -40,6 +44,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
 
     setSubmitting(true);
     setError(null);
+    setCanReactivate(false);
 
     const result = isRegister
       ? await register({
@@ -52,6 +57,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
     if (!result.ok) {
       setSubmitting(false);
       setError(messageFor(result.failure, mode));
+      if (result.failure.kind === "deactivated") setCanReactivate(true);
       return;
     }
 
@@ -122,9 +128,30 @@ export function AuthForm({ mode }: { mode: Mode }) {
         </Field>
 
         {error ? (
-          <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm leading-relaxed text-rose-800">
-            {error}
-          </p>
+          <div role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm leading-relaxed text-rose-800">
+            <p>{error}</p>
+            {canReactivate ? (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={async () => {
+                  setSubmitting(true);
+                  setError(null);
+                  const result = await reactivate({ email, password });
+                  if (!result.ok) {
+                    setSubmitting(false);
+                    setError(messageFor(result.failure, mode));
+                    return;
+                  }
+                  await refresh();
+                  router.push("/");
+                }}
+                className="mt-2 rounded-lg bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-800 disabled:bg-slate-300"
+              >
+                Mở khoá tài khoản và đăng nhập
+              </button>
+            ) : null}
+          </div>
         ) : null}
 
         <button
@@ -214,6 +241,13 @@ function messageFor(failure: AuthFailure, mode: Mode): string {
       return "Email này đã có tài khoản. Bạn thử đăng nhập xem.";
     case "locked":
       return "Bạn đã nhập sai quá nhiều lần. Vui lòng thử lại sau khoảng 15 phút.";
+    case "deactivated":
+      // The password was right — saying "sai mật khẩu" here would send someone
+      // to reset a password that was never wrong (ACC-08). Reactivation is a
+      // separate call, so the offer below is what actually does it; an earlier
+      // draft of this string said "sign in again", which is a dead end because
+      // login answers ACCOUNT_DEACTIVATED every time.
+      return "Tài khoản này đang tạm khoá.";
     case "validation":
       if (failure.fields.password) {
         return `Mật khẩu cần ít nhất ${PASSWORD_MIN_LENGTH} ký tự.`;

@@ -62,6 +62,18 @@ describe("Auth endpoints (e2e, no database)", () => {
           calls.push({ method: "updateAccount", args });
           return Promise.resolve(ACCOUNT);
         },
+        deactivate: (...args: unknown[]) => {
+          calls.push({ method: "deactivate", args });
+          return Promise.resolve();
+        },
+        reactivate: (...args: unknown[]) => {
+          calls.push({ method: "reactivate", args });
+          return Promise.resolve({ token: "stub-token", account: ACCOUNT });
+        },
+        deleteAccount: (...args: unknown[]) => {
+          calls.push({ method: "deleteAccount", args });
+          return Promise.resolve();
+        },
         resolveSession: () => Promise.resolve(resolvedUser),
       })
       .compile();
@@ -288,6 +300,91 @@ describe("Auth endpoints (e2e, no database)", () => {
       reset();
       resolvedUser = null;
       await request(app.getHttpServer()).post("/api/v1/auth/logout").expect(204);
+    });
+  });
+
+  // --- ACC-08 ---------------------------------------------------------------------
+
+  describe("leaving", () => {
+    it.each([
+      ["deactivate", "/api/v1/auth/deactivate"],
+      ["delete", "/api/v1/auth/delete"],
+    ])("%s requires the current password, not just a session", async (_name, path) => {
+      // A live session is not enough authorisation to end an account. A
+      // borrowed laptop, or a leaked token, would otherwise be able to destroy
+      // someone's work irreversibly.
+      reset();
+      const response = await request(app.getHttpServer())
+        .post(path)
+        .set("Cookie", `${SESSION_COOKIE_NAME}=stub-token`)
+        .send({});
+
+      expect(response.status).toBe(400);
+      expect(response.body.error.details.fields.password).toBe("REQUIRED");
+      expect(calls).toHaveLength(0);
+    });
+
+    it.each([
+      ["deactivate", "/api/v1/auth/deactivate"],
+      ["delete", "/api/v1/auth/delete"],
+    ])("%s requires a session", async (_name, path) => {
+      reset();
+      resolvedUser = null;
+      await request(app.getHttpServer())
+        .post(path)
+        .send({ password: "a-long-enough-password" })
+        .expect(401);
+      expect(calls).toHaveLength(0);
+    });
+
+    it("deactivate answers 204 and clears the cookie", async () => {
+      reset();
+      const response = await request(app.getHttpServer())
+        .post("/api/v1/auth/deactivate")
+        .set("Cookie", `${SESSION_COOKIE_NAME}=stub-token`)
+        .send({ password: "a-long-enough-password" })
+        .expect(204);
+
+      expect(calls[0].method).toBe("deactivate");
+      expect(String(response.headers["set-cookie"])).toMatch(
+        new RegExp(`${SESSION_COOKIE_NAME}=;`),
+      );
+    });
+
+    it("delete answers 204 and clears the cookie", async () => {
+      reset();
+      const response = await request(app.getHttpServer())
+        .post("/api/v1/auth/delete")
+        .set("Cookie", `${SESSION_COOKIE_NAME}=stub-token`)
+        .send({ password: "a-long-enough-password" })
+        .expect(204);
+
+      expect(calls[0].method).toBe("deleteAccount");
+      expect(String(response.headers["set-cookie"])).toMatch(
+        new RegExp(`${SESSION_COOKIE_NAME}=;`),
+      );
+    });
+
+    it("reactivate is NOT behind the guard — a deactivated learner has no session", async () => {
+      reset();
+      resolvedUser = null;
+      const response = await request(app.getHttpServer())
+        .post("/api/v1/auth/reactivate")
+        .send({ email: ACCOUNT.email, password: "a-long-enough-password" })
+        .expect(200);
+
+      expect(calls[0].method).toBe("reactivate");
+      expect(String(response.headers["set-cookie"])).toContain(`${SESSION_COOKIE_NAME}=`);
+    });
+
+    it("rejects an unknown field on a leaving request", async () => {
+      reset();
+      await request(app.getHttpServer())
+        .post("/api/v1/auth/delete")
+        .set("Cookie", `${SESSION_COOKIE_NAME}=stub-token`)
+        .send({ password: "a-long-enough-password", confirm: true })
+        .expect(400);
+      expect(calls).toHaveLength(0);
     });
   });
 
