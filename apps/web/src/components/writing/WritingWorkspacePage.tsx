@@ -10,6 +10,7 @@ import {
   type WritingDraft,
   type WritingDraftMode,
 } from "../../storage/writing/writingDraftStorage";
+import { saveWritingSubmission } from "../../storage/writing/writingSubmissionStorage";
 import { countWords } from "../../lib/writing/wordCount";
 import { formatTimer } from "../../lib/reading-exam/timerUtils";
 import { WritingChart } from "./WritingChart";
@@ -25,11 +26,12 @@ const ELAPSED_PERSIST_EVERY_S = 10;
 type SaveState = "idle" | "saving" | "saved";
 
 // The Writing workspace — WRT-03. Editor, timer, live word count, prompt
-// display, local-first drafts. Deliberately no submit: submission, the
-// review screen and history are WRT-04, and a button that leads nowhere
-// would violate the Product Truth Principle. The workspace is usable on its
-// own — a learner can practise under real conditions and never lose a
-// draft — which is exactly WRT-03's line.
+// display, local-first drafts — and, since WRT-04, submit.
+//
+// WRT-03 shipped deliberately without a submit button: one that led nowhere
+// would have violated the Product Truth Principle. WRT-04 is the task that
+// gave it somewhere to lead, so the button exists now and the note promising
+// it has gone.
 export function WritingWorkspacePage({ prompt }: WritingWorkspacePageProps) {
   const [loaded, setLoaded] = useState(false);
   const [draft, setDraft] = useState<WritingDraft | null>(null);
@@ -37,11 +39,20 @@ export function WritingWorkspacePage({ prompt }: WritingWorkspacePageProps) {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [showRequirements, setShowRequirements] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   // Latest values for the unmount / beforeunload save, without re-binding
   // those listeners on every keystroke. Written in an effect, not during
   // render, per react-hooks/refs.
   const latest = useRef({ draft, text, elapsedSeconds });
+  // Set synchronously by submitEssay, before it clears the draft and
+  // navigates. Every draft-writing path checks it, because submit clears the
+  // draft and then leaves the page — which fires `beforeunload` and unmounts
+  // the component, both of which would otherwise re-save the draft that was
+  // just deleted and resurrect it behind the learner. A ref and not state:
+  // `window.location.href` does not wait for a re-render.
+  const submitted = useRef(false);
   useEffect(() => {
     latest.current = { draft, text, elapsedSeconds };
   }, [draft, text, elapsedSeconds]);
@@ -77,7 +88,7 @@ export function WritingWorkspacePage({ prompt }: WritingWorkspacePageProps) {
 
   // --- autosave text ------------------------------------------------------
   useEffect(() => {
-    if (!draft) return;
+    if (!draft || submitted.current) return;
     if (text === draft.text) return;
     const timer = setTimeout(() => {
       setSaveState("saving");
@@ -96,7 +107,7 @@ export function WritingWorkspacePage({ prompt }: WritingWorkspacePageProps) {
 
   // --- persist elapsed periodically and on leave --------------------------
   useEffect(() => {
-    if (!draft) return;
+    if (!draft || submitted.current) return;
     if (elapsedSeconds === 0 || elapsedSeconds % ELAPSED_PERSIST_EVERY_S !== 0) return;
     saveWritingDraft({
       promptId: prompt.id,
@@ -109,6 +120,7 @@ export function WritingWorkspacePage({ prompt }: WritingWorkspacePageProps) {
 
   useEffect(() => {
     const persist = () => {
+      if (submitted.current) return;
       const { draft: d, text: t, elapsedSeconds: e } = latest.current;
       if (!d) return;
       saveWritingDraft({
@@ -148,6 +160,58 @@ export function WritingWorkspacePage({ prompt }: WritingWorkspacePageProps) {
     setText("");
     setElapsedSeconds(0);
     setSaveState("idle");
+  }
+
+  /**
+   * WRT-04's submit. Three steps in an order that matters: write the
+   * submission, confirm it was written, and only then clear the draft.
+   *
+   * If the write fails — private mode, storage full, blocked site data — the
+   * draft is still there and the learner is told plainly. The alternative,
+   * clearing the draft first, would destroy an essay to report a success that
+   * did not happen. That is also why `saveWritingSubmission` returns `null`
+   * rather than throwing on a failed write: the caller has to decide what to
+   * say, and it must not say "đã nộp".
+   */
+  function submitEssay() {
+    if (!draft || submitting) return;
+
+    const essay = text.trim();
+    if (essay.length === 0) return;
+
+    setSubmitting(true);
+    setSubmitError(null);
+
+    const submission = saveWritingSubmission({
+      promptId: prompt.id,
+      task: prompt.task,
+      promptTitle: prompt.title,
+      mode: draft.mode,
+      text: essay,
+      // The count the learner was shown in the top bar, not a fresh one.
+      wordCount: countWords(essay),
+      startedAt: draft.startedAt,
+      elapsedSeconds,
+    });
+
+    if (!submission) {
+      setSubmitting(false);
+      setSubmitError(
+        "Không lưu được bài nộp trên thiết bị này, nên bài chưa được nộp. Bản nháp của bạn vẫn còn — hãy thử lại, hoặc sao chép bài ra chỗ khác trước khi thử tiếp.",
+      );
+      return;
+    }
+
+    // Set before the clear, not after: the navigation below fires
+    // `beforeunload` and unmounts this component, and both of those paths
+    // save the draft.
+    submitted.current = true;
+
+    // Only now. BE-02 §2.2 makes the same move server-side: submitting clears
+    // the draft, because a draft is the unfinished half of an attempt and it
+    // stops existing once the attempt is finished.
+    clearWritingDraft(prompt.id);
+    window.location.href = `/writing/${prompt.id}/submissions/${submission.id}`;
   }
 
   // --- derived ------------------------------------------------------------
@@ -252,8 +316,13 @@ export function WritingWorkspacePage({ prompt }: WritingWorkspacePageProps) {
               />
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
                 <span>
-                  Bản nháp được lưu tự động trên trình duyệt này. Nộp bài và xem lại theo
-                  bốn tiêu chí IELTS sẽ có ở bước tiếp theo.
+                  Bản nháp được lưu tự động trên trình duyệt này.{" "}
+                  <Link
+                    href={`/writing/${prompt.id}/submissions`}
+                    className="font-medium text-slate-600 underline-offset-2 hover:text-cyan-800 hover:underline"
+                  >
+                    Các lần đã nộp
+                  </Link>
                 </span>
                 <button
                   type="button"
@@ -263,6 +332,33 @@ export function WritingWorkspacePage({ prompt }: WritingWorkspacePageProps) {
                   Xoá bản nháp, làm lại
                 </button>
               </div>
+
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
+                <p className="text-xs leading-relaxed text-slate-500">
+                  {/* Below the minimum this states both numbers and stops.
+                      WRT-01 §6.4: "Bạn viết 231 từ" is a fact, "bài quá ngắn"
+                      is a verdict — and the button is never disabled over it,
+                      because a learner who wants to hand in a short essay is
+                      allowed to, and the real exam does not stop them. */}
+                  {words < prompt.prompt.minWords
+                    ? `Bạn đang có ${words} từ. Đề yêu cầu tối thiểu ${prompt.prompt.minWords} từ.`
+                    : `Bạn đang có ${words} từ.`}
+                </p>
+                <button
+                  type="button"
+                  onClick={submitEssay}
+                  disabled={submitting || text.trim().length === 0}
+                  className="rounded-xl bg-cyan-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-cyan-800 disabled:cursor-not-allowed disabled:bg-slate-300"
+                >
+                  {submitting ? "Đang nộp…" : "Nộp bài"}
+                </button>
+              </div>
+
+              {submitError ? (
+                <p role="alert" className="mt-3 text-sm leading-relaxed text-rose-700">
+                  {submitError}
+                </p>
+              ) : null}
             </>
           )}
         </section>
