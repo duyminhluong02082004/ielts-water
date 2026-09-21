@@ -1,5 +1,5 @@
 import type { WritingTask2Prompt } from "../../../types/writing.types";
-import { ORIGINAL_SOURCE, task2Body } from "./shared";
+import { ORIGINAL_PROVENANCE, ORIGINAL_SOURCE, task2Body } from "./shared";
 
 export const t2TwoPartLivingAlone: WritingTask2Prompt = {
   id: "wrt-t2-two-part-living-alone",
@@ -12,6 +12,7 @@ export const t2TwoPartLivingAlone: WritingTask2Prompt = {
   topic: "Society",
   difficulty: "Band 6.0-7.0",
   source: ORIGINAL_SOURCE,
+  provenance: ORIGINAL_PROVENANCE,
 
   prompt: task2Body(
     "In many countries, more people than ever before are choosing to live alone rather than with family or in shared accommodation. Why is this happening? Is this a positive or negative development?",

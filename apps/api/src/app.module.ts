@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
+import { AttemptsModule } from "./attempts/attempts.module";
 import { AuthModule } from "./auth/auth.module";
 import { HealthModule } from "./health/health.module";
 import { PrismaModule } from "./prisma/prisma.module";
@@ -18,6 +19,7 @@ import { validateEnv } from "./config/env.schema";
     // APP_GUARD for every route, not only for modules that import AuthModule.
     AuthModule,
     HealthModule,
+    AttemptsModule,
     QuickTranslateModule,
     VocabularyModule,
   ],

@@ -213,6 +213,18 @@ model Attempt {
   score            Int?
   maxScore         Int?
 
+  // The band the learner was SHOWN at submit, not a value to re-derive.
+  // apps/web computes it in getReadingBandEstimate(correct, total) and
+  // renders it on the attempt review page and in the history panel; it is
+  // deliberately undefined for a partial practice run (that function gates on
+  // a 36-42 question full test). Stored rather than recomputed for the same
+  // reason correctAnswerSnapshot is stored and BE-03 §4.2 records the client's
+  // review schedule: if the conversion table is ever revised, a learner's
+  // finished attempt must keep showing the band they were given, and the
+  // eligibility rule must not exist in two places. Float is exact here —
+  // every value is a whole or half band, and halves are binary-exact.
+  bandEstimate Float?
+
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 

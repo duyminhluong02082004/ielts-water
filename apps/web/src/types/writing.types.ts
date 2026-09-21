@@ -1,4 +1,5 @@
 import type { ExamType } from "./learning.types";
+import type { ContentProvenance } from "../data/contentProvenance";
 
 // Writing prompts are authored data, exactly as Reading lessons are — one
 // object per prompt, flowing through a validator into reusable UI. The shape
@@ -143,8 +144,20 @@ type WritingPromptBase = {
   topic: WritingTopic;
   // Expressed as a band range, exactly as Reading lessons do.
   difficulty: string;
-  // Provenance, per CNT-01 — who wrote it, that it is original.
+  /**
+   * Human-readable attribution, shown wherever a prompt is credited.
+   * Derived from `provenance` by `formatProvenance` rather than typed by
+   * hand, so the displayed line and the structured claim cannot disagree.
+   */
   source: string;
+  /**
+   * CNT-01's structured provenance claim. `source` says it in a sentence;
+   * this says it in a form a validator can check and a release gate can
+   * refuse. Writing is the first content type to carry it — see
+   * docs/product/cnt-01-content-authoring-and-provenance.md §5 for the
+   * Reading and Listening handoff.
+   */
+  provenance: ContentProvenance;
   prompt: WritingPromptBody;
   guidance: WritingPromptGuidance;
 };

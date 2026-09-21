@@ -1,5 +1,5 @@
 import type { WritingTask2Prompt } from "../../../types/writing.types";
-import { ORIGINAL_SOURCE, task2Body } from "./shared";
+import { ORIGINAL_PROVENANCE, ORIGINAL_SOURCE, task2Body } from "./shared";
 
 export const t2AdvantageDisadvantageGapYear: WritingTask2Prompt = {
   id: "wrt-t2-advantage-disadvantage-gap-year",
@@ -13,6 +13,7 @@ export const t2AdvantageDisadvantageGapYear: WritingTask2Prompt = {
   topic: "Society",
   difficulty: "Band 5.5-6.5",
   source: ORIGINAL_SOURCE,
+  provenance: ORIGINAL_PROVENANCE,
 
   prompt: task2Body(
     "In some countries, young people are encouraged to take a year off between finishing school and starting university, in order to work or travel. What are the advantages and disadvantages of this for young people?",

@@ -1,0 +1,407 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { WritingPrompt } from "../../types/writing.types";
+import {
+  deleteWritingSubmission,
+  isSelfCheckTicked,
+  loadWritingSubmission,
+  saveWritingSelfReview,
+  toggleSelfCheckTick,
+  type WritingSelfCheckTick,
+  type WritingSubmission,
+} from "../../storage/writing/writingSubmissionStorage";
+import { getWritingRubricForTask } from "../../data/writing/writingRubricFramework";
+import { countParagraphs } from "../../lib/writing/wordCount";
+import { formatTimer } from "../../lib/reading-exam/timerUtils";
+import { WritingChart } from "./WritingChart";
+import { getCategoryLabel, getTaskLabel } from "./writingLabels";
+
+type WritingReviewPageProps = {
+  prompt: WritingPrompt;
+  submissionId: string;
+};
+
+const NOTES_AUTOSAVE_DELAY_MS = 600;
+
+// WRT-04's Review screen, and the place WRT-01 §6 stops being a document.
+//
+// The whole screen is built on one rule, §6.4: the product never assigns a
+// number, never says the learner missed something, and never dresses an
+// objective signal as an assessment. So:
+//
+//   - the four criteria are questions the learner answers about their own
+//     essay, and the ticks are their answers, not ours;
+//   - nothing counts the ticks. There is no "3/5", no progress bar, no colour
+//     that turns green when enough boxes are filled — a tally is a score with
+//     the numbers filed off, and it would tell a learner they had "done well"
+//     on evidence the product does not have;
+//   - the word count and paragraph count are stated as facts, next to the
+//     prompt's own minimum, and the learner draws the conclusion.
+//
+// WRT-05 adds objective signals and WRT-06 adds advisories. Neither is here.
+export function WritingReviewPage({ prompt, submissionId }: WritingReviewPageProps) {
+  const [loaded, setLoaded] = useState(false);
+  const [submission, setSubmission] = useState<WritingSubmission | null>(null);
+  const [ticks, setTicks] = useState<WritingSelfCheckTick[]>([]);
+  const [notes, setNotes] = useState("");
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
+
+  const rubric = useMemo(() => getWritingRubricForTask(prompt.task), [prompt.task]);
+
+  const latest = useRef({ ticks, notes });
+  useEffect(() => {
+    latest.current = { ticks, notes };
+  }, [ticks, notes]);
+
+  // Deferred read, the same pattern as the workspace: server and first client
+  // render stay identical, and the state write stays out of the effect body.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const existing = loadWritingSubmission(submissionId);
+      if (existing) {
+        setSubmission(existing);
+        setTicks(existing.selfReview?.ticks ?? []);
+        setNotes(existing.selfReview?.notes ?? "");
+      }
+      setLoaded(true);
+    }, 0);
+
+    return () => clearTimeout(timer);
+  }, [submissionId]);
+
+  // Notes autosave, debounced. Ticks save immediately instead — a tick is one
+  // deliberate action and the learner should not have to wonder whether it
+  // took, whereas debouncing prose avoids a write per keystroke.
+  useEffect(() => {
+    if (!loaded || !submission) return;
+    if (notes === (submission.selfReview?.notes ?? "")) return;
+
+    // "saving" is set inside the timeout, not in the effect body — a
+    // synchronous setState there triggers cascading renders, which is what
+    // the workspace's own autosave already learned to avoid.
+    const timer = setTimeout(() => {
+      setSaveState("saving");
+      const updated = saveWritingSelfReview(submissionId, {
+        ticks: latest.current.ticks,
+        notes: latest.current.notes,
+      });
+      if (updated) {
+        setSubmission(updated);
+        setSaveState("saved");
+      } else {
+        setSaveState("idle");
+      }
+    }, NOTES_AUTOSAVE_DELAY_MS);
+
+    return () => clearTimeout(timer);
+  }, [notes, loaded, submission, submissionId]);
+
+  function onToggleTick(criterionId: WritingSelfCheckTick["criterionId"], questionIndex: number) {
+    const next = toggleSelfCheckTick(ticks, criterionId, questionIndex);
+    setTicks(next);
+
+    const updated = saveWritingSelfReview(submissionId, { ticks: next, notes });
+    if (updated) setSubmission(updated);
+  }
+
+  function onDelete() {
+    if (!window.confirm("Xoá bài đã nộp này? Không thể hoàn tác.")) return;
+    deleteWritingSubmission(submissionId);
+    window.location.href = `/writing/${prompt.id}`;
+  }
+
+  if (!loaded) {
+    return <div className="min-h-screen bg-slate-50" aria-busy="true" />;
+  }
+
+  // A submission id that resolves to nothing is a real state — a cleared
+  // browser, a deleted row, a link from another device. It gets an honest
+  // page rather than an empty review screen pretending to have an essay.
+  if (!submission) {
+    return (
+      <main className="mx-auto min-h-screen max-w-2xl px-4 py-16">
+        <h1 className="text-xl font-semibold text-slate-900">Không tìm thấy bài đã nộp</h1>
+        <p className="mt-3 text-sm leading-relaxed text-slate-600">
+          Bài này không còn trên thiết bị hiện tại. Bài đã nộp được lưu ngay trong máy của bạn, nên
+          nó sẽ không xuất hiện nếu bạn đã xoá dữ liệu trình duyệt, hoặc nếu bạn mở liên kết này
+          trên một thiết bị khác.
+        </p>
+        <Link
+          href={`/writing/${prompt.id}`}
+          className="mt-6 inline-flex rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white"
+        >
+          Về đề bài
+        </Link>
+      </main>
+    );
+  }
+
+  const paragraphs = countParagraphs(submission.text);
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-4">
+          <Link href={`/writing/${prompt.id}`} className="text-sm text-slate-500 hover:text-slate-900">
+            ← Đề bài
+          </Link>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs uppercase tracking-wide text-slate-400">
+              {getTaskLabel(prompt.task)} · {getCategoryLabel(prompt)}
+            </p>
+            <h1 className="truncate text-base font-semibold text-slate-900">{submission.promptTitle}</h1>
+          </div>
+          <Link
+            href={`/writing/${prompt.id}/submissions`}
+            className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
+          >
+            Các lần đã nộp
+          </Link>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl px-4 py-6">
+        {/* Facts about the sitting. Stated, not judged (§6.4). */}
+        <section className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {/* Two facts side by side, and the learner draws the conclusion.
+              "Bạn viết 231 từ" is a fact; "bài quá ngắn" is a verdict, and
+              §6.4 rules the second one out — so there is deliberately no
+              branch here on whether the minimum was met. */}
+          <Fact
+            label="Số từ"
+            value={String(submission.wordCount)}
+            note={`Đề yêu cầu tối thiểu ${prompt.prompt.minWords} từ.`}
+          />
+          <Fact label="Số đoạn" value={String(paragraphs)} />
+          <Fact
+            label="Thời gian viết"
+            value={formatTimer(submission.elapsedSeconds)}
+            note={`Đề gợi ý ${prompt.prompt.recommendedMinutes} phút.`}
+          />
+          <Fact
+            label="Điều kiện"
+            value={submission.mode === "TIMED" ? "Có bấm giờ" : "Không bấm giờ"}
+            note={formatSubmittedAt(submission.submittedAt)}
+          />
+        </section>
+
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          {/* --- the essay, and the prompt it answers ------------------- */}
+          <div className="space-y-6">
+            <section className="rounded-xl border border-slate-200 bg-white p-5">
+              <h2 className="text-sm font-semibold text-slate-900">Bài viết của bạn</h2>
+              <p className="mt-1 text-xs text-slate-500">
+                Bài đã nộp không sửa được — đây là bản bạn đã viết trong điều kiện bạn chọn.
+              </p>
+              <div className="mt-4 space-y-4 text-[15px] leading-relaxed text-slate-800">
+                {submission.text.split(/\n{2,}/).map((paragraph, index) => (
+                  <p key={index} className="whitespace-pre-wrap">
+                    {paragraph}
+                  </p>
+                ))}
+              </div>
+            </section>
+
+            <section className="rounded-xl border border-slate-200 bg-white p-5">
+              <h2 className="text-sm font-semibold text-slate-900">Đề bài</h2>
+              <p className="mt-3 whitespace-pre-wrap text-[15px] leading-relaxed text-slate-800">
+                {prompt.prompt.text}
+              </p>
+              <p className="mt-3 text-sm italic text-slate-500">{prompt.prompt.instruction}</p>
+              {prompt.task === 1 ? (
+                <div className="mt-4">
+                  <WritingChart chart={prompt.chart} />
+                </div>
+              ) : null}
+            </section>
+
+            <section className="rounded-xl border border-slate-200 bg-white p-5">
+              <h2 className="text-sm font-semibold text-slate-900">Ghi chú của bạn</h2>
+              <p className="mt-1 text-xs text-slate-500">
+                Bạn tự nhận xét bài của mình. Không ai khác đọc phần này.
+              </p>
+              <textarea
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+                rows={6}
+                placeholder="Lần sau mình sẽ…"
+                className="mt-3 w-full resize-y rounded-lg border border-slate-300 p-3 text-sm leading-relaxed text-slate-800 outline-none focus:border-slate-500"
+              />
+              <p className="mt-2 h-4 text-xs text-slate-400" aria-live="polite">
+                {saveState === "saving" ? "Đang lưu…" : saveState === "saved" ? "Đã lưu" : ""}
+              </p>
+            </section>
+          </div>
+
+          {/* --- the framework ------------------------------------------- */}
+          <div className="space-y-6">
+            <section className="rounded-xl border border-slate-200 bg-white p-5">
+              <h2 className="text-sm font-semibold text-slate-900">Đề này yêu cầu gì</h2>
+              <ul className="mt-3 space-y-2">
+                {prompt.guidance.requirements.map((requirement, index) => (
+                  <li key={index} className="flex gap-2 text-sm leading-relaxed text-slate-700">
+                    <span aria-hidden className="mt-0.5 text-slate-400">
+                      •
+                    </span>
+                    <span>{requirement}</span>
+                  </li>
+                ))}
+              </ul>
+
+              {prompt.task === 1 && prompt.guidance.keyFeatures ? (
+                <div className="mt-4 border-t border-slate-100 pt-4">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Những điểm trong dữ liệu thường được nhắc tới
+                  </h3>
+                  <ul className="mt-2 space-y-2">
+                    {prompt.guidance.keyFeatures.map((feature, index) => (
+                      <li key={index} className="flex gap-2 text-sm leading-relaxed text-slate-700">
+                        <span aria-hidden className="mt-0.5 text-slate-400">
+                          •
+                        </span>
+                        <span>{feature}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </section>
+
+            <section className="rounded-xl border border-slate-200 bg-white p-5">
+              <h2 className="text-sm font-semibold text-slate-900">Tự đọc lại bài theo bốn tiêu chí</h2>
+              <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                Đây là bốn tiêu chí giám khảo IELTS dùng, đặt ở đây như một cách để bạn đọc lại bài
+                của chính mình. Các câu hỏi bên dưới bạn tự trả lời bằng cách đọc lại bài —{" "}
+                <strong className="font-medium text-slate-600">
+                  phần mềm không đọc bài của bạn và không cho điểm
+                </strong>
+                . Đánh dấu là ghi chú của bạn, không phải kết quả đánh giá.
+              </p>
+
+              <div className="mt-4 space-y-4">
+                {rubric.criteria.map((criterion) => (
+                  <details
+                    key={criterion.id}
+                    className="rounded-lg border border-slate-200 bg-slate-50/60 p-4"
+                  >
+                    <summary className="cursor-pointer text-sm font-medium text-slate-900">
+                      {criterion.nameVi}{" "}
+                      <span className="font-normal text-slate-500">({criterion.name})</span>
+                    </summary>
+
+                    <p className="mt-3 text-sm leading-relaxed text-slate-700">
+                      {criterion.examinerLooksFor}
+                    </p>
+
+                    <ul className="mt-4 space-y-2">
+                      {criterion.selfCheckQuestions.map((question, index) => {
+                        const checked = isSelfCheckTicked(submission.selfReview, criterion.id, index);
+                        return (
+                          <li key={index}>
+                            <label className="flex cursor-pointer gap-3 text-sm leading-relaxed text-slate-700">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => onToggleTick(criterion.id, index)}
+                                className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300"
+                              />
+                              <span>{question}</span>
+                            </label>
+                          </li>
+                        );
+                      })}
+                    </ul>
+
+                    <div className="mt-4 border-t border-slate-200 pt-3">
+                      <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Mức cao hơn khác ở đâu
+                      </h3>
+                      <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                        {criterion.bandDistinctions}
+                      </p>
+                    </div>
+                  </details>
+                ))}
+              </div>
+            </section>
+
+            <section className="rounded-xl border border-slate-200 bg-white p-5">
+              <h2 className="text-sm font-semibold text-slate-900">Một cách triển khai</h2>
+              <p className="mt-1 text-xs text-slate-500">
+                Gợi ý về <em>chức năng</em> từng đoạn, không phải nội dung — và không phải bài mẫu.
+              </p>
+              <ol className="mt-3 space-y-2">
+                {prompt.guidance.outline.map((step, index) => (
+                  <li key={index} className="flex gap-3 text-sm leading-relaxed text-slate-700">
+                    <span className="mt-0.5 text-xs font-semibold text-slate-400">{index + 1}</span>
+                    <span>{step}</span>
+                  </li>
+                ))}
+              </ol>
+
+              <div className="mt-4 border-t border-slate-100 pt-4">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Vài hướng ý tưởng
+                </h3>
+                <p className="mt-1 text-xs text-slate-500">
+                  Cố tình chưa đầy đủ — phần còn lại là việc của bạn.
+                </p>
+                <ul className="mt-2 space-y-2">
+                  {prompt.guidance.keyIdeas.map((idea, index) => (
+                    <li key={index} className="flex gap-2 text-sm leading-relaxed text-slate-700">
+                      <span aria-hidden className="mt-0.5 text-slate-400">
+                        •
+                      </span>
+                      <span>{idea}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-slate-200 pt-6">
+          <Link
+            href={`/writing/${prompt.id}`}
+            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+          >
+            Viết lại đề này
+          </Link>
+          <button
+            type="button"
+            onClick={onDelete}
+            className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50"
+          >
+            Xoá bài này
+          </button>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function Fact({ label, value, note }: { label: string; value: string; note?: string }) {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-4">
+      <p className="text-xs uppercase tracking-wide text-slate-400">{label}</p>
+      <p className="mt-1 text-lg font-semibold text-slate-900">{value}</p>
+      {note ? <p className="mt-1 text-xs leading-relaxed text-slate-500">{note}</p> : null}
+    </div>
+  );
+}
+
+export function formatSubmittedAt(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+
+  return new Intl.DateTimeFormat("vi-VN", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
