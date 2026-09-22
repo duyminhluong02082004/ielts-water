@@ -316,13 +316,37 @@ model VocabularyItem {
   savedBy SavedVocabularyItem[]
 }
 
-// apps/web's SavedLexiconItem, persistent. One per (learner, item).
+// apps/web's SavedLexiconItem, persistent. One per (learner, learner's own
+// identity for that item) — see `clientItemId` below for what that means
+// and why it is not `vocabularyItemId`.
 model SavedVocabularyItem {
   id               String         @id @default(uuid(7)) @db.Uuid
   userId           String         @db.Uuid
   user             User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   vocabularyItemId String         @db.Uuid
   vocabularyItem   VocabularyItem @relation(fields: [vocabularyItemId], references: [id], onDelete: Restrict)
+
+  // VOC-04 §2 — the divergence between VOC-08 and this schema, decided
+  // 2026-09-21 by @duyminhluong02082004: normalizedTerm/vocabularyItemId must
+  // never be an auto-merge key for a learner's OWN row. Before this field, the
+  // unique constraint lived on (userId, vocabularyItemId), so two client
+  // items that normalise to the same text — VOC-08 guarantees these stay two
+  // learner-owned items — collapsed into one saved row on sync, silently
+  // losing the second one's note/status/schedule.
+  //
+  // clientItemId is the caller's own identity for this row instead. Two rows
+  // with different clientItemIds stay two rows even when they share a
+  // vocabularyItemId (the same real word). A caller that does not supply one
+  // (every BE-03 call before VOC-04) gets vocabularyItemId backfilled as its
+  // clientItemId by the service — which is the identity this row already had
+  // — so the shipped, tested BE-03 behaviour does not change.
+  //
+  // VocabularyItem.normalizedTerm stays @unique: that identity was never the
+  // problem. It is a shared lexical grouping ("this is the same real word"),
+  // which is exactly what lets two different client items — and two
+  // different learners — point at one VocabularyItem while keeping their own
+  // SavedVocabularyItem rows apart.
+  clientItemId String @db.Text
 
   status     VocabularyStatus @default(NEW)
   difficulty Int              @default(3)
@@ -343,7 +367,8 @@ model SavedVocabularyItem {
   provenance VocabularyProvenance[]
   reviewLogs VocabularyReviewLog[]
 
-  @@unique([userId, vocabularyItemId])
+  @@unique([userId, clientItemId])
+  @@index([userId, vocabularyItemId])
   @@index([userId, nextReviewAt])
   @@index([userId, status])
 }

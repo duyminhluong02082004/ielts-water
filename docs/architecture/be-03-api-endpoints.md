@@ -89,6 +89,8 @@ Bare object for a single resource, `{ items, nextCursor }` for a collection, `20
 
 Identity is the normalised surface form (`BE-02` §2.5), normalised by the writer as that record said it would be: lowercase, trimmed, inner whitespace collapsed. `"  NOCTURNAL  "` and `"nocturnal"` are one item.
 
+**Amended 22 September 2026 — "the same id" above was true for the *shared word*, and it is still true. It is a stronger claim than this endpoint should have made about the *caller's own saved row*.** `POST /vocabulary` now takes an optional `clientItemId`: the caller's own identity for that row. Send one, and a second client-side item that happens to normalise to the same text is **not** collapsed onto the first — it lands as its own row, which is `VOC-08`'s invariant and `VOC-04`'s decision (`docs/architecture/voc-04-client-server-vocabulary-divergences.md` §2). Omit it, as every call before `VOC-04` did, and the behaviour above is exactly unchanged.
+
 ### 4.2 The review schedule is computed by the client
 
 `POST /vocabulary/:id/reviews` takes the grade **and the schedule it produced**. The server records; it does not re-derive.

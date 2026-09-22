@@ -19,7 +19,9 @@ import { PrismaService } from "../prisma/prisma.service";
  *   - a Writing attempt as an Attempt + one ESSAY response (WRT-01 §7)
  *   - one VocabularyItem saved by a learner with provenance from two skills
  *     and a review log — VOC-03's "shared identity, per-skill provenance"
- *   - the (userId, vocabularyItemId) uniqueness that prevents a duplicate save
+ *   - the (userId, clientItemId) uniqueness that prevents a duplicate save
+ *   - VOC-04 §2: two different clientItemIds on the SAME shared word stay
+ *     two learner-owned rows — the exact case that used to collapse
  *   - the case-insensitive identity: "Nocturnal" and "nocturnal" are one item
  *   - cascade on user delete; restrict on deleting a still-referenced item
  *
@@ -113,6 +115,7 @@ async function main(): Promise<void> {
         data: {
           userId: user.id,
           vocabularyItemId: item.id,
+          clientItemId: `client-${Date.now()}-a`,
           provenance: {
             create: [
               {
@@ -139,14 +142,35 @@ async function main(): Promise<void> {
       check("review log hangs off the learner item, not a provenance", saved.reviewLogs.length === 1);
       check("saved item starts NEW with difficulty 3", saved.status === "NEW" && saved.difficulty === 3);
 
-      // duplicate save of the same item by the same learner must be refused
+      // duplicate save under the SAME clientItemId by the same learner must
+      // be refused — this is now the identity constraint, not vocabularyItemId.
       let duplicateRefused = false;
       try {
-        await prisma.savedVocabularyItem.create({ data: { userId: user.id, vocabularyItemId: item.id } });
+        await prisma.savedVocabularyItem.create({
+          data: { userId: user.id, vocabularyItemId: item.id, clientItemId: saved.clientItemId },
+        });
       } catch (error) {
         duplicateRefused = prismaCode(error) === "P2002";
       }
-      check("(userId, vocabularyItemId) is unique — duplicate save refused (P2002)", duplicateRefused);
+      check("(userId, clientItemId) is unique — duplicate save refused (P2002)", duplicateRefused);
+
+      // VOC-04 §2, the exact scenario the record exists to prevent: a second
+      // client item that normalises to the SAME word, but with a DIFFERENT
+      // clientItemId, must succeed as its own row rather than collapse onto
+      // the first. Before this change, (userId, vocabularyItemId) being
+      // unique meant this second create would have raised P2002 too.
+      const secondClientItem = await prisma.savedVocabularyItem.create({
+        data: { userId: user.id, vocabularyItemId: item.id, clientItemId: `client-${Date.now()}-b` },
+      });
+      check(
+        "a different clientItemId on the same shared word is its OWN row, not merged",
+        secondClientItem.id !== saved.id && secondClientItem.vocabularyItemId === saved.vocabularyItemId,
+      );
+      check(
+        "…and the learner now has two saved rows for one shared VocabularyItem",
+        (await prisma.savedVocabularyItem.count({ where: { userId: user.id, vocabularyItemId: item.id } })) === 2,
+      );
+      await prisma.savedVocabularyItem.delete({ where: { id: secondClientItem.id } });
 
       // identity is the normalised form: a second "Nocturnal" is the same item
       let identityHeld = false;

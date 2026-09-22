@@ -33,6 +33,7 @@ function record<T>(method: string, value: T) {
 const SAVED = {
   id: "0192f3a4-0000-7000-8000-0000000000aa",
   term: "nocturnal",
+  clientItemId: "0192f3a4-0000-7000-8000-0000000000aa",
   status: "NEW" as const,
   difficulty: 3,
   note: null,
@@ -185,6 +186,46 @@ describe("Vocabulary endpoints (e2e, no database)", () => {
       expect(response.status).toBe(201);
       expect(response.body).toEqual(SAVED);
       expect(calls[0].method).toBe("save");
+    });
+
+    it("accepts a clientItemId and passes it through (VOC-04)", async () => {
+      reset();
+      await request(app.getHttpServer())
+        .post("/api/v1/vocabulary")
+        .send({
+          term: "nocturnal",
+          provenance: {
+            skill: "READING",
+            sourceKind: "TEACHER_LEXICON",
+            contentRef: { lessonId: "kakapo-demo" },
+          },
+          clientItemId: "reading:kakapo-demo:lex-nocturnal",
+        })
+        .expect(201);
+      expect((calls[0].args[0] as { clientItemId?: string }).clientItemId).toBe(
+        "reading:kakapo-demo:lex-nocturnal",
+      );
+    });
+
+    it("rejects an empty clientItemId rather than treating it as absent", async () => {
+      // Same reasoning as BE-04's clientRef: "" and "not provided" must not
+      // mean the same thing to the server and different things to the
+      // client, or an empty string could silently disable the caller's own
+      // deduplication.
+      reset();
+      const response = await request(app.getHttpServer())
+        .post("/api/v1/vocabulary")
+        .send({
+          term: "nocturnal",
+          provenance: {
+            skill: "READING",
+            sourceKind: "TEACHER_LEXICON",
+            contentRef: { lessonId: "kakapo-demo" },
+          },
+          clientItemId: "   ",
+        });
+      expect(response.status).toBe(400);
+      expect(calls).toHaveLength(0);
     });
 
     it("accepts all three source kinds, including QUICK_TRANSLATE", async () => {

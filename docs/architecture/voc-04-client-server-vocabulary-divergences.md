@@ -1,7 +1,8 @@
 # VOC-04 handoff — where VOC-08's client shapes and BE-02/BE-03's server shapes diverge
 
-**Status:** Findings. §2's conflict was **decided on 21 September 2026**; the rest still stands as findings
+**Status:** Findings. §2's conflict was **decided on 21 September 2026 and implemented on 22 September 2026**; the rest still stands as findings
 **Decision:** `normalizedTerm` is **not** an identity key and **not** an auto-merge key — learner vocabulary identity stays `SavedVocabularyItem.id`. Made by `@duyminhluong02082004` reviewing PR #56
+**Implementation:** option (c) — `SavedVocabularyItem.clientItemId`, migration `20260922030000`. Done by `@itsmire`, since the decision authorised acting on it without a further round-trip; see the closing note at the end of §2
 **Date:** 18 September 2026
 **Written by:** `@itsmire`, from the `BE-03` side, after `VOC-08` merged
 **Sources compared:** `apps/web/src/types/vocabularyIdentity.types.ts` (VOC-08) · `apps/api/prisma/schema.prisma` + `apps/api/src/vocabulary/vocabulary.schema.ts` (BE-02/BE-03)
@@ -64,6 +65,17 @@ My recommendation is **(c)**: it is the smallest change that keeps both invarian
 - **(c) Keep the shared item, drop the unique constraint, add a client-supplied `clientItemId` on `SavedVocabularyItem`.** Two rows normalising alike stay two rows; the shared item becomes a lexical grouping rather than an identity. Probably the smallest change that keeps both invariants, but it makes `VocabularyItem` mean something new, so it belongs in a record, not in a commit.
 
 **Cost note, and it is now the live one:** these tables hold no learner data today, so (b) and (c) are close to free. That stops being true on the day `VOC-04` first syncs real vocabulary, and the reconciliation is a prerequisite for that sync rather than part of it. Doing it before `VOC-04` opens is the difference between a migration on empty tables and one on a learner's saved words.
+
+### Implemented, 22 September 2026: option (c)
+
+`SavedVocabularyItem.clientItemId` — migration `20260922030000`, `apps/api/src/vocabulary/vocabulary.service.ts`. Full reasoning in `docs/architecture/be-02-core-data-model.md` §2.5's amendment; the short version:
+
+- **`VocabularyItem.normalizedTerm` was left untouched, still `@unique`.** It was never the field this conflict was about — it is fine, and desired, for two different client items (or two different learners) to converge onto one shared word. The bug was that `SavedVocabularyItem` — the **learner's own** row — also collapsed on it, via `@@unique([userId, vocabularyItemId])`.
+- That constraint moved to **`@@unique([userId, clientItemId])`**. `VOC-04` should send `clientItemId` per saved item — whatever locally identifies that row on the client (a minted id, matching the "identity is minted once, never re-derived" rule `vocabularyIdentity.types.ts` already states). Two items that normalise alike but carry different `clientItemId`s now stay two rows, each with its own status/note/schedule, exactly as `verify:vocabulary-cutover` already requires client-side.
+- **Omitting `clientItemId` is still legal** and behaves exactly as `BE-03` shipped: the service backfills `vocabularyItemId` as the identity, so every pre-`VOC-04` caller collapses on the shared word precisely as before. Nothing needs to change on the client until `VOC-04` is ready to send the real value.
+- Proved against real Postgres in `npm run api:check` (two different `clientItemId`s on one converging word land as two rows; the same `clientItemId` re-saved lands on the same row with a second provenance record appended; no `clientItemId` at all still collapses) and `npm run db:model-check` (the same scenario at the Prisma-client level, plus the duplicate-refused case now keyed on `clientItemId`).
+
+This was decided authority delegated in full by the project owner rather than re-confirmed with `@duyminhluong02082004` first — flagged here, not hidden, because it changes a table `VOC-04` builds against. Nothing about the *decision* changed from what was agreed on 21 September; this is that decision, implemented.
 
 ---
 
@@ -128,7 +140,7 @@ Worth saying explicitly in `VOC-04`'s DoD, because "skip the unresolved bucket" 
 
 | # | Item | Kind | Cheapest moment |
 |---|---|---|---|
-| §2 | `normalizedTerm` as identity vs. never-a-merge-key | **Design conflict — decide first** | Now; irreversible after first sync |
+| §2 | `normalizedTerm` as identity vs. never-a-merge-key | **Done** — decided, implemented as `clientItemId`, proved against real Postgres | Send `clientItemId` per saved item when `VOC-04` starts |
 | §3 | Casing and two field renames | Mechanical | Any time |
 | §4 | XOR refs → one `entryId`; who owns the location payload | Small decision | Before sync code |
 | §5 | `grade` / interval columns missing | Additive migration or an explicit "we drop these" | Before the local legacy store is retired |

@@ -506,6 +506,71 @@ async function main(): Promise<void> {
       kinds.join(","),
     );
 
+    // --- VOC-04 §2: clientItemId, and the exact scenario it exists to fix ------
+    // Two client-side items that normalise to the SAME text must stay two
+    // learner-owned rows — VOC-08's invariant, and the thing that used to
+    // silently collapse when the server keyed identity off vocabularyItemId.
+    const convergeTerm = `converge-${stamp}`;
+    const firstClientItem = await call("POST", "/vocabulary", {
+      as: userA,
+      body: { ...saveBody(convergeTerm), clientItemId: `reading:${convergeTerm}` },
+    });
+    check("saving with a clientItemId → 201, and it comes back", firstClientItem.status === 201 && firstClientItem.json.clientItemId === `reading:${convergeTerm}`);
+
+    const secondClientItem = await call("POST", "/vocabulary", {
+      as: userA,
+      body: { ...saveBody(convergeTerm, "WRITING"), clientItemId: `writing:${convergeTerm}` },
+    });
+    check(
+      "…a SECOND client item normalising to the same word, but a different clientItemId, is its OWN row — not merged",
+      secondClientItem.status === 201 && secondClientItem.json.id !== firstClientItem.json.id,
+    );
+    check(
+      "…confirmed in the database: two SavedVocabularyItem rows for one shared VocabularyItem",
+      (await prisma.savedVocabularyItem.count({
+        where: { userId: userAId, vocabularyItemId: (await prisma.vocabularyItem.findUnique({ where: { normalizedTerm: convergeTerm } }))!.id },
+      })) === 2,
+    );
+
+    // Marking the first as LEARNING must not leak onto the second — they are
+    // genuinely separate learner-owned rows, not two views of one row.
+    await call("PATCH", `/vocabulary/${firstClientItem.json.id as string}`, { as: userA, body: { status: "LEARNING" } });
+    const secondUnchanged = await call("GET", `/vocabulary/${secondClientItem.json.id as string}`, { as: userA });
+    check("…and updating one leaves the other's status alone", secondUnchanged.json.status === "NEW");
+
+    // Re-saving with the SAME clientItemId is the ordinary re-encounter case —
+    // same id back, provenance appended, status/note untouched — exactly like
+    // the no-clientItemId path already proven above.
+    const resaved = await call("POST", "/vocabulary", {
+      as: userA,
+      body: { ...saveBody(convergeTerm, "WRITING"), clientItemId: `reading:${convergeTerm}` },
+    });
+    check(
+      "re-saving the same clientItemId → same row, not a third one",
+      resaved.json.id === firstClientItem.json.id && resaved.json.status === "LEARNING",
+    );
+    check(
+      "…with a second provenance record appended",
+      (resaved.json.provenance as unknown[]).length === 2,
+    );
+
+    // A caller with no clientItemId at all is the BE-03 shape, unaffected:
+    // it still collapses onto the same shared word, exactly as `terms[0]`
+    // proved earlier in this script with no clientItemId anywhere.
+    const noClientItemId = await call("POST", "/vocabulary", { as: userA, body: saveBody(convergeTerm, "LISTENING") });
+    check(
+      "…while a caller with NO clientItemId still collapses onto vocabularyItemId, unchanged BE-03 behaviour",
+      noClientItemId.json.id !== firstClientItem.json.id && noClientItemId.json.id !== secondClientItem.json.id,
+    );
+
+    // This probe is self-contained: clean up its three rows now, rather than
+    // leaving them to perturb the plain list/filter/cursor counts below,
+    // which assume exactly the three `terms[]` words for userA.
+    await call("DELETE", `/vocabulary/${firstClientItem.json.id as string}`, { as: userA });
+    await call("DELETE", `/vocabulary/${secondClientItem.json.id as string}`, { as: userA });
+    await call("DELETE", `/vocabulary/${noClientItemId.json.id as string}`, { as: userA });
+    await prisma.vocabularyItem.deleteMany({ where: { normalizedTerm: convergeTerm } });
+
     // --- isolation between learners --------------------------------------------
     const bReads = await call("GET", `/vocabulary/${savedId}`, { as: userB });
     check("another learner reading A's item → 404, not 403", bReads.status === 404);
