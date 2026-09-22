@@ -97,7 +97,7 @@ The first version of the sign-in error read *"đăng nhập lại lần nữa đ
 | Data export before deletion | Not scheduled. The backlog explicitly scoped this as "not a full data-export pipeline" |
 | An admin deactivating someone else | `ADM-02`, which this unblocks |
 | A grace period / undo window on deletion | Not built. Deletion is immediate, and the UI says so in plain Vietnamese before asking for the password |
-| Changing a password while signed in | `ACC-06` | An earlier version of this record said no task owned it. That was wrong — `ACC-06` is exactly "Change Password (logged-in): authenticated change requiring current-password confirmation". Flagged on the account page until it lands |
+| Changing a password while signed in | `ACC-06` — **delivered since**. An earlier version of this record said no task owned it, which was wrong: `ACC-06` is exactly "authenticated change requiring current-password confirmation" |
 
 ---
 
