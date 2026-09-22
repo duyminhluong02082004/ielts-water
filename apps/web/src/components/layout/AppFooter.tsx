@@ -54,6 +54,16 @@ export function AppFooter() {
             ))}
           </div>
         </div>
+
+        {/* DOC-06. The footer is where people look for these, and a privacy
+            notice nobody can find is one that does not do its job. */}
+        <div className={styles.footerColumn}>
+          <p className={styles.footerColumnTitle}>Thông tin</p>
+          <div className={styles.footerLinks}>
+            <Link href="/privacy">Quyền riêng tư</Link>
+            <Link href="/terms">Điều khoản sử dụng</Link>
+          </div>
+        </div>
       </div>
     </footer>
   );
