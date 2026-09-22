@@ -59,15 +59,18 @@ A design where a service loaded by id and then compared `row.userId` would pass 
 
 **Why it is not a defect in `RD-22A`.** It shipped before accounts existed. Anonymous was the only option at the time, and the record says so. What changed is `ACC-01`.
 
-**Why it is not fixed here.** The one-line fix — `@UseGuards(AuthenticatedUserGuard)` on the controller — is not purely a security change. It alters the product: today a signed-out visitor reading a lesson can use Quick Translate, and afterwards they cannot. That is a genuine product call about how much of the demo works before sign-up, and Reading is the other lane's. So it is flagged with the options rather than decided from here.
+**Why it was not fixed here directly.** The one-line fix — `@UseGuards(AuthenticatedUserGuard)` on the controller — is not purely a security change. It alters the product: today a signed-out visitor reading a lesson can use Quick Translate, and requiring a session would take that away. That is a genuine product call about how much of the demo works before sign-up, and Reading is the other lane's — so the code was left untouched rather than edited from this lane.
 
-**Three ways to close it**, roughly in increasing cost:
+**Decided, 22 September 2026: option 2 — stay anonymous, close the cost hole with a rate limit instead of a login wall.**
 
-1. **Require a session.** One line. Quick Translate becomes a signed-in feature; the anonymous demo loses it.
-2. **Keep it anonymous, add a real rate limit.** Per-IP, low ceiling. Keeps the demo intact but needs the rate limiting `PLAT-02` deliberately left open — so it is really a `QA-02`/`DEP-01` decision wearing a different hat.
-3. **Require a session *and* rate limit it.** What it should end up as; the two questions are separable and need not land together.
+`QA-02`'s `expensive` tier (60 requests/minute per address, already shipped and covering this exact route via `tierForPath`) is the mitigation. It requires no change to Reading's code, it keeps the anonymous demo intact, and it caps the exposure from "unbounded" to "a bounded drip per address" — which is the actual problem `QA-05` found. It is not the same as *requiring* a session, and that is deliberate: the product question ("should Quick Translate need an account") stays open and stays the Reading lane's to answer whenever it comes up on its own terms, rather than being settled as a side effect of a security fix.
 
-Until one is chosen, `access:check`'s public list carries the flag inline, so nobody reads that list and concludes the endpoint is fine.
+This is revisited, not final, at two points:
+
+- **`DEP-01`/`DEP-02`.** A per-process limiter degrades on multiple instances (`QA-02` §3.4). If Quick Translate's cost becomes a real line item, a shared limiter or a stricter per-route ceiling is the next step — still without requiring a session.
+- **If the Reading lane decides, on its own product reasoning, that Quick Translate should be a signed-in feature.** That remains option 1 or 3, unchanged, and is entirely theirs to pick up.
+
+`access:check`'s public list keeps the route's entry as `expensive` rather than removing the flag, so a future reader sees the rate limit is the reason it is safe to leave public — not an oversight.
 
 ---
 

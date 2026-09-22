@@ -91,7 +91,7 @@ Removed. The limiter's own unit test exercises the mechanism directly, which is 
 |---|---|
 | A distributed limiter | `DEP-02`, §3.4 |
 | `trust proxy` configuration | `DEP-01`, §3.3 |
-| Whether `/quick-translate` should require a session at all | `QA-05` §4 — a product call for the Reading lane. This lowers the ceiling; it does not answer the question |
+| Whether `/quick-translate` should require a session at all | **Decided in `QA-05` §4 (22 Sep 2026): no, not for now.** This ceiling is the mitigation instead. The Reading lane may still choose to require a session later, on its own product reasoning — that question was never closed, only deferred |
 | Request body size limits | Express defaults apply; not audited here |
 | Security headers (HSTS, CSP) | `DEP-02` — they belong with TLS termination |
 
