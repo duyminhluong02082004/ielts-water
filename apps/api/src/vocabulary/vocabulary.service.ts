@@ -35,6 +35,13 @@ export class VocabularyService {
    * it adds a provenance record (invariant 3 — "first seen in a Reading
    * lesson, later encountered in Writing") and leaves their status, note and
    * schedule untouched. A second encounter is new evidence, not a reset.
+   *
+   * VOC-04 §2: the learner's own row is now identified by `clientItemId`, not
+   * by which VocabularyItem it points to — otherwise two client items that
+   * normalise alike would collapse into one, which is exactly the bug that
+   * record exists to prevent. A caller with no clientItemId (every BE-03 call
+   * before VOC-04) is backfilled with the VocabularyItem's own id, which is
+   * the identity this row already had, so that path's behaviour is unchanged.
    */
   async save(userId: string, request: SaveVocabularyRequest): Promise<SavedVocabularyResponse> {
     const normalizedTerm = normalizeTerm(request.term);
@@ -46,13 +53,23 @@ export class VocabularyService {
         create: { term: request.term, normalizedTerm },
       });
 
+      const clientItemId = request.clientItemId ?? item.id;
+
       const savedItem = await tx.savedVocabularyItem.upsert({
-        where: { userId_vocabularyItemId: { userId, vocabularyItemId: item.id } },
+        where: { userId_clientItemId: { userId, clientItemId } },
         // An existing save keeps its status and schedule. `note` is only
         // written when this request carries one, so a later encounter with no
-        // note never blanks a note the learner wrote.
-        update: request.note === undefined ? {} : { userNote: request.note },
-        create: { userId, vocabularyItemId: item.id, userNote: request.note },
+        // note never blanks a note the learner wrote. `vocabularyItemId` is
+        // re-asserted on update too — the ordinary case leaves it unchanged
+        // (it already points here), and the one case where it would not is a
+        // caller reusing the same clientItemId after the word's normalised
+        // form changed, which should repoint the row rather than leave it
+        // silently stale.
+        update: {
+          vocabularyItemId: item.id,
+          ...(request.note === undefined ? {} : { userNote: request.note }),
+        },
+        create: { userId, vocabularyItemId: item.id, clientItemId, userNote: request.note },
       });
 
       await tx.vocabularyProvenance.create({
@@ -235,6 +252,7 @@ export function normalizeTerm(term: string): string {
 
 type SavedRow = {
   id: string;
+  clientItemId: string;
   status: SavedVocabularyResponse["status"];
   difficulty: number;
   userNote: string | null;
@@ -261,6 +279,7 @@ function toResponse(row: SavedRow): SavedVocabularyResponse {
   return {
     id: row.id,
     term: row.vocabularyItem.term,
+    clientItemId: row.clientItemId,
     status: row.status,
     difficulty: row.difficulty,
     note: row.userNote,

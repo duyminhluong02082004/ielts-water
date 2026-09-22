@@ -5,6 +5,7 @@
 **Scope:** Identity and role, attempts for Reading and Writing (drafts and submissions), vocabulary. Nothing else, on purpose — §4 says where the rest lives.
 **Where:** `apps/api/prisma/schema.prisma`, migration `20260914040216_core_data_model_v1`
 **Amended 18 September 2026:** `VocabularySourceKind` gained a third value, `QUICK_TRANSLATE` (migration `20260918022229`) — see §2.7. `Attempt` gained `bandEstimate` (migration `20260918024123`) — see §2.9. Both additive, both made in `BE-03` while these tables held no learner data.
+**Amended 22 September 2026:** `SavedVocabularyItem`'s identity moved off `vocabularyItemId` onto a caller-supplied `clientItemId` (migration `20260922030000`) — see §2.5's amendment and §2.6. Closes the conflict `VOC-04`'s divergence record raised between this model and `VOC-08`'s client identity; made while these tables still held no learner data.
 **Backlog task:** `BE-02` (P0) — unblocks `BE-03` (CRUD/API endpoints) and `ACC-01` (identity/auth)
 **Implements, does not re-decide:** `PLAT-02` §3 (IDs, content references), `VOC-03`/`DEC-006` (vocabulary boundary), `WRT-01` §7 (a Writing submission is an attempt)
 
@@ -62,11 +63,15 @@ Authored question ids in lesson data are numbers (`ReadingQuestion.id: number`),
 
 What "normalised" means — lowercase, trimmed, whitespace collapsed — is decided by the writer, i.e. `VOC-04`'s sync endpoint, not by the database. Sense-level identity, when it comes, is an additional column on `VocabularyItem`, not a rewrite.
 
+**Amended 22 September 2026 — this was true of the *shared word*, and it stayed true. It was never supposed to also be true of the *learner's own saved row*, and V1 accidentally made it so.** `SavedVocabularyItem` originally keyed its own uniqueness off `(userId, vocabularyItemId)` — so two client-side items that both normalised to *nocturnal* would upsert onto the **same** learner row, silently discarding the second one's note, status and schedule. `VOC-08` documents the opposite invariant (`normalizedTerm` "must never be used to merge/collapse two rows"), and `VOC-04`'s divergence record (§2 there) is where the two positions were reconciled: `@duyminhluong02082004` decided `normalizedTerm`/`vocabularyItemId` is not an identity key for a learner's own row; `@itsmire` implemented it as option (c) from that record's costing.
+
+The fix is `SavedVocabularyItem.clientItemId` (migration `20260922030000`): the caller's own identity for that row, unique per `(userId, clientItemId)`. A caller that omits it — every `BE-03` call before `VOC-04` — is backfilled with `vocabularyItemId`, which is the identity that row already had, so nothing about the shipped behaviour changes for it. `VocabularyItem.normalizedTerm` keeps its own unique index exactly as above; that was never the field in question, and it still does its real job — letting two different learners', or two different client items', encounters converge onto one shared word.
+
 ### 2.6 What hangs off what, per `VOC-03`'s invariants
 
 | Invariant | Where it lands |
 |---|---|
-| 2 — a saved item is learner-owned | `SavedVocabularyItem.userId`, `@@unique([userId, vocabularyItemId])` |
+| 2 — a saved item is learner-owned | `SavedVocabularyItem.userId`, `@@unique([userId, clientItemId])` (§2.5 amendment; was `vocabularyItemId` in V1) |
 | 3 — one saved item, many provenance records | `VocabularyProvenance[]` |
 | 4 — each provenance has explicit skill ownership | `VocabularyProvenance.skill`, required |
 | 5 / 8 — location payload stays skill-owned, Reading targets stay Reading-specific | `VocabularyProvenance.payload Json?` — `paragraphId`, offsets, `contextSentence` go here and nowhere else |
@@ -101,7 +106,7 @@ V1 had `score`/`maxScore` and stopped there, on the reasoning that a band is a f
 ## 3. What was verified
 
 - **CI, no database:** `test/data-model.e2e-spec.ts` boots the real `AppModule` against an unreachable `DATABASE_URL` and asserts all seven model delegates exist on `PrismaService` and all nine enums carry exactly the values `apps/web` uses. 14 e2e tests pass (11 from `BE-01`, 3 here).
-- **Live PostgreSQL:** `npm run db:model-check` — 16 checks against the Compose database: UUIDv7 ids, role default, a Reading attempt with responses, submit clearing `draftState`, a Writing attempt as one `ESSAY` row, one saved word with provenance from two skills and a review log, the two uniqueness constraints refusing duplicates (`P2002`), restrict on a still-saved item (`P2003`), cascade on user delete, and the shared item surviving it. Fixtures deleted; tables empty afterwards.
+- **Live PostgreSQL:** `npm run db:model-check` — **18 checks** (16 as of V1) against the Compose database: UUIDv7 ids, role default, a Reading attempt with responses, submit clearing `draftState`, a Writing attempt as one `ESSAY` row, one saved word with provenance from two skills and a review log, the two uniqueness constraints refusing duplicates (`P2002`), restrict on a still-saved item (`P2003`), cascade on user delete, and the shared item surviving it. **Since the §2.5 amendment:** a second `clientItemId` on the same shared word is proved to land as its **own** row rather than merge — the exact scenario the amendment exists to prevent, checked against real Postgres rather than assumed from the schema. Fixtures deleted; tables empty afterwards.
 - The migration applied cleanly to an empty database: 7 tables, 9 enum types, 11 indexes, 6 foreign keys.
 
 One thing the first version of the model check got wrong is worth recording: it ran everything inside one transaction meant to roll back. PostgreSQL aborts a transaction at its first error, so the *second* deliberately-provoked constraint error surfaced as "transaction is aborted" instead of `P2002`, and the check failed for the wrong reason. Expected-error checks cannot share a transaction; the script now cleans up instead.
@@ -132,7 +137,7 @@ One thing the first version of the model check got wrong is worth recording: it 
 | `BE-03` | Seven models to expose. Bare-object / `{ items, nextCursor }` responses per `PLAT-02` §4; the error shape per §5 |
 | `ACC-01` | `User` exists with `email @unique` and `role`. Add credential columns; do not rename these |
 | `BE-04` | One `Attempt` record per draft, `draftState` as the skill-owned payload to reconcile |
-| `VOC-04` | The tables in §2.6. Decide normalisation; write `VocabularyProvenance.payload` as an opaque Reading shape |
+| `VOC-04` | The tables in §2.6. Decide normalisation; write `VocabularyProvenance.payload` as an opaque Reading shape. **The identity conflict is resolved (§2.5 amendment)** — send `clientItemId` per saved item and two client rows that normalise alike stay two rows; omit it and it behaves exactly as `BE-03` shipped |
 | `WRT-04` | A submission is `Attempt{skill: WRITING}` + `AttemptResponse{ESSAY}`; anything Writing-specific it needs beyond that is a `draftState`/response-level addition, not a new table |
 | `CNT-02` | `contentVersion` is reserved on `Attempt` and `VocabularyProvenance`, nullable, unused |
 

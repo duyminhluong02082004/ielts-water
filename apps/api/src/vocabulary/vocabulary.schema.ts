@@ -63,6 +63,17 @@ export const SaveVocabularyRequestSchema = z
     // provenance loses the one thing that makes it reviewable in context.
     provenance: ProvenanceSchema,
     note: z.string().trim().max(NOTE_MAX_LENGTH).optional(),
+    /**
+     * VOC-04 §2 — the caller's own identity for this saved row. Optional:
+     * a caller that omits it keeps BE-03's shipped behaviour exactly (one
+     * row per normalised term, re-saving adds provenance rather than
+     * duplicating). A caller that supplies one — VOC-08's shape — gets what
+     * it asked for: two client items that normalise to the same text stay
+     * two rows here, never merged, even though they share a
+     * `VocabularyItem`. Bounded the same as BE-04's `clientRef`, which
+     * plays the identical role for attempts.
+     */
+    clientItemId: z.string().trim().min(1).max(200).optional(),
   })
   .strict();
 
@@ -132,6 +143,13 @@ export type ListSavedVocabularyQuery = z.infer<typeof ListSavedVocabularyQuerySc
 export type SavedVocabularyResponse = {
   id: string;
   term: string;
+  /**
+   * VOC-04 §2 — the identity this row was saved under. Never null: the
+   * server backfills it from `vocabularyItemId` when a caller does not
+   * supply one, so every row — including ones saved before this field
+   * existed — has a value here.
+   */
+  clientItemId: string;
   status: (typeof VOCABULARY_STATUSES)[number];
   difficulty: number;
   note: string | null;
