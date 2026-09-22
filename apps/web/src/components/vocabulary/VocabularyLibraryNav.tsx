@@ -6,6 +6,7 @@ import {
   formatVocabularyCollectionNameError,
   type VocabularyCollectionWithResolvedCount,
 } from "../../lib/vocabulary/vocabularyData";
+import { VocabularyCollectionCreateForm } from "./VocabularyCollectionCreateForm";
 
 export type VocabularyLibraryView = "all" | "favorites" | "recent" | "due";
 
@@ -240,40 +241,19 @@ export function VocabularyLibraryNav({
 
         {isCreatingCollection ? (
           <div className="px-3 py-2">
-            <input
-              type="text"
-              autoFocus
+            <VocabularyCollectionCreateForm
               value={newCollectionName}
-              onChange={(event) => {
-                setNewCollectionName(event.target.value);
+              onChange={(value) => {
+                setNewCollectionName(value);
                 setCreateCollectionError(null);
               }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") handleCreateCollection();
-                if (event.key === "Escape") handleCancelCreateCollection();
-              }}
+              onSubmit={handleCreateCollection}
+              onCancel={handleCancelCreateCollection}
+              error={createCollectionError}
               placeholder="Tên bộ từ"
-              className="w-full text-sm px-2 py-1.5 rounded-lg border border-slate-300 focus:outline-none focus:ring-1 focus:ring-cyan-600"
+              submitLabel="Tạo"
+              inputAriaLabel="Tên bộ từ"
             />
-            {createCollectionError && (
-              <p className="text-xs text-red-600 mt-1">{createCollectionError}</p>
-            )}
-            <div className="flex justify-end gap-2 mt-1.5">
-              <button
-                type="button"
-                onClick={handleCancelCreateCollection}
-                className="text-xs px-2 py-1 text-slate-600 hover:bg-slate-100 rounded"
-              >
-                Hủy
-              </button>
-              <button
-                type="button"
-                onClick={handleCreateCollection}
-                className="text-xs px-3 py-1 bg-cyan-700 text-white rounded font-medium hover:bg-cyan-800"
-              >
-                Tạo
-              </button>
-            </div>
           </div>
         ) : (
           <button

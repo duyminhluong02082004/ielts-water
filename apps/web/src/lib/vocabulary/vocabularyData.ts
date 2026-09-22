@@ -30,7 +30,7 @@ import type {
   VocabularyCollection,
   VocabularyCollectionCreateError,
 } from "../../types/vocabularyCollection.types";
-import { getFolderAncestorChain, type FolderTreeNode } from "./folderTree";
+import { getFolderAncestorChain, getFolderDepth, type FolderTreeNode } from "./folderTree";
 
 export type UnifiedVocabularyItem = {
   id: string; // entryId or manual selection id — legacy compatibility field, unchanged
@@ -599,6 +599,32 @@ export function getVocabularyCollectionRootAncestorId(
   collectionId: string,
 ): string | null {
   return getVocabularyCollectionPath(collectionId)?.[0]?.id ?? null;
+}
+
+/**
+ * Folder Hierarchy Phase 4 — `collectionId`'s depth (root = 1), for the one
+ * thing UI needs it for: deciding whether to show Create Subfolder as
+ * enabled or disabled. Never re-implements Phase 1A's tree math — this is
+ * a thin projection into `folderTree.ts`'s own `getFolderDepth`, the exact
+ * same function `validateCreateChildFolder` (the actual write-path
+ * authority, via `createVocabularyCollection`) already relies on
+ * internally. This function's result is display-affordance ONLY; a stale
+ * or wrong read here can never produce an invalid write, since storage
+ * re-validates independently on every create call.
+ *
+ * `null` under the same corruption contract as `getVocabularyCollectionPath`/
+ * `getVocabularyCollectionRootAncestorId` — a duplicate id anywhere, a
+ * cycle, a missing ancestor, or an unresolved `collectionId` all fail
+ * closed here, never fabricating a depth that would wrongly enable
+ * creation under an unproven parent.
+ */
+export function getVocabularyCollectionDepth(collectionId: string): number | null {
+  const collections = listVocabularyCollections();
+  const folderTreeNodes: FolderTreeNode[] = collections.map((c) => ({
+    id: c.id,
+    parentId: c.parentId,
+  }));
+  return getFolderDepth(collectionId, folderTreeNodes);
 }
 
 /**
