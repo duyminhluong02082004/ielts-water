@@ -14,6 +14,7 @@
     "verify:vocabulary-collections": "tsx scripts/verify-vocabulary-collections.ts",
     "verify:vocabulary-folder-tree": "tsx scripts/verify-vocabulary-folder-tree.ts",
     "verify:vocabulary-folder-storage": "tsx scripts/verify-vocabulary-folder-storage.ts",
+    "verify:vocabulary-folder-read-model": "tsx scripts/verify-vocabulary-folder-read-model.ts",
     "verify:submissions": "tsx scripts/verify-writing-submissions.ts",
     "verify:provenance": "tsx scripts/verify-content-provenance.ts"
   },

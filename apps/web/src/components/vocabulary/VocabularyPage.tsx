@@ -23,6 +23,7 @@ import {
   filterAndSortVocabularyItems,
   filterItemsByCollection,
   getLessonTitleMap,
+  listRootVocabularyCollectionsWithResolvedCounts,
   listVocabularyCollectionsWithResolvedCounts,
   loadAllSavedVocabularyItems,
   buildGlobalVocabQuizPool,
@@ -237,6 +238,20 @@ export function VocabularyPage() {
   // exhaustive-deps suppressions in this codebase.
   const collectionsWithCounts = useMemo(
     () => listVocabularyCollectionsWithResolvedCounts(items),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [items, membershipVersion],
+  );
+
+  // Folder Hierarchy Phase 2: the root-only feed for every flat peer-list
+  // surface (the nav sidebar and every Add-to-Collection picker entry
+  // point below) — collectionsWithCounts above stays full-depth and
+  // remains the ONLY array used for activeCollection resolution and the
+  // stale-scope check further down, so a future nested folder stays a
+  // valid active scope even though it is deliberately absent from this
+  // root-only feed. Same [items, membershipVersion] invalidation as
+  // collectionsWithCounts, for the same reason.
+  const rootCollectionsWithCounts = useMemo(
+    () => listRootVocabularyCollectionsWithResolvedCounts(items),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [items, membershipVersion],
   );
@@ -653,7 +668,7 @@ export function VocabularyPage() {
               totalCount={items.length}
               favoritesCount={favoritesCount}
               dueCount={reviewSummary.dueCount}
-              collections={collectionsWithCounts}
+              collections={rootCollectionsWithCounts}
               onCreateCollection={handleCreateCollection}
             />
 
@@ -675,7 +690,7 @@ export function VocabularyPage() {
               <div className="lg:hidden fixed inset-x-0 bottom-0 z-40 px-4 sm:px-6 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                 <VocabularyBulkActionsCompactBar
                   selectedIds={multiSelectedIds}
-                  collections={collectionsWithCounts}
+                  collections={rootCollectionsWithCounts}
                   activeCollectionId={
                     activeScope.kind === "collection" ? activeScope.collectionId : null
                   }
@@ -911,7 +926,7 @@ export function VocabularyPage() {
             {isMultiSelectMode ? (
               <VocabularyBulkActionsPanel
                 selectedIds={multiSelectedIds}
-                collections={collectionsWithCounts}
+                collections={rootCollectionsWithCounts}
                 activeCollectionId={
                   activeScope.kind === "collection" ? activeScope.collectionId : null
                 }
@@ -927,7 +942,7 @@ export function VocabularyPage() {
                 item={selectedItem}
                 onClose={() => setSelectedItemId(null)}
                 onItemUpdated={reloadItems}
-                collections={collectionsWithCounts}
+                collections={rootCollectionsWithCounts}
                 onCollectionsChanged={reloadCollections}
                 className="hidden lg:block"
               />
@@ -974,7 +989,7 @@ export function VocabularyPage() {
                 item={selectedItem}
                 onClose={() => setSelectedItemId(null)}
                 onItemUpdated={reloadItems}
-                collections={collectionsWithCounts}
+                collections={rootCollectionsWithCounts}
                 onCollectionsChanged={reloadCollections}
               />
             </div>
