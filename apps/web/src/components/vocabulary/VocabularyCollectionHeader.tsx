@@ -40,6 +40,7 @@ export function VocabularyCollectionHeader({
   const [renameValue, setRenameValue] = useState(collection.name);
   const [renameError, setRenameError] = useState<string | null>(null);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   // Switching to a DIFFERENT active Collection while a rename/delete
   // confirm was mid-flight for the previous one should not carry that
@@ -53,12 +54,14 @@ export function VocabularyCollectionHeader({
     setIsRenaming(false);
     setRenameError(null);
     setIsConfirmingDelete(false);
+    setDeleteError(null);
   }
 
   function handleStartRename() {
     setRenameValue(collection.name);
     setRenameError(null);
     setIsRenaming(true);
+    setDeleteError(null);
   }
 
   function handleConfirmRename() {
@@ -86,9 +89,25 @@ export function VocabularyCollectionHeader({
     setRenameError(null);
   }
 
+  // Folder Hierarchy Phase 3: nested folders are now reachable as the
+  // active scope through real learner navigation (read-only browsing), so
+  // `has_child_folders` is a genuinely reachable refusal, not a
+  // theoretical one — the delete must stay in the current folder and tell
+  // the learner why, never silently discard the refusal and navigate away
+  // as if it had succeeded. No recursive delete, no promotion of children,
+  // no Move — that refusal is exactly what storage already enforces; this
+  // only makes it visible.
   function handleConfirmDelete() {
-    deleteVocabularyCollection(collection.id);
+    const result = deleteVocabularyCollection(collection.id);
+    if (!result.ok) {
+      setIsConfirmingDelete(false);
+      setDeleteError(
+        "Không thể xóa thư mục này vì vẫn còn thư mục con. Hãy di chuyển hoặc xóa các thư mục con trước.",
+      );
+      return;
+    }
     setIsConfirmingDelete(false);
+    setDeleteError(null);
     onDeleted();
   }
 
@@ -165,7 +184,10 @@ export function VocabularyCollectionHeader({
             ) : (
               <button
                 type="button"
-                onClick={() => setIsConfirmingDelete(true)}
+                onClick={() => {
+                  setIsConfirmingDelete(true);
+                  setDeleteError(null);
+                }}
                 className="px-2 py-1 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50 font-semibold transition-colors whitespace-nowrap"
               >
                 🗑️ Xóa bộ
@@ -175,6 +197,7 @@ export function VocabularyCollectionHeader({
         </div>
       )}
       <p className="text-sm text-slate-500 mt-0.5">{collection.resolvedMemberCount} từ</p>
+      {deleteError && <p className="text-xs text-red-600 mt-1">{deleteError}</p>}
     </div>
   );
 }

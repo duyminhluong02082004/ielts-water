@@ -32,8 +32,38 @@ type VocabularyLibraryNavProps = {
   dueCount: number;
   /** Already resolved-count-computed by the caller (see
    * `listVocabularyCollectionsWithResolvedCounts` in vocabularyData.ts) —
-   * this component never computes counts itself. */
+   * this component never computes counts itself. ROOT-ONLY (Phase 2 safety
+   * invariant, unchanged by Phase 3) — this is the exact peer list rendered
+   * as nav rows; it must never widen to include nested folders. */
   collections: VocabularyCollectionWithResolvedCount[];
+  /**
+   * Folder Hierarchy Phase 3 — the id of the active scope's ROOT ancestor
+   * (itself, if the active scope already IS a root), computed by the
+   * caller via `getVocabularyCollectionRootAncestorId` from the FULL-depth
+   * data. Drives which root row highlights — `null` when no Collection is
+   * active, or when the active folder's ancestry cannot be safely proven
+   * (never guesses a root in that case). Does NOT change what this
+   * component renders as rows (still exactly `collections` above).
+   */
+  activeRootAncestorId: string | null;
+  /**
+   * Folder Hierarchy Phase 3 (final navigation semantics) — the FULL-depth
+   * resolved active Collection, kept ONLY as the corrupted-ancestry
+   * fallback for the trigger's label/count, never for row rendering and
+   * no longer the primary source. This component is the compact/mobile
+   * representation of the TOP-LEVEL Vocabulary navigation — its trigger
+   * must show the active ROOT BRANCH (via `activeRootAncestorId` resolved
+   * against the root-only `collections` list below), never the exact
+   * nested folder (that distinction is answered separately by the Phase 3
+   * mobile Up control + `VocabularyCollectionHeader`, not duplicated
+   * here). This prop is consulted only when `activeRootAncestorId` cannot
+   * be resolved into a row in `collections` (a corrupted ancestor chain,
+   * per `getVocabularyCollectionRootAncestorId`'s own contract) — in that
+   * case the active Collection's own name is an honest display-only
+   * fallback, never a fabricated root, and never a false "Tất cả". `null`
+   * when no Collection is active.
+   */
+  activeCollectionForDisplay: VocabularyCollectionWithResolvedCount | null;
   /** Returns the Phase 3A validation result so this component can show
    * the owner-locked Vietnamese copy inline without the caller needing
    * to know anything about error codes. */
@@ -80,6 +110,8 @@ export function VocabularyLibraryNav({
   favoritesCount,
   dueCount,
   collections,
+  activeRootAncestorId,
+  activeCollectionForDisplay,
   onCreateCollection,
 }: VocabularyLibraryNavProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -134,16 +166,36 @@ export function VocabularyLibraryNav({
     activeScope.kind === "system"
       ? (NAV_ITEMS.find((item) => item.view === activeScope.view) ?? NAV_ITEMS[0])
       : null;
-  const activeCollection =
-    activeScope.kind === "collection"
-      ? (collections.find((c) => c.id === activeScope.collectionId) ?? null)
-      : null;
 
   const triggerIcon = activeSystemItem?.icon ?? "🗂️";
-  const triggerLabel = activeSystemItem?.label ?? activeCollection?.name ?? "Tất cả";
+  // Folder Hierarchy Phase 3 (final navigation semantics): this component
+  // is the compact/mobile TOP-LEVEL nav, and its folder rows are root-only
+  // — so its trigger must represent the active ROOT BRANCH, never the
+  // exact nested folder (that's answered separately by the mobile Up
+  // control + VocabularyCollectionHeader, deliberately not duplicated
+  // here). Resolved by looking `activeRootAncestorId` up in the SAME
+  // root-only `collections` list this component already renders as rows
+  // — reusing that one truth, never a second independent ancestry
+  // algorithm. Falls back to `activeCollectionForDisplay` (the active
+  // Collection's own name, full-depth) only when that lookup fails —
+  // which happens only when the ancestor chain is corrupted
+  // (getVocabularyCollectionRootAncestorId returns null) — an honest
+  // display-only fallback, never a fabricated root and never a false
+  // "Tất cả" for a real, still-valid active Collection.
+  const activeRootCollectionForDisplay =
+    activeScope.kind === "collection"
+      ? (collections.find((c) => c.id === activeRootAncestorId) ?? null)
+      : null;
+  const triggerLabel =
+    activeSystemItem?.label ??
+    activeRootCollectionForDisplay?.name ??
+    activeCollectionForDisplay?.name ??
+    "Tất cả";
   const triggerCount = activeSystemItem
     ? countFor(activeSystemItem.view)
-    : (activeCollection?.resolvedMemberCount ?? null);
+    : (activeRootCollectionForDisplay?.resolvedMemberCount ??
+      activeCollectionForDisplay?.resolvedMemberCount ??
+      null);
 
   function renderCollectionsSection(itemRoundedClass: string) {
     return (
@@ -153,8 +205,16 @@ export function VocabularyLibraryNav({
         </div>
 
         {collections.map((collection) => {
+          // Folder Hierarchy Phase 3: comparing against the ROOT ancestor
+          // (not activeScope.collectionId directly) is a strict
+          // generalization, not a behavior change — activeRootAncestorId
+          // already equals activeScope.collectionId whenever the active
+          // scope IS itself a root (a root's own path is just itself), so
+          // this one comparison correctly keeps today's exact-root-match
+          // highlighting AND highlights the correct root while a
+          // descendant folder is active.
           const isActive =
-            activeScope.kind === "collection" && activeScope.collectionId === collection.id;
+            activeScope.kind === "collection" && activeRootAncestorId === collection.id;
 
           return (
             <button
