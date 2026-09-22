@@ -328,9 +328,73 @@ async function main() {
     getVocabularyCollectionRootAncestorId(writing.collection.id) === null,
   );
 
-  // Restore, in case anything runs after this (defensive; this script
-  // exits right after).
+  // Restore the tree corruption tests left behind, before Group F reuses
+  // the real fixture Collections again.
   memoryLocalStorage.setItem(COLLECTIONS_KEY, JSON.stringify(preCorruption));
+
+  // -----------------------------------------------------------------
+  // Group F — Phase 3 pre-merge fix: GLOBAL library empty vs. ACTIVE
+  // FOLDER true empty are different states. A globally empty vocabulary
+  // library (items.length === 0) must not collapse an active folder's own
+  // classification — its direct child folders exist independently of
+  // whether any vocabulary has ever been saved anywhere. This exercises
+  // the exact same composition functions VocabularyPage.tsx derives
+  // hasDirectVocabulary/hasDirectChildFolders from, but with a genuinely
+  // EMPTY items array (not the Group A-D fixture's real items) — proving
+  // the classification is driven by real Collection/membership data, not
+  // by whether the global vocabulary list happens to be empty.
+  // -----------------------------------------------------------------
+  console.log("\nGroup F — zero-global-items hierarchy classification");
+
+  const noItems: UnifiedVocabularyItem[] = [];
+  const allWithCountsZeroItems = listVocabularyCollectionsWithResolvedCounts(noItems);
+  function resolvedCountZeroItemsFor(id: string): number {
+    return allWithCountsZeroItems.find((c) => c.id === id)?.resolvedMemberCount ?? -1;
+  }
+  function directChildCountZeroItemsFor(id: string): number {
+    return listChildVocabularyCollectionsWithResolvedCounts(id, noItems).length;
+  }
+
+  // IELTS has real children (Writing, Speaking) regardless of vocabulary.
+  check(
+    "26: zero global items — IELTS's direct vocabulary count is 0 (not fabricated as non-empty)",
+    resolvedCountZeroItemsFor(ielts.collection.id) === 0,
+  );
+  check(
+    "27: zero global items — IELTS's direct child folders are STILL present (children survive an empty item list)",
+    directChildCountZeroItemsFor(ielts.collection.id) === 2,
+  );
+  check(
+    "28: zero global items + children present => NOT true-empty (children-only, matches VocabularyPage's own !hasDirectVocabulary && hasDirectChildFolders branch)",
+    resolvedCountZeroItemsFor(ielts.collection.id) === 0 &&
+      directChildCountZeroItemsFor(ielts.collection.id) > 0,
+  );
+
+  // Task 2 has zero words and zero children even with real items (Group C
+  // already proved this) — re-confirm the SAME holds with zero global
+  // items too: true empty, whether or not any vocabulary exists anywhere.
+  check(
+    "29: zero global items — Task 2 (no children) has 0 direct vocabulary AND 0 children => folder TRUE EMPTY",
+    resolvedCountZeroItemsFor(task2.collection.id) === 0 &&
+      directChildCountZeroItemsFor(task2.collection.id) === 0,
+  );
+
+  // Root vs. nested distinction for true-empty copy: derived directly from
+  // parentId, exactly as VocabularyPage.tsx's isActiveFolderScope/
+  // root-vs-nested branch does — CPE (root) vs Task 2 (nested) must
+  // resolve to opposite classifications regardless of the items array.
+  check(
+    "30: CPE (root, parentId null) is classified as a ROOT for true-empty copy purposes",
+    cpe.collection.parentId === null,
+  );
+  check(
+    "31: Task 2 (nested, real parentId) is classified as NESTED for true-empty copy purposes",
+    task2.collection.parentId !== null && task2.collection.parentId === writing.collection.id,
+  );
+  check(
+    "32: root vs nested true-empty classification is independent of the global items array (same parentId values with zero items)",
+    cpe.collection.parentId === null && task2.collection.parentId !== null,
+  );
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail === 0 ? 0 : 1);

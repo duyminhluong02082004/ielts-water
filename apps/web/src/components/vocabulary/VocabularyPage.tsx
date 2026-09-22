@@ -339,6 +339,18 @@ export function VocabularyPage() {
   const hasDirectVocabulary = activeCollection ? activeCollection.resolvedMemberCount > 0 : false;
   const hasDirectChildFolders = childCollectionsWithCounts.length > 0;
 
+  // Folder Hierarchy Phase 3 pre-merge fix: a GLOBALLY empty vocabulary
+  // library (items.length === 0) does NOT mean an active folder has no
+  // navigable content — a folder's child folders exist independently of
+  // whether any vocabulary has ever been saved anywhere. Distinguishes
+  // "GLOBAL LIBRARY EMPTY" (no active Collection scope resolves at all —
+  // the true owner-locked case for the generic empty-library card) from
+  // "ACTIVE FOLDER TRUE EMPTY" (a real, resolved active folder that
+  // itself happens to have zero direct vocabulary and zero direct
+  // children) — the two are different states and must not collapse into
+  // one just because items.length is 0 in both.
+  const isActiveFolderScope = activeScope.kind === "collection" && activeCollection !== null;
+
   const isLessonContext = Boolean(lessonContextId);
 
   // RD-21C: scoped to the active lesson context when present. Today's
@@ -868,18 +880,23 @@ export function VocabularyPage() {
                 </div>
               )}
 
-              {items.length === 0 ? (
-                /* VLSS: the global empty state, moved here (same copy,
-                   unchanged) from what used to be a top-level branch that
-                   replaced the entire shell. The real Library shell — left
-                   nav (system views + Collections), toolbar, right rail —
-                   now stays mounted even with zero saved vocabulary; only
-                   this center content becomes the empty message. Checked
-                   before the Collection-empty/search-empty branches below:
-                   with zero vocabulary anywhere, every Collection is
-                   necessarily empty too, and this message is the truthful
-                   one (the Collection-empty copy below assumes vocabulary
-                   exists elsewhere to add, which would be false here). */
+              {items.length === 0 && !isActiveFolderScope ? (
+                /* VLSS: the GLOBAL empty-library state — moved here (same
+                   copy, unchanged) from what used to be a top-level branch
+                   that replaced the entire shell. The real Library shell —
+                   left nav (system views + Collections), toolbar, right
+                   rail — stays mounted even with zero saved vocabulary;
+                   only this center content becomes the empty message.
+                   Folder Hierarchy Phase 3 pre-merge fix: gated on
+                   `!isActiveFolderScope` too — a globally empty vocabulary
+                   library does NOT imply an active FOLDER has no
+                   navigable content (its child folders exist independently
+                   of whether any vocabulary has ever been saved anywhere),
+                   so a resolved active Collection scope now always falls
+                   through to its own true-empty/children-only/grid
+                   branches below instead of being overridden by this
+                   generic message. Only a system-view scope (or no
+                   resolved active Collection at all) reaches this branch. */
                 <div className="bg-white rounded-3xl border border-slate-200/80 p-8 md:p-14 text-center max-w-2xl mx-auto shadow-sm my-6">
                   <div className="w-16 h-16 bg-cyan-50 rounded-2xl flex items-center justify-center text-3xl mx-auto mb-4 border border-cyan-100">
                     🔤
@@ -899,16 +916,18 @@ export function VocabularyPage() {
                     </Link>
                   </div>
                 </div>
-              ) : activeScope.kind === "collection" &&
+              ) : isActiveFolderScope &&
                 activeCollection &&
+                activeCollection.parentId === null &&
                 !hasDirectVocabulary &&
                 !hasDirectChildFolders ? (
-                /* Folder Hierarchy Phase 3 — TRUE EMPTY: no direct
-                   vocabulary AND no direct child folders. Heading updated
-                   for folder terminology; the supporting copy/CTA (go add
-                   vocabulary from Tất cả) and visual treatment are
-                   otherwise unchanged, per the owner's "smallest local
-                   wording correction" instruction — no broader rename. */
+                /* Folder Hierarchy Phase 3 — TRUE EMPTY, ROOT folder: no
+                   direct vocabulary AND no direct child folders. Heading
+                   updated for folder terminology; the supporting copy/CTA
+                   (go add vocabulary from Tất cả) is preserved exactly —
+                   this is the ONE case it remains factually correct, since
+                   the Add-to-Collection picker DOES expose roots as
+                   destinations. */
                 <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center my-6">
                   <div className="text-3xl mb-2">🗂️</div>
                   <h3 className="text-base font-bold text-slate-800 mb-1">
@@ -924,6 +943,28 @@ export function VocabularyPage() {
                   >
                     ← Xem Tất cả từ vựng
                   </button>
+                </div>
+              ) : isActiveFolderScope &&
+                activeCollection &&
+                activeCollection.parentId !== null &&
+                !hasDirectVocabulary &&
+                !hasDirectChildFolders ? (
+                /* Folder Hierarchy Phase 3 pre-merge fix — TRUE EMPTY,
+                   NESTED folder: same heading, but the root folder's CTA
+                   promises an action ("pick vocabulary in Tất cả and add
+                   it to this bộ") that a nested folder cannot actually
+                   fulfill today — the Add-to-Collection picker is
+                   intentionally root-only until the later hierarchical-
+                   picker phase. Honest passive copy, no CTA button, no
+                   hierarchical picker built here. */
+                <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center my-6">
+                  <div className="text-3xl mb-2">🗂️</div>
+                  <h3 className="text-base font-bold text-slate-800 mb-1">
+                    Thư mục này đang trống
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Chưa có từ vựng trực tiếp trong thư mục này.
+                  </p>
                 </div>
               ) : activeScope.kind === "collection" &&
                 activeCollection &&
