@@ -77,6 +77,7 @@ async function main() {
     getVocabularyCollectionRootAncestorId,
     getVocabularyCollectionPath,
     listVocabularyCollectionsWithResolvedCounts,
+    listRootVocabularyCollectionsWithResolvedCounts,
     listChildVocabularyCollectionsWithResolvedCounts,
     filterItemsByCollection,
   } = await import("../src/lib/vocabulary/vocabularyData");
@@ -395,6 +396,65 @@ async function main() {
     "32: root vs nested true-empty classification is independent of the global items array (same parentId values with zero items)",
     cpe.collection.parentId === null && task2.collection.parentId !== null,
   );
+
+  // -----------------------------------------------------------------
+  // Group G — final navigation semantics: the mobile VocabularyLibraryNav
+  // trigger's exact derivation — `rootOnlyCollections.find(c => c.id ===
+  // rootAncestorId)` — must always resolve to a real row in the SAME
+  // root-only list this component renders as peer rows, for any healthy
+  // hierarchy at any depth, and must never resolve to any row (never
+  // "lie" by matching something, and never fabricate "Tất cả") when the
+  // ancestor chain is corrupted. This is the exact composition
+  // VocabularyLibraryNav.tsx performs — reusing
+  // getVocabularyCollectionRootAncestorId (Group A) and
+  // listRootVocabularyCollectionsWithResolvedCounts (Phase 2), never a
+  // second independent ancestry algorithm.
+  // -----------------------------------------------------------------
+  console.log("\nGroup G — mobile trigger root-branch resolution");
+
+  const rootsForTrigger = listRootVocabularyCollectionsWithResolvedCounts(items);
+  function triggerRootFor(activeCollectionId: string) {
+    const rootId = getVocabularyCollectionRootAncestorId(activeCollectionId);
+    return rootsForTrigger.find((c) => c.id === rootId) ?? null;
+  }
+
+  check(
+    "33: root itself active -> trigger resolves to its own root row",
+    triggerRootFor(ielts.collection.id)?.name === "IELTS",
+  );
+  check(
+    "34: depth-2 descendant (Writing) -> trigger resolves to IELTS",
+    triggerRootFor(writing.collection.id)?.name === "IELTS",
+  );
+  check(
+    "35: depth-3 descendant (Task 1) -> trigger resolves to IELTS",
+    triggerRootFor(task1.collection.id)?.name === "IELTS",
+  );
+  check(
+    "36: depth-4 descendant (Grammar Focus) -> trigger resolves to IELTS",
+    triggerRootFor(grammarFocus.collection.id)?.name === "IELTS",
+  );
+  check(
+    "37: a different root tree's descendant (Speaking) -> trigger resolves to IELTS, never CPE",
+    triggerRootFor(speaking.collection.id)?.name === "IELTS",
+  );
+
+  // Corrupted-path case: the trigger derivation must not silently resolve
+  // to any row (a "lie") when the ancestor chain cannot be proven — the
+  // component's own fallback (the active Collection's own name, or
+  // ultimately "Tất cả" only for a genuine system view) takes over
+  // exactly because this lookup legitimately finds nothing.
+  const corruptedCycle = [
+    { id: "cyc-x", name: "Cycle X", parentId: "cyc-y", createdAt: new Date().toISOString() },
+    { id: "cyc-y", name: "Cycle Y", parentId: "cyc-x", createdAt: new Date().toISOString() },
+  ];
+  const preGroupG = JSON.parse(memoryLocalStorage.getItem(COLLECTIONS_KEY) as string) as unknown[];
+  memoryLocalStorage.setItem(COLLECTIONS_KEY, JSON.stringify(corruptedCycle));
+  check(
+    "38: corrupted ancestor chain -> trigger root-lookup resolves to null (no row matched, never a fabricated/guessed root)",
+    triggerRootFor("cyc-x") === null,
+  );
+  memoryLocalStorage.setItem(COLLECTIONS_KEY, JSON.stringify(preGroupG));
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail === 0 ? 0 : 1);

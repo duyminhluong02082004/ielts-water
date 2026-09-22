@@ -47,12 +47,21 @@ type VocabularyLibraryNavProps = {
    */
   activeRootAncestorId: string | null;
   /**
-   * Folder Hierarchy Phase 3 — the FULL-depth resolved active Collection,
-   * for trigger label/count display ONLY (never for row rendering). Fixes
-   * a real gap: `collections` above is root-only, so looking up the active
-   * Collection there fails silently for a nested active folder, and the
-   * compact mobile trigger used to fall back to mislabeling the current
-   * location as "Tất cả". `null` when no Collection is active.
+   * Folder Hierarchy Phase 3 (final navigation semantics) — the FULL-depth
+   * resolved active Collection, kept ONLY as the corrupted-ancestry
+   * fallback for the trigger's label/count, never for row rendering and
+   * no longer the primary source. This component is the compact/mobile
+   * representation of the TOP-LEVEL Vocabulary navigation — its trigger
+   * must show the active ROOT BRANCH (via `activeRootAncestorId` resolved
+   * against the root-only `collections` list below), never the exact
+   * nested folder (that distinction is answered separately by the Phase 3
+   * mobile Up control + `VocabularyCollectionHeader`, not duplicated
+   * here). This prop is consulted only when `activeRootAncestorId` cannot
+   * be resolved into a row in `collections` (a corrupted ancestor chain,
+   * per `getVocabularyCollectionRootAncestorId`'s own contract) — in that
+   * case the active Collection's own name is an honest display-only
+   * fallback, never a fabricated root, and never a false "Tất cả". `null`
+   * when no Collection is active.
    */
   activeCollectionForDisplay: VocabularyCollectionWithResolvedCount | null;
   /** Returns the Phase 3A validation result so this component can show
@@ -159,15 +168,34 @@ export function VocabularyLibraryNav({
       : null;
 
   const triggerIcon = activeSystemItem?.icon ?? "🗂️";
-  // Folder Hierarchy Phase 3: activeCollectionForDisplay is full-depth
-  // (unlike `collections`, root-only) — this is what makes the trigger
-  // show the true active folder's name/count even when it's nested, never
-  // silently falling back to "Tất cả" just because the nested id isn't in
-  // the root-only peer list.
-  const triggerLabel = activeSystemItem?.label ?? activeCollectionForDisplay?.name ?? "Tất cả";
+  // Folder Hierarchy Phase 3 (final navigation semantics): this component
+  // is the compact/mobile TOP-LEVEL nav, and its folder rows are root-only
+  // — so its trigger must represent the active ROOT BRANCH, never the
+  // exact nested folder (that's answered separately by the mobile Up
+  // control + VocabularyCollectionHeader, deliberately not duplicated
+  // here). Resolved by looking `activeRootAncestorId` up in the SAME
+  // root-only `collections` list this component already renders as rows
+  // — reusing that one truth, never a second independent ancestry
+  // algorithm. Falls back to `activeCollectionForDisplay` (the active
+  // Collection's own name, full-depth) only when that lookup fails —
+  // which happens only when the ancestor chain is corrupted
+  // (getVocabularyCollectionRootAncestorId returns null) — an honest
+  // display-only fallback, never a fabricated root and never a false
+  // "Tất cả" for a real, still-valid active Collection.
+  const activeRootCollectionForDisplay =
+    activeScope.kind === "collection"
+      ? (collections.find((c) => c.id === activeRootAncestorId) ?? null)
+      : null;
+  const triggerLabel =
+    activeSystemItem?.label ??
+    activeRootCollectionForDisplay?.name ??
+    activeCollectionForDisplay?.name ??
+    "Tất cả";
   const triggerCount = activeSystemItem
     ? countFor(activeSystemItem.view)
-    : (activeCollectionForDisplay?.resolvedMemberCount ?? null);
+    : (activeRootCollectionForDisplay?.resolvedMemberCount ??
+      activeCollectionForDisplay?.resolvedMemberCount ??
+      null);
 
   function renderCollectionsSection(itemRoundedClass: string) {
     return (
