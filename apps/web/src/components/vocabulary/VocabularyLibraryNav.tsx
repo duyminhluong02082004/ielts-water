@@ -32,8 +32,29 @@ type VocabularyLibraryNavProps = {
   dueCount: number;
   /** Already resolved-count-computed by the caller (see
    * `listVocabularyCollectionsWithResolvedCounts` in vocabularyData.ts) —
-   * this component never computes counts itself. */
+   * this component never computes counts itself. ROOT-ONLY (Phase 2 safety
+   * invariant, unchanged by Phase 3) — this is the exact peer list rendered
+   * as nav rows; it must never widen to include nested folders. */
   collections: VocabularyCollectionWithResolvedCount[];
+  /**
+   * Folder Hierarchy Phase 3 — the id of the active scope's ROOT ancestor
+   * (itself, if the active scope already IS a root), computed by the
+   * caller via `getVocabularyCollectionRootAncestorId` from the FULL-depth
+   * data. Drives which root row highlights — `null` when no Collection is
+   * active, or when the active folder's ancestry cannot be safely proven
+   * (never guesses a root in that case). Does NOT change what this
+   * component renders as rows (still exactly `collections` above).
+   */
+  activeRootAncestorId: string | null;
+  /**
+   * Folder Hierarchy Phase 3 — the FULL-depth resolved active Collection,
+   * for trigger label/count display ONLY (never for row rendering). Fixes
+   * a real gap: `collections` above is root-only, so looking up the active
+   * Collection there fails silently for a nested active folder, and the
+   * compact mobile trigger used to fall back to mislabeling the current
+   * location as "Tất cả". `null` when no Collection is active.
+   */
+  activeCollectionForDisplay: VocabularyCollectionWithResolvedCount | null;
   /** Returns the Phase 3A validation result so this component can show
    * the owner-locked Vietnamese copy inline without the caller needing
    * to know anything about error codes. */
@@ -80,6 +101,8 @@ export function VocabularyLibraryNav({
   favoritesCount,
   dueCount,
   collections,
+  activeRootAncestorId,
+  activeCollectionForDisplay,
   onCreateCollection,
 }: VocabularyLibraryNavProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -134,16 +157,17 @@ export function VocabularyLibraryNav({
     activeScope.kind === "system"
       ? (NAV_ITEMS.find((item) => item.view === activeScope.view) ?? NAV_ITEMS[0])
       : null;
-  const activeCollection =
-    activeScope.kind === "collection"
-      ? (collections.find((c) => c.id === activeScope.collectionId) ?? null)
-      : null;
 
   const triggerIcon = activeSystemItem?.icon ?? "🗂️";
-  const triggerLabel = activeSystemItem?.label ?? activeCollection?.name ?? "Tất cả";
+  // Folder Hierarchy Phase 3: activeCollectionForDisplay is full-depth
+  // (unlike `collections`, root-only) — this is what makes the trigger
+  // show the true active folder's name/count even when it's nested, never
+  // silently falling back to "Tất cả" just because the nested id isn't in
+  // the root-only peer list.
+  const triggerLabel = activeSystemItem?.label ?? activeCollectionForDisplay?.name ?? "Tất cả";
   const triggerCount = activeSystemItem
     ? countFor(activeSystemItem.view)
-    : (activeCollection?.resolvedMemberCount ?? null);
+    : (activeCollectionForDisplay?.resolvedMemberCount ?? null);
 
   function renderCollectionsSection(itemRoundedClass: string) {
     return (
@@ -153,8 +177,16 @@ export function VocabularyLibraryNav({
         </div>
 
         {collections.map((collection) => {
+          // Folder Hierarchy Phase 3: comparing against the ROOT ancestor
+          // (not activeScope.collectionId directly) is a strict
+          // generalization, not a behavior change — activeRootAncestorId
+          // already equals activeScope.collectionId whenever the active
+          // scope IS itself a root (a root's own path is just itself), so
+          // this one comparison correctly keeps today's exact-root-match
+          // highlighting AND highlights the correct root while a
+          // descendant folder is active.
           const isActive =
-            activeScope.kind === "collection" && activeScope.collectionId === collection.id;
+            activeScope.kind === "collection" && activeRootAncestorId === collection.id;
 
           return (
             <button

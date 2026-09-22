@@ -13,6 +13,8 @@ import {
   type VocabularyLibraryView,
 } from "./VocabularyLibraryNav";
 import { VocabularyCollectionHeader } from "./VocabularyCollectionHeader";
+import { VocabularyFolderSection } from "./VocabularyFolderSection";
+import { VocabularyFolderBreadcrumb } from "./VocabularyFolderBreadcrumb";
 import { VocabularyReviewPreviewRail } from "./VocabularyReviewPreviewRail";
 import { VocabularyReviewCompactBar } from "./VocabularyReviewCompactBar";
 import { VocabularyItemInspector } from "./VocabularyItemInspector";
@@ -23,6 +25,9 @@ import {
   filterAndSortVocabularyItems,
   filterItemsByCollection,
   getLessonTitleMap,
+  getVocabularyCollectionPath,
+  getVocabularyCollectionRootAncestorId,
+  listChildVocabularyCollectionsWithResolvedCounts,
   listRootVocabularyCollectionsWithResolvedCounts,
   listVocabularyCollectionsWithResolvedCounts,
   loadAllSavedVocabularyItems,
@@ -256,6 +261,20 @@ export function VocabularyPage() {
     [items, membershipVersion],
   );
 
+  // Folder Hierarchy Phase 3: the active folder's DIRECT child folders
+  // only (never a recursive descendant listing) — independent of
+  // query/search/filters entirely, since folders are not vocabulary
+  // search results (owner-locked). Empty array for system-view scopes,
+  // where no folder section renders at all. Same invalidation signals as
+  // scopeItems below, for the same reason (a membership/Collection
+  // mutation elsewhere must refresh this without items/activeScope
+  // themselves changing).
+  const childCollectionsWithCounts = useMemo(() => {
+    if (activeScope.kind !== "collection") return [];
+    return listChildVocabularyCollectionsWithResolvedCounts(activeScope.collectionId, items);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, activeScope, membershipVersion]);
+
   function handleCreateCollection(name: string): CreateVocabularyCollectionResult {
     const result = createVocabularyCollection(name);
     if (result.ok) reloadCollections();
@@ -280,6 +299,45 @@ export function VocabularyPage() {
     activeScope.kind === "collection"
       ? (collectionsWithCounts.find((c) => c.id === activeScope.collectionId) ?? null)
       : null;
+
+  // Folder Hierarchy Phase 3: the active folder's full root-to-target
+  // breadcrumb path (including the target), re-derived fresh on every
+  // render straight from live storage — never memoized against `items`
+  // (it doesn't depend on vocabulary at all), which is also what makes it
+  // update automatically after a rename via the existing
+  // reloadCollections/membershipVersion signal, with no separate wiring
+  // and no cached/stored path. `null` when the ancestor chain cannot be
+  // safely proven — the active folder itself may still be perfectly
+  // valid in that case (see getVocabularyCollectionPath's own contract);
+  // VocabularyFolderBreadcrumb renders nothing rather than a fabricated
+  // path when this is null. A separately-stale active id is caught by the
+  // stale-scope check above, before this would ever run against a dead id.
+  const activeCollectionPath =
+    activeScope.kind === "collection"
+      ? getVocabularyCollectionPath(activeScope.collectionId)
+      : null;
+
+  // Same live, unmemoized derivation, for the one thing the root-only
+  // sidebar needs to know without ever widening its own peer list: WHICH
+  // root row corresponds to the true active scope. `null` under the same
+  // corruption contract as the path above — never guesses a root.
+  const activeRootAncestorId =
+    activeScope.kind === "collection"
+      ? getVocabularyCollectionRootAncestorId(activeScope.collectionId)
+      : null;
+
+  function handleNavigateToCollection(collectionId: string) {
+    handleSelectScope({ kind: "collection", collectionId });
+  }
+
+  // Folder Hierarchy Phase 3 empty-state semantics (owner-locked):
+  // TRUE EMPTY = no direct vocabulary AND no direct child folders. These
+  // read the SAME already-resolved values every other Collection-scope
+  // affordance already uses (activeCollection.resolvedMemberCount is
+  // direct-only; childCollectionsWithCounts is direct-children-only) —
+  // never a recursive/descendant total for either.
+  const hasDirectVocabulary = activeCollection ? activeCollection.resolvedMemberCount > 0 : false;
+  const hasDirectChildFolders = childCollectionsWithCounts.length > 0;
 
   const isLessonContext = Boolean(lessonContextId);
 
@@ -669,6 +727,8 @@ export function VocabularyPage() {
               favoritesCount={favoritesCount}
               dueCount={reviewSummary.dueCount}
               collections={rootCollectionsWithCounts}
+              activeRootAncestorId={activeRootAncestorId}
+              activeCollectionForDisplay={activeCollection}
               onCreateCollection={handleCreateCollection}
             />
 
@@ -716,18 +776,29 @@ export function VocabularyPage() {
 
             <section className="min-w-0 order-3 lg:order-0">
               {activeScope.kind === "collection" && activeCollection ? (
-                <VocabularyCollectionHeader
-                  collection={activeCollection}
-                  onRenamed={reloadCollections}
-                  onDeleted={() => {
-                    reloadCollections();
-                    // Owner-locked: after deleting the currently active
-                    // Collection, return safely to Tất cả — no stale
-                    // Collection scope left pointing at what no longer
-                    // exists.
-                    handleSelectScope({ kind: "system", view: "all" });
-                  }}
-                />
+                <>
+                  <VocabularyFolderBreadcrumb
+                    path={activeCollectionPath}
+                    onNavigate={handleNavigateToCollection}
+                    onNavigateToAll={() => handleSelectScope({ kind: "system", view: "all" })}
+                  />
+                  <VocabularyCollectionHeader
+                    collection={activeCollection}
+                    onRenamed={reloadCollections}
+                    onDeleted={() => {
+                      reloadCollections();
+                      // Owner-locked: after deleting the currently active
+                      // Collection, return safely to Tất cả — no stale
+                      // Collection scope left pointing at what no longer
+                      // exists.
+                      handleSelectScope({ kind: "system", view: "all" });
+                    }}
+                  />
+                  <VocabularyFolderSection
+                    folders={childCollectionsWithCounts}
+                    onSelectFolder={handleNavigateToCollection}
+                  />
+                </>
               ) : (
                 <div className="mb-4">
                   <h1 className="text-xl font-bold text-slate-900">
@@ -830,15 +901,18 @@ export function VocabularyPage() {
                 </div>
               ) : activeScope.kind === "collection" &&
                 activeCollection &&
-                activeCollection.resolvedMemberCount === 0 ? (
-                /* Empty State: the Collection itself has zero live
-                   members — a calmer, truthful message than the generic
-                   "no search results" state below, since no filter
-                   caused this. */
+                !hasDirectVocabulary &&
+                !hasDirectChildFolders ? (
+                /* Folder Hierarchy Phase 3 — TRUE EMPTY: no direct
+                   vocabulary AND no direct child folders. Heading updated
+                   for folder terminology; the supporting copy/CTA (go add
+                   vocabulary from Tất cả) and visual treatment are
+                   otherwise unchanged, per the owner's "smallest local
+                   wording correction" instruction — no broader rename. */
                 <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center my-6">
                   <div className="text-3xl mb-2">🗂️</div>
                   <h3 className="text-base font-bold text-slate-800 mb-1">
-                    Bộ từ này chưa có từ nào.
+                    Thư mục này đang trống
                   </h3>
                   <p className="text-xs text-slate-500 mb-4">
                     Chọn từ vựng trong Tất cả và thêm vào bộ này.
@@ -851,6 +925,19 @@ export function VocabularyPage() {
                     ← Xem Tất cả từ vựng
                   </button>
                 </div>
+              ) : activeScope.kind === "collection" &&
+                activeCollection &&
+                !hasDirectVocabulary &&
+                hasDirectChildFolders ? (
+                /* Folder Hierarchy Phase 3 — CHILDREN-ONLY: zero direct
+                   vocabulary but real child folders exist (already
+                   rendered above, in VocabularyFolderSection) — this is
+                   NOT empty, so no heavy empty-state card here, just a
+                   quiet note that direct vocabulary specifically is
+                   absent. */
+                <p className="text-xs text-slate-500 text-center my-6">
+                  Chưa có từ trực tiếp trong thư mục này.
+                </p>
               ) : filteredItems.length === 0 ? (
                 /* Empty State: No search/filter results */
                 <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center my-6">

@@ -1,0 +1,339 @@
+// Verifies Vocabulary Folder Hierarchy Phase 3: the read-only hierarchy
+// navigation logic layered on top of Phase 2's read model —
+//
+//   - getVocabularyCollectionRootAncestorId (vocabularyData.ts): the id
+//     VocabularyLibraryNav uses to keep the correct root row highlighted
+//     while a descendant folder is the active scope, without widening the
+//     root-only sidebar feed.
+//   - the true-empty / children-only / words-only / both classification
+//     VocabularyPage.tsx derives from `resolvedMemberCount` (direct) and
+//     `listChildVocabularyCollectionsWithResolvedCounts` (direct children)
+//     — exactly the two values the page's own hasDirectVocabulary /
+//     hasDirectChildFolders booleans are built from.
+//   - root-ancestor / path consistency and corruption-safety (never
+//     fabricates a root when the ancestor chain cannot be proven).
+//   - no recursive vocabulary inheritance across the navigation surfaces
+//     Phase 3 adds (the folder section's own counts, not just
+//     filterItemsByCollection, which Phase 2's own verifier already
+//     covers).
+//
+//   cd apps/web && npm run verify:vocabulary-folder-navigation
+//
+// Deliberately does NOT re-test what verify-vocabulary-folder-read-model.ts
+// already exhaustively covers (getFolderAncestorChain's own corruption
+// contract, listChildVocabularyCollections's plain-filter semantics,
+// getVocabularyCollectionPath's own root-first/target-included/corruption
+// behavior) — this script tests only the NEW Phase 3 composition
+// (getVocabularyCollectionRootAncestorId) and the NEW empty-state
+// classification logic that has no other test coverage. Not wired into CI
+// yet, same status as this repo's other verify:* scripts.
+
+// Type-only imports are fully erased at compile time — they never trigger
+// module evaluation, so they cannot race the localStorage shim below. Every
+// RUNTIME import instead happens as a dynamic `await import()` inside
+// main(), after the shim is installed, matching this repo's other
+// storage-backed verify:* scripts exactly.
+import type { UnifiedVocabularyItem } from "../src/lib/vocabulary/vocabularyData";
+
+let pass = 0;
+let fail = 0;
+
+function check(name: string, ok: boolean, detail = "") {
+  if (ok) {
+    pass += 1;
+    console.log(`  ok    ${name}`);
+  } else {
+    fail += 1;
+    console.log(`  FAIL  ${name}${detail ? ` — ${detail}` : ""}`);
+  }
+}
+
+class MemoryLocalStorage {
+  private store = new Map<string, string>();
+  getItem(key: string): string | null {
+    return this.store.has(key) ? (this.store.get(key) as string) : null;
+  }
+  setItem(key: string, value: string): void {
+    this.store.set(key, value);
+  }
+  removeItem(key: string): void {
+    this.store.delete(key);
+  }
+}
+
+const memoryLocalStorage = new MemoryLocalStorage();
+(globalThis as unknown as { window: { localStorage: MemoryLocalStorage } }).window = {
+  localStorage: memoryLocalStorage,
+};
+
+const COLLECTIONS_KEY = "ielts-water:vocabulary:collections";
+
+async function main() {
+  const {
+    createVocabularyCollection,
+    addItemToCollection,
+  } = await import("../src/storage/reading-study/vocabularyCollectionStorage");
+  const {
+    getVocabularyCollectionRootAncestorId,
+    getVocabularyCollectionPath,
+    listVocabularyCollectionsWithResolvedCounts,
+    listChildVocabularyCollectionsWithResolvedCounts,
+    filterItemsByCollection,
+  } = await import("../src/lib/vocabulary/vocabularyData");
+
+  function makeFixtureItem(savedVocabularyItemId: string): UnifiedVocabularyItem {
+    return {
+      id: savedVocabularyItemId,
+      savedVocabularyItemId,
+      term: savedVocabularyItemId,
+      normalizedTerm: savedVocabularyItemId,
+      meaningVi: "",
+      collocations: [],
+      synonyms: [],
+      antonyms: [],
+      sourceKind: "manual",
+      lessonId: "fixture-lesson",
+      lessonTitle: "Fixture Lesson",
+      savedAt: new Date().toISOString(),
+      status: "new",
+      difficulty: 3,
+      reviewCount: 0,
+      correctCount: 0,
+      wrongCount: 0,
+      isFavorite: false,
+    };
+  }
+
+  // -----------------------------------------------------------------
+  // QA fixture (built through the real storage API, matching the Phase 3
+  // audit's recommended tree):
+  //
+  //   IELTS (root)                         <- itemIeltsDirect here
+  //   ├── Writing                          <- 0 direct words (children only)
+  //   │   ├── Task 1                       <- itemTask1Direct here
+  //   │   │   └── Grammar Focus (depth 4)  <- itemDepth4Direct here
+  //   │   └── Task 2                       <- TRUE EMPTY (0 words, 0 children)
+  //   └── Speaking                         <- words only (itemSpeakingDirect), 0 children
+  //   CPE (root)                           <- 0 direct words, 0 children -> TRUE EMPTY
+  //   └── Collocations                     <- unused by these checks
+  // -----------------------------------------------------------------
+  const ielts = createVocabularyCollection("IELTS");
+  const cpe = createVocabularyCollection("CPE");
+  if (!ielts.ok || !cpe.ok) throw new Error("fixture setup failed: roots");
+
+  const writing = createVocabularyCollection("Writing", ielts.collection.id);
+  const speaking = createVocabularyCollection("Speaking", ielts.collection.id);
+  if (!writing.ok || !speaking.ok) throw new Error("fixture setup failed: IELTS children");
+
+  const task1 = createVocabularyCollection("Task 1", writing.collection.id);
+  const task2 = createVocabularyCollection("Task 2", writing.collection.id);
+  if (!task1.ok || !task2.ok) throw new Error("fixture setup failed: Writing children");
+
+  const grammarFocus = createVocabularyCollection("Grammar Focus", task1.collection.id);
+  if (!grammarFocus.ok) throw new Error("fixture setup failed: depth-4 leaf");
+
+  const itemIeltsDirect = makeFixtureItem("saved-ielts-direct");
+  const itemTask1Direct = makeFixtureItem("saved-task1-direct");
+  const itemDepth4Direct = makeFixtureItem("saved-depth4-direct");
+  const itemSpeakingDirect = makeFixtureItem("saved-speaking-direct");
+  const items = [itemIeltsDirect, itemTask1Direct, itemDepth4Direct, itemSpeakingDirect];
+
+  addItemToCollection(ielts.collection.id, itemIeltsDirect.savedVocabularyItemId);
+  addItemToCollection(task1.collection.id, itemTask1Direct.savedVocabularyItemId);
+  addItemToCollection(grammarFocus.collection.id, itemDepth4Direct.savedVocabularyItemId);
+  addItemToCollection(speaking.collection.id, itemSpeakingDirect.savedVocabularyItemId);
+
+  // -----------------------------------------------------------------
+  // Group A — root ancestor derivation
+  // -----------------------------------------------------------------
+  console.log("Group A — root ancestor derivation (getVocabularyCollectionRootAncestorId)");
+
+  check(
+    "1: a root's own root ancestor is itself",
+    getVocabularyCollectionRootAncestorId(ielts.collection.id) === ielts.collection.id,
+  );
+  check(
+    "2: depth-2 folder's root ancestor is IELTS",
+    getVocabularyCollectionRootAncestorId(writing.collection.id) === ielts.collection.id,
+  );
+  check(
+    "3: depth-3 folder's root ancestor is IELTS",
+    getVocabularyCollectionRootAncestorId(task1.collection.id) === ielts.collection.id,
+  );
+  check(
+    "4: depth-4 folder's root ancestor is IELTS",
+    getVocabularyCollectionRootAncestorId(grammarFocus.collection.id) === ielts.collection.id,
+  );
+  check(
+    "5: a different root's descendant resolves to that OTHER root, never a wrong one",
+    getVocabularyCollectionRootAncestorId(speaking.collection.id) === ielts.collection.id &&
+      getVocabularyCollectionRootAncestorId(speaking.collection.id) !== cpe.collection.id,
+  );
+  check(
+    "6: unknown id -> null",
+    getVocabularyCollectionRootAncestorId("does-not-exist") === null,
+  );
+
+  // -----------------------------------------------------------------
+  // Group B — path/root relationship
+  // -----------------------------------------------------------------
+  console.log("\nGroup B — path/root relationship");
+
+  const task1Path = getVocabularyCollectionPath(task1.collection.id);
+  check(
+    "7: getVocabularyCollectionPath(x)[0].id === getVocabularyCollectionRootAncestorId(x)",
+    task1Path !== null &&
+      task1Path[0].id === getVocabularyCollectionRootAncestorId(task1.collection.id),
+  );
+  const grammarFocusPath = getVocabularyCollectionPath(grammarFocus.collection.id);
+  check(
+    "8: same relationship holds at depth 4",
+    grammarFocusPath !== null &&
+      grammarFocusPath[0].id === getVocabularyCollectionRootAncestorId(grammarFocus.collection.id),
+  );
+
+  // -----------------------------------------------------------------
+  // Group C — true-empty / children-only / words-only / both
+  // classification, using the exact two values VocabularyPage.tsx derives
+  // this from (resolvedMemberCount direct-only, direct child count only).
+  // -----------------------------------------------------------------
+  console.log("\nGroup C — empty-state classification");
+
+  const allWithCounts = listVocabularyCollectionsWithResolvedCounts(items);
+  function resolvedCountFor(id: string): number {
+    return allWithCounts.find((c) => c.id === id)?.resolvedMemberCount ?? -1;
+  }
+  function directChildCountFor(id: string): number {
+    return listChildVocabularyCollectionsWithResolvedCounts(id, items).length;
+  }
+
+  // Writing: 0 direct words, 2 children (Task 1, Task 2) -> CHILDREN ONLY
+  check(
+    "9: Writing (children only) — hasDirectVocabulary=false",
+    resolvedCountFor(writing.collection.id) === 0,
+  );
+  check(
+    "10: Writing (children only) — hasDirectChildFolders=true",
+    directChildCountFor(writing.collection.id) === 2,
+  );
+
+  // Speaking: 1 direct word, 0 children -> WORDS ONLY
+  check(
+    "11: Speaking (words only) — hasDirectVocabulary=true",
+    resolvedCountFor(speaking.collection.id) === 1,
+  );
+  check(
+    "12: Speaking (words only) — hasDirectChildFolders=false",
+    directChildCountFor(speaking.collection.id) === 0,
+  );
+
+  // IELTS: 1 direct word, 2 children (Writing, Speaking) -> BOTH
+  check(
+    "13: IELTS (both) — hasDirectVocabulary=true",
+    resolvedCountFor(ielts.collection.id) === 1,
+  );
+  check(
+    "14: IELTS (both) — hasDirectChildFolders=true",
+    directChildCountFor(ielts.collection.id) === 2,
+  );
+
+  // Task 2: 0 direct words, 0 children -> TRUE EMPTY
+  check(
+    "15: Task 2 (true empty) — hasDirectVocabulary=false",
+    resolvedCountFor(task2.collection.id) === 0,
+  );
+  check(
+    "16: Task 2 (true empty) — hasDirectChildFolders=false",
+    directChildCountFor(task2.collection.id) === 0,
+  );
+
+  // CPE: 0 direct words, 0 children (before its own child exists) -> also
+  // confirms a root, not just a nested folder, can be true-empty.
+  check(
+    "17: CPE root itself (true empty before any child) — hasDirectVocabulary=false",
+    resolvedCountFor(cpe.collection.id) === 0,
+  );
+  check(
+    "18: CPE root itself (true empty before any child) — hasDirectChildFolders=false",
+    directChildCountFor(cpe.collection.id) === 0,
+  );
+
+  // Grammar Focus (depth 4, max depth): 1 direct word, 0 children (cannot
+  // have children at max depth) -> WORDS ONLY, same as Speaking's shape.
+  check(
+    "19: depth-4 leaf — hasDirectVocabulary=true, hasDirectChildFolders=false",
+    resolvedCountFor(grammarFocus.collection.id) === 1 &&
+      directChildCountFor(grammarFocus.collection.id) === 0,
+  );
+
+  // -----------------------------------------------------------------
+  // Group D — no recursive vocabulary inheritance across the new
+  // navigation surfaces (Task 1's own direct count must never include its
+  // child Grammar Focus's word, and vice versa is already impossible by
+  // construction).
+  // -----------------------------------------------------------------
+  console.log("\nGroup D — no recursive vocabulary inheritance");
+
+  check(
+    "20: Task 1's direct count excludes Grammar Focus's word (1, not 2)",
+    resolvedCountFor(task1.collection.id) === 1,
+  );
+  check(
+    "21: filterItemsByCollection(Task 1) does not include the depth-4 word",
+    !filterItemsByCollection(items, task1.collection.id).some(
+      (i) => i.savedVocabularyItemId === itemDepth4Direct.savedVocabularyItemId,
+    ),
+  );
+  check(
+    "22: filterItemsByCollection(IELTS) does not include Writing/Task1/Speaking's words (direct-only)",
+    !filterItemsByCollection(items, ielts.collection.id).some(
+      (i) =>
+        i.savedVocabularyItemId === itemTask1Direct.savedVocabularyItemId ||
+        i.savedVocabularyItemId === itemDepth4Direct.savedVocabularyItemId ||
+        i.savedVocabularyItemId === itemSpeakingDirect.savedVocabularyItemId,
+    ),
+  );
+
+  // -----------------------------------------------------------------
+  // Group E — corruption safety: root ancestor derivation must never
+  // fabricate a guess when the ancestor chain cannot be proven.
+  // -----------------------------------------------------------------
+  console.log("\nGroup E — corrupted-path fallback data");
+
+  const preCorruption = JSON.parse(
+    memoryLocalStorage.getItem(COLLECTIONS_KEY) as string,
+  ) as unknown[];
+
+  const cycleCollections = [
+    { id: "cyc-a", name: "Cycle A", parentId: "cyc-b", createdAt: new Date().toISOString() },
+    { id: "cyc-b", name: "Cycle B", parentId: "cyc-a", createdAt: new Date().toISOString() },
+  ];
+  memoryLocalStorage.setItem(COLLECTIONS_KEY, JSON.stringify(cycleCollections));
+  check(
+    "23: cycle -> getVocabularyCollectionRootAncestorId is null (never a fabricated guess)",
+    getVocabularyCollectionRootAncestorId("cyc-a") === null,
+  );
+  check(
+    "24: cycle -> getVocabularyCollectionPath is also null, consistently",
+    getVocabularyCollectionPath("cyc-a") === null,
+  );
+
+  const duplicateIdCollections = [
+    ...(preCorruption as { id: string; name: string; parentId: string | null; createdAt: string }[]),
+    { id: ielts.collection.id, name: "IELTS (duplicate)", parentId: null, createdAt: new Date().toISOString() },
+  ];
+  memoryLocalStorage.setItem(COLLECTIONS_KEY, JSON.stringify(duplicateIdCollections));
+  check(
+    "25: duplicate id anywhere -> getVocabularyCollectionRootAncestorId(unrelated id) is also null",
+    getVocabularyCollectionRootAncestorId(writing.collection.id) === null,
+  );
+
+  // Restore, in case anything runs after this (defensive; this script
+  // exits right after).
+  memoryLocalStorage.setItem(COLLECTIONS_KEY, JSON.stringify(preCorruption));
+
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail === 0 ? 0 : 1);
+}
+
+main();

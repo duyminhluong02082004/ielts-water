@@ -583,6 +583,25 @@ export function getVocabularyCollectionPath(
 }
 
 /**
+ * Folder Hierarchy Phase 3 — the id of `collectionId`'s ROOT ancestor
+ * (itself, if `collectionId` already IS a root). The one place this
+ * matters today: keeping the correct sidebar root row highlighted while a
+ * descendant folder is the active scope, without widening the root-only
+ * sidebar feed itself (that feed still only ever lists roots — this just
+ * tells the nav WHICH root row corresponds to the true active scope).
+ *
+ * `null` under the same corruption/unresolved contract as
+ * `getVocabularyCollectionPath` (which this delegates to) — never
+ * fabricates a guessed root when the ancestor chain cannot be safely
+ * proven, or when `collectionId` itself doesn't resolve.
+ */
+export function getVocabularyCollectionRootAncestorId(
+  collectionId: string,
+): string | null {
+  return getVocabularyCollectionPath(collectionId)?.[0]?.id ?? null;
+}
+
+/**
  * The live vocabulary items belonging to one Collection — a pre-filter
  * step meant to run BEFORE `filterAndSortVocabularyItems` (search/lesson/
  * sourceKind/level/sort compose on top of this narrowed set, never the
