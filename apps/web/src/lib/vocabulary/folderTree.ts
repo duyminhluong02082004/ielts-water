@@ -155,6 +155,51 @@ export function getFolderDepth(folderId: string, folders: FolderTreeNode[]): num
 }
 
 /**
+ * Folder Hierarchy Phase 2 — the ordered ancestor chain above `folderId`,
+ * ROOT-FIRST, EXCLUDING `folderId` itself (a root folder's chain is `[]`).
+ * This is the "breadcrumb ids" a caller needs before it can resolve names —
+ * kept here, not duplicated at a higher layer, because it walks `parentId`
+ * with the exact same integrity contract `getFolderDepth` already
+ * established: the same `buildFolderIndex` duplicate-id gate, the same
+ * per-walk `visited` set for cycle protection, the same bounded number of
+ * steps (`folders.length` at most), so it always terminates regardless of
+ * how corrupted the input is.
+ *
+ * Returns `null` — never throws, never loops, never a partial chain — when
+ * the chain cannot be safely determined: `folders` contains a duplicate id
+ * anywhere, `folderId` is unknown, an ancestor link points at an id that
+ * isn't in `folders` (a missing parent), or the walk revisits an id it has
+ * already seen (a cycle, including the degenerate self-parent case).
+ */
+export function getFolderAncestorChain(
+  folderId: string,
+  folders: FolderTreeNode[],
+): string[] | null {
+  const byId = buildFolderIndex(folders);
+  if (byId === null) return null; // duplicate id anywhere in the tree
+
+  const startNode = byId.get(folderId);
+  if (!startNode) return null; // unknown id
+
+  const visited = new Set<string>([folderId]);
+  const ancestorsLeafFirst: string[] = [];
+
+  let currentId: string | null = startNode.parentId;
+  while (currentId !== null) {
+    if (visited.has(currentId)) return null; // cycle (including self-parent)
+    visited.add(currentId);
+
+    const node = byId.get(currentId);
+    if (!node) return null; // missing parent link
+
+    ancestorsLeafFirst.push(currentId);
+    currentId = node.parentId;
+  }
+
+  return ancestorsLeafFirst.reverse(); // root-first
+}
+
+/**
  * True if `candidateDescendantId` is a strict descendant of `ancestorId`
  * (a folder is never its own descendant). Walks UP from
  * `candidateDescendantId` — with a bounded tree

@@ -274,6 +274,21 @@ export function listVocabularyCollections(): VocabularyCollection[] {
 }
 
 /**
+ * Folder Hierarchy Phase 2 — DIRECT children of `parentId` only (never
+ * grandchildren, never the parent itself). A plain `parentId === parentId`
+ * filter over `readCollections()` — the same migration boundary every other
+ * read in this module already guarantees, and the same "unknown id simply
+ * matches nothing" plain-filter contract `listMembershipsForCollection`
+ * above already uses, so an unresolvable `parentId` returns `[]` rather than
+ * a distinct error shape. Preserves the underlying array's existing order.
+ */
+export function listChildVocabularyCollections(
+  parentId: string,
+): VocabularyCollection[] {
+  return readCollections().filter((c) => c.parentId === parentId);
+}
+
+/**
  * Rejects on invalid/duplicate input rather than silently renaming or
  * suffixing it (owner-locked) — the caller decides what to show the
  * learner. `id`/`createdAt` are always freshly minted here; nothing else

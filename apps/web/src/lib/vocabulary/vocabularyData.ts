@@ -30,6 +30,7 @@ import type {
   VocabularyCollection,
   VocabularyCollectionCreateError,
 } from "../../types/vocabularyCollection.types";
+import { getFolderAncestorChain, type FolderTreeNode } from "./folderTree";
 
 export type UnifiedVocabularyItem = {
   id: string; // entryId or manual selection id — legacy compatibility field, unchanged
@@ -515,6 +516,70 @@ export function listRootVocabularyCollectionsWithResolvedCounts(
   return listVocabularyCollectionsWithResolvedCounts(items).filter(
     (collection) => collection.parentId === null,
   );
+}
+
+/**
+ * Folder Hierarchy Phase 2 — DIRECT child folders of `parentId`, each with
+ * its own DIRECT `resolvedMemberCount` (vocabulary assigned straight to
+ * that child, never rolled up from ITS descendants). Composes on top of
+ * `listVocabularyCollectionsWithResolvedCounts` exactly the way
+ * `listRootVocabularyCollectionsWithResolvedCounts` above already does —
+ * reusing the one resolved-count computation rather than a second,
+ * grandchild-aware one — so a grandchild's membership can never leak into
+ * a child's count here. An unresolvable `parentId` returns `[]`, the same
+ * plain-filter contract `listChildVocabularyCollections` uses at the
+ * storage layer.
+ */
+export function listChildVocabularyCollectionsWithResolvedCounts(
+  parentId: string,
+  items: UnifiedVocabularyItem[],
+): VocabularyCollectionWithResolvedCount[] {
+  return listVocabularyCollectionsWithResolvedCounts(items).filter(
+    (collection) => collection.parentId === parentId,
+  );
+}
+
+/**
+ * Folder Hierarchy Phase 2 — the full breadcrumb chain for one folder,
+ * ROOT-FIRST, INCLUDING the target folder itself as the last element (e.g.
+ * `IELTS / Writing / Task 1` resolves to `[IELTS, Writing, Task 1]`). Never
+ * persisted — recomputed fresh on every call by projecting the current
+ * Collections into `folderTree.ts`'s minimal `{id, parentId}` shape (the
+ * same projection convention `vocabularyCollectionStorage.ts`'s own
+ * `toFolderTreeNodes` already establishes) and delegating the actual walk
+ * to that module's pure `getFolderAncestorChain` — never a second,
+ * independent traversal/cycle strategy here.
+ *
+ * Returns `null` — never a partial or fabricated path — when `collectionId`
+ * doesn't resolve to a stored Collection, or when the ancestor chain itself
+ * cannot be safely proven (a duplicate id, a cycle, or a missing ancestor
+ * anywhere in the tree, per `getFolderAncestorChain`'s own contract).
+ */
+export function getVocabularyCollectionPath(
+  collectionId: string,
+): VocabularyCollection[] | null {
+  const collections = listVocabularyCollections();
+  const collectionById = new Map(collections.map((c) => [c.id, c]));
+  const target = collectionById.get(collectionId);
+  if (!target) return null;
+
+  const folderTreeNodes: FolderTreeNode[] = collections.map((c) => ({
+    id: c.id,
+    parentId: c.parentId,
+  }));
+  const ancestorIds = getFolderAncestorChain(collectionId, folderTreeNodes);
+  if (ancestorIds === null) return null;
+
+  const ancestors = ancestorIds
+    .map((id) => collectionById.get(id))
+    .filter((c): c is VocabularyCollection => c !== undefined);
+  // Structurally unreachable given getFolderAncestorChain's own contract
+  // (every id it returns came from this same `collections` array) — kept
+  // as an explicit refusal rather than trusting that invariant silently,
+  // per the "never a partial/fabricated path" requirement.
+  if (ancestors.length !== ancestorIds.length) return null;
+
+  return [...ancestors, target];
 }
 
 /**
