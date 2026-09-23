@@ -29,8 +29,14 @@ import {
 import type {
   VocabularyCollection,
   VocabularyCollectionCreateError,
+  VocabularyCollectionMoveError,
 } from "../../types/vocabularyCollection.types";
-import { getFolderAncestorChain, getFolderDepth, type FolderTreeNode } from "./folderTree";
+import {
+  getFolderAncestorChain,
+  getFolderDepth,
+  validateFolderMove,
+  type FolderTreeNode,
+} from "./folderTree";
 
 export type UnifiedVocabularyItem = {
   id: string; // entryId or manual selection id — legacy compatibility field, unchanged
@@ -743,6 +749,123 @@ export function buildVocabularyOrganizationManagerTree(
   return { safeRoots, childrenByParentId, nodesById, unsafeCount };
 }
 
+/** Reasons `evaluateVocabularyFolderMoveDestination` can mark a candidate
+ * destination ineligible. `self`/`descendant`/`depth_exceeded` are passed
+ * straight through from `validateFolderMove`'s own
+ * `FolderMoveValidationReason` — never re-derived. `current_parent` is a
+ * UI-only classification layered on top of what `validateFolderMove`
+ * would otherwise just call `valid: true` (an ordinary, harmless no-op
+ * move) — distinguishing it here lets the destination picker explain
+ * *why* a structurally-fine-looking row is disabled. `duplicate` is a
+ * sibling-name collision at the candidate destination. `corrupted` also
+ * covers the (practically unreachable, given `tree` only ever contains
+ * already-safe nodes) case where `validateFolderMove` itself cannot
+ * prove safety — folded together with a missing source/candidate rather
+ * than thrown, since this is read-only display code that must never
+ * crash a render. */
+export type VocabularyFolderMoveDestinationReason =
+  | "self"
+  | "descendant"
+  | "depth_exceeded"
+  | "current_parent"
+  | "duplicate"
+  | "corrupted";
+
+export type VocabularyFolderMoveDestinationEligibility =
+  | { eligible: true }
+  | { eligible: false; reason: VocabularyFolderMoveDestinationReason };
+
+/**
+ * Folder Hierarchy Phase 6 — read-only UI GUIDANCE for Organization
+ * Manager's destination picker: is `candidateParentId` (or `null` for
+ * root) a sensible move destination for `sourceId`, and if not, why not.
+ *
+ * This is never the write authority. `moveVocabularyCollection` (storage)
+ * always re-reads fresh Collections and re-runs the equivalent checks
+ * independently at commit time — a stale/favorable answer from this
+ * function when a picker opened can never, by itself, produce a write.
+ *
+ * Delegates every structural question (self/descendant/depth) to
+ * `folderTree.ts`'s own `validateFolderMove` — no cycle/subtree-height/
+ * depth math is reimplemented here. Operates entirely on the ALREADY-BUILT
+ * `tree` (`buildVocabularyOrganizationManagerTree`'s output) rather than
+ * re-deriving a parallel hierarchy — corrupted/unsafe folders are already
+ * absent from `tree`, so they are never offered as candidates in the
+ * first place (nothing extra needed here for that case).
+ *
+ * `current_parent` is checked BEFORE calling `validateFolderMove`
+ * (structurally, `validateFolderMove` has no concept of "the folder's
+ * existing parent" distinct from any other valid target — it would
+ * simply return `valid: true` for both) so the picker can label a
+ * same-parent (or root-to-root) candidate distinctly, matching the
+ * owner-locked "Vị trí hiện tại" treatment.
+ */
+export function evaluateVocabularyFolderMoveDestination(
+  sourceId: string,
+  candidateParentId: string | null,
+  tree: VocabularyOrganizationManagerTree,
+): VocabularyFolderMoveDestinationEligibility {
+  const sourceNode = tree.nodesById.get(sourceId);
+  if (!sourceNode) {
+    return { eligible: false, reason: "corrupted" };
+  }
+
+  if (sourceNode.parentId === candidateParentId) {
+    return { eligible: false, reason: "current_parent" };
+  }
+
+  const folderNodes: FolderTreeNode[] = Array.from(tree.nodesById.values()).map((node) => ({
+    id: node.id,
+    parentId: node.parentId,
+  }));
+  const structural = validateFolderMove(sourceId, candidateParentId, folderNodes);
+  if (!structural.valid) {
+    // "not_found" is practically unreachable here (candidateParentId is
+    // only ever passed in from a row `tree` itself rendered), but folded
+    // into "corrupted" rather than thrown — this is display code, not a
+    // write path, and must fail soft.
+    return { eligible: false, reason: structural.reason === "not_found" ? "corrupted" : structural.reason };
+  }
+
+  const normalizedSourceName = sourceNode.name.trim().toLowerCase();
+  const siblings = candidateParentId === null ? tree.safeRoots : (tree.childrenByParentId.get(candidateParentId) ?? []);
+  const hasDuplicateSibling = siblings.some(
+    (sibling) => sibling.id !== sourceId && sibling.name.trim().toLowerCase() === normalizedSourceName,
+  );
+  if (hasDuplicateSibling) {
+    return { eligible: false, reason: "duplicate" };
+  }
+
+  return { eligible: true };
+}
+
+/**
+ * Folder Hierarchy Phase 6 — learner-facing (owner-locked) copy for a
+ * `VocabularyFolderMoveDestinationReason` — the destination-picker's own
+ * disabled-row explanation, shown via the same `title`-attribute pattern
+ * every other disabled action in Organization Manager already uses (e.g.
+ * "+ Tạo thư mục con" at depth 4), never an always-visible paragraph per
+ * row.
+ */
+export function formatVocabularyFolderMoveDestinationReason(
+  reason: VocabularyFolderMoveDestinationReason,
+): string {
+  switch (reason) {
+    case "self":
+      return "Không thể di chuyển vào chính thư mục này.";
+    case "descendant":
+      return "Không thể di chuyển vào thư mục con của chính nó.";
+    case "current_parent":
+      return "Vị trí hiện tại";
+    case "depth_exceeded":
+      return "Thư mục sẽ vượt quá độ sâu tối đa.";
+    case "duplicate":
+      return "Đã có thư mục cùng tên ở vị trí này.";
+    case "corrupted":
+      return "Cấu trúc thư mục bị lỗi.";
+  }
+}
+
 /**
  * The live vocabulary items belonging to one Collection — a pre-filter
  * step meant to run BEFORE `filterAndSortVocabularyItems` (search/lesson/
@@ -851,5 +974,36 @@ export function formatVocabularyCollectionNameError(
       return "Cấu trúc thư mục bị lỗi.";
     case "max_depth_exceeded":
       return "Đã đạt độ sâu tối đa.";
+  }
+}
+
+/**
+ * Folder Hierarchy Phase 6 — maps a `moveVocabularyCollection` failure to
+ * learner-facing Vietnamese copy. Deliberately a SEPARATE formatter from
+ * `formatVocabularyCollectionNameError` above, never reused for
+ * `"duplicate"` — that function's copy ("Tên bộ từ này đã tồn tại.") is
+ * written for an inline text-input context (typing a name while a form is
+ * open); Move's duplicate is a destination-collision discovered after a
+ * click, with no input in view, so it gets its own, destination-specific
+ * wording (owner-locked).
+ */
+export function formatVocabularyCollectionMoveError(
+  error: VocabularyCollectionMoveError,
+): string {
+  switch (error) {
+    case "source_not_found":
+      return "Không tìm thấy thư mục cần di chuyển.";
+    case "destination_not_found":
+      return "Không tìm thấy thư mục đích.";
+    case "self":
+      return "Không thể di chuyển thư mục vào chính nó.";
+    case "descendant":
+      return "Không thể di chuyển thư mục vào thư mục con của chính nó.";
+    case "depth_exceeded":
+      return "Thư mục sẽ vượt quá độ sâu tối đa.";
+    case "duplicate":
+      return "Đã có thư mục cùng tên ở vị trí này.";
+    case "corrupted":
+      return "Cấu trúc thư mục bị lỗi.";
   }
 }

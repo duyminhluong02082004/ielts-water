@@ -1,9 +1,11 @@
 import type {
   CreateVocabularyCollectionResult,
   DeleteVocabularyCollectionResult,
+  MoveVocabularyCollectionResult,
   RenameVocabularyCollectionResult,
   VocabularyCollection,
   VocabularyCollectionMembership,
+  VocabularyCollectionMoveError,
   VocabularyCollectionNameError,
   VocabularyCollectionParentError,
 } from "../../types/vocabularyCollection.types";
@@ -11,7 +13,9 @@ import { VOCABULARY_COLLECTION_NAME_MAX_LENGTH } from "../../types/vocabularyCol
 import { createDefaultLocalIdFactory } from "../../lib/vocabulary/identity/localId";
 import {
   validateCreateChildFolder,
+  validateFolderMove,
   type FolderChildCreationValidationReason,
+  type FolderMoveValidationReason,
   type FolderTreeNode,
 } from "../../lib/vocabulary/folderTree";
 
@@ -405,6 +409,118 @@ export function deleteVocabularyCollection(
     readMemberships().filter((m) => m.collectionId !== collectionId),
   );
   return { ok: true };
+}
+
+function mapFolderMoveReason(reason: FolderMoveValidationReason): VocabularyCollectionMoveError {
+  switch (reason) {
+    case "not_found":
+      // Unreachable: moveVocabularyCollection always resolves both the
+      // source and the destination's existence itself, BEFORE ever
+      // calling validateFolderMove (see that function's own call site
+      // below) — this codebase's existing "guard an impossible case with
+      // a throw, never a fabricated typed result" convention (matching
+      // e.g. resolveOrCreateSavedVocabularyItemId's own throw).
+      throw new Error(
+        "moveVocabularyCollection: validateFolderMove returned not_found after both ids were already confirmed to exist",
+      );
+    case "self":
+      return "self";
+    case "descendant":
+      return "descendant";
+    case "depth_exceeded":
+      return "depth_exceeded";
+    case "corrupted":
+      return "corrupted";
+  }
+}
+
+/**
+ * Folder Hierarchy Phase 6 — moves `collectionId` to become a child of
+ * `newParentId` (or a new root, if `null`). Preserves the folder's own
+ * `id`/`name`/`createdAt` and every descendant's own `parentId`
+ * unchanged — only the ONE moved row's `parentId` field ever changes.
+ * The entire moved subtree "travels" purely because its own root's
+ * ancestry changed; no descendant row is touched, and no membership row
+ * is touched (memberships reference `collectionId` by opaque equality
+ * only, per this module's own architecture comment, entirely independent
+ * of `parentId`).
+ *
+ * Fresh-reads `readCollections()` at the top of its own body — never a
+ * caller-supplied snapshot — the same "read fresh, validate, write" shape
+ * `createVocabularyCollection`/`renameVocabularyCollection`/
+ * `deleteVocabularyCollection` above already use. This is the COMMIT-TIME
+ * authority: a Manager destination picker's own eligibility display,
+ * computed when the picker opened, must never be trusted here — every
+ * check below re-runs against whatever is ACTUALLY in storage right now,
+ * so a stale picker (source deleted, destination renamed/deleted, a
+ * fresh sibling-name collision, a depth change from concurrent edits)
+ * can never produce an invalid write.
+ *
+ * `source_not_found`/`destination_not_found` are a storage-level SPLIT of
+ * `folderTree.ts`'s single generic `"not_found"` — resolved here BEFORE
+ * `validateFolderMove` is ever called, specifically because a caller
+ * needs to react differently to the two (a missing source ends the move
+ * interaction entirely; a missing destination just means picking again).
+ *
+ * Owner-locked no-op short-circuit: if `newParentId` already equals the
+ * folder's current `parentId` (including root-to-root, `null === null`),
+ * this returns success immediately with the EXISTING row, without ever
+ * calling `writeCollections` — moving a folder to where it already is
+ * must never rewrite storage, and is never a distinct error either.
+ *
+ * Destination sibling-name collision reuses `validateCollectionName`
+ * unchanged — the exact same sibling-scoped, case-insensitive comparison
+ * `createVocabularyCollection`/`renameVocabularyCollection` already use,
+ * never a second name-comparison implementation — called with the
+ * folder's own (unchanged) name against the DESTINATION's existing
+ * children.
+ */
+export function moveVocabularyCollection(
+  collectionId: string,
+  newParentId: string | null,
+): MoveVocabularyCollectionResult {
+  const existingCollections = readCollections();
+
+  const source = existingCollections.find((c) => c.id === collectionId);
+  if (!source) return { ok: false, error: "source_not_found" };
+
+  if (newParentId !== null && !existingCollections.some((c) => c.id === newParentId)) {
+    return { ok: false, error: "destination_not_found" };
+  }
+
+  if (source.parentId === newParentId) {
+    return { ok: true, collection: source };
+  }
+
+  const folderNodes = toFolderTreeNodes(existingCollections);
+  const structuralValidation = validateFolderMove(collectionId, newParentId, folderNodes);
+  if (!structuralValidation.valid) {
+    return { ok: false, error: mapFolderMoveReason(structuralValidation.reason) };
+  }
+
+  const nameValidation = validateCollectionName(
+    source.name,
+    existingCollections,
+    newParentId,
+    collectionId,
+  );
+  if (!nameValidation.ok) {
+    // source.name is always an already-validated, non-empty, in-length
+    // name (accepted by this same validator at create/rename time), so
+    // "empty"/"too_long" are structurally unreachable from this call
+    // site — only "duplicate" (a sibling-name collision at the
+    // destination) can genuinely occur here.
+    if (nameValidation.error !== "duplicate") {
+      throw new Error(
+        `moveVocabularyCollection: unexpected name validation error "${nameValidation.error}" for an already-valid existing folder name`,
+      );
+    }
+    return { ok: false, error: "duplicate" };
+  }
+
+  const movedCollection: VocabularyCollection = { ...source, parentId: newParentId };
+  writeCollections(existingCollections.map((c) => (c.id === collectionId ? movedCollection : c)));
+  return { ok: true, collection: movedCollection };
 }
 
 export function listVocabularyCollectionMemberships(): VocabularyCollectionMembership[] {

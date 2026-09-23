@@ -139,5 +139,47 @@ export type DeleteVocabularyCollectionResult =
   | { ok: true }
   | { ok: false; error: VocabularyCollectionDeleteError };
 
+/**
+ * Folder Hierarchy Phase 6 — reasons `moveVocabularyCollection` can reject
+ * a move.
+ *
+ * `source_not_found`/`destination_not_found` are a storage-level SPLIT of
+ * `folderTree.ts`'s single generic `"not_found"` (`FolderMoveValidationReason`)
+ * — the two failures need different Manager reactions (a missing source
+ * ends the whole move interaction; a missing destination just means
+ * picking again), so `moveVocabularyCollection` resolves existence for
+ * BOTH sides itself, before `validateFolderMove` is ever called; that
+ * function's own `"not_found"` is therefore structurally unreachable from
+ * this union's perspective. `self`/`descendant`/`depth_exceeded`/
+ * `corrupted` are reused verbatim from `FolderMoveValidationReason` —
+ * never re-derived, never redefined here.
+ *
+ * `duplicate` is new: a sibling-name collision at the DESTINATION,
+ * checked the same way `VocabularyCollectionNameError`'s own `"duplicate"`
+ * already is for create/rename, just scoped to the destination's existing
+ * children rather than a name being typed — kept as its own value in
+ * THIS union (not literally reused from `VocabularyCollectionNameError`)
+ * since move's reason set is otherwise structural, not name-validation
+ * shaped, and the two "duplicate" cases warrant different learner-facing
+ * copy (see `formatVocabularyCollectionMoveError`).
+ *
+ * Deliberately no `same_parent`/`no_op` value (owner-locked): moving a
+ * folder to its own current parent (or root to root) is a harmless,
+ * ordinary SUCCESS at the storage layer — see
+ * `moveVocabularyCollection`'s own no-op short-circuit — never an error.
+ */
+export type VocabularyCollectionMoveError =
+  | "source_not_found"
+  | "destination_not_found"
+  | "self"
+  | "descendant"
+  | "depth_exceeded"
+  | "duplicate"
+  | "corrupted";
+
+export type MoveVocabularyCollectionResult =
+  | { ok: true; collection: VocabularyCollection }
+  | { ok: false; error: VocabularyCollectionMoveError };
+
 /** Trimmed-name length ceiling — a UI budget, not a storage limit. */
 export const VOCABULARY_COLLECTION_NAME_MAX_LENGTH = 60;

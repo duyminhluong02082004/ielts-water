@@ -17,6 +17,7 @@ type VocabularyOrganizationManagerFolderDetailProps = {
   onStartCreateChild: (parentId: string) => void;
   onStartRename: (targetId: string, currentName: string) => void;
   onStartDelete: (targetId: string) => void;
+  onStartMove: (sourceId: string) => void;
   onCancelForm: () => void;
   onFormValueChange: (value: string) => void;
   onSubmitForm: () => void;
@@ -48,6 +49,7 @@ export function VocabularyOrganizationManagerFolderDetail({
   onStartCreateChild,
   onStartRename,
   onStartDelete,
+  onStartMove,
   onCancelForm,
   onFormValueChange,
   onSubmitForm,
@@ -114,6 +116,13 @@ export function VocabularyOrganizationManagerFolderDetail({
             className="text-xs font-semibold px-3 py-1.5 rounded-lg text-slate-600 hover:text-cyan-700 hover:bg-cyan-50 transition-colors"
           >
             ✎ Đổi tên
+          </button>
+          <button
+            type="button"
+            onClick={() => onStartMove(node.id)}
+            className="text-xs font-semibold px-3 py-1.5 rounded-lg text-slate-600 hover:text-cyan-700 hover:bg-cyan-50 transition-colors"
+          >
+            Di chuyển…
           </button>
           {canCreateChild ? (
             <button
