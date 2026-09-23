@@ -217,10 +217,18 @@ export function VocabularyLibraryNav({
               button, not an icon, and not visually competing with
               "+ Tạo bộ" below: Organization Manager is a GLOBAL, low-
               frequency structural surface, not another everyday create
-              action. */}
+              action. Also closes the mobile compact dropdown itself
+              (`setIsOpen(false)`, the same call every other action in this
+              dropdown — handleSelect/handleSelectCollection/
+              handleCreateCollection — already makes on selection) so the
+              dropdown panel doesn't stay expanded, visibly, behind and
+              after Organization Manager closes. */}
           <button
             type="button"
-            onClick={onOpenOrganizationManager}
+            onClick={() => {
+              onOpenOrganizationManager();
+              setIsOpen(false);
+            }}
             className="text-[11px] font-semibold text-slate-400 hover:text-cyan-700 transition-colors whitespace-nowrap"
           >
             Quản lý thư mục
