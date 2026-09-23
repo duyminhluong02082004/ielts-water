@@ -218,15 +218,30 @@ export function VocabularyOrganizationManagerMobile({
         )}
 
         {isAtRootScreen ? (
-          <button
-            type="button"
-            onClick={() => onConfirmMove(null)}
-            disabled={!currentEligibility.eligible}
-            title={currentDisabledReason ?? undefined}
-            className="w-full text-left text-sm font-semibold px-3 py-2 mb-3 rounded-xl bg-cyan-50 text-cyan-700 hover:bg-cyan-100 disabled:bg-slate-100 disabled:text-slate-300 disabled:cursor-not-allowed transition-colors"
-          >
-            📂 Thư mục gốc{!currentEligibility.eligible && currentDisabledReason ? ` — ${currentDisabledReason}` : ""}
-          </button>
+          // Folder Hierarchy Phase 6 — deliberately NOT styled/labeled like
+          // the drillable root rows below it (which use a folder icon +
+          // bare name, e.g. `MoveDestinationRow`'s "📁 IELTS") — this is a
+          // COMMIT action, not a browse-into action, so its own text says
+          // "Di chuyển vào…" up front, the same verb-first pattern
+          // "Di chuyển vào đây" already uses one level down, and shares
+          // that same button's exact visual treatment (never the muted
+          // "📂 + bare name" pattern a navigable row uses) so the two
+          // commit buttons read as one consistent affordance regardless
+          // of which screen the learner is on.
+          <div className="mb-3">
+            <button
+              type="button"
+              onClick={() => onConfirmMove(null)}
+              disabled={!currentEligibility.eligible}
+              title={currentDisabledReason ?? undefined}
+              className="w-full text-left text-sm font-semibold px-3 py-2 rounded-xl bg-cyan-700 text-white hover:bg-cyan-800 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed transition-colors"
+            >
+              Di chuyển vào Thư mục gốc
+            </button>
+            {!currentEligibility.eligible && currentDisabledReason && (
+              <p className="text-xs text-slate-400 mt-1">{currentDisabledReason}</p>
+            )}
+          </div>
         ) : (
           <div className="mb-3">
             <p className="text-base font-bold text-slate-900 truncate" title={currentFolderNode?.name ?? ""}>

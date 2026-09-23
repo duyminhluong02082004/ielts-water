@@ -170,6 +170,24 @@ export function VocabularyOrganizationManager({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [formState, onClose]);
 
+  // Folder Hierarchy Phase 6 — Move self-heal: if Move mode is active but
+  // its own source no longer resolves in the (possibly just-reloaded) safe
+  // tree, exit Move mode and clear the now-dangling selection — the same
+  // fallback the storage-level `source_not_found` branch above already
+  // applies, just reachable here too for the narrower case where the
+  // source only stops resolving once a LATER render's fresh `tree` prop
+  // arrives (e.g. a `corrupted` commit-time failure whose corruption
+  // specifically affects the source's own identity, discovered only after
+  // the reload it triggers). Never attempts repair — only stops pointing
+  // Move mode at something that no longer safely exists. The same "adjust
+  // state during render" pattern this codebase already uses elsewhere
+  // (e.g. `VocabularyPage`'s own stale-`activeScope` fallback), not a
+  // `useEffect`.
+  if (formState.kind === "moveDestination" && !tree.nodesById.has(formState.sourceId)) {
+    setFormState({ kind: "none" });
+    setSelectedCollectionId(null);
+  }
+
   const selectedNode = selectedCollectionId ? (tree.nodesById.get(selectedCollectionId) ?? null) : null;
   const selectedPath = selectedCollectionId ? getVocabularyCollectionPath(selectedCollectionId) : null;
   const selectedDepth = selectedCollectionId ? getVocabularyCollectionDepth(selectedCollectionId) : null;
@@ -390,11 +408,19 @@ export function VocabularyOrganizationManager({
         onCollectionsChanged();
         return;
       }
-      // self / descendant / depth_exceeded / duplicate / corrupted — a
-      // failed call never writes storage, so nothing to reload; stay on
-      // the same candidate with the typed error shown, so the learner
-      // sees exactly what they picked and why it failed.
+      // self / descendant / depth_exceeded / duplicate / corrupted — THIS
+      // call never wrote storage, but the failure itself proves something
+      // ELSE about the tree may be stale (e.g. another tab is exactly why
+      // depth/duplicate/corrupted just fired) — reload so the tree's own
+      // eligibility decoration reflects current reality on the next
+      // render, same as destination_not_found above. Stay on the same
+      // candidate with the typed error shown, so the learner sees exactly
+      // what they picked and why it failed; source is guaranteed to still
+      // exist for all five of these reasons (moveVocabularyCollection
+      // resolves source/destination existence and the no-op short-circuit
+      // BEFORE ever reaching validateFolderMove or the name check).
       setFormState({ kind: "moveDestination", sourceId, hasCandidate: true, candidateParentId, error: formatVocabularyCollectionMoveError(result.error) });
+      onCollectionsChanged();
       return;
     }
 
