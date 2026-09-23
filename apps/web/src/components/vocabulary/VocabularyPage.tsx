@@ -797,14 +797,24 @@ export function VocabularyPage() {
                   <VocabularyCollectionHeader
                     collection={activeCollection}
                     onRenamed={reloadCollections}
-                    onDeleted={() => {
+                    onDeleted={(parentId) => {
                       reloadCollections();
-                      // Owner-locked: after deleting the currently active
-                      // Collection, return safely to Tất cả — no stale
-                      // Collection scope left pointing at what no longer
-                      // exists.
-                      handleSelectScope({ kind: "system", view: "all" });
+                      // Folder Hierarchy Phase 4 (locked post-delete
+                      // navigation): a ROOT delete (parentId null) still
+                      // returns to Tất cả — no stale Collection scope left
+                      // pointing at what no longer exists. A NESTED delete
+                      // now returns to its immediate parent instead of
+                      // jumping all the way out to Tất cả — `parentId` is
+                      // the pre-delete value the header captured before
+                      // calling deleteVocabularyCollection, never
+                      // rediscovered after the row is gone.
+                      handleSelectScope(
+                        parentId === null
+                          ? { kind: "system", view: "all" }
+                          : { kind: "collection", collectionId: parentId },
+                      );
                     }}
+                    onChildCreated={reloadCollections}
                   />
                   <VocabularyFolderSection
                     folders={childCollectionsWithCounts}
