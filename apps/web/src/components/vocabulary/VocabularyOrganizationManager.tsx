@@ -1,0 +1,401 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import type { VocabularyLibraryScope } from "./VocabularyLibraryNav";
+import {
+  formatVocabularyCollectionNameError,
+  getVocabularyCollectionDepth,
+  getVocabularyCollectionPath,
+  type VocabularyOrganizationManagerTree,
+} from "../../lib/vocabulary/vocabularyData";
+import { MAX_VOCABULARY_FOLDER_DEPTH } from "../../lib/vocabulary/folderTree";
+import {
+  createVocabularyCollection,
+  deleteVocabularyCollection,
+  renameVocabularyCollection,
+} from "../../storage/reading-study/vocabularyCollectionStorage";
+import { VocabularyOrganizationManagerDesktop } from "./VocabularyOrganizationManagerDesktop";
+import { VocabularyOrganizationManagerMobile } from "./VocabularyOrganizationManagerMobile";
+
+/**
+ * Vocabulary Folder Hierarchy Phase 5 — the one local, ephemeral shape
+ * every inline Create/Rename/Delete-confirm interaction inside Organization
+ * Manager shares — exactly one active at a time, mirroring
+ * `VocabularyCollectionHeader`'s existing "only one of rename/delete-
+ * confirm/create-child active at once" convention. Owned by the Manager
+ * parent (never lifted to `VocabularyPage`, never persisted) so a single
+ * Escape handler can decide "cancel this form" vs "close Manager" without
+ * two listeners racing over the same keydown event.
+ */
+export type VocabularyOrganizationManagerFormState =
+  | { kind: "none" }
+  | { kind: "createRoot"; value: string; error: string | null }
+  | { kind: "createChild"; parentId: string; value: string; error: string | null }
+  | { kind: "rename"; targetId: string; value: string; error: string | null }
+  | { kind: "deleteConfirm"; targetId: string; error: string | null };
+
+const HAS_CHILD_FOLDERS_REFUSAL_COPY =
+  "Không thể xóa thư mục này vì vẫn còn thư mục con. Hãy di chuyển hoặc xóa các thư mục con trước.";
+
+type VocabularyOrganizationManagerProps = {
+  /** Full-depth, corruption-safe grouped tree — computed by `VocabularyPage`
+   * (the same "page computes, this component only renders" convention
+   * `collectionsWithCounts`/`rootCollectionsWithCounts` already use),
+   * refreshed automatically whenever `onCollectionsChanged` fires and the
+   * page's own `membershipVersion` bumps. */
+  tree: VocabularyOrganizationManagerTree;
+  /** The BACKGROUND Vocabulary Library's current navigation scope — read
+   * ONLY once, at mount, to derive Manager's initial selection/expansion
+   * (see the lazy `useState` initializers below). Never written to by
+   * Manager directly; the only bridge back to it is `onOpenFolderInLibrary`. */
+  activeScope: VocabularyLibraryScope;
+  onClose: () => void;
+  /** The ONLY normal path from Manager selection to the Library's real
+   * navigation state — calls the page's existing Collection-scope
+   * navigation for `collectionId`, then closes Manager. Plain folder
+   * selection/expand/disclosure clicks inside Manager never call this. */
+  onOpenFolderInLibrary: (collectionId: string) => void;
+  /** "Please reload Collections" — the same signal every existing
+   * Collection mutation on this page already fires (create/rename/delete
+   * a Collection, add/remove a membership). Bumps the page's own
+   * `membershipVersion`, which recomputes `tree` above. */
+  onCollectionsChanged: () => void;
+  /** Fired ONLY after a successful Manager delete, carrying the deleted
+   * folder's own pre-delete `parentId` (captured before the delete call,
+   * never rediscovered afterward — the row no longer exists to query).
+   * The page decides whether this touches `activeScope` at all: ONLY when
+   * `deletedId` equals the page's own current `activeScope.collectionId`
+   * does it apply the existing Phase-4 deleted-active-folder navigation
+   * (root -> Tất cả, nested -> immediate parent). An unrelated Manager
+   * delete must never move `activeScope` — this conditional lives on the
+   * page, not here, so Manager itself never needs to know what the
+   * background scope currently is beyond the one-time read above. */
+  onCollectionDeleted: (deletedId: string, deletedParentId: string | null) => void;
+};
+
+/**
+ * Vocabulary Folder Hierarchy Phase 5 — Organization Manager. A GLOBAL
+ * folder-structure surface, structurally separate from the ordinary
+ * Library (no VocabularyCard grids, no word inspector, no vocabulary
+ * search/filter, no review/scheduler UI — it manages folder STRUCTURE
+ * only). Conditionally mounted by `VocabularyPage` (`{isOpen && <...>}`,
+ * the same convention `VocabularyReviewQueueModal`/`VocabQuizModal` already
+ * use there) rather than taking an `isOpen` prop — every local state hook
+ * below is therefore guaranteed fresh on every open and fully discarded on
+ * close, with no extra reset wiring needed.
+ *
+ * Owns every ephemeral management concern itself (selection, expansion,
+ * inline form/confirm state) and calls collection storage directly for
+ * mutations (create/rename/delete), the same "component calls storage,
+ * then just signals reload" shape `VocabularyCollectionHeader` already
+ * established — `VocabularyPage` is deliberately NOT a pass-through layer
+ * for these calls. `VocabularyOrganizationManagerDesktop` and
+ * `VocabularyOrganizationManagerMobile` are both always mounted
+ * (CSS-toggled by breakpoint, the same dual-mount convention
+ * `VocabularyLibraryNav`/`VocabularyFolderBreadcrumb` already use) and are
+ * purely presentational — this component is their one shared source of
+ * truth, so desktop's `selectedCollectionId` and mobile's "current drill
+ * screen" can never drift apart: they are the exact same state.
+ */
+export function VocabularyOrganizationManager({
+  tree,
+  activeScope,
+  onClose,
+  onOpenFolderInLibrary,
+  onCollectionsChanged,
+  onCollectionDeleted,
+}: VocabularyOrganizationManagerProps) {
+  // Folder Hierarchy Phase 5 — the ONE shared concept behind both desktop's
+  // "selected tree row" and mobile's "current drill screen" (owner-locked:
+  // they are the same underlying state, not two states kept in sync).
+  // `null` means "nothing selected" (desktop) / "root list screen" (mobile).
+  // Initialized ONCE from the background activeScope at mount — never
+  // re-derived while Manager stays open, so it survives selection changes,
+  // rename, and create exactly as required.
+  const [selectedCollectionId, setSelectedCollectionId] = useState<string | null>(() =>
+    activeScope.kind === "collection" ? activeScope.collectionId : null,
+  );
+
+  // Desktop-only disclosure state. Initialized to exactly the ancestor
+  // path of the initial selection (never the target itself, never every
+  // root) so the initially-selected row is visible without a fully
+  // expanded tree.
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => {
+    if (activeScope.kind !== "collection") return new Set();
+    const path = getVocabularyCollectionPath(activeScope.collectionId);
+    if (!path) return new Set();
+    return new Set(path.slice(0, -1).map((ancestor) => ancestor.id));
+  });
+
+  const [formState, setFormState] = useState<VocabularyOrganizationManagerFormState>({
+    kind: "none",
+  });
+
+  // Escape is form-first (owner-locked): if a one-field Create/Rename form
+  // or the two-step delete confirm is active, Escape cancels THAT only —
+  // the same keydown event must never also close Manager. Only when no
+  // local form/confirm is active does Escape close Manager. One listener,
+  // one decision, so the two outcomes can never race against each other.
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      if (formState.kind !== "none") {
+        setFormState({ kind: "none" });
+        return;
+      }
+      onClose();
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [formState, onClose]);
+
+  const selectedNode = selectedCollectionId ? (tree.nodesById.get(selectedCollectionId) ?? null) : null;
+  const selectedPath = selectedCollectionId ? getVocabularyCollectionPath(selectedCollectionId) : null;
+  const selectedDepth = selectedCollectionId ? getVocabularyCollectionDepth(selectedCollectionId) : null;
+
+  // Display-affordance only, the exact same derivation
+  // `VocabularyCollectionHeader` already uses for "+ Tạo thư mục con" — the
+  // actual write stays gated exclusively by `createVocabularyCollection`'s
+  // own call to `validateCreateChildFolder`.
+  const canCreateChild =
+    selectedNode !== null && selectedDepth !== null && selectedDepth < MAX_VOCABULARY_FOLDER_DEPTH;
+  const createChildDisabledReason =
+    selectedNode === null
+      ? null
+      : selectedDepth === null
+        ? "Cấu trúc thư mục bị lỗi."
+        : selectedDepth >= MAX_VOCABULARY_FOLDER_DEPTH
+          ? "Đã đạt độ sâu tối đa."
+          : null;
+
+  function handleSelect(id: string | null) {
+    setSelectedCollectionId(id);
+  }
+
+  function handleToggleExpand(id: string) {
+    setExpandedIds((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  // Mobile Up: one level toward the root. A nested folder's parent is the
+  // second-to-last path entry; a root folder's "parent" is the root list
+  // screen itself (`null`).
+  function handleUp() {
+    if (!selectedPath || selectedPath.length === 0) return;
+    const parent = selectedPath.length >= 2 ? selectedPath[selectedPath.length - 2] : null;
+    setSelectedCollectionId(parent ? parent.id : null);
+  }
+
+  function handleStartCreateRoot() {
+    setFormState({ kind: "createRoot", value: "", error: null });
+  }
+
+  function handleStartCreateChild(parentId: string) {
+    setFormState({ kind: "createChild", parentId, value: "", error: null });
+  }
+
+  function handleStartRename(targetId: string, currentName: string) {
+    setFormState({ kind: "rename", targetId, value: currentName, error: null });
+  }
+
+  function handleStartDelete(targetId: string) {
+    setFormState({ kind: "deleteConfirm", targetId, error: null });
+  }
+
+  function handleCancelForm() {
+    setFormState({ kind: "none" });
+  }
+
+  function handleFormValueChange(value: string) {
+    setFormState((previous) => {
+      if (previous.kind === "createRoot" || previous.kind === "createChild" || previous.kind === "rename") {
+        return { ...previous, value, error: null };
+      }
+      return previous;
+    });
+  }
+
+  function handleSubmitForm() {
+    if (formState.kind === "createRoot") {
+      const result = createVocabularyCollection(formState.value);
+      if (!result.ok) {
+        setFormState({ ...formState, error: formatVocabularyCollectionNameError(result.error) });
+        return;
+      }
+      // Owner-locked: Manager selects the new root; background activeScope
+      // is never touched by a Manager mutation.
+      setFormState({ kind: "none" });
+      setSelectedCollectionId(result.collection.id);
+      onCollectionsChanged();
+      return;
+    }
+
+    if (formState.kind === "createChild") {
+      const result = createVocabularyCollection(formState.value, formState.parentId);
+      if (!result.ok) {
+        setFormState({ ...formState, error: formatVocabularyCollectionNameError(result.error) });
+        return;
+      }
+      // Owner-locked: stay selected on the parent; ensure it's expanded so
+      // the new child is immediately visible on desktop.
+      const parentId = formState.parentId;
+      setFormState({ kind: "none" });
+      setExpandedIds((previous) => {
+        if (previous.has(parentId)) return previous;
+        const next = new Set(previous);
+        next.add(parentId);
+        return next;
+      });
+      onCollectionsChanged();
+      return;
+    }
+
+    if (formState.kind === "rename") {
+      const result = renameVocabularyCollection(formState.targetId, formState.value);
+      if (!result.ok) {
+        if (result.error === "not_found") {
+          // The target no longer exists (e.g. deleted through another
+          // means mid-edit) — nothing sensible to rename. Same "reload and
+          // let things settle" fallback VocabularyCollectionHeader's own
+          // identical rename flow already uses for this case.
+          setFormState({ kind: "none" });
+          onCollectionsChanged();
+          return;
+        }
+        setFormState({ ...formState, error: formatVocabularyCollectionNameError(result.error) });
+        return;
+      }
+      // Same id stays selected; expansion is untouched (rename never
+      // changes parentId); background activeScope needs no action here —
+      // VocabularyPage already re-resolves the same id's fresh name from
+      // reloaded Collections on its own next render.
+      setFormState({ kind: "none" });
+      onCollectionsChanged();
+      return;
+    }
+  }
+
+  function handleConfirmDelete() {
+    if (formState.kind !== "deleteConfirm") return;
+    const targetId = formState.targetId;
+    const target = tree.nodesById.get(targetId);
+    if (!target) {
+      setFormState({ kind: "none" });
+      return;
+    }
+
+    // Captured BEFORE the delete call — the row no longer exists to query
+    // afterward, per the locked contract.
+    const deletedParentId = target.parentId;
+
+    const result = deleteVocabularyCollection(targetId);
+    if (!result.ok) {
+      // has_child_folders — the authoritative storage refusal wins. Stay
+      // on the same confirm state, remain selected/current, no navigation,
+      // no recursive deletion.
+      setFormState({ kind: "deleteConfirm", targetId, error: HAS_CHILD_FOLDERS_REFUSAL_COPY });
+      return;
+    }
+
+    setFormState({ kind: "none" });
+    setSelectedCollectionId(deletedParentId);
+    setExpandedIds((previous) => {
+      if (!previous.has(targetId)) return previous;
+      const next = new Set(previous);
+      next.delete(targetId);
+      return next;
+    });
+    // The page decides, from its OWN activeScope, whether this touches
+    // background navigation at all — see this prop's own doc comment.
+    onCollectionDeleted(targetId, deletedParentId);
+  }
+
+  function handleOpenFolder() {
+    if (!selectedCollectionId) return;
+    onOpenFolderInLibrary(selectedCollectionId);
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex lg:items-center lg:justify-center overflow-y-auto lg:p-6"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Quản lý thư mục"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white w-full min-h-full lg:min-h-0 lg:w-full lg:max-w-4xl lg:h-[min(720px,85vh)] lg:rounded-3xl shadow-2xl border-0 lg:border border-slate-200 overflow-hidden flex flex-col"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="shrink-0 border-b border-slate-200 px-5 py-4 flex items-center justify-between gap-3">
+          <h2 className="text-lg font-bold text-slate-900">Quản lý thư mục</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-slate-400 hover:text-slate-600 w-8 h-8 rounded-full hover:bg-slate-100 transition-colors shrink-0"
+            aria-label="Đóng quản lý thư mục"
+            title="Đóng"
+          >
+            ✕
+          </button>
+        </div>
+
+        {tree.unsafeCount > 0 && (
+          <p className="shrink-0 px-5 py-2 text-xs text-amber-800 bg-amber-50 border-b border-amber-100">
+            Có {tree.unsafeCount} thư mục có cấu trúc bị lỗi nên chưa thể hiển thị.
+          </p>
+        )}
+
+        <div className="flex-1 min-h-0">
+          <VocabularyOrganizationManagerDesktop
+            className="hidden lg:flex h-full"
+            tree={tree}
+            selectedCollectionId={selectedCollectionId}
+            selectedNode={selectedNode}
+            selectedPath={selectedPath}
+            expandedIds={expandedIds}
+            onSelect={handleSelect}
+            onToggleExpand={handleToggleExpand}
+            canCreateChild={canCreateChild}
+            createChildDisabledReason={createChildDisabledReason}
+            formState={formState}
+            onStartCreateRoot={handleStartCreateRoot}
+            onStartCreateChild={handleStartCreateChild}
+            onStartRename={handleStartRename}
+            onStartDelete={handleStartDelete}
+            onCancelForm={handleCancelForm}
+            onFormValueChange={handleFormValueChange}
+            onSubmitForm={handleSubmitForm}
+            onConfirmDelete={handleConfirmDelete}
+            onOpenFolder={handleOpenFolder}
+          />
+          <VocabularyOrganizationManagerMobile
+            className="flex lg:hidden h-full"
+            tree={tree}
+            selectedCollectionId={selectedCollectionId}
+            selectedNode={selectedNode}
+            selectedPath={selectedPath}
+            onSelect={handleSelect}
+            onUp={handleUp}
+            canCreateChild={canCreateChild}
+            createChildDisabledReason={createChildDisabledReason}
+            formState={formState}
+            onStartCreateRoot={handleStartCreateRoot}
+            onStartCreateChild={handleStartCreateChild}
+            onStartRename={handleStartRename}
+            onStartDelete={handleStartDelete}
+            onCancelForm={handleCancelForm}
+            onFormValueChange={handleFormValueChange}
+            onSubmitForm={handleSubmitForm}
+            onConfirmDelete={handleConfirmDelete}
+            onOpenFolder={handleOpenFolder}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -69,6 +69,13 @@ type VocabularyLibraryNavProps = {
    * the owner-locked Vietnamese copy inline without the caller needing
    * to know anything about error codes. */
   onCreateCollection: (name: string) => CreateVocabularyCollectionResult;
+  /** Folder Hierarchy Phase 5 — opens Organization Manager, the GLOBAL
+   * folder-structure surface. A small secondary text button inside the
+   * "Bộ từ của tôi" section header (never a gear/settings icon, never a
+   * peer of "+ Tạo bộ") — reached from the same `renderCollectionsSection`
+   * both the desktop list and the mobile dropdown already share, so
+   * Manager's entry point is available on both from this one call site. */
+  onOpenOrganizationManager: () => void;
 };
 
 // VOC-10 Phase 2A: four real, truthful views — each a preset over the
@@ -114,6 +121,7 @@ export function VocabularyLibraryNav({
   activeRootAncestorId,
   activeCollectionForDisplay,
   onCreateCollection,
+  onOpenOrganizationManager,
 }: VocabularyLibraryNavProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isCreatingCollection, setIsCreatingCollection] = useState(false);
@@ -201,8 +209,22 @@ export function VocabularyLibraryNav({
   function renderCollectionsSection(itemRoundedClass: string) {
     return (
       <>
-        <div className="px-3 pt-3 pb-1 text-[11px] font-bold uppercase tracking-wide text-slate-400">
-          Bộ từ của tôi
+        <div className="px-3 pt-3 pb-1 flex items-center justify-between gap-2">
+          <span className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
+            Bộ từ của tôi
+          </span>
+          {/* Folder Hierarchy Phase 5 — deliberately a secondary text
+              button, not an icon, and not visually competing with
+              "+ Tạo bộ" below: Organization Manager is a GLOBAL, low-
+              frequency structural surface, not another everyday create
+              action. */}
+          <button
+            type="button"
+            onClick={onOpenOrganizationManager}
+            className="text-[11px] font-semibold text-slate-400 hover:text-cyan-700 transition-colors whitespace-nowrap"
+          >
+            Quản lý thư mục
+          </button>
         </div>
 
         {collections.map((collection) => {
