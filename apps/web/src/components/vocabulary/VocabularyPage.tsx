@@ -21,6 +21,7 @@ import { VocabularyItemInspector } from "./VocabularyItemInspector";
 import { VocabularyBulkActionsPanel } from "./VocabularyBulkActionsPanel";
 import { VocabularyBulkActionsCompactBar } from "./VocabularyBulkActionsCompactBar";
 import {
+  buildVocabularyOrganizationManagerTree,
   deleteVocabularyLibraryItem,
   filterAndSortVocabularyItems,
   filterItemsByCollection,
@@ -35,6 +36,7 @@ import {
   type UnifiedVocabularyItem,
   type VocabularyFilterQuery,
 } from "../../lib/vocabulary/vocabularyData";
+import { VocabularyOrganizationManager } from "./VocabularyOrganizationManager";
 import {
   createVocabularyCollection,
   removeItemFromCollection,
@@ -230,6 +232,60 @@ export function VocabularyPage() {
   const reloadCollections = useCallback(() => {
     setMembershipVersion((v) => v + 1);
   }, []);
+
+  // Folder Hierarchy Phase 5 — Organization Manager is conditionally
+  // mounted (`{isOrganizationManagerOpen && <...>}` below), the same
+  // convention VocabularyReviewQueueModal/VocabQuizModal already use on
+  // this page, so every ephemeral Manager state hook (selection,
+  // expansion, drill location, inline form state) is guaranteed fresh on
+  // every open and fully discarded on close with no extra reset wiring.
+  const [isOrganizationManagerOpen, setIsOrganizationManagerOpen] = useState(false);
+
+  // The GLOBAL, corruption-safe grouped tree Organization Manager renders
+  // — computed here (the same "page computes derived read-model, passes
+  // it down" convention collectionsWithCounts/rootCollectionsWithCounts
+  // above already establish) so Manager's own mutations, which call
+  // reloadCollections() the same way every other Collection mutation on
+  // this page already does, refresh it for free via membershipVersion.
+  const organizationManagerTree = useMemo(
+    () => buildVocabularyOrganizationManagerTree(items),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [items, membershipVersion],
+  );
+
+  // Folder Hierarchy Phase 5 — the ONLY normal bridge from Organization
+  // Manager's local selection into this page's real navigation state
+  // ("Mở thư mục"): reuses the exact existing Collection-scope navigation,
+  // then closes Manager. No new navigation primitive.
+  function handleOpenFolderInLibrary(collectionId: string) {
+    handleSelectScope({ kind: "collection", collectionId });
+    setIsOrganizationManagerOpen(false);
+  }
+
+  // Folder Hierarchy Phase 5 (owner-locked) — a Manager delete must NOT
+  // unconditionally reuse the existing onDeleted navigation callback below
+  // (that would move activeScope for every Manager delete, including ones
+  // that have nothing to do with what's currently open in the background).
+  // The conditional lives here, on the page, because only the page knows
+  // the CURRENT activeScope — Manager itself only ever read it once, at
+  // open, to seed its own local selection. Only when the deleted folder IS
+  // the live active folder does this apply the exact same Phase-4
+  // deleted-active-folder navigation VocabularyCollectionHeader's own
+  // onDeleted wiring below already uses (root -> Tất cả, nested ->
+  // immediate parent) — reused, not reimplemented.
+  function handleOrganizationManagerCollectionDeleted(
+    deletedId: string,
+    deletedParentId: string | null,
+  ) {
+    reloadCollections();
+    if (activeScope.kind === "collection" && activeScope.collectionId === deletedId) {
+      handleSelectScope(
+        deletedParentId === null
+          ? { kind: "system", view: "all" }
+          : { kind: "collection", collectionId: deletedParentId },
+      );
+    }
+  }
 
   // VOC-10 Phase 3B: the composition/read-model layer — resolved counts
   // computed from LIVE items only (see vocabularyData.ts's own comment on
@@ -742,6 +798,7 @@ export function VocabularyPage() {
               activeRootAncestorId={activeRootAncestorId}
               activeCollectionForDisplay={activeCollection}
               onCreateCollection={handleCreateCollection}
+              onOpenOrganizationManager={() => setIsOrganizationManagerOpen(true)}
             />
 
             {/* VOC-10 Phase 3C: the compact-bar slot's three mutually
@@ -1157,6 +1214,21 @@ export function VocabularyPage() {
             poolItems={quizPool}
             onClose={() => setIsQuizOpen(false)}
             onSessionComplete={reloadItems}
+          />
+        )}
+
+        {/* Folder Hierarchy Phase 5 — Organization Manager. Conditionally
+            mounted (see the state's own comment above) rather than passed
+            an `isOpen` prop, so every ephemeral Manager state hook resets
+            for free on each open/close. */}
+        {isOrganizationManagerOpen && (
+          <VocabularyOrganizationManager
+            tree={organizationManagerTree}
+            activeScope={activeScope}
+            onClose={() => setIsOrganizationManagerOpen(false)}
+            onOpenFolderInLibrary={handleOpenFolderInLibrary}
+            onCollectionsChanged={reloadCollections}
+            onCollectionDeleted={handleOrganizationManagerCollectionDeleted}
           />
         )}
       </div>

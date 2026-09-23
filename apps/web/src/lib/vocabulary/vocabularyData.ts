@@ -627,6 +627,122 @@ export function getVocabularyCollectionDepth(collectionId: string): number | nul
   return getFolderDepth(collectionId, folderTreeNodes);
 }
 
+/** A Collection with its resolved direct count, plus the one thing
+ * Organization Manager's tree rows/detail pane need that no other caller
+ * has needed before: how many DIRECT (never recursive) safe child folders
+ * it has — see `buildVocabularyOrganizationManagerTree`'s own doc comment
+ * for why this is derived from the SAFE grouping rather than a raw scan. */
+export type VocabularyOrganizationManagerNode = VocabularyCollectionWithResolvedCount & {
+  directChildCount: number;
+};
+
+export type VocabularyOrganizationManagerTree = {
+  /** Root nodes (`parentId === null`) whose own ancestry is provably safe,
+   * in storage order. */
+  safeRoots: VocabularyOrganizationManagerNode[];
+  /** DIRECT children of a given SAFE parent id, in storage order. Every
+   * safe non-root node appears in exactly one entry here, keyed by its own
+   * `parentId`. A parent with no safe children simply has no entry (look
+   * up with `?? []`). */
+  childrenByParentId: Map<string, VocabularyOrganizationManagerNode[]>;
+  /** O(1) identity lookup for every safe node, by id. */
+  nodesById: Map<string, VocabularyOrganizationManagerNode>;
+  /** Collections excluded because their own ancestry could not be safely
+   * proven (a duplicate id anywhere in the tree, a cycle, or a missing
+   * parent link) — never present in `safeRoots`/`childrenByParentId`/
+   * `nodesById`, never fabricated into the tree, never silently promoted
+   * to root. */
+  unsafeCount: number;
+};
+
+/**
+ * Vocabulary Folder Hierarchy Phase 5 — the smallest composition-layer
+ * helper Organization Manager needs: groups the already-existing
+ * all-depth flat set (`listVocabularyCollectionsWithResolvedCounts`) into
+ * a parent/child shape, without re-implementing any cycle/duplicate-id
+ * detection at all. Every node's ancestry is proven (or rejected) by
+ * delegating to `folderTree.ts`'s own `getFolderAncestorChain` — the same
+ * function `getVocabularyCollectionPath` above already trusts for the same
+ * "never fabricate a path" contract, reused here rather than a second
+ * traversal strategy.
+ *
+ * A collection whose own ancestor chain cannot be safely walked (a
+ * duplicate id anywhere in the tree, a cycle, or a missing parent link) is
+ * excluded from `safeRoots`/`childrenByParentId`/`nodesById` entirely and
+ * counted once into `unsafeCount` — Organization Manager renders every
+ * OTHER, still-provable branch normally and shows a small structural
+ * warning for the rest, never a repair action, never storage mutation.
+ * Because a node excluded this way can never appear as anyone's parent
+ * either (its own subtree, if any, fails the same per-node ancestry proof
+ * — a missing/cyclic ancestor higher up poisons every descendant's walk
+ * too), no unsafe branch can be silently attached under a healthy one.
+ *
+ * `directChildCount` on each node is derived from this SAME safe grouping
+ * (never a raw unfiltered scan of every collection) — so an excluded/
+ * unsafe folder can never inflate its parent's displayed child count past
+ * what Organization Manager actually renders as that parent's children.
+ *
+ * Storage order is preserved throughout — no sorting is ever applied;
+ * `safeRoots` and every array in `childrenByParentId` keep the exact
+ * relative order `listVocabularyCollections()` already returns. No
+ * recursive vocabulary aggregation: `resolvedMemberCount` on each node
+ * remains the same DIRECT-only count `listVocabularyCollectionsWithResolvedCounts`
+ * already computes, untouched here. Never persisted, never mutates
+ * storage — a pure read-time projection, safe to recompute on every call.
+ */
+export function buildVocabularyOrganizationManagerTree(
+  items: UnifiedVocabularyItem[],
+): VocabularyOrganizationManagerTree {
+  const collections = listVocabularyCollectionsWithResolvedCounts(items);
+  const folderTreeNodes: FolderTreeNode[] = collections.map((c) => ({
+    id: c.id,
+    parentId: c.parentId,
+  }));
+
+  const safeCollections: VocabularyCollectionWithResolvedCount[] = [];
+  let unsafeCount = 0;
+  for (const collection of collections) {
+    const ancestorChain = getFolderAncestorChain(collection.id, folderTreeNodes);
+    if (ancestorChain === null) {
+      unsafeCount += 1;
+      continue;
+    }
+    safeCollections.push(collection);
+  }
+
+  // First pass: bucket the SAFE set by parentId only, so directChildCount
+  // (second pass, below) can never count an excluded/unsafe child.
+  const safeChildrenByParentId = new Map<string, VocabularyCollectionWithResolvedCount[]>();
+  for (const collection of safeCollections) {
+    if (collection.parentId === null) continue;
+    const siblings = safeChildrenByParentId.get(collection.parentId);
+    if (siblings) siblings.push(collection);
+    else safeChildrenByParentId.set(collection.parentId, [collection]);
+  }
+
+  const safeRoots: VocabularyOrganizationManagerNode[] = [];
+  const childrenByParentId = new Map<string, VocabularyOrganizationManagerNode[]>();
+  const nodesById = new Map<string, VocabularyOrganizationManagerNode>();
+
+  for (const collection of safeCollections) {
+    const node: VocabularyOrganizationManagerNode = {
+      ...collection,
+      directChildCount: safeChildrenByParentId.get(collection.id)?.length ?? 0,
+    };
+    nodesById.set(node.id, node);
+
+    if (node.parentId === null) {
+      safeRoots.push(node);
+    } else {
+      const siblings = childrenByParentId.get(node.parentId);
+      if (siblings) siblings.push(node);
+      else childrenByParentId.set(node.parentId, [node]);
+    }
+  }
+
+  return { safeRoots, childrenByParentId, nodesById, unsafeCount };
+}
+
 /**
  * The live vocabulary items belonging to one Collection — a pre-filter
  * step meant to run BEFORE `filterAndSortVocabularyItems` (search/lesson/
