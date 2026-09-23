@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { VocabularyLibraryScope } from "./VocabularyLibraryNav";
 import {
+  formatVocabularyCollectionMoveError,
   formatVocabularyCollectionNameError,
   getVocabularyCollectionDepth,
   getVocabularyCollectionPath,
@@ -12,6 +13,7 @@ import { MAX_VOCABULARY_FOLDER_DEPTH } from "../../lib/vocabulary/folderTree";
 import {
   createVocabularyCollection,
   deleteVocabularyCollection,
+  moveVocabularyCollection,
   renameVocabularyCollection,
 } from "../../storage/reading-study/vocabularyCollectionStorage";
 import { VocabularyOrganizationManagerDesktop } from "./VocabularyOrganizationManagerDesktop";
@@ -32,7 +34,26 @@ export type VocabularyOrganizationManagerFormState =
   | { kind: "createRoot"; value: string; error: string | null }
   | { kind: "createChild"; parentId: string; value: string; error: string | null }
   | { kind: "rename"; targetId: string; value: string; error: string | null }
-  | { kind: "deleteConfirm"; targetId: string; error: string | null };
+  | { kind: "deleteConfirm"; targetId: string; error: string | null }
+  /** Folder Hierarchy Phase 6 — Move destination selection. `sourceId` is
+   * the folder being moved (its Manager selection is never overwritten by
+   * destination browsing). `hasCandidate`/`candidateParentId` are kept as
+   * a PAIR rather than `candidateParentId: string | null` alone, because
+   * `null` is itself a real, meaningful candidate (root) — a flag
+   * distinct from the value is the only way to represent "nothing chosen
+   * yet" without an unsafe sentinel string. Desktop uses both fields (a
+   * two-step choose-then-confirm flow); mobile's one-tap-per-screen
+   * commit never calls the "choose" step at all, going straight to
+   * confirm with an explicit candidate id — both ultimately produce the
+   * exact same `moveVocabularyCollection(sourceId, candidateParentId)`
+   * call (owner-locked semantic parity). */
+  | {
+      kind: "moveDestination";
+      sourceId: string;
+      hasCandidate: boolean;
+      candidateParentId: string | null;
+      error: string | null;
+    };
 
 const HAS_CHILD_FOLDERS_REFUSAL_COPY =
   "Không thể xóa thư mục này vì vẫn còn thư mục con. Hãy di chuyển hoặc xóa các thư mục con trước.";
@@ -319,6 +340,83 @@ export function VocabularyOrganizationManager({
     onOpenFolderInLibrary(selectedCollectionId);
   }
 
+  // Folder Hierarchy Phase 6 — Move. `sourceId` is always the currently
+  // selected/current folder at the moment "Di chuyển…" is clicked; the
+  // source's own Manager selection is left completely untouched by
+  // entering move mode (owner-locked) — only `formState` changes.
+  function handleStartMove(sourceId: string) {
+    setFormState({ kind: "moveDestination", sourceId, hasCandidate: false, candidateParentId: null, error: null });
+  }
+
+  // Desktop-only: previews a candidate without committing — mobile's
+  // one-tap-per-screen model never calls this, it calls
+  // handleConfirmMove directly with an explicit candidate instead.
+  function handleChooseMoveDestination(candidateParentId: string | null) {
+    setFormState((previous) => {
+      if (previous.kind !== "moveDestination") return previous;
+      return { ...previous, hasCandidate: true, candidateParentId, error: null };
+    });
+  }
+
+  function handleConfirmMove(candidateParentId: string | null) {
+    if (formState.kind !== "moveDestination") return;
+    const sourceId = formState.sourceId;
+    const result = moveVocabularyCollection(sourceId, candidateParentId);
+
+    if (!result.ok) {
+      if (result.error === "source_not_found") {
+        // The folder this whole move concerned no longer exists (e.g.
+        // deleted through another means while the picker was open) —
+        // nothing sensible left to move. Exit move mode and clear the
+        // now-dangling selection, mirroring rename's identical
+        // not_found fallback.
+        setFormState({ kind: "none" });
+        setSelectedCollectionId(null);
+        onCollectionsChanged();
+        return;
+      }
+      if (result.error === "destination_not_found") {
+        // The chosen destination vanished under the picker (another tab
+        // deleted it) — reload so the tree reflects reality, clear the
+        // now-invalid candidate back to "chưa chọn", let the learner
+        // pick again from a fresh tree.
+        setFormState({
+          kind: "moveDestination",
+          sourceId,
+          hasCandidate: false,
+          candidateParentId: null,
+          error: formatVocabularyCollectionMoveError(result.error),
+        });
+        onCollectionsChanged();
+        return;
+      }
+      // self / descendant / depth_exceeded / duplicate / corrupted — a
+      // failed call never writes storage, so nothing to reload; stay on
+      // the same candidate with the typed error shown, so the learner
+      // sees exactly what they picked and why it failed.
+      setFormState({ kind: "moveDestination", sourceId, hasCandidate: true, candidateParentId, error: formatVocabularyCollectionMoveError(result.error) });
+      return;
+    }
+
+    // Success. Same id stays selected (identity never changes) — exit
+    // move mode back to normal detail. Ensure the NEW parent is expanded
+    // (desktop) so the moved folder is immediately visible; the old
+    // ancestor chain is left exactly as it was (owner-locked: never
+    // aggressively cleaned). Background activeScope is never touched
+    // here — only reloadCollections, matching every other Manager
+    // mutation's "just reload" contract.
+    setFormState({ kind: "none" });
+    if (candidateParentId !== null) {
+      setExpandedIds((previous) => {
+        if (previous.has(candidateParentId)) return previous;
+        const next = new Set(previous);
+        next.add(candidateParentId);
+        return next;
+      });
+    }
+    onCollectionsChanged();
+  }
+
   return (
     <div
       className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex lg:items-center lg:justify-center overflow-y-auto lg:p-6"
@@ -367,6 +465,9 @@ export function VocabularyOrganizationManager({
             onStartCreateChild={handleStartCreateChild}
             onStartRename={handleStartRename}
             onStartDelete={handleStartDelete}
+            onStartMove={handleStartMove}
+            onChooseMoveDestination={handleChooseMoveDestination}
+            onConfirmMove={handleConfirmMove}
             onCancelForm={handleCancelForm}
             onFormValueChange={handleFormValueChange}
             onSubmitForm={handleSubmitForm}
@@ -388,6 +489,8 @@ export function VocabularyOrganizationManager({
             onStartCreateChild={handleStartCreateChild}
             onStartRename={handleStartRename}
             onStartDelete={handleStartDelete}
+            onStartMove={handleStartMove}
+            onConfirmMove={handleConfirmMove}
             onCancelForm={handleCancelForm}
             onFormValueChange={handleFormValueChange}
             onSubmitForm={handleSubmitForm}
