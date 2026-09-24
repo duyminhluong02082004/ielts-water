@@ -15,6 +15,14 @@
 //     the same spelling, manual provenance carries occurrenceRef (never
 //     authoredContentRef), and the saved item surfaces through
 //     loadAllSavedVocabularyItems exactly like before this hardening pass.
+//   - Pre-PR review found a second, previously-unhardened caller of
+//     PassageSelectionPopover (ReviewVocabularySelection.tsx, the
+//     canonical Review surface) with the identical stale-offset gap —
+//     fixed by reusing resolveEditedSelectionRange there too (never a
+//     second reimplementation). Group D2 below exercises the one thing
+//     that's genuinely different about that caller's usage: its raw
+//     "source" string is a short question-region string, not a
+//     multi-sentence paragraph.
 //
 //   cd apps/web && npm run verify:manual-selection-integrity
 //
@@ -271,6 +279,58 @@ async function main() {
       editedText: "",
       originalStartOffset: 8,
       originalEndOffset: 12,
+    }) === null,
+  );
+
+  // -----------------------------------------------------------------
+  // Group D2 — canonical Review surface's own call shape. Pre-PR review
+  // found ReviewVocabularySelection.tsx (a second, previously-unhardened
+  // caller reusing the same PassageSelectionPopover) had the identical
+  // stale-offset gap and was fixed by reusing resolveEditedSelectionRange
+  // — the SAME function Group C already exhaustively proves, never a
+  // second reimplementation. What's genuinely new about Review's usage is
+  // the SHAPE of its "raw source" argument: for a QUESTION-sourced
+  // selection, that argument is `pending.contextSentence` — a short,
+  // single-region string (a question stem/option), never a multi-sentence
+  // passage paragraph the way Study Mode's calls always are. These checks
+  // exercise exactly that shape, closing the loop on the integration
+  // without re-testing logic Group C already covers.
+  // -----------------------------------------------------------------
+  console.log("\nGroup D2 — Review surface's own call shape (short question-region text)");
+
+  const questionRegionText = "Which animal is described as flightless?";
+  // "flightless" sits at [29, 39) in this exact string.
+  check(
+    "18b: unchanged text on a short question-region string preserves original offsets",
+    (() => {
+      const r = resolveEditedSelectionRange({
+        paragraphText: questionRegionText,
+        editedText: "flightless",
+        originalStartOffset: 29,
+        originalEndOffset: 39,
+      });
+      return r?.startOffset === 29 && r.endOffset === 39;
+    })(),
+  );
+  check(
+    "18c: edited text on a short question-region string re-anchors to the real span",
+    (() => {
+      const r = resolveEditedSelectionRange({
+        paragraphText: questionRegionText,
+        editedText: "animal",
+        originalStartOffset: 29, // originally captured "flightless" — genuinely different span
+        originalEndOffset: 39,
+      });
+      return r?.startOffset === 6 && r.endOffset === 12; // "animal" at [6,12)
+    })(),
+  );
+  check(
+    "18d: edited text absent from the short region string returns null (never a dangling save)",
+    resolveEditedSelectionRange({
+      paragraphText: questionRegionText,
+      editedText: "nonexistent phrase",
+      originalStartOffset: 29,
+      originalEndOffset: 39,
     }) === null,
   );
 
