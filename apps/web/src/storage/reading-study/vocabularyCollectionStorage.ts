@@ -699,13 +699,27 @@ export function listMembershipsForItem(
  * scenario the dangling-row verifier fixtures exercise. Never checks
  * `savedVocabularyItemId` existence — that would require importing
  * `vocabularyIdentityStorage.ts`, which this module must not do.
+ *
+ * Folder Hierarchy Phase 8 — returns `boolean` (was `void`) so a caller
+ * can tell "the membership is now guaranteed to exist" (`true`, whether
+ * freshly written or already present) apart from "the target Collection
+ * didn't exist at commit time" (`false`, the existing no-op above, now
+ * surfaced rather than silently swallowed). This exists for the
+ * hierarchical Add-to-Collection picker: a nested folder is more likely
+ * to be deleted out from under an open picker (via Organization Manager,
+ * possibly in another tab) than a root ever was, and the picker must
+ * never claim a row is checked when the write silently no-op'd. The
+ * existence check itself is unchanged — still a fresh read, still the
+ * only thing standing between this API and a dangling-collection
+ * membership; callers that don't need the result may keep discarding it
+ * exactly as before, since ignoring a return value is always valid.
  */
 export function addItemToCollection(
   collectionId: string,
   savedVocabularyItemId: string,
-): void {
+): boolean {
   const collectionExists = readCollections().some((c) => c.id === collectionId);
-  if (!collectionExists) return;
+  if (!collectionExists) return false;
 
   const existingMemberships = readMemberships();
   const alreadyMember = existingMemberships.some(
@@ -713,7 +727,7 @@ export function addItemToCollection(
       m.collectionId === collectionId &&
       m.savedVocabularyItemId === savedVocabularyItemId,
   );
-  if (alreadyMember) return;
+  if (alreadyMember) return true;
 
   const membership: VocabularyCollectionMembership = {
     id: createMembershipId(),
@@ -722,6 +736,7 @@ export function addItemToCollection(
     addedAt: new Date().toISOString(),
   };
   writeMemberships([...existingMemberships, membership]);
+  return true;
 }
 
 /** A no-op, not an error, when no matching membership exists — same

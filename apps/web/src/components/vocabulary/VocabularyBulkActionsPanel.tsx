@@ -2,13 +2,14 @@
 
 import { useState } from "react";
 import { VocabularyCollectionPicker } from "./VocabularyCollectionPicker";
-import type { VocabularyCollectionWithResolvedCount } from "../../lib/vocabulary/vocabularyData";
+import type { VocabularyOrganizationManagerTree } from "../../lib/vocabulary/vocabularyData";
 
 type VocabularyBulkActionsPanelProps = {
   selectedIds: Set<string>;
-  /** Already resolved-count-computed by the page — same data the nav and
-   * inspector already render from. */
-  collections: VocabularyCollectionWithResolvedCount[];
+  /** Folder Hierarchy Phase 8 — the full corruption-safe hierarchy,
+   * threaded straight through to the picker below; this component never
+   * reads it directly itself. */
+  collectionTree: VocabularyOrganizationManagerTree;
   /** Non-null only when the active scope is itself a Collection — this
    * is what makes "Xóa khỏi bộ từ" unambiguous, and it disappears
    * entirely for any system view. */
@@ -36,7 +37,7 @@ type VocabularyBulkActionsPanelProps = {
 // (VocabularyBulkActionsCompactBar).
 export function VocabularyBulkActionsPanel({
   selectedIds,
-  collections,
+  collectionTree,
   activeCollectionId,
   onCollectionsChanged,
   onBulkRemoveFromActiveCollection,
@@ -80,7 +81,7 @@ export function VocabularyBulkActionsPanel({
           {isPickerOpen && hasSelection && (
             <VocabularyCollectionPicker
               savedVocabularyItemIds={Array.from(selectedIds)}
-              collections={collections}
+              collectionTree={collectionTree}
               title={`Thêm ${count} từ vào bộ từ`}
               onClose={() => setIsPickerOpen(false)}
               onChanged={onCollectionsChanged}

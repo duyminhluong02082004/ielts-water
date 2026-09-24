@@ -4,7 +4,7 @@ import { useState } from "react";
 import {
   listResolvedCollectionsForItem,
   type UnifiedVocabularyItem,
-  type VocabularyCollectionWithResolvedCount,
+  type VocabularyOrganizationManagerTree,
 } from "../../lib/vocabulary/vocabularyData";
 import { speakEntryText } from "../../lib/reading-study/speech";
 import { setVocabularyItemFavorite } from "../../storage/reading-study/vocabPackStorage";
@@ -17,9 +17,13 @@ type VocabularyItemInspectorProps = {
   item: UnifiedVocabularyItem;
   onClose: () => void;
   onItemUpdated: () => void;
-  /** VOC-10 Phase 3B — already resolved-count-computed by the page, same
-   * data the nav renders from. */
-  collections: VocabularyCollectionWithResolvedCount[];
+  /**
+   * Folder Hierarchy Phase 8 — the full corruption-safe hierarchy,
+   * already computed by the page for Organization Manager and passed
+   * straight through to the picker below (this component itself never
+   * reads it directly — only the picker renders folder rows).
+   */
+  collectionTree: VocabularyOrganizationManagerTree;
   /** Fired after every membership change (add/remove/create-from-picker)
    * so the page's resolved counts and the active Collection's contents
    * stay in sync — separate from `onItemUpdated` because a membership
@@ -76,7 +80,7 @@ export function VocabularyItemInspector({
   item,
   onClose,
   onItemUpdated,
-  collections,
+  collectionTree,
   onCollectionsChanged,
   className = "",
 }: VocabularyItemInspectorProps) {
@@ -210,7 +214,7 @@ export function VocabularyItemInspector({
             {isPickerOpen && (
               <VocabularyCollectionPicker
                 savedVocabularyItemIds={[item.savedVocabularyItemId]}
-                collections={collections}
+                collectionTree={collectionTree}
                 title={`Thêm "${item.term}" vào bộ từ`}
                 onClose={() => setIsPickerOpen(false)}
                 onChanged={onCollectionsChanged}

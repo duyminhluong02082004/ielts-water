@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import { VocabularyCollectionPicker } from "./VocabularyCollectionPicker";
-import type { VocabularyCollectionWithResolvedCount } from "../../lib/vocabulary/vocabularyData";
+import type { VocabularyOrganizationManagerTree } from "../../lib/vocabulary/vocabularyData";
 
 type VocabularyBulkActionsCompactBarProps = {
   selectedIds: Set<string>;
-  collections: VocabularyCollectionWithResolvedCount[];
+  /** Folder Hierarchy Phase 8 — the full corruption-safe hierarchy,
+   * threaded straight through to the picker below. */
+  collectionTree: VocabularyOrganizationManagerTree;
   activeCollectionId: string | null;
   onCollectionsChanged: () => void;
   onBulkRemoveFromActiveCollection: () => void;
@@ -26,7 +28,7 @@ type VocabularyBulkActionsCompactBarProps = {
 // instead of the rail's spacious vertical layout.
 export function VocabularyBulkActionsCompactBar({
   selectedIds,
-  collections,
+  collectionTree,
   activeCollectionId,
   onCollectionsChanged,
   onBulkRemoveFromActiveCollection,
@@ -102,7 +104,7 @@ export function VocabularyBulkActionsCompactBar({
             {isPickerOpen && hasSelection && (
               <VocabularyCollectionPicker
                 savedVocabularyItemIds={Array.from(selectedIds)}
-                collections={collections}
+                collectionTree={collectionTree}
                 title={`Thêm ${count} từ vào bộ từ`}
                 onClose={() => setIsPickerOpen(false)}
                 onChanged={onCollectionsChanged}
