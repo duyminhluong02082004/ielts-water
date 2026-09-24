@@ -1,9 +1,11 @@
 import type {
   CreateVocabularyCollectionResult,
   DeleteVocabularyCollectionResult,
+  DeleteVocabularyCollectionSubtreeResult,
   MoveVocabularyCollectionResult,
   RenameVocabularyCollectionResult,
   VocabularyCollection,
+  VocabularyCollectionDeleteSubtreeExpectedImpact,
   VocabularyCollectionMembership,
   VocabularyCollectionMoveError,
   VocabularyCollectionNameError,
@@ -12,6 +14,7 @@ import type {
 import { VOCABULARY_COLLECTION_NAME_MAX_LENGTH } from "../../types/vocabularyCollection.types";
 import { createDefaultLocalIdFactory } from "../../lib/vocabulary/identity/localId";
 import {
+  getFolderSubtreeIds,
   validateCreateChildFolder,
   validateFolderMove,
   type FolderChildCreationValidationReason,
@@ -409,6 +412,135 @@ export function deleteVocabularyCollection(
     readMemberships().filter((m) => m.collectionId !== collectionId),
   );
   return { ok: true };
+}
+
+/** The stable, comparable identity of one membership row — never the
+ * row's own opaque `id` (see `VocabularyCollectionMembershipAssociationKey`'s
+ * own doc comment for why). */
+function toMembershipAssociationKey(membership: VocabularyCollectionMembership): string {
+  return `${membership.collectionId}:${membership.savedVocabularyItemId}`;
+}
+
+/** Order-independent equality between two association-key arrays —
+ * treated as sets, never compared as ordered lists and never reduced to
+ * a length check (owner-locked: two impact sets of equal size are still
+ * different if their members differ). */
+function associationKeySetsEqual(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false;
+  const bSet = new Set(b);
+  return a.every((key) => bSet.has(key));
+}
+
+/** Same order-independent set-equality contract as
+ * `associationKeySetsEqual`, for Collection id sets. */
+function idSetsEqual(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false;
+  const bSet = new Set(b);
+  return a.every((id) => bSet.has(id));
+}
+
+/**
+ * Folder Hierarchy Phase 7 — recursively deletes `collectionId` and every
+ * descendant Collection, plus every membership row belonging to any of
+ * them. This module has no reference to `SavedVocabularyItem`/
+ * provenance/review state at all (see this file's own architecture
+ * comment), so none of those are ever touched, and no Collection or
+ * membership OUTSIDE the deleted subtree is ever touched either — a
+ * plain per-row filter against the subtree id set naturally guarantees
+ * both.
+ *
+ * `expectedImpact` is the exact destructive impact the caller confirmed
+ * (typically moments earlier, from a Manager confirmation dialog) —
+ * `deletedCollectionIds` AND `membershipAssociationKeys`, compared as
+ * SETS against what is FRESH-computed right now, both re-read from
+ * storage at the top of this function's own body (never a caller
+ * snapshot trusted as authoritative — the exact same "read fresh,
+ * validate, write" shape `createVocabularyCollection`/
+ * `renameVocabularyCollection`/`deleteVocabularyCollection`/
+ * `moveVocabularyCollection` above all already use). Any difference in
+ * either set — grown OR shrunk, or the same size with different members —
+ * returns `impact_changed` and writes nothing: unlike Move, whose fresh
+ * revalidation can only ever narrow an outcome (a failed move writes
+ * nothing), an unprotected recursive delete could otherwise silently
+ * enlarge or shrink exactly what gets destroyed relative to what the
+ * learner actually saw and agreed to.
+ *
+ * Write order is Memberships THEN Collections, with best-effort rollback
+ * of the Memberships write if the Collections write subsequently throws
+ * — see the function body's own comment for the exact reasoning. This is
+ * operation-local protection only, not a general transaction framework:
+ * `localStorage.setItem` gives no cross-key atomicity, and nothing else
+ * in this file attempts rollback either; the one addition here is
+ * choosing the write order so the reachable partial-failure state is the
+ * safer of the two (folders intact and visible, vs. folders gone with
+ * now-invisible orphaned membership rows).
+ */
+export function deleteVocabularyCollectionSubtree(
+  collectionId: string,
+  expectedImpact: VocabularyCollectionDeleteSubtreeExpectedImpact,
+): DeleteVocabularyCollectionSubtreeResult {
+  const existingCollections = readCollections();
+
+  const source = existingCollections.find((c) => c.id === collectionId);
+  if (!source) return { ok: false, error: "not_found" };
+
+  const freshSubtreeIds = getFolderSubtreeIds(collectionId, toFolderTreeNodes(existingCollections));
+  if (freshSubtreeIds === null) return { ok: false, error: "corrupted" };
+
+  const subtreeIdSet = new Set(freshSubtreeIds);
+  const existingMemberships = readMemberships();
+  const freshAssociationKeys = existingMemberships
+    .filter((m) => subtreeIdSet.has(m.collectionId))
+    .map(toMembershipAssociationKey);
+
+  const collectionIdsMatch = idSetsEqual(freshSubtreeIds, expectedImpact.deletedCollectionIds);
+  const associationsMatch = associationKeySetsEqual(
+    freshAssociationKeys,
+    expectedImpact.membershipAssociationKeys,
+  );
+  if (!collectionIdsMatch || !associationsMatch) {
+    return { ok: false, error: "impact_changed" };
+  }
+
+  // Captured BEFORE mutation — the row no longer exists to query
+  // afterward, the same discipline delete/move already use.
+  const deletedParentId = source.parentId;
+
+  const nextMemberships = existingMemberships.filter((m) => !subtreeIdSet.has(m.collectionId));
+  const nextCollections = existingCollections.filter((c) => !subtreeIdSet.has(c.id));
+
+  // Memberships first, Collections second: if the SECOND write throws,
+  // the Collections key is untouched and we can best-effort restore the
+  // Memberships key to what it was — a folder tree that's fully intact
+  // and visible is a far safer failure state to hand back to the learner
+  // than one where the folders are already gone but their membership
+  // rows silently survive as now-invisible orphans. If the FIRST write
+  // itself throws, `localStorage.setItem` is a single atomic browser
+  // call (no partial writes), so Memberships is already guaranteed
+  // untouched and Collections was never reached — nothing to roll back.
+  let membershipsWritten = false;
+  try {
+    writeMemberships(nextMemberships);
+    membershipsWritten = true;
+    writeCollections(nextCollections);
+  } catch (error) {
+    if (membershipsWritten) {
+      try {
+        writeMemberships(existingMemberships);
+      } catch {
+        // Best-effort only — never replace or swallow the original
+        // destructive-write failure below.
+      }
+    }
+    throw error;
+  }
+
+  return {
+    ok: true,
+    deletedCollectionIds: freshSubtreeIds,
+    deletedParentId,
+    deletedMembershipCount: freshAssociationKeys.length,
+  };
 }
 
 function mapFolderMoveReason(reason: FolderMoveValidationReason): VocabularyCollectionMoveError {

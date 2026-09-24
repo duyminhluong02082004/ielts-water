@@ -387,6 +387,83 @@ export function validateFolderMove(
  * tree with ambiguous identity must fail safely rather than accept a new
  * node on top of it.
  */
+/**
+ * Folder Hierarchy Phase 7 — every id in `folderId`'s own subtree,
+ * INCLUDING `folderId` itself, exactly once, in stable pre-order
+ * (`folderId` first, then each direct child's whole subtree in turn, in
+ * the same order `folders` already lists siblings — never re-sorted).
+ * This is the exact set a recursive delete must remove.
+ *
+ * Returns `null` — never a partial/guessed list — under a DELIBERATELY
+ * wider corruption contract than `getSubtreeHeight`'s, because deletion is
+ * irreversible:
+ * - `folders` contains a duplicate id anywhere (identity itself is
+ *   ambiguous);
+ * - `folderId` is unknown;
+ * - `folderId`'s OWN ancestor chain cannot be safely walked (a cycle, a
+ *   self-parent, or a missing ancestor further up) — checked via the
+ *   existing `getFolderAncestorChain`, never a second ancestry-walk
+ *   implementation. An orphaned/corrupted-ancestry source must never be
+ *   recursively deleted merely because ITS OWN descendants happen to
+ *   enumerate cleanly — computing descendants only requires walking DOWN
+ *   via children and has no technical need to know whether the source's
+ *   ancestors are sound, but a destructive, irreversible operation is
+ *   refused on this signal anyway, matching every other corruption gate
+ *   in this module's own "fail closed on ambiguous identity, even beyond
+ *   what the immediate computation strictly requires" philosophy;
+ * - a cycle is discovered while descending INTO the subtree itself (the
+ *   same per-path `visited` set technique `getSubtreeHeight` already
+ *   uses, extended to collect ids instead of just a height number).
+ *
+ * Unrelated branches elsewhere in `folders` are never traversed —
+ * only `folderId` and its own descendants are visited, so this stays
+ * O(size of folderId's own subtree), not O(folders.length) in the
+ * unaffected case... in practice still O(folders.length) worst case since
+ * `childrenByParentId` is built once over the full array, but no
+ * traversal work happens outside the subtree itself.
+ */
+export function getFolderSubtreeIds(folderId: string, folders: FolderTreeNode[]): string[] | null {
+  const byId = buildFolderIndex(folders);
+  if (byId === null) return null; // duplicate id anywhere in the tree
+  if (!byId.has(folderId)) return null; // unknown source
+
+  if (getFolderAncestorChain(folderId, folders) === null) {
+    // The source's own ancestry is unwalkable — refuse the whole
+    // operation rather than deleting a subtree hanging off an identity
+    // that can't be proven safe.
+    return null;
+  }
+
+  const childrenByParentId = new Map<string, string[]>();
+  for (const folder of folders) {
+    if (folder.parentId === null) continue;
+    const siblings = childrenByParentId.get(folder.parentId);
+    if (siblings) siblings.push(folder.id);
+    else childrenByParentId.set(folder.parentId, [folder.id]);
+  }
+
+  const subtreeIds: string[] = [];
+
+  function walk(currentId: string, pathVisited: Set<string>): boolean {
+    if (pathVisited.has(currentId)) return false; // cycle
+    subtreeIds.push(currentId);
+
+    const children = childrenByParentId.get(currentId);
+    if (!children || children.length === 0) return true;
+
+    const nextPathVisited = new Set(pathVisited);
+    nextPathVisited.add(currentId);
+
+    for (const childId of children) {
+      if (!walk(childId, nextPathVisited)) return false;
+    }
+    return true;
+  }
+
+  const safe = walk(folderId, new Set());
+  return safe ? subtreeIds : null;
+}
+
 export function validateCreateChildFolder(
   parentId: string | null,
   folders: FolderTreeNode[],

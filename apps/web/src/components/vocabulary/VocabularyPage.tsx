@@ -262,23 +262,32 @@ export function VocabularyPage() {
     setIsOrganizationManagerOpen(false);
   }
 
-  // Folder Hierarchy Phase 5 (owner-locked) — a Manager delete must NOT
+  // Folder Hierarchy Phase 5/7 (owner-locked) — a Manager delete must NOT
   // unconditionally reuse the existing onDeleted navigation callback below
   // (that would move activeScope for every Manager delete, including ones
   // that have nothing to do with what's currently open in the background).
   // The conditional lives here, on the page, because only the page knows
   // the CURRENT activeScope — Manager itself only ever read it once, at
-  // open, to seed its own local selection. Only when the deleted folder IS
-  // the live active folder does this apply the exact same Phase-4
-  // deleted-active-folder navigation VocabularyCollectionHeader's own
-  // onDeleted wiring below already uses (root -> Tất cả, nested ->
-  // immediate parent) — reused, not reimplemented.
-  function handleOrganizationManagerCollectionDeleted(
-    deletedId: string,
+  // open, to seed its own local selection.
+  //
+  // Folder Hierarchy Phase 7 — generalized from Phase 5's single-id
+  // equality (`deletedId === activeScope.collectionId`) to SET
+  // membership: a recursive delete can remove an active DESCENDANT of the
+  // clicked folder without that descendant's id ever being the one
+  // Manager was asked to delete, so membership in the FULL deleted set is
+  // the only correct test. `deletedParentId` is always the SUBTREE
+  // ROOT's own pre-delete parentId — mathematically the nearest surviving
+  // ancestor for every id in the deleted set, source or descendant alike
+  // (a subtree's root's own parent can never itself be inside that same
+  // subtree), so the exact same Phase-4 deleted-active-folder navigation
+  // (root -> Tất cả, nested -> immediate parent) applies unchanged,
+  // regardless of which member of the subtree was actually active.
+  function handleOrganizationManagerCollectionsDeleted(
+    deletedCollectionIds: string[],
     deletedParentId: string | null,
   ) {
     reloadCollections();
-    if (activeScope.kind === "collection" && activeScope.collectionId === deletedId) {
+    if (activeScope.kind === "collection" && deletedCollectionIds.includes(activeScope.collectionId)) {
       handleSelectScope(
         deletedParentId === null
           ? { kind: "system", view: "all" }
@@ -1224,11 +1233,12 @@ export function VocabularyPage() {
         {isOrganizationManagerOpen && (
           <VocabularyOrganizationManager
             tree={organizationManagerTree}
+            items={items}
             activeScope={activeScope}
             onClose={() => setIsOrganizationManagerOpen(false)}
             onOpenFolderInLibrary={handleOpenFolderInLibrary}
             onCollectionsChanged={reloadCollections}
-            onCollectionDeleted={handleOrganizationManagerCollectionDeleted}
+            onCollectionsDeleted={handleOrganizationManagerCollectionsDeleted}
           />
         )}
       </div>

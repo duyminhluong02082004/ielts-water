@@ -123,15 +123,19 @@ export function VocabularyCollectionHeader({
   // `has_child_folders` is a genuinely reachable refusal, not a
   // theoretical one — the delete must stay in the current folder and tell
   // the learner why, never silently discard the refusal and navigate away
-  // as if it had succeeded. No recursive delete, no promotion of children,
-  // no Move — that refusal is exactly what storage already enforces; this
-  // only makes it visible.
+  // as if it had succeeded.
+  //
+  // Folder Hierarchy Phase 7 (owner-locked): recursive subtree deletion
+  // is Organization Manager ONLY — this ordinary header's own
+  // `deleteVocabularyCollection` call stays leaf-only, unchanged. Copy
+  // only, updated to point the learner at Manager for the branch-delete
+  // case, rather than leaving them stuck with no path forward.
   function handleConfirmDelete() {
     const result = deleteVocabularyCollection(collection.id);
     if (!result.ok) {
       setIsConfirmingDelete(false);
       setDeleteError(
-        "Không thể xóa thư mục này vì vẫn còn thư mục con. Hãy di chuyển hoặc xóa các thư mục con trước.",
+        "Thư mục này có thư mục con. Hãy dùng Quản lý thư mục để xóa cả nhánh, hoặc di chuyển/xóa các thư mục con trước.",
       );
       return;
     }
