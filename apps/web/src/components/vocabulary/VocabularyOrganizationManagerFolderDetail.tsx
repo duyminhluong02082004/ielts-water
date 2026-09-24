@@ -180,15 +180,26 @@ export function VocabularyOrganizationManagerFolderDetail({
         </div>
       )}
 
-      {isConfirmingDelete && (
+      {isConfirmingDelete && formState.kind === "deleteConfirm" && (
         <div className="mt-3 max-w-sm bg-red-50 border border-red-100 rounded-xl p-3">
-          <p className="text-xs text-slate-700">
-            Xóa thư mục &quot;{node.name}&quot;? Từ vựng bên trong vẫn được giữ trong Sổ từ vựng. Nếu thư mục vẫn còn
-            thư mục con, thao tác xóa sẽ bị từ chối.
+          <p className="text-xs text-slate-700 font-semibold">
+            {formState.preview.descendantCount > 0
+              ? `Xóa thư mục “${formState.preview.sourceName}” và ${formState.preview.descendantCount} thư mục con?`
+              : `Xóa thư mục “${formState.preview.sourceName}”?`}
           </p>
-          {formState.kind === "deleteConfirm" && formState.error && (
-            <p className="text-xs text-red-700 font-semibold mt-2">{formState.error}</p>
-          )}
+          <p className="text-xs text-slate-700 mt-1">
+            {formState.preview.descendantCount > 0
+              ? "Các thư mục này sẽ bị xóa khỏi Bộ từ của tôi. Từ vựng vẫn được giữ trong Sổ từ vựng, nhưng sẽ không còn thuộc các thư mục bị xóa."
+              : "Thư mục này sẽ bị xóa khỏi Bộ từ của tôi. Từ vựng vẫn được giữ trong Sổ từ vựng, nhưng sẽ không còn thuộc thư mục này."}
+          </p>
+          <p className="text-xs text-slate-700 mt-1">
+            {formState.preview.uniqueVocabularyItemCount > 0
+              ? `${formState.preview.uniqueVocabularyItemCount} từ vựng sẽ không còn thuộc ${
+                  formState.preview.descendantCount > 0 ? "các thư mục này" : "thư mục này"
+                }.`
+              : "Không có từ vựng nào bị ảnh hưởng."}
+          </p>
+          {formState.error && <p className="text-xs text-red-700 font-semibold mt-2">{formState.error}</p>}
           <div className="flex gap-2 mt-2">
             <button
               type="button"

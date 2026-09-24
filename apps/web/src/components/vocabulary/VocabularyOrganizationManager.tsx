@@ -3,16 +3,20 @@
 import { useEffect, useState } from "react";
 import type { VocabularyLibraryScope } from "./VocabularyLibraryNav";
 import {
+  buildVocabularyFolderDeleteSubtreePreview,
+  formatVocabularyCollectionDeleteSubtreeError,
   formatVocabularyCollectionMoveError,
   formatVocabularyCollectionNameError,
   getVocabularyCollectionDepth,
   getVocabularyCollectionPath,
+  type UnifiedVocabularyItem,
+  type VocabularyFolderDeleteSubtreePreview,
   type VocabularyOrganizationManagerTree,
 } from "../../lib/vocabulary/vocabularyData";
 import { MAX_VOCABULARY_FOLDER_DEPTH } from "../../lib/vocabulary/folderTree";
 import {
   createVocabularyCollection,
-  deleteVocabularyCollection,
+  deleteVocabularyCollectionSubtree,
   moveVocabularyCollection,
   renameVocabularyCollection,
 } from "../../storage/reading-study/vocabularyCollectionStorage";
@@ -34,7 +38,19 @@ export type VocabularyOrganizationManagerFormState =
   | { kind: "createRoot"; value: string; error: string | null }
   | { kind: "createChild"; parentId: string; value: string; error: string | null }
   | { kind: "rename"; targetId: string; value: string; error: string | null }
-  | { kind: "deleteConfirm"; targetId: string; error: string | null }
+  /** Folder Hierarchy Phase 7 — Recursive delete confirmation. `preview`
+   * is the exact destructive impact (Collection-id set AND membership-
+   * association set, plus the two learner-facing counts derived from
+   * them) computed once when "Xóa" is clicked, via
+   * `buildVocabularyFolderDeleteSubtreePreview`. This SAME object is
+   * reused, unchanged, as the `expectedImpact` snapshot
+   * `deleteVocabularyCollectionSubtree` re-validates against at commit
+   * time — never a separate UI-copy computation and a separate commit-
+   * time snapshot that could drift apart. On `impact_changed`, `preview`
+   * is REPLACED with a freshly recomputed one (never patched in place),
+   * so the confirmation always shows exactly what a subsequent "Xóa"
+   * would actually delete. */
+  | { kind: "deleteConfirm"; targetId: string; preview: VocabularyFolderDeleteSubtreePreview; error: string | null }
   /** Folder Hierarchy Phase 6 — Move destination selection. `sourceId` is
    * the folder being moved (its Manager selection is never overwritten by
    * destination browsing). `hasCandidate`/`candidateParentId` are kept as
@@ -55,9 +71,6 @@ export type VocabularyOrganizationManagerFormState =
       error: string | null;
     };
 
-const HAS_CHILD_FOLDERS_REFUSAL_COPY =
-  "Không thể xóa thư mục này vì vẫn còn thư mục con. Hãy di chuyển hoặc xóa các thư mục con trước.";
-
 type VocabularyOrganizationManagerProps = {
   /** Full-depth, corruption-safe grouped tree — computed by `VocabularyPage`
    * (the same "page computes, this component only renders" convention
@@ -65,6 +78,14 @@ type VocabularyOrganizationManagerProps = {
    * refreshed automatically whenever `onCollectionsChanged` fires and the
    * page's own `membershipVersion` bumps. */
   tree: VocabularyOrganizationManagerTree;
+  /** Live vocabulary items — needed ONLY to distinguish a dangling
+   * membership (its `savedVocabularyItemId` no longer resolves to a live
+   * item) from a real one when computing a recursive-delete preview's
+   * learner-facing unique-vocabulary count
+   * (`buildVocabularyFolderDeleteSubtreePreview`). The same `items`
+   * `VocabularyPage` already holds as its own top-level state — threaded
+   * down rather than re-loaded here. */
+  items: UnifiedVocabularyItem[];
   /** The BACKGROUND Vocabulary Library's current navigation scope — read
    * ONLY once, at mount, to derive Manager's initial selection/expansion
    * (see the lazy `useState` initializers below). Never written to by
@@ -81,17 +102,23 @@ type VocabularyOrganizationManagerProps = {
    * a Collection, add/remove a membership). Bumps the page's own
    * `membershipVersion`, which recomputes `tree` above. */
   onCollectionsChanged: () => void;
-  /** Fired ONLY after a successful Manager delete, carrying the deleted
-   * folder's own pre-delete `parentId` (captured before the delete call,
-   * never rediscovered afterward — the row no longer exists to query).
-   * The page decides whether this touches `activeScope` at all: ONLY when
-   * `deletedId` equals the page's own current `activeScope.collectionId`
-   * does it apply the existing Phase-4 deleted-active-folder navigation
-   * (root -> Tất cả, nested -> immediate parent). An unrelated Manager
-   * delete must never move `activeScope` — this conditional lives on the
-   * page, not here, so Manager itself never needs to know what the
-   * background scope currently is beyond the one-time read above. */
-  onCollectionDeleted: (deletedId: string, deletedParentId: string | null) => void;
+  /** Fired ONLY after a successful Manager recursive delete, carrying
+   * EVERY deleted Collection id (source + all descendants — Folder
+   * Hierarchy Phase 7) and the subtree ROOT's own pre-delete `parentId`
+   * (captured before the delete call, never rediscovered afterward — the
+   * rows no longer exist to query). The page decides whether this
+   * touches `activeScope` at all: ONLY when `activeScope.collectionId`
+   * is a MEMBER of `deletedCollectionIds` (never just an exact-id
+   * equality check, since an active DESCENDANT of the deleted subtree
+   * must fall back exactly like the subtree root itself does) does it
+   * apply the existing Phase-4 deleted-active-folder navigation (root ->
+   * Tất cả, nested -> immediate parent, using the subtree root's OWN
+   * `deletedParentId` regardless of which member was actually active).
+   * An unrelated Manager delete must never move `activeScope` — this
+   * conditional lives on the page, not here, so Manager itself never
+   * needs to know what the background scope currently is beyond the
+   * one-time read above. */
+  onCollectionsDeleted: (deletedCollectionIds: string[], deletedParentId: string | null) => void;
 };
 
 /**
@@ -120,11 +147,12 @@ type VocabularyOrganizationManagerProps = {
  */
 export function VocabularyOrganizationManager({
   tree,
+  items,
   activeScope,
   onClose,
   onOpenFolderInLibrary,
   onCollectionsChanged,
-  onCollectionDeleted,
+  onCollectionsDeleted,
 }: VocabularyOrganizationManagerProps) {
   // Folder Hierarchy Phase 5 — the ONE shared concept behind both desktop's
   // "selected tree row" and mobile's "current drill screen" (owner-locked:
@@ -241,8 +269,19 @@ export function VocabularyOrganizationManager({
     setFormState({ kind: "rename", targetId, value: currentName, error: null });
   }
 
+  // Folder Hierarchy Phase 7 — computes the exact recursive-delete impact
+  // ONCE, at the moment "Xóa" is clicked, via
+  // `buildVocabularyFolderDeleteSubtreePreview`. If it returns `null`
+  // (the target vanished, or its own ancestry became unwalkable, in the
+  // instant between rendering the button and clicking it — an extremely
+  // narrow race), stay on normal detail rather than entering a
+  // confirmation for something that can no longer be proven safe; the
+  // learner can simply try again, and a persistent corruption issue is
+  // already surfaced globally by Manager's own unsafe-count banner.
   function handleStartDelete(targetId: string) {
-    setFormState({ kind: "deleteConfirm", targetId, error: null });
+    const preview = buildVocabularyFolderDeleteSubtreePreview(targetId, items);
+    if (!preview) return;
+    setFormState({ kind: "deleteConfirm", targetId, preview, error: null });
   }
 
   function handleCancelForm() {
@@ -318,39 +357,86 @@ export function VocabularyOrganizationManager({
     }
   }
 
+  // Folder Hierarchy Phase 7 — commits the recursive delete using the
+  // EXACT preview computed when the confirmation opened (or last
+  // refreshed) as the `expectedImpact` snapshot. `deleteVocabularyCollectionSubtree`
+  // re-derives the fresh subtree/membership-association sets from live
+  // storage and compares them against that snapshot — never trusts it as
+  // authoritative — so a stale preview can never itself produce an
+  // invalid write; a mismatch cleanly returns `impact_changed` instead.
   function handleConfirmDelete() {
     if (formState.kind !== "deleteConfirm") return;
-    const targetId = formState.targetId;
-    const target = tree.nodesById.get(targetId);
-    if (!target) {
-      setFormState({ kind: "none" });
-      return;
-    }
+    const { targetId, preview } = formState;
 
-    // Captured BEFORE the delete call — the row no longer exists to query
-    // afterward, per the locked contract.
-    const deletedParentId = target.parentId;
+    const result = deleteVocabularyCollectionSubtree(targetId, {
+      deletedCollectionIds: preview.deletedCollectionIds,
+      membershipAssociationKeys: preview.membershipAssociationKeys,
+    });
 
-    const result = deleteVocabularyCollection(targetId);
     if (!result.ok) {
-      // has_child_folders — the authoritative storage refusal wins. Stay
-      // on the same confirm state, remain selected/current, no navigation,
-      // no recursive deletion.
-      setFormState({ kind: "deleteConfirm", targetId, error: HAS_CHILD_FOLDERS_REFUSAL_COPY });
+      if (result.error === "not_found") {
+        // The source no longer exists (e.g. deleted through another
+        // means while the confirmation was open) — nothing sensible left
+        // to confirm. Exit delete-confirm and clear the now-dangling
+        // selection, mirroring rename/move's identical not_found
+        // fallback. Never fabricates a replacement selection.
+        setFormState({ kind: "none" });
+        setSelectedCollectionId(null);
+        onCollectionsChanged();
+        return;
+      }
+
+      if (result.error === "impact_changed") {
+        // Owner-locked: zero writes happened. Reload so a fresh preview
+        // reflects reality, remain in delete-confirm mode, REPLACE the
+        // stale preview with a freshly recomputed one (never patched in
+        // place), and require an explicit second "Xóa" — never auto-
+        // retry, never silently enlarge/shrink what a subsequent click
+        // would delete.
+        onCollectionsChanged();
+        const freshPreview = buildVocabularyFolderDeleteSubtreePreview(targetId, items);
+        if (!freshPreview) {
+          // The source vanished entirely during the very refresh that
+          // was meant to show what changed — nothing left to confirm.
+          setFormState({ kind: "none" });
+          setSelectedCollectionId(null);
+          return;
+        }
+        setFormState({
+          kind: "deleteConfirm",
+          targetId,
+          preview: freshPreview,
+          error: formatVocabularyCollectionDeleteSubtreeError("impact_changed"),
+        });
+        return;
+      }
+
+      // corrupted — fail closed. Stay on the same confirmation, remain
+      // selected/current, no navigation, no partial/guessed deletion.
+      setFormState({ ...formState, error: formatVocabularyCollectionDeleteSubtreeError(result.error) });
       return;
     }
 
+    // Success. Every deleted id (source + all descendants) is removed
+    // from expandedIds — unlike Move, a deleted id can never reappear
+    // under a different parent, so this is cheap, worthwhile cleanup,
+    // not merely "harmless to skip". Selection moves to the subtree
+    // root's own pre-delete parentId — `null` for a deleted root
+    // collapses correctly to "no selection" on desktop / the root list
+    // on mobile, with zero special-casing needed.
     setFormState({ kind: "none" });
-    setSelectedCollectionId(deletedParentId);
+    setSelectedCollectionId(result.deletedParentId);
     setExpandedIds((previous) => {
-      if (!previous.has(targetId)) return previous;
+      let changed = false;
       const next = new Set(previous);
-      next.delete(targetId);
-      return next;
+      for (const deletedId of result.deletedCollectionIds) {
+        if (next.delete(deletedId)) changed = true;
+      }
+      return changed ? next : previous;
     });
     // The page decides, from its OWN activeScope, whether this touches
     // background navigation at all — see this prop's own doc comment.
-    onCollectionDeleted(targetId, deletedParentId);
+    onCollectionsDeleted(result.deletedCollectionIds, result.deletedParentId);
   }
 
   function handleOpenFolder() {

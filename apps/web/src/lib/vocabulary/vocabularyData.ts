@@ -29,11 +29,13 @@ import {
 import type {
   VocabularyCollection,
   VocabularyCollectionCreateError,
+  VocabularyCollectionDeleteSubtreeError,
   VocabularyCollectionMoveError,
 } from "../../types/vocabularyCollection.types";
 import {
   getFolderAncestorChain,
   getFolderDepth,
+  getFolderSubtreeIds,
   validateFolderMove,
   type FolderTreeNode,
 } from "./folderTree";
@@ -749,6 +751,92 @@ export function buildVocabularyOrganizationManagerTree(
   return { safeRoots, childrenByParentId, nodesById, unsafeCount };
 }
 
+/**
+ * Folder Hierarchy Phase 7 — the exact destructive impact a recursive
+ * delete of `sourceId` would have RIGHT NOW, computed fresh from live
+ * storage (never from the Manager's own `VocabularyOrganizationManagerTree`
+ * snapshot, which may be stale by the time this is called). Used BOTH to
+ * render the Manager's delete-confirmation copy AND, unchanged, as the
+ * `expectedImpact` snapshot `deleteVocabularyCollectionSubtree` re-
+ * validates against at commit time — the same object serves both jobs so
+ * there is only ever one preview computation, never a UI copy and a
+ * separate commit-time snapshot that could drift apart.
+ *
+ * `deletedCollectionIds`/`membershipAssociationKeys` are the exact SET
+ * data the commit-time comparison needs (never counts alone, per the
+ * owner-locked `impact_changed` contract). `descendantCount`/
+ * `uniqueVocabularyItemCount` are the two numbers the confirmation copy
+ * actually shows the learner.
+ *
+ * `uniqueVocabularyItemCount` deliberately deduplicates by
+ * `savedVocabularyItemId` — a word directly filed in two folders inside
+ * the SAME subtree (e.g. Task 1 and Academic Essays, both under Writing)
+ * must count once, never twice; summing each folder's own
+ * `resolvedMemberCount` would double-count exactly this case. A DANGLING
+ * membership (its `savedVocabularyItemId` no longer resolves to a live
+ * item) is still a real row `deleteVocabularyCollectionSubtree` will
+ * delete, so it's included in `membershipAssociationKeys` (the exact
+ * destructive set) — but it's excluded from `uniqueVocabularyItemCount`
+ * (the learner-facing "how many of MY WORDS are affected" number), since
+ * a dangling row was never a live word to begin with.
+ *
+ * Delegates subtree discovery entirely to `folderTree.ts`'s own
+ * `getFolderSubtreeIds` — no cycle/ancestry math reimplemented here.
+ * Returns `null` under that function's exact contract: unknown
+ * `sourceId`, a duplicate id anywhere, the source's own ancestry
+ * unwalkable, or a cycle within the subtree itself.
+ */
+export type VocabularyFolderDeleteSubtreePreview = {
+  sourceId: string;
+  sourceName: string;
+  deletedParentId: string | null;
+  deletedCollectionIds: string[];
+  descendantCount: number;
+  membershipAssociationKeys: string[];
+  uniqueVocabularyItemCount: number;
+};
+
+export function buildVocabularyFolderDeleteSubtreePreview(
+  sourceId: string,
+  items: UnifiedVocabularyItem[],
+): VocabularyFolderDeleteSubtreePreview | null {
+  const collections = listVocabularyCollections();
+  const source = collections.find((c) => c.id === sourceId);
+  if (!source) return null;
+
+  const folderTreeNodes: FolderTreeNode[] = collections.map((c) => ({
+    id: c.id,
+    parentId: c.parentId,
+  }));
+  const deletedCollectionIds = getFolderSubtreeIds(sourceId, folderTreeNodes);
+  if (deletedCollectionIds === null) return null;
+
+  const subtreeIdSet = new Set(deletedCollectionIds);
+  const subtreeMemberships = listVocabularyCollectionMemberships().filter((m) =>
+    subtreeIdSet.has(m.collectionId),
+  );
+  const membershipAssociationKeys = subtreeMemberships.map(
+    (m) => `${m.collectionId}:${m.savedVocabularyItemId}`,
+  );
+
+  const liveSavedVocabularyItemIds = new Set(items.map((item) => item.savedVocabularyItemId));
+  const uniqueLiveVocabularyItemIds = new Set(
+    subtreeMemberships
+      .filter((m) => liveSavedVocabularyItemIds.has(m.savedVocabularyItemId))
+      .map((m) => m.savedVocabularyItemId),
+  );
+
+  return {
+    sourceId: source.id,
+    sourceName: source.name,
+    deletedParentId: source.parentId,
+    deletedCollectionIds,
+    descendantCount: deletedCollectionIds.length - 1,
+    membershipAssociationKeys,
+    uniqueVocabularyItemCount: uniqueLiveVocabularyItemIds.size,
+  };
+}
+
 /** Reasons `evaluateVocabularyFolderMoveDestination` can mark a candidate
  * destination ineligible. `self`/`descendant`/`depth_exceeded` are passed
  * straight through from `validateFolderMove`'s own
@@ -1005,5 +1093,30 @@ export function formatVocabularyCollectionMoveError(
       return "Đã có thư mục cùng tên ở vị trí này.";
     case "corrupted":
       return "Cấu trúc thư mục bị lỗi.";
+  }
+}
+
+/**
+ * Folder Hierarchy Phase 7 — maps a `deleteVocabularyCollectionSubtree`
+ * failure to learner-facing Vietnamese copy. A separate formatter from
+ * both `formatVocabularyCollectionNameError` and
+ * `formatVocabularyCollectionMoveError` — recursive delete's own reason
+ * set is neither name-validation nor move-destination shaped, and
+ * `has_child_folders` (the ordinary leaf-delete refusal) is deliberately
+ * never reused here either: that refusal means "this delete cannot
+ * happen at all here," while `impact_changed` means "this delete can
+ * happen, but not with what you already confirmed" — different enough
+ * situations to warrant their own copy.
+ */
+export function formatVocabularyCollectionDeleteSubtreeError(
+  error: VocabularyCollectionDeleteSubtreeError,
+): string {
+  switch (error) {
+    case "not_found":
+      return "Không tìm thấy thư mục cần xóa.";
+    case "corrupted":
+      return "Cấu trúc thư mục bị lỗi.";
+    case "impact_changed":
+      return "Nội dung các thư mục đã thay đổi. Vui lòng kiểm tra lại trước khi xóa.";
   }
 }

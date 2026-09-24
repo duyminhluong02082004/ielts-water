@@ -181,5 +181,59 @@ export type MoveVocabularyCollectionResult =
   | { ok: true; collection: VocabularyCollection }
   | { ok: false; error: VocabularyCollectionMoveError };
 
+/**
+ * Folder Hierarchy Phase 7 — reasons `deleteVocabularyCollectionSubtree`
+ * can reject a recursive delete.
+ *
+ * - `not_found` — the source Collection no longer exists.
+ * - `corrupted` — `getFolderSubtreeIds` could not prove the source's own
+ *   subtree safe (duplicate id anywhere, unwalkable source ancestry, or a
+ *   cycle within the subtree itself) — see that function's own contract.
+ * - `impact_changed` — owner-locked: the FRESH destructive impact at
+ *   commit time (both the Collection-id set AND the membership-
+ *   association set — never counts alone) differs from the
+ *   `expectedImpact` the caller confirmed. Deletion is irreversible, so
+ *   this is a strictly WIDER commit-time guard than Move's own
+ *   revalidation ever needed — a stale Move candidate can only ever fail
+ *   safely (writing nothing), but an unprotected stale delete could
+ *   silently enlarge or shrink exactly what gets destroyed relative to
+ *   what the learner actually saw and agreed to.
+ */
+export type VocabularyCollectionDeleteSubtreeError = "not_found" | "corrupted" | "impact_changed";
+
+/**
+ * The STABLE, COMPARABLE identity of one destructive membership removal —
+ * never a raw membership row's own opaque `id` (two logically identical
+ * association sets, computed at two different moments, would otherwise
+ * compare as different merely because the underlying rows happen to carry
+ * different mint-time ids). Built from the exact fields that already
+ * define membership identity: `${collectionId}:${savedVocabularyItemId}`.
+ * `:` is a safe separator — `createDefaultLocalIdFactory` never produces
+ * an id containing one.
+ */
+export type VocabularyCollectionMembershipAssociationKey = string;
+
+/**
+ * The exact destructive impact a learner confirmed, in the shape
+ * `deleteVocabularyCollectionSubtree` re-derives fresh and compares
+ * against at commit time. Owner-locked: comparison is SET-based on BOTH
+ * fields, never a count — two impact sets of equal size are still
+ * different if their members differ (e.g. a same-count membership swap
+ * inside the subtree must still be treated as changed).
+ */
+export type VocabularyCollectionDeleteSubtreeExpectedImpact = {
+  deletedCollectionIds: string[];
+  membershipAssociationKeys: VocabularyCollectionMembershipAssociationKey[];
+};
+
+export type DeleteVocabularyCollectionSubtreeResult =
+  | {
+      ok: true;
+      deletedCollectionIds: string[];
+      deletedParentId: string | null;
+      deletedMembershipCount: number;
+    }
+  | { ok: false; error: VocabularyCollectionDeleteSubtreeError };
+
 /** Trimmed-name length ceiling — a UI budget, not a storage limit. */
 export const VOCABULARY_COLLECTION_NAME_MAX_LENGTH = 60;
