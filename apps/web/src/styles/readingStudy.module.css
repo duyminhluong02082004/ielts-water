@@ -2037,6 +2037,13 @@
   font-family: inherit;
 }
 
+.selectionPopoverError {
+  margin: 0;
+  color: #b91c1c;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
 .selectionPopoverActionRow {
   display: flex;
   justify-content: flex-end;
@@ -3321,6 +3328,10 @@
   background: linear-gradient(135deg, #4338ca, #4f46e5);
   border-color: rgba(129, 140, 248, 0.6);
   color: #f8fafc;
+}
+
+.studyDark .selectionPopoverError {
+  color: #fca5a5;
 }
 
 .studyDark .studyVocabularyDockButton {

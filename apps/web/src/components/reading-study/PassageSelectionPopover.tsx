@@ -24,9 +24,13 @@ type PendingManualSelectionCommon = {
   selectedText: string;
   contextSentence: string;
   /** Character offsets of selectedText within the source region's plain
-   * text, captured alongside the selection — passed straight through to
-   * onAdd unedited, never re-derived from the (possibly hand-edited)
-   * selectedText input. */
+   * text, captured alongside the selection. This component always passes
+   * them straight through to onAdd unedited — it has no access to the
+   * source paragraph text to re-derive them itself. If the learner has
+   * since hand-edited selectedText, the PARENT (onAdd's implementation)
+   * is responsible for re-anchoring these onto the real source before
+   * saving, and refusing (returning false) rather than saving stale ones
+   * when it can't — see ReadingStudyPage's resolveEditedSelectionRange. */
   startOffset: number;
   endOffset: number;
 };
@@ -45,12 +49,20 @@ export type PendingManualSelection =
 
 type PassageSelectionPopoverProps = {
   pending: PendingManualSelection;
+  /**
+   * Manual Selection integrity hardening — returns `boolean` (was `void`):
+   * `true` on a genuine save, `false` when the parent refused (the edited
+   * selected text could not be re-anchored unambiguously onto the source
+   * paragraph — see ReadingStudyPage's own resolveEditedSelectionRange).
+   * The popover uses this to decide whether it should stay open with a
+   * visible error, rather than assuming every call succeeded.
+   */
   onAdd: (input: {
     selectedText: string;
     note: string;
     startOffset: number;
     endOffset: number;
-  }) => void;
+  }) => boolean;
   onCancel: () => void;
 };
 
@@ -66,6 +78,17 @@ type PassageSelectionPopoverProps = {
  * valid (matches common note-taking blur-to-save UX), and just discards
  * when the note is empty. Escape and the Cancel button always discard,
  * even if a note was typed — they're the explicit "don't save" paths.
+ *
+ * Manual Selection integrity hardening — `selectedText` stays editable
+ * (unchanged product decision), but every save attempt now routes through
+ * one `attemptSave` function, shared by the explicit Save button, Enter,
+ * AND the outside-click auto-save — never two divergent save paths. It
+ * guards against same-tick double-submission with a synchronous ref (a
+ * React state flag alone can't prevent two events arriving before a
+ * re-render commits), and surfaces a `false` result from `onAdd` (an
+ * edit that can't be re-anchored onto the source paragraph) as a visible,
+ * non-fatal error that keeps the popover open rather than saving or
+ * silently discarding real learner content.
  */
 export function PassageSelectionPopover({
   pending,
@@ -74,14 +97,63 @@ export function PassageSelectionPopover({
 }: PassageSelectionPopoverProps) {
   const [selectedText, setSelectedText] = useState(pending.selectedText);
   const [note, setNote] = useState("");
+  const [reAnchorError, setReAnchorError] = useState(false);
   const noteInputRef = useRef<HTMLInputElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
+
+  // Synchronous same-tick guard — two Enter/click events can arrive
+  // before a React state update commits, so the guard cannot live in
+  // state alone. Left `true` after a successful save (never reset): the
+  // popover is about to unmount as the parent clears its own pending
+  // selection, and no further submission should reach `onAdd` in the
+  // brief window before that re-render lands. Reset to `false` only when
+  // a save attempt is refused (validation failure or a thrown error), so
+  // the learner can fix the draft and try again.
+  const isSubmittingRef = useRef(false);
 
   // Mirrors the live draft on every render so the outside-click listener
   // below (registered once, not re-subscribed per keystroke) always reads
   // the current values rather than a stale closure.
   const draftRef = useRef({ selectedText, note });
   draftRef.current = { selectedText, note };
+
+  // Manual Selection integrity hardening — the single save path every
+  // trigger (Save button, Enter, outside-click auto-save) funnels
+  // through. Returns nothing; its only job is to call `onAdd` at most
+  // once per attempt and reflect the outcome in local state.
+  function attemptSave(draft: { selectedText: string; note: string }) {
+    if (isSubmittingRef.current) return;
+
+    const trimmedSelectedText = draft.selectedText.trim();
+    const trimmedNote = draft.note.trim();
+    if (!trimmedSelectedText || !trimmedNote) return;
+
+    isSubmittingRef.current = true;
+
+    let saved: boolean;
+    try {
+      saved = onAdd({
+        selectedText: trimmedSelectedText,
+        note: trimmedNote,
+        startOffset: pending.startOffset,
+        endOffset: pending.endOffset,
+      });
+    } catch (error) {
+      // Preserve existing exception semantics — never swallow the
+      // original error just to keep the popover alive — but release the
+      // guard first so a retry after the error is possible at all.
+      isSubmittingRef.current = false;
+      throw error;
+    }
+
+    if (saved) {
+      setReAnchorError(false);
+      return;
+    }
+
+    isSubmittingRef.current = false;
+    setReAnchorError(true);
+  }
 
   // Focus goes to the note/meaning field, not the selected-text field —
   // the learner most likely wants to type the meaning right away, and the
@@ -105,7 +177,11 @@ export function PassageSelectionPopover({
   // Clicking outside the popover autosaves the current draft when valid,
   // otherwise discards — the popover's own live state decides this, since
   // it's the only place that has it (the parent only ever sees the
-  // originally-captured selection, not this in-progress edit).
+  // originally-captured selection, not this in-progress edit). Routes
+  // through the SAME attemptSave as Save/Enter — an edit that can't be
+  // re-anchored is never silently saved with stale offsets just because
+  // the learner happened to click away rather than press Save, and real
+  // typed content (a non-empty note) is never silently discarded either.
   useEffect(() => {
     function handlePointerDown(event: MouseEvent) {
       if (rootRef.current?.contains(event.target as Node)) return;
@@ -113,22 +189,19 @@ export function PassageSelectionPopover({
       const draft = draftRef.current;
       const canSaveDraft = Boolean(draft.selectedText.trim()) && Boolean(draft.note.trim());
 
-      if (canSaveDraft) {
-        onAdd({
-          selectedText: draft.selectedText.trim(),
-          note: draft.note.trim(),
-          startOffset: pending.startOffset,
-          endOffset: pending.endOffset,
-        });
-      } else {
+      if (!canSaveDraft) {
         onCancel();
+        return;
       }
+
+      attemptSave(draft);
     }
 
     document.addEventListener("mousedown", handlePointerDown);
 
     return () => document.removeEventListener("mousedown", handlePointerDown);
-  }, [onAdd, onCancel, pending.startOffset, pending.endOffset]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onCancel]);
 
   const canSave = Boolean(selectedText.trim()) && Boolean(note.trim());
 
@@ -137,22 +210,20 @@ export function PassageSelectionPopover({
   // is required no matter which path triggers the save.
   function handleSaveClick() {
     if (!canSave) return;
-
-    onAdd({
-      selectedText: selectedText.trim(),
-      note: note.trim(),
-      startOffset: pending.startOffset,
-      endOffset: pending.endOffset,
-    });
+    attemptSave({ selectedText, note });
   }
 
   function handleEnterSubmits(
     event: ReactKeyboardEvent<HTMLInputElement>,
   ) {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      handleSaveClick();
-    }
+    if (event.key !== "Enter") return;
+    // IME composition guard — Enter used to confirm a composed character
+    // (CJK input methods in particular) must never also submit the form;
+    // let the native composition finish undisturbed.
+    if (event.nativeEvent.isComposing) return;
+
+    event.preventDefault();
+    handleSaveClick();
   }
 
   return (
@@ -173,7 +244,13 @@ export function PassageSelectionPopover({
         type="text"
         className={styles.selectionPopoverTextInput}
         value={selectedText}
-        onChange={(event) => setSelectedText(event.target.value)}
+        onChange={(event) => {
+          setSelectedText(event.target.value);
+          // Clears the stale re-anchor error the instant the learner
+          // starts fixing the edit, rather than leaving it visible until
+          // their next full save attempt.
+          setReAnchorError(false);
+        }}
         onKeyDown={handleEnterSubmits}
         aria-label="Selected text"
       />
@@ -193,6 +270,12 @@ export function PassageSelectionPopover({
         placeholder="Note or meaning..."
         aria-label="Note or meaning (required)"
       />
+
+      {reAnchorError && (
+        <p className={styles.selectionPopoverError} role="alert">
+          Phần đã chỉnh sửa không khớp rõ ràng với đoạn văn gốc.
+        </p>
+      )}
 
       <div className={styles.selectionPopoverActionRow}>
         <button

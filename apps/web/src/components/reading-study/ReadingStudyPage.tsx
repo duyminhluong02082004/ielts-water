@@ -34,6 +34,10 @@ import {
 } from "../../storage/reading-exam/attemptDraftStorage";
 import { resolveReadingStudyScope } from "../../lib/reading-study/readingStudyResolver";
 import {
+  cleanPartialWordSelection,
+  resolveEditedSelectionRange,
+} from "../../lib/reading-study/manualSelectionOffsets";
+import {
   buildVocabPackPreview,
   createUserVocabPackFromPreview,
 } from "../../lib/reading-study/vocabPackBuilder";
@@ -782,6 +786,7 @@ function renderPassageTextWithHotspotsAndNotes({
           key={`manual-badge-${renderable.selection.id}-${index}`}
           type="button"
           className={styles.manualNoteHotspotBadge}
+          data-annotation-ui="true"
           onClick={(event) =>
             onSelectManualNote(
               renderable.selection,
@@ -829,7 +834,9 @@ function renderPassageTextWithHotspotsAndNotes({
           }
         >
           {text.slice(renderable.start, renderable.end)}
-          <span className={styles.manualNoteHotspotBadge}>NOTE</span>
+          <span className={styles.manualNoteHotspotBadge} data-annotation-ui="true">
+            NOTE
+          </span>
         </button>,
       );
     }
@@ -858,15 +865,72 @@ function findClosestParagraphElement(node: Node | null): HTMLElement | null {
   return element.closest<HTMLElement>("[data-paragraph-id]");
 }
 
+// Manual Selection integrity hardening — synthetic UI that
+// renderPassageTextWithHotspotsAndNotes inserts inline (the "NOTE" badge
+// on an existing manual highlight, or a standalone NOTE marker) is real
+// DOM text but does NOT exist in paragraph.text, the raw string every
+// saved offset must index into. Mirrors SelectionToolbar.tsx's own
+// shouldIgnoreTextNode/data-annotation-ui="true" convention for the exact
+// same class of problem, rather than inventing a second one. Only the
+// synthetic label itself is ever marked this way — the real, learner-
+// visible highlighted text it sits beside is never excluded (see the two
+// call sites below).
+function shouldIgnorePassageTextNode(textNode: Text): boolean {
+  const parent = textNode.parentElement;
+  if (!parent) return false;
+  return Boolean(parent.closest('[data-annotation-ui="true"]'));
+}
+
+/**
+ * How many of the first `rawOffset` characters of `root`'s FULL
+ * (unfiltered, decoration-included) rendered text come from an ignored
+ * synthetic node — the exact delta `getTextOffsetWithinElement` must
+ * subtract so its result indexes into `paragraph.text`, never into
+ * decorated DOM text. Deliberately a separate helper rather than a single
+ * combined walk: `getTextOffsetWithinElement`'s own Range.toString()-based
+ * measurement already correctly resolves BOTH boundary shapes a Range can
+ * produce (a (Text, charOffset) pair, or an (Element, childIndex) pair —
+ * see that function's own doc comment) — a plain TreeWalker offset lookup
+ * does not have that property. Re-deriving boundary resolution here would
+ * either duplicate or regress it; computing a pure "how much synthetic
+ * text preceded this point" correction instead lets the two mechanisms
+ * compose safely.
+ */
+function getIgnoredCharCountBefore(root: HTMLElement, rawOffset: number): number {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let cursor = 0;
+  let ignoredBefore = 0;
+  let currentNode = walker.nextNode() as Text | null;
+
+  while (currentNode && cursor < rawOffset) {
+    const length = currentNode.textContent?.length ?? 0;
+
+    if (shouldIgnorePassageTextNode(currentNode)) {
+      const overlapEnd = Math.min(cursor + length, rawOffset);
+      ignoredBefore += Math.max(0, overlapEnd - cursor);
+    }
+
+    cursor += length;
+    currentNode = walker.nextNode() as Text | null;
+  }
+
+  return ignoredBefore;
+}
+
 /**
  * Character offset of a Range boundary point (container, offset) relative
- * to the start of `element`. A boundary that lands mid-text is a (Text,
- * charOffset) pair; a boundary that lands exactly on an element edge (e.g.
- * right at the start/end of a hotspot `<button>`) is instead a (Element,
- * childIndex) pair — a plain text-node walk only handles the first case
- * and silently rejects the second. Measuring via a throwaway Range's
- * `toString()` handles both uniformly, since the browser itself resolves
- * either boundary form to the same underlying text.
+ * to the start of `element`, in `paragraph.text`'s own coordinate space —
+ * never the rendered-DOM coordinate space, which can include synthetic
+ * annotation text `paragraph.text` doesn't have (see
+ * getIgnoredCharCountBefore's own doc comment). A boundary that lands
+ * mid-text is a (Text, charOffset) pair; a boundary that lands exactly on
+ * an element edge (e.g. right at the start/end of a hotspot `<button>`) is
+ * instead a (Element, childIndex) pair — a plain text-node walk only
+ * handles the first case and silently rejects the second. Measuring via a
+ * throwaway Range's `toString()` still handles both uniformly (the browser
+ * itself resolves either boundary form to the same underlying text); the
+ * synthetic-text correction is then subtracted from that raw measurement
+ * rather than folded into a from-scratch walk.
  */
 function getTextOffsetWithinElement({
   element,
@@ -883,7 +947,9 @@ function getTextOffsetWithinElement({
     measuringRange.setStart(element, 0);
     measuringRange.setEnd(container, offset);
 
-    return measuringRange.toString().length;
+    const rawOffset = measuringRange.toString().length;
+
+    return rawOffset - getIgnoredCharCountBefore(element, rawOffset);
   } catch {
     return null;
   }
@@ -911,67 +977,6 @@ function getRangeOffsetsWithinElement({
   if (start === null || end === null || end <= start) return null;
 
   return { start, end };
-}
-
-// Unicode-aware (not just A-Z) so accented passage words (e.g. "kākāpō")
-// and hyphenated/contraction forms ("owl-like", "learner's") clean up
-// correctly at both ends, not just plain ASCII ones.
-const WORD_CHAR_PATTERN = /[\p{L}\p{N}'’-]/u;
-
-function isWordChar(char: string | undefined) {
-  return Boolean(char) && WORD_CHAR_PATTERN.test(char as string);
-}
-
-/**
- * Cleans a raw character range so it never starts/ends mid-word — e.g. a
- * drag that grabbed "ritically endangere" snaps out to the full
- * "critically endangered". Only fixes an edge that is *already* sitting
- * inside a word; it never grows onto a whole neighboring word that wasn't
- * part of the original drag (no phrase-boundary expansion).
- */
-function cleanPartialWordSelection({
-  text,
-  start,
-  end,
-}: {
-  text: string;
-  start: number;
-  end: number;
-}) {
-  let cleanedStart = start;
-  let cleanedEnd = end;
-
-  while (
-    cleanedStart > 0 &&
-    isWordChar(text[cleanedStart - 1]) &&
-    isWordChar(text[cleanedStart])
-  ) {
-    cleanedStart -= 1;
-  }
-
-  while (
-    cleanedEnd < text.length &&
-    isWordChar(text[cleanedEnd - 1]) &&
-    isWordChar(text[cleanedEnd])
-  ) {
-    cleanedEnd += 1;
-  }
-
-  while (cleanedStart < cleanedEnd && /\s/.test(text[cleanedStart])) {
-    cleanedStart += 1;
-  }
-
-  while (cleanedEnd > cleanedStart && /\s/.test(text[cleanedEnd - 1])) {
-    cleanedEnd -= 1;
-  }
-
-  if (cleanedEnd <= cleanedStart) return null;
-
-  return {
-    start: cleanedStart,
-    end: cleanedEnd,
-    text: text.slice(cleanedStart, cleanedEnd),
-  };
 }
 
 /** Sentence boundaries with offsets, reusing the exact same splitter
@@ -2725,6 +2730,18 @@ const getActiveParagraphLabel = (paragraphId: string) =>
   // only ever upserts a SavedLexiconItem (entryId/lessonId, no note) — it
   // never creates a UserVocabPack and never suppresses future Teacher Pack
   // prompts. The note itself lives solely on ManualLexiconSelection.note.
+  //
+  // Manual Selection integrity hardening — returns `boolean` (was `void`)
+  // so PassageSelectionPopover can tell a real save apart from a refusal:
+  // `selectedText` is editable in the popover, and an edit that no longer
+  // matches the originally captured span must be re-anchored against the
+  // SAME paragraph's raw text before it can be trusted (see
+  // resolveEditedSelectionRange's own doc comment) — an edit that can't be
+  // re-anchored unambiguously returns `false` rather than saving stale or
+  // fabricated offsets. On a successful re-anchor to a genuinely different
+  // span, contextSentence/sentenceId are recomputed from the FINAL offsets
+  // (never the original capture's), so saved provenance never describes a
+  // location its own offsets don't.
   function handleAddManualSelection({
     selectedText,
     note,
@@ -2735,7 +2752,7 @@ const getActiveParagraphLabel = (paragraphId: string) =>
     note: string;
     startOffset: number;
     endOffset: number;
-  }) {
+  }): boolean {
     // Batch 4: Study Mode has no question-side surface at all — its own
     // capture flow (above, in this same effect) only ever builds a
     // passage-shaped pending selection. This guard exists purely for
@@ -2747,19 +2764,44 @@ const getActiveParagraphLabel = (paragraphId: string) =>
       pendingManualSelection.source === "QUESTION" ||
       !note.trim()
     ) {
-      return;
+      return false;
     }
+
+    const paragraph = activeParagraphsRef.current.find(
+      (item) => item.id === pendingManualSelection.paragraphId,
+    );
+    if (!paragraph) return false;
+
+    const resolvedRange = resolveEditedSelectionRange({
+      paragraphText: paragraph.text,
+      editedText: selectedText,
+      originalStartOffset: startOffset,
+      originalEndOffset: endOffset,
+    });
+    if (!resolvedRange) return false;
+
+    const finalSelectedText = paragraph.text.slice(
+      resolvedRange.startOffset,
+      resolvedRange.endOffset,
+    );
+
+    const { contextSentence, sentenceId } = findContextSentenceForRange({
+      paragraphId: pendingManualSelection.paragraphId,
+      paragraphText: paragraph.text,
+      start: resolvedRange.startOffset,
+      end: resolvedRange.endOffset,
+    });
 
     const selection = addManualLexiconSelection({
       lessonId: lesson.testId,
       passageNumber: pendingManualSelection.passageNumber,
       paragraphId: pendingManualSelection.paragraphId,
-      sentenceId: pendingManualSelection.sentenceId,
-      selectedText,
-      contextSentence: pendingManualSelection.contextSentence,
+      sentenceId,
+      selectedText: finalSelectedText,
+      contextSentence,
       note,
-      startOffset,
-      endOffset,
+      startOffset: resolvedRange.startOffset,
+      endOffset: resolvedRange.endOffset,
     });
 
     upsertSavedLexiconItem({ entryId: selection.id, lessonId: lesson.testId });
@@ -2770,6 +2812,8 @@ const getActiveParagraphLabel = (paragraphId: string) =>
 
     setPendingManualSelection(null);
     window.getSelection()?.removeAllRanges();
+
+    return true;
   }
 
   function handleCancelManualSelection() {

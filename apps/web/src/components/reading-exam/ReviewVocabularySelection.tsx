@@ -596,6 +596,14 @@ export function ReviewVocabularySelection({
     openSelectionPopover,
   ]);
 
+  // Manual Selection integrity hardening (Study Mode) widened
+  // PassageSelectionPopover's onAdd contract from `void` to `boolean`, so
+  // every caller must report success/failure. This surface (canonical
+  // Review) is unchanged otherwise — it has no access to a full raw
+  // paragraph string the way ReadingStudyPage does, so it isn't given the
+  // same edited-text re-anchoring in this phase; see this hardening's own
+  // report for why that's a deliberate, separately-tracked scope boundary
+  // rather than an oversight.
   function handleAdd({
     selectedText,
     note,
@@ -606,8 +614,8 @@ export function ReviewVocabularySelection({
     note: string;
     startOffset: number;
     endOffset: number;
-  }) {
-    if (!pending || !note.trim()) return;
+  }): boolean {
+    if (!pending || !note.trim()) return false;
 
     if (pending.source === "QUESTION") {
       addSelection({
@@ -633,6 +641,8 @@ export function ReviewVocabularySelection({
     setPending(null);
     setSavedFeedback(`Saved “${selectedText}” to My Lexicon`);
     window.getSelection()?.removeAllRanges();
+
+    return true;
   }
 
   function handleCancel() {
