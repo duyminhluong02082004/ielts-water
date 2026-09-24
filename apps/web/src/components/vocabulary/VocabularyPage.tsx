@@ -312,14 +312,22 @@ export function VocabularyPage() {
     [items, membershipVersion],
   );
 
-  // Folder Hierarchy Phase 2: the root-only feed for every flat peer-list
-  // surface (the nav sidebar and every Add-to-Collection picker entry
-  // point below) — collectionsWithCounts above stays full-depth and
-  // remains the ONLY array used for activeCollection resolution and the
-  // stale-scope check further down, so a future nested folder stays a
-  // valid active scope even though it is deliberately absent from this
-  // root-only feed. Same [items, membershipVersion] invalidation as
-  // collectionsWithCounts, for the same reason.
+  // Folder Hierarchy Phase 2: the root-only feed for the nav sidebar —
+  // the one surface that stays deliberately flat forever (owner-locked).
+  // collectionsWithCounts above stays full-depth and remains the ONLY
+  // array used for activeCollection resolution and the stale-scope check
+  // further down, so a future nested folder stays a valid active scope
+  // even though it is deliberately absent from this root-only feed. Same
+  // [items, membershipVersion] invalidation as collectionsWithCounts, for
+  // the same reason.
+  //
+  // Folder Hierarchy Phase 8: every Add-to-Collection picker entry point
+  // moved OFF this root-only feed onto `organizationManagerTree` above
+  // (the same corruption-safe hierarchy Organization Manager already
+  // renders) — a picker needs to offer nested Collections as membership
+  // targets, which this array can never contain by construction. Do not
+  // widen this feed itself; the sidebar's own root-only-ness is a
+  // separate, still-locked product decision.
   const rootCollectionsWithCounts = useMemo(
     () => listRootVocabularyCollectionsWithResolvedCounts(items),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -828,7 +836,7 @@ export function VocabularyPage() {
               <div className="lg:hidden fixed inset-x-0 bottom-0 z-40 px-4 sm:px-6 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                 <VocabularyBulkActionsCompactBar
                   selectedIds={multiSelectedIds}
-                  collections={rootCollectionsWithCounts}
+                  collectionTree={organizationManagerTree}
                   activeCollectionId={
                     activeScope.kind === "collection" ? activeScope.collectionId : null
                   }
@@ -1130,7 +1138,7 @@ export function VocabularyPage() {
             {isMultiSelectMode ? (
               <VocabularyBulkActionsPanel
                 selectedIds={multiSelectedIds}
-                collections={rootCollectionsWithCounts}
+                collectionTree={organizationManagerTree}
                 activeCollectionId={
                   activeScope.kind === "collection" ? activeScope.collectionId : null
                 }
@@ -1146,7 +1154,7 @@ export function VocabularyPage() {
                 item={selectedItem}
                 onClose={() => setSelectedItemId(null)}
                 onItemUpdated={reloadItems}
-                collections={rootCollectionsWithCounts}
+                collectionTree={organizationManagerTree}
                 onCollectionsChanged={reloadCollections}
                 className="hidden lg:block"
               />
@@ -1193,7 +1201,7 @@ export function VocabularyPage() {
                 item={selectedItem}
                 onClose={() => setSelectedItemId(null)}
                 onItemUpdated={reloadItems}
-                collections={rootCollectionsWithCounts}
+                collectionTree={organizationManagerTree}
                 onCollectionsChanged={reloadCollections}
               />
             </div>

@@ -9,7 +9,8 @@ import {
 } from "../../storage/reading-study/vocabularyCollectionStorage";
 import {
   formatVocabularyCollectionNameError,
-  type VocabularyCollectionWithResolvedCount,
+  type VocabularyOrganizationManagerNode,
+  type VocabularyOrganizationManagerTree,
 } from "../../lib/vocabulary/vocabularyData";
 
 type VocabularyCollectionPickerProps = {
@@ -21,9 +22,16 @@ type VocabularyCollectionPickerProps = {
    * iterates this array rather than assuming a single value.
    */
   savedVocabularyItemIds: string[];
-  /** Already resolved-count-computed by the caller — same data the nav
-   * already has loaded, passed down rather than re-read here. */
-  collections: VocabularyCollectionWithResolvedCount[];
+  /**
+   * Folder Hierarchy Phase 8 — the full corruption-safe hierarchy
+   * (`buildVocabularyOrganizationManagerTree`'s own output), not a
+   * flattened array. Already computed by the page for Organization
+   * Manager; passed straight through here rather than re-derived, so
+   * there is only ever one tree-build per render. Unsafe branches
+   * (`unsafeCount`) are never rendered as rows — see the corruption
+   * banner below.
+   */
+  collectionTree: VocabularyOrganizationManagerTree;
   title?: string;
   onClose: () => void;
   /** Tells the caller's page-level reload signal to fire, so resolved
@@ -31,7 +39,7 @@ type VocabularyCollectionPickerProps = {
   onChanged: () => void;
 };
 
-// VOC-10 Phase 3B — the one shared picker every "add to Collection" entry
+// VOC-10 Phase 3C — the one shared picker every "add to Collection" entry
 // point uses: the single-item inspector now, Phase 3C's bulk actions
 // later. Responsive shape (owner-approved, both reusing existing
 // conventions rather than a new one): an anchored panel + backdrop-to-
@@ -43,45 +51,123 @@ type VocabularyCollectionPickerProps = {
 // pattern already proven safe elsewhere on this page (unlike the rail/
 // inspector, this component is never `position:sticky`, so it doesn't
 // carry Phase 2C's sticky-containing-block risk).
+//
+// Folder Hierarchy Phase 8 — the SAME shells/breakpoint split above are
+// reused unchanged; only the folder-list content became hierarchical.
+// Owner-locked: no separate mobile drill-down architecture — membership
+// is many-to-many across unrelated branches, so a learner must be able
+// to see every checked row at once regardless of which branch it's
+// under, which a per-branch drill-down would hide.
+
+/** Exported (not component-private) so the picker verifier can exercise
+ * this EXACT function rather than a duplicated reimplementation of its
+ * intersection logic — the same "tests hit the real logic" bar every
+ * other verifier in this codebase already holds itself to.
+ *
+ * Every id in `savedVocabularyItemIds`' shared Collection membership,
+ * as the INTERSECTION (never the union) across all of them — a Collection
+ * only counts as checked when every currently selected item already
+ * belongs to it (owner-locked, unchanged from Phase 3C). For the
+ * single-item case (N=1) this is just that one item's own membership
+ * set. Nested Collection ids participate exactly like root ones — this
+ * reads raw membership rows, which have never had any hierarchy
+ * awareness (see `VocabularyCollectionMembership`'s own shape). */
+export function computeCheckedCollectionIds(savedVocabularyItemIds: string[]): Set<string> {
+  let intersection: Set<string> | null = null;
+  for (const savedVocabularyItemId of savedVocabularyItemIds) {
+    const idsForThisItem = new Set(
+      listMembershipsForItem(savedVocabularyItemId).map((m) => m.collectionId),
+    );
+    if (intersection === null) {
+      intersection = idsForThisItem;
+    } else {
+      const previousIntersection: Set<string> = intersection;
+      intersection = new Set(
+        [...previousIntersection].filter((id) => idsForThisItem.has(id)),
+      );
+    }
+  }
+  return intersection ?? new Set<string>();
+}
+
+/** Exported for the same testability reason as `computeCheckedCollectionIds`
+ * above. Folder Hierarchy Phase 8 — every SAFE ancestor of every currently
+ * checked Collection, so the initial render reveals each checked nested
+ * row rather than leaving it hidden under a collapsed parent. Walks
+ * `parentId` through `collectionTree.nodesById` (the same safe-tree
+ * lookup Organization Manager already trusts) — a checked id that isn't
+ * in the safe tree at all (unsafe/corrupted, or stale) simply contributes
+ * no ancestors, never a guessed expansion path. This only EXPANDS rows;
+ * it never adds anything to the checked set itself — an ancestor folder
+ * is revealed, not falsely marked as a member. */
+export function computeExpandedAncestorIds(
+  checkedCollectionIds: Set<string>,
+  collectionTree: VocabularyOrganizationManagerTree,
+): Set<string> {
+  const expanded = new Set<string>();
+  for (const collectionId of checkedCollectionIds) {
+    let current = collectionTree.nodesById.get(collectionId);
+    while (current && current.parentId !== null) {
+      expanded.add(current.parentId);
+      current = collectionTree.nodesById.get(current.parentId);
+    }
+  }
+  return expanded;
+}
+
 export function VocabularyCollectionPicker({
   savedVocabularyItemIds,
-  collections,
+  collectionTree,
   title,
   onClose,
   onChanged,
 }: VocabularyCollectionPickerProps) {
   // VOC-10 Phase 3C: "checked" is the INTERSECTION of memberships across
-  // every selected item, not the union — a Collection only shows checked
-  // when ALL currently selected items already belong to it (owner-
-  // locked: "if all selected items already belong to a Collection, it
-  // may render as checked... if some or none belong, the row may remain
-  // an available Add action" — never a tri-state/partial indicator).
-  // For Phase 3B's single-item case, intersection and union are the same
-  // computation, so this is a strict generalization, not a behavior
-  // change for N=1. Kept in local state afterward so each toggle
+  // every selected item, not the union (see computeCheckedCollectionIds's
+  // own doc comment). Kept in local state afterward so each toggle
   // reflects instantly without waiting on the parent's own reload to
   // flow back down as new props.
-  const [checkedCollectionIds, setCheckedCollectionIds] = useState<Set<string>>(() => {
-    let intersection: Set<string> | null = null;
-    for (const savedVocabularyItemId of savedVocabularyItemIds) {
-      const idsForThisItem = new Set(
-        listMembershipsForItem(savedVocabularyItemId).map((m) => m.collectionId),
-      );
-      if (intersection === null) {
-        intersection = idsForThisItem;
-      } else {
-        const previousIntersection: Set<string> = intersection;
-        intersection = new Set(
-          [...previousIntersection].filter((id) => idsForThisItem.has(id)),
-        );
-      }
-    }
-    return intersection ?? new Set<string>();
-  });
+  const [checkedCollectionIds, setCheckedCollectionIds] = useState<Set<string>>(() =>
+    computeCheckedCollectionIds(savedVocabularyItemIds),
+  );
+
+  // Folder Hierarchy Phase 8 — session-local only (never persisted): root
+  // folders are always visible; every ordinary branch starts collapsed
+  // EXCEPT the ancestor chain of any already-checked nested Collection,
+  // which starts expanded so the learner immediately sees where this
+  // item/selection already lives rather than having to blind-expand
+  // every branch to find it.
+  const [expandedFolderIds, setExpandedFolderIds] = useState<Set<string>>(() =>
+    computeExpandedAncestorIds(computeCheckedCollectionIds(savedVocabularyItemIds), collectionTree),
+  );
 
   const [isCreating, setIsCreating] = useState(false);
   const [newName, setNewName] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
+
+  // Folder Hierarchy Phase 8 — this component can remain MOUNTED across a
+  // different vocabulary-item/selection becoming the target (desktop's
+  // anchored panel doesn't block clicking a different card while open,
+  // unlike mobile's full-screen overlay) — every piece of local state
+  // above is keyed to a SPECIFIC selection, so it must reset the instant
+  // that selection's identity changes, never silently carry a previous
+  // item's checked/expanded/create-form state onto a new one. Mirrors
+  // VocabularyCollectionHeader's own "adjust state during render"
+  // resync (`syncedCollectionId`) — not a useEffect, per this codebase's
+  // established pattern for exactly this class of problem. Joining with
+  // "," is a safe, stable key: real ids never contain a comma
+  // (`createDefaultLocalIdFactory`).
+  const selectionKey = savedVocabularyItemIds.join(",");
+  const [syncedSelectionKey, setSyncedSelectionKey] = useState(selectionKey);
+  if (selectionKey !== syncedSelectionKey) {
+    setSyncedSelectionKey(selectionKey);
+    const freshChecked = computeCheckedCollectionIds(savedVocabularyItemIds);
+    setCheckedCollectionIds(freshChecked);
+    setExpandedFolderIds(computeExpandedAncestorIds(freshChecked, collectionTree));
+    setIsCreating(false);
+    setNewName("");
+    setCreateError(null);
+  }
 
   const isBulkSelection = savedVocabularyItemIds.length > 1;
 
@@ -94,21 +180,53 @@ export function VocabularyCollectionPicker({
   // never this checkbox going from checked to unchecked. For the
   // single-item case (N=1), this is unchanged from Phase 3B: a true
   // toggle, checking adds, unchecking removes.
+  //
+  // Folder Hierarchy Phase 8 — `addItemToCollection` now returns
+  // `boolean`. Every add call in one `handleToggle` invocation targets
+  // the SAME `collectionId`, and Collection existence can only change
+  // between separate top-level calls (not mid-loop, since this handler
+  // body runs synchronously), so either every add in the loop succeeds
+  // or every one fails uniformly — there is no genuine per-item partial
+  // outcome to reconcile. If the Collection has vanished (deleted via
+  // Organization Manager, possibly in another tab, while this picker
+  // stayed open), the row must NOT be optimistically marked checked —
+  // `onChanged()` still fires either way, which reloads the page's own
+  // `collectionTree` and, on this component's next render, naturally
+  // stops rendering the now-gone row (the tree walk below is driven by
+  // the fresh prop on every render, not by any state that needs manual
+  // invalidation) — no extra effect required.
   function handleToggle(collectionId: string, isChecked: boolean) {
-    for (const savedVocabularyItemId of savedVocabularyItemIds) {
-      if (isChecked) {
-        addItemToCollection(collectionId, savedVocabularyItemId);
-      } else {
-        removeItemFromCollection(collectionId, savedVocabularyItemId);
+    if (isChecked) {
+      let everyAddSucceeded = true;
+      for (const savedVocabularyItemId of savedVocabularyItemIds) {
+        const succeeded = addItemToCollection(collectionId, savedVocabularyItemId);
+        if (!succeeded) everyAddSucceeded = false;
       }
+      if (everyAddSucceeded) {
+        setCheckedCollectionIds((prev) => new Set(prev).add(collectionId));
+      }
+      onChanged();
+      return;
+    }
+
+    for (const savedVocabularyItemId of savedVocabularyItemIds) {
+      removeItemFromCollection(collectionId, savedVocabularyItemId);
     }
     setCheckedCollectionIds((prev) => {
       const next = new Set(prev);
-      if (isChecked) next.add(collectionId);
-      else next.delete(collectionId);
+      next.delete(collectionId);
       return next;
     });
     onChanged();
+  }
+
+  function toggleExpanded(collectionId: string) {
+    setExpandedFolderIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(collectionId)) next.delete(collectionId);
+      else next.add(collectionId);
+      return next;
+    });
   }
 
   function handleCreate() {
@@ -121,6 +239,10 @@ export function VocabularyCollectionPicker({
     // Owner-locked: create-from-picker is one flow — the new Collection
     // immediately gains the current selection as members, not an empty
     // Collection the learner has to go add things to separately.
+    // Folder Hierarchy Phase 8 (owner-locked): root-only, unchanged —
+    // no parent choice is ever offered here. The just-created Collection
+    // is guaranteed to exist for the adds below (minted in this same
+    // synchronous call), so the new boolean result needs no handling.
     for (const savedVocabularyItemId of savedVocabularyItemIds) {
       addItemToCollection(result.collection.id, savedVocabularyItemId);
     }
@@ -135,6 +257,70 @@ export function VocabularyCollectionPicker({
     setIsCreating(false);
     setNewName("");
     setCreateError(null);
+  }
+
+  // Folder Hierarchy Phase 8 — one row + (if expanded) its own children,
+  // recursively. `depth` only drives indentation; membership/expansion
+  // truth both come from the same flat Sets used at every depth, so a
+  // parent and child row are always independent (checking/unchecking one
+  // never touches the other — no cascade exists anywhere in this
+  // function). Leaf folders (`directChildCount === 0`) render an inert
+  // spacer instead of a disclosure button, never a fake/disabled one.
+  function renderNode(node: VocabularyOrganizationManagerNode, depth: number) {
+    const isChecked = checkedCollectionIds.has(node.id);
+    // Disabled only once: a bulk (N>1) selection that's already fully in
+    // this Collection. Disabling (not just ignoring the click) makes
+    // "you can't un-add these here" visible rather than a silent no-op —
+    // bulk removal has its own unambiguous action elsewhere. Unchanged
+    // at every depth — hierarchy has no special-case here.
+    const isLockedChecked = isBulkSelection && isChecked;
+    const hasChildren = node.directChildCount > 0;
+    const isExpanded = expandedFolderIds.has(node.id);
+    const children = collectionTree.childrenByParentId.get(node.id) ?? [];
+
+    return (
+      <li key={node.id}>
+        <div
+          className="flex items-center gap-1 py-1.5 rounded-lg hover:bg-slate-50"
+          style={{ paddingLeft: `${depth * 16 + 4}px` }}
+        >
+          {hasChildren ? (
+            <button
+              type="button"
+              onClick={() => toggleExpanded(node.id)}
+              aria-expanded={isExpanded}
+              aria-label={
+                isExpanded ? `Thu gọn thư mục ${node.name}` : `Mở thư mục ${node.name}`
+              }
+              className="w-5 h-5 shrink-0 flex items-center justify-center text-slate-400 hover:text-slate-600 rounded"
+            >
+              {isExpanded ? "▾" : "▸"}
+            </button>
+          ) : (
+            <span className="w-5 h-5 shrink-0" aria-hidden="true" />
+          )}
+          <label
+            className={`flex items-center gap-2 flex-1 min-w-0 px-1 text-sm text-slate-700 ${
+              isLockedChecked ? "cursor-not-allowed opacity-70" : "cursor-pointer"
+            }`}
+            title={isLockedChecked ? "Dùng \"Xóa khỏi bộ từ\" để bỏ hàng loạt" : undefined}
+          >
+            <input
+              type="checkbox"
+              checked={isChecked}
+              disabled={isLockedChecked}
+              onChange={(event) => handleToggle(node.id, event.target.checked)}
+              className="rounded border-slate-300 text-cyan-700 focus:ring-cyan-600 disabled:cursor-not-allowed shrink-0"
+            />
+            <span className="flex-1 truncate">{node.name}</span>
+            <span className="text-xs text-slate-400 shrink-0">{node.resolvedMemberCount}</span>
+          </label>
+        </div>
+        {hasChildren && isExpanded && (
+          <ul className="space-y-0.5">{children.map((child) => renderNode(child, depth + 1))}</ul>
+        )}
+      </li>
+    );
   }
 
   const panelContent = (
@@ -153,42 +339,26 @@ export function VocabularyCollectionPicker({
         </button>
       </div>
 
-      {collections.length === 0 && !isCreating ? (
-        <p className="text-xs text-slate-500 mb-2">Bạn chưa có bộ từ nào.</p>
+      {/* Folder Hierarchy Phase 8 — reuses Organization Manager's own
+          exact copy for structural-corruption visibility, rather than
+          inventing a second wording for the same concept. Unsafe
+          branches are never rendered as rows below, with or without this
+          banner showing. */}
+      {collectionTree.unsafeCount > 0 && (
+        <p className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-2 py-1 mb-2">
+          Có {collectionTree.unsafeCount} thư mục có cấu trúc bị lỗi nên chưa thể hiển thị.
+        </p>
+      )}
+
+      {collectionTree.safeRoots.length === 0 && !isCreating ? (
+        <p className="text-xs text-slate-500 mb-2">
+          {collectionTree.unsafeCount > 0
+            ? "Không có bộ từ an toàn nào để hiển thị."
+            : "Bạn chưa có bộ từ nào."}
+        </p>
       ) : (
         <ul className="max-h-56 overflow-y-auto space-y-0.5 mb-2">
-          {collections.map((collection) => {
-            const isChecked = checkedCollectionIds.has(collection.id);
-            // Disabled only once: a bulk (N>1) selection that's already
-            // fully in this Collection. Disabling (not just ignoring
-            // the click) makes "you can't un-add these here" visible
-            // rather than a silent no-op — bulk removal has its own
-            // unambiguous action elsewhere.
-            const isLockedChecked = isBulkSelection && isChecked;
-
-            return (
-              <li key={collection.id}>
-                <label
-                  className={`flex items-center gap-2 px-2 py-1.5 rounded-lg text-sm text-slate-700 ${
-                    isLockedChecked ? "cursor-not-allowed opacity-70" : "hover:bg-slate-50 cursor-pointer"
-                  }`}
-                  title={isLockedChecked ? "Dùng \"Xóa khỏi bộ từ\" để bỏ hàng loạt" : undefined}
-                >
-                  <input
-                    type="checkbox"
-                    checked={isChecked}
-                    disabled={isLockedChecked}
-                    onChange={(event) => handleToggle(collection.id, event.target.checked)}
-                    className="rounded border-slate-300 text-cyan-700 focus:ring-cyan-600 disabled:cursor-not-allowed"
-                  />
-                  <span className="flex-1 truncate">{collection.name}</span>
-                  <span className="text-xs text-slate-400 shrink-0">
-                    {collection.resolvedMemberCount}
-                  </span>
-                </label>
-              </li>
-            );
-          })}
+          {collectionTree.safeRoots.map((root) => renderNode(root, 0))}
         </ul>
       )}
 
