@@ -122,7 +122,7 @@ model User {
   // that follows is enforced in the service, not by the column — a user with
   // no passwordHash cannot authenticate by password, and the verify step
   // still runs a dummy hash so the timing does not reveal which case it was.
-  passwordHash String?
+  passwordHash  String?
   // ACC-04 owns verification itself. The column is here because adding it
   // later would be a migration on a table holding live accounts, and because
   // "unverified" is the truthful state of every account ACC-01 creates.
@@ -147,10 +147,11 @@ model User {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
-  attempts            Attempt[]
-  savedVocabulary     SavedVocabularyItem[]
-  sessions            Session[]
-  passwordResetTokens PasswordResetToken[]
+  attempts                Attempt[]
+  savedVocabulary         SavedVocabularyItem[]
+  sessions                Session[]
+  passwordResetTokens     PasswordResetToken[]
+  emailVerificationTokens EmailVerificationToken[]
 }
 
 /// ACC-01 — a logged-in session, server-side and revocable.
@@ -192,6 +193,28 @@ model Session {
 /// leaving a second request able to reuse the same link — a row with `usedAt`
 /// set is treated exactly like an expired one.
 model PasswordResetToken {
+  id     String @id @default(uuid(7)) @db.Uuid
+  userId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  tokenHash String @unique
+
+  expiresAt DateTime  @db.Timestamptz(3)
+  usedAt    DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([userId])
+}
+
+/// ACC-04 — a single-use, expiring email verification link.
+///
+/// Same shape as `PasswordResetToken`, deliberately not the same table:
+/// see the ACC-05 record §2. `ACC-04` is the task that actually gets to
+/// decide this shape's requirements now, and one deliberately differs —
+/// the lifetime, `EMAIL_VERIFICATION_TOKEN_LIFETIME_MS` — because a missed
+/// verification email is a lower-stakes, less time-sensitive miss than a
+/// missed password reset.
+model EmailVerificationToken {
   id     String @id @default(uuid(7)) @db.Uuid
   userId String @db.Uuid
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -433,7 +456,7 @@ model VocabularyReviewLog {
 
   mode           VocabularyReviewMode
   result         VocabularyReviewResult
-  reviewedAt     DateTime             @db.Timestamptz(3)
+  reviewedAt     DateTime               @db.Timestamptz(3)
   responseTimeMs Int?
 
   @@index([savedItemId, reviewedAt(sort: Desc)])

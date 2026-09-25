@@ -10,6 +10,11 @@ import {
   verifyPassword,
 } from "./password";
 import {
+  EMAIL_VERIFICATION_TOKEN_LIFETIME_MS,
+  createEmailVerificationToken,
+  hashEmailVerificationToken,
+} from "./email-verification-token";
+import {
   PASSWORD_RESET_TOKEN_LIFETIME_MS,
   createPasswordResetToken,
   hashPasswordResetToken,
@@ -86,11 +91,14 @@ export class AuthService {
    * A duplicate email answers `409 EMAIL_ALREADY_REGISTERED`, which does
    * reveal that the address has an account here. That is a real and known
    * trade, not an oversight: the alternative — always answering "check your
-   * inbox" and saying nothing either way — needs email delivery to exist,
-   * which is `ACC-04`/`MSG-01`. Until then, a registration form that silently
-   * appeared to succeed and then would not log in would be a worse product
-   * and a worse security story, because the learner could not tell what had
-   * happened. Revisited when `ACC-04` lands; recorded in the ACC-01 record §7.
+   * inbox" and saying nothing either way — needed email delivery to exist,
+   * which is `ACC-04`/`MSG-01`. Both now do. Left unchanged here anyway: an
+   * inbox-based non-enumerating registration flow is a materially different
+   * flow (what does the existing account's owner receive, and does a stray
+   * registration attempt need to notify them at all), not a one-line change
+   * ACC-04 quietly makes as a side effect — that decision is still open,
+   * recorded here rather than resolved by drift. `ACC-05` §3's endpoint is
+   * the shape it would take.
    */
   async register(request: RegisterRequest, userAgent: string | null): Promise<SessionIssued> {
     const email = normalizeEmail(request.email);
@@ -129,6 +137,13 @@ export class AuthService {
       }
       throw error;
     }
+
+    // ACC-04. Best-effort: a registration that succeeded must not fail
+    // because the follow-up email did not send. Nothing here has ever
+    // thrown under `ConsoleEmailProvider`, but a real vendor can, and a
+    // learner losing their new account over a delivery hiccup would be a
+    // worse outcome than an unverified account with no email sent yet.
+    await this.issueEmailVerification(user.id, user.email, user.displayName).catch(() => undefined);
 
     const token = await this.issueSession(user.id, userAgent);
     return { token, account: toAccountView(user) };
@@ -423,6 +438,88 @@ export class AuthService {
       }),
       this.prisma.passwordResetToken.update({ where: { id: record.id }, data: { usedAt: new Date() } }),
       this.prisma.session.deleteMany({ where: { userId: record.userId } }),
+    ]);
+  }
+
+  /**
+   * ACC-04 — create and send a verification link. Shared by `register` (every
+   * new account gets one automatically) and `resendEmailVerification` (an
+   * authenticated learner asking again), so the token/email logic exists in
+   * exactly one place.
+   *
+   * Any earlier unused token for this user is invalidated first — same
+   * reasoning as `requestPasswordReset`: one live link at a time, not a pile
+   * of them from repeated resends.
+   */
+  private async issueEmailVerification(
+    userId: string,
+    email: string,
+    displayName: string | null,
+  ): Promise<void> {
+    await this.prisma.emailVerificationToken.deleteMany({ where: { userId, usedAt: null } });
+
+    const token = createEmailVerificationToken();
+    await this.prisma.emailVerificationToken.create({
+      data: {
+        userId,
+        tokenHash: hashEmailVerificationToken(token),
+        expiresAt: new Date(Date.now() + EMAIL_VERIFICATION_TOKEN_LIFETIME_MS),
+      },
+    });
+
+    const webAppOrigin = this.config.get("WEB_APP_ORIGIN", { infer: true });
+    await this.messaging.sendVerificationEmail(email, {
+      displayName,
+      verifyUrl: `${webAppOrigin}/verify-email?token=${encodeURIComponent(token)}`,
+      expiresInMinutes: EMAIL_VERIFICATION_TOKEN_LIFETIME_MS / 60_000,
+    });
+  }
+
+  /**
+   * ACC-04 — an already-signed-in learner asking for another link, because
+   * the first one expired or never arrived. Authenticated and scoped to the
+   * caller rather than public-by-email like `requestPasswordReset`: unlike a
+   * forgotten password, a learner who needs this by definition still has a
+   * session (registration issues one), so there is no locked-out case here
+   * to design a non-enumerating public endpoint for.
+   *
+   * A no-op for an already-verified account — resending a link nobody needs
+   * is not worth a second row and a second email.
+   */
+  async resendEmailVerification(userId: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { email: true, displayName: true, emailVerified: true },
+    });
+    if (!user || user.emailVerified) return;
+
+    await this.issueEmailVerification(userId, user.email, user.displayName);
+  }
+
+  /**
+   * ACC-04 — confirm a verification link. Same generic-failure shape as
+   * `confirmPasswordReset`: missing, already-used and expired all answer the
+   * same `EMAIL_VERIFICATION_TOKEN_INVALID`.
+   *
+   * Nothing is gated on `emailVerified` yet (the backlog row says this task
+   * only makes the flag able to gate something later), so confirming has
+   * exactly one effect: the flag flips true.
+   */
+  async confirmEmailVerification(token: string): Promise<void> {
+    const record = await this.prisma.emailVerificationToken.findUnique({
+      where: { tokenHash: hashEmailVerificationToken(token) },
+    });
+
+    if (!record || record.usedAt || record.expiresAt.getTime() <= Date.now()) {
+      throw new UnauthorizedException({
+        code: "EMAIL_VERIFICATION_TOKEN_INVALID",
+        message: "This verification link is invalid or has expired.",
+      });
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.user.update({ where: { id: record.userId }, data: { emailVerified: true } }),
+      this.prisma.emailVerificationToken.update({ where: { id: record.id }, data: { usedAt: new Date() } }),
     ]);
   }
 

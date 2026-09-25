@@ -30,6 +30,7 @@ export type AuthFailure =
   | { kind: "locked" }
   | { kind: "deactivated" }
   | { kind: "reset_token_invalid" }
+  | { kind: "verification_token_invalid" }
   | { kind: "validation"; fields: Record<string, string> }
   | { kind: "network" }
   | { kind: "unexpected"; status: number };
@@ -81,6 +82,7 @@ async function toFailure(response: Response): Promise<AuthFailure> {
   if (code === "ACCOUNT_TEMPORARILY_LOCKED") return { kind: "locked" };
   if (code === "ACCOUNT_DEACTIVATED") return { kind: "deactivated" };
   if (code === "PASSWORD_RESET_TOKEN_INVALID") return { kind: "reset_token_invalid" };
+  if (code === "EMAIL_VERIFICATION_TOKEN_INVALID") return { kind: "verification_token_invalid" };
   if (code === "VALIDATION_FAILED") {
     return { kind: "validation", fields: body.error?.details?.fields ?? {} };
   }
@@ -239,6 +241,31 @@ export async function confirmPasswordReset(input: {
   newPassword: string;
 }): Promise<{ ok: true } | { ok: false; failure: AuthFailure }> {
   const response = await post("/auth/password-reset/confirm", input);
+  if (!response) return { ok: false, failure: { kind: "network" } };
+  if (response.ok) return { ok: true };
+
+  return { ok: false, failure: await toFailure(response) };
+}
+
+/**
+ * ACC-04 — confirm a verification link. `token` is whatever the emailed
+ * link carried, opaque to this client.
+ */
+export async function confirmEmailVerification(token: string): Promise<{ ok: true } | { ok: false; failure: AuthFailure }> {
+  const response = await post("/auth/email-verification/confirm", { token });
+  if (!response) return { ok: false, failure: { kind: "network" } };
+  if (response.ok) return { ok: true };
+
+  return { ok: false, failure: await toFailure(response) };
+}
+
+/**
+ * ACC-04 — ask for another verification link. Requires a session, unlike
+ * password reset's request call: a learner needing this by definition still
+ * has one, since registration issues it automatically.
+ */
+export async function resendEmailVerification(): Promise<{ ok: true } | { ok: false; failure: AuthFailure }> {
+  const response = await post("/auth/email-verification/resend", {});
   if (!response) return { ok: false, failure: { kind: "network" } };
   if (response.ok) return { ok: true };
 

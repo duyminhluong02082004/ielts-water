@@ -123,6 +123,17 @@ export const ConfirmPasswordResetRequestSchema = z
   })
   .strict();
 
+/**
+ * ACC-04 — confirm an email verification link. Same shape reasoning as
+ * `ConfirmPasswordResetRequestSchema`: `token` is opaque and caller-supplied,
+ * so a malformed one fails the lookup rather than the validator.
+ */
+export const ConfirmEmailVerificationRequestSchema = z
+  .object({
+    token: z.string().min(1).max(500),
+  })
+  .strict();
+
 export type ChangePasswordRequest = z.infer<typeof ChangePasswordRequestSchema>;
 export type ConfirmPasswordRequest = z.infer<typeof ConfirmPasswordRequestSchema>;
 export type UpdateAccountRequest = z.infer<typeof UpdateAccountRequestSchema>;
@@ -130,3 +141,4 @@ export type RegisterRequest = z.infer<typeof RegisterRequestSchema>;
 export type LoginRequest = z.infer<typeof LoginRequestSchema>;
 export type RequestPasswordResetRequest = z.infer<typeof RequestPasswordResetRequestSchema>;
 export type ConfirmPasswordResetRequest = z.infer<typeof ConfirmPasswordResetRequestSchema>;
+export type ConfirmEmailVerificationRequest = z.infer<typeof ConfirmEmailVerificationRequestSchema>;
