@@ -22,13 +22,17 @@ import { AuthService, type AccountView, type SessionView } from "./auth.service"
 import {
   ChangePasswordRequestSchema,
   ConfirmPasswordRequestSchema,
+  ConfirmPasswordResetRequestSchema,
   LoginRequestSchema,
   RegisterRequestSchema,
+  RequestPasswordResetRequestSchema,
   UpdateAccountRequestSchema,
   type ChangePasswordRequest,
   type ConfirmPasswordRequest,
+  type ConfirmPasswordResetRequest,
   type LoginRequest,
   type RegisterRequest,
+  type RequestPasswordResetRequest,
   type UpdateAccountRequest,
 } from "./auth.schema";
 import { clearSessionCookie, readSessionCookie, setSessionCookie } from "./session";
@@ -140,6 +144,33 @@ export class AuthController {
   ): Promise<void> {
     const token = await this.auth.changePassword(user.id, body, userAgentOf(request));
     setSessionCookie(response, token, { isProduction: this.isProduction });
+  }
+
+  /**
+   * ACC-05 — request a reset link. `202`, not `204`: the request was
+   * accepted, but whether an email actually goes out is deliberately not
+   * something this response confirms — see `AuthService.requestPasswordReset`.
+   * Not behind the guard: a learner asking for this has no session, which is
+   * the whole reason they are here.
+   */
+  @Post("password-reset/request")
+  @HttpCode(202)
+  async requestPasswordReset(
+    @Body(new ZodBodyPipe(RequestPasswordResetRequestSchema)) body: RequestPasswordResetRequest,
+  ): Promise<void> {
+    await this.auth.requestPasswordReset(body.email);
+  }
+
+  /**
+   * ACC-05 — confirm a reset. Also not behind the guard: the token in the
+   * body is the credential here, not a session cookie there isn't one of.
+   */
+  @Post("password-reset/confirm")
+  @HttpCode(204)
+  async confirmPasswordReset(
+    @Body(new ZodBodyPipe(ConfirmPasswordResetRequestSchema)) body: ConfirmPasswordResetRequest,
+  ): Promise<void> {
+    await this.auth.confirmPasswordReset(body.token, body.newPassword);
   }
 
   /**

@@ -4,6 +4,7 @@ import { AppModule } from "../app.module";
 import { HttpExceptionFilter } from "../common/filters/http-exception.filter";
 import { PrismaService } from "../prisma/prisma.service";
 import { SESSION_COOKIE_NAME } from "../auth/session";
+import { EMAIL_PROVIDER, type EmailMessage, type EmailProvider } from "../messaging/email-provider";
 
 /**
  * Behavioural proof of BE-03's vocabulary endpoints against a real PostgreSQL,
@@ -52,6 +53,34 @@ async function main(): Promise<void> {
 
   const base = (await app.getUrl()).replace("[::1]", "127.0.0.1");
   const prisma = app.get(PrismaService);
+
+  // ACC-05/MSG-01: the real EMAIL_PROVIDER, wrapped so the reset link the
+  // service actually sends can be read back — otherwise a script with only
+  // Prisma access could never recover a plaintext reset token, by design
+  // (only its hash is stored). Wrapping the provider itself, rather than
+  // overriding it as the e2e suite does, is deliberate: this proves the real
+  // request → MessagingService → EmailProvider chain end to end, the one
+  // thing a DI override in a test module would stub away.
+  const emailProvider = app.get<EmailProvider>(EMAIL_PROVIDER);
+  const originalSend = emailProvider.send.bind(emailProvider);
+  // Read/write only through these two functions, never the property
+  // directly. TypeScript's control-flow narrowing tracks `captured.email`
+  // across the whole of `main()`, including through `await call(...)` — but
+  // it has no way to know the closure below runs in between and changes it,
+  // so a direct read after `captured.email = undefined` gets typed as
+  // exactly `undefined` forever after, which is wrong and (via the ?? "" on
+  // that narrowed-away type) surfaces as `Property 'text' does not exist on
+  // type 'never'`. A function call is an opaque boundary CFA does not narrow
+  // across, which is exactly what is needed here.
+  const captured: { email: EmailMessage | undefined } = { email: undefined };
+  const lastEmailSent = (): EmailMessage | undefined => captured.email;
+  const clearLastEmail = (): void => {
+    captured.email = undefined;
+  };
+  emailProvider.send = (message: EmailMessage) => {
+    captured.email = message;
+    return originalSend(message);
+  };
 
   const stamp = Date.now();
   let userA: string | undefined;
@@ -338,6 +367,104 @@ async function main(): Promise<void> {
     check("…and the new one does", withNew.status === 200);
     // Everything after this point uses the rotated session.
     userA = sessionFrom(withNew.setCookie) ?? rotated;
+
+    // --- ACC-05: password reset --------------------------------------------------
+    // Its own throwaway user — ACC-06 above has already rotated userA's
+    // password and session, and coupling this block to that mutated state
+    // would make both harder to read.
+    const emailReset = `api-check-reset-${stamp}@example.invalid`;
+    const passwordReset = `reset-password-${stamp}`;
+    const resetRegistered = await call("POST", "/auth/register", {
+      body: { email: emailReset, password: passwordReset },
+    });
+    const resetUserId = resetRegistered.json.id as string;
+    const resetOriginalSession = sessionFrom(resetRegistered.setCookie) as string;
+
+    const unknownEmailRequest = await call("POST", "/auth/password-reset/request", {
+      body: { email: `no-such-account-${stamp}@example.invalid` },
+    });
+    check(
+      "requesting a reset for an email with no account still answers 202",
+      unknownEmailRequest.status === 202,
+    );
+    check("…and sends nothing", lastEmailSent() === undefined);
+
+    const resetRequest = await call("POST", "/auth/password-reset/request", { body: { email: emailReset } });
+    check("requesting a real reset → 202", resetRequest.status === 202);
+    check("…and an email was actually sent through EmailProvider", lastEmailSent()?.to === emailReset);
+    check("…with the Vietnamese reset subject", lastEmailSent()?.subject.includes("Đặt lại mật khẩu") ?? false);
+
+    const firstLinkToken = decodeURIComponent(
+      /token=([^\s&]+)/.exec(lastEmailSent()?.text ?? "")?.[1] ?? "",
+    );
+    check("a token round-tripped out of the rendered email", firstLinkToken.length > 0);
+
+    clearLastEmail();
+    await call("POST", "/auth/password-reset/request", { body: { email: emailReset } });
+    check(
+      "asking a second time invalidates the first link — exactly one live token remains",
+      (await prisma.passwordResetToken.count({ where: { userId: resetUserId, usedAt: null } })) === 1,
+    );
+    const secondLinkToken = decodeURIComponent(
+      /token=([^\s&]+)/.exec(lastEmailSent()?.text ?? "")?.[1] ?? "",
+    );
+
+    const staleTokenConfirm = await call("POST", "/auth/password-reset/confirm", {
+      body: { token: firstLinkToken, newPassword: "irrelevant-but-long-enough" },
+    });
+    check(
+      "the superseded first link no longer works",
+      staleTokenConfirm.status === 401 && errorCode(staleTokenConfirm.json) === "PASSWORD_RESET_TOKEN_INVALID",
+    );
+
+    const tooShort = await call("POST", "/auth/password-reset/confirm", {
+      body: { token: secondLinkToken, newPassword: "short" },
+    });
+    check("a new password below the floor → 400, token still unused", tooShort.status === 400);
+
+    const newPasswordViaReset = `${passwordReset}-reset`;
+    const confirmed = await call("POST", "/auth/password-reset/confirm", {
+      body: { token: secondLinkToken, newPassword: newPasswordViaReset },
+    });
+    check("confirming with a valid token → 204", confirmed.status === 204);
+
+    check(
+      "the session that existed before the reset is revoked — a leaked account means a leaked session",
+      (await call("GET", "/auth/me", { as: resetOriginalSession })).status === 401,
+    );
+    check(
+      "the old password no longer signs in",
+      (await call("POST", "/auth/login", { body: { email: emailReset, password: passwordReset } })).status === 401,
+    );
+    check(
+      "the new password does",
+      (await call("POST", "/auth/login", { body: { email: emailReset, password: newPasswordViaReset } }))
+        .status === 200,
+    );
+
+    const reusedToken = await call("POST", "/auth/password-reset/confirm", {
+      body: { token: secondLinkToken, newPassword: "another-long-enough-password" },
+    });
+    check(
+      "the same token cannot be used twice",
+      reusedToken.status === 401 && errorCode(reusedToken.json) === "PASSWORD_RESET_TOKEN_INVALID",
+    );
+
+    // An expired token answers the same as an invalid one — proved directly
+    // against the row rather than waiting 30 real minutes.
+    await call("POST", "/auth/password-reset/request", { body: { email: emailReset } });
+    const expiredToken = decodeURIComponent(/token=([^\s&]+)/.exec(lastEmailSent()?.text ?? "")?.[1] ?? "");
+    await prisma.passwordResetToken.updateMany({
+      where: { userId: resetUserId, usedAt: null },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    const expiredConfirm = await call("POST", "/auth/password-reset/confirm", {
+      body: { token: expiredToken, newPassword: "another-long-enough-password" },
+    });
+    check(
+      "an expired token answers the same PASSWORD_RESET_TOKEN_INVALID as a bad one",
+      expiredConfirm.status === 401 && errorCode(expiredConfirm.json) === "PASSWORD_RESET_TOKEN_INVALID",
+    );
 
     // --- ACC-08: deactivate, reactivate, delete ---------------------------------
     // A throwaway learner with real work attached, so deletion is proved
@@ -891,6 +1018,7 @@ async function main(): Promise<void> {
               `weak-${stamp}@example.invalid`,
               `leaver-${stamp}@example.invalid`,
               `bystander-${stamp}@example.invalid`,
+              `api-check-reset-${stamp}@example.invalid`,
             ],
           },
         },

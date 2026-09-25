@@ -1,11 +1,19 @@
 import { ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import { PrismaService } from "../prisma/prisma.service";
+import { MessagingService } from "../messaging/messaging.service";
+import type { Env } from "../config/env.schema";
 import {
   DUMMY_PASSWORD_HASH_PROMISE,
   hashPassword,
   needsRehash,
   verifyPassword,
 } from "./password";
+import {
+  PASSWORD_RESET_TOKEN_LIFETIME_MS,
+  createPasswordResetToken,
+  hashPasswordResetToken,
+} from "./password-reset-token";
 import {
   SESSION_ABSOLUTE_LIFETIME_MS,
   SESSION_TOUCH_INTERVAL_MS,
@@ -66,7 +74,11 @@ export type SessionIssued = {
 
 @Injectable()
 export class AuthService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly messaging: MessagingService,
+    private readonly config: ConfigService<Env, true>,
+  ) {}
 
   /**
    * Registration.
@@ -331,6 +343,87 @@ export class AuthService {
     ]);
 
     return this.issueSession(userId, userAgent);
+  }
+
+  /**
+   * ACC-05 — request a reset link.
+   *
+   * **Always resolves the same way**, whether or not the email has an
+   * account, a password to reset, or is currently locked — there is nothing
+   * in the return value or the timing for a caller to learn from. This is the
+   * non-enumerating shape `ACC-01` §6 could not give registration, because
+   * that trade explicitly waited on email delivery existing (`MSG-01`); now
+   * it does, and this is what login already does with sign-in itself.
+   *
+   * A deactivated account is deliberately NOT excluded: `reactivate()` itself
+   * requires the current password, so a learner who both forgot their
+   * password and deactivated needs this path to get back in at all — refusing
+   * it here would be a silent, un-signalled dead end.
+   *
+   * Any earlier unused token for this user is invalidated first, so a learner
+   * who asks twice has exactly one live link, not two.
+   */
+  async requestPasswordReset(email: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { email: normalizeEmail(email) } });
+
+    // No account, or no password to reset (the nullable-passwordHash future
+    // OAuth/invited-teacher case password.ts already documents) — nothing to
+    // do, and nothing distinguishable from the caller's side either way.
+    if (!user || !user.passwordHash) return;
+
+    await this.prisma.passwordResetToken.deleteMany({ where: { userId: user.id, usedAt: null } });
+
+    const token = createPasswordResetToken();
+    await this.prisma.passwordResetToken.create({
+      data: {
+        userId: user.id,
+        tokenHash: hashPasswordResetToken(token),
+        expiresAt: new Date(Date.now() + PASSWORD_RESET_TOKEN_LIFETIME_MS),
+      },
+    });
+
+    const webAppOrigin = this.config.get("WEB_APP_ORIGIN", { infer: true });
+    await this.messaging.sendPasswordResetEmail(user.email, {
+      displayName: user.displayName,
+      resetUrl: `${webAppOrigin}/reset-password?token=${encodeURIComponent(token)}`,
+      expiresInMinutes: PASSWORD_RESET_TOKEN_LIFETIME_MS / 60_000,
+    });
+  }
+
+  /**
+   * ACC-05 — confirm a reset: set the new password and, exactly like
+   * `changePassword`, revoke every session. If the account was compromised —
+   * which "I forgot my password" and "someone else has my password" can look
+   * identical from outside — a session the attacker holds is the thing that
+   * has to stop working, not just the credential that got them it.
+   *
+   * The token is single-use (`usedAt`) and the check is generic on purpose:
+   * missing, already-used and expired all answer the same
+   * `PASSWORD_RESET_TOKEN_INVALID`, so there is nothing here for a caller to
+   * learn about which case they hit.
+   */
+  async confirmPasswordReset(token: string, newPassword: string): Promise<void> {
+    const record = await this.prisma.passwordResetToken.findUnique({
+      where: { tokenHash: hashPasswordResetToken(token) },
+    });
+
+    if (!record || record.usedAt || record.expiresAt.getTime() <= Date.now()) {
+      throw new UnauthorizedException({
+        code: "PASSWORD_RESET_TOKEN_INVALID",
+        message: "This password reset link is invalid or has expired.",
+      });
+    }
+
+    const passwordHash = await hashPassword(newPassword);
+
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: record.userId },
+        data: { passwordHash, failedLoginAttempts: 0, lockedUntil: null },
+      }),
+      this.prisma.passwordResetToken.update({ where: { id: record.id }, data: { usedAt: new Date() } }),
+      this.prisma.session.deleteMany({ where: { userId: record.userId } }),
+    ]);
   }
 
   /**
