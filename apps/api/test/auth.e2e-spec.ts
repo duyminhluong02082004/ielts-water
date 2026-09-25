@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Test } from "@nestjs/testing";
-import type { INestApplication } from "@nestjs/common";
+import { UnauthorizedException, type INestApplication } from "@nestjs/common";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import request from "supertest";
 import { AppModule } from "../src/app.module";
@@ -82,6 +82,22 @@ describe("Auth endpoints (e2e, no database)", () => {
         changePassword: (...args: unknown[]) => {
           calls.push({ method: "changePassword", args });
           return Promise.resolve("rotated-token");
+        },
+        requestPasswordReset: (...args: unknown[]) => {
+          calls.push({ method: "requestPasswordReset", args });
+          return Promise.resolve();
+        },
+        confirmPasswordReset: (...args: unknown[]) => {
+          calls.push({ method: "confirmPasswordReset", args });
+          if (args[0] === "invalid-token") {
+            return Promise.reject(
+              new UnauthorizedException({
+                code: "PASSWORD_RESET_TOKEN_INVALID",
+                message: "This password reset link is invalid or has expired.",
+              }),
+            );
+          }
+          return Promise.resolve();
         },
         deactivate: (...args: unknown[]) => {
           calls.push({ method: "deactivate", args });
@@ -428,6 +444,63 @@ describe("Auth endpoints (e2e, no database)", () => {
       resolvedUser = null;
       await request(app.getHttpServer()).post("/api/v1/auth/password").send(valid).expect(401);
       expect(calls).toHaveLength(0);
+    });
+  });
+
+  // --- ACC-05 -----------------------------------------------------------------
+
+  describe("password reset", () => {
+    it("requesting one needs no session and answers 202 regardless of what it finds", async () => {
+      reset();
+      resolvedUser = null;
+      await request(app.getHttpServer())
+        .post("/api/v1/auth/password-reset/request")
+        .send({ email: "someone@example.invalid" })
+        .expect(202);
+
+      expect(calls[0]).toEqual({ method: "requestPasswordReset", args: ["someone@example.invalid"] });
+    });
+
+    it("rejects a malformed email before it reaches the service", async () => {
+      reset();
+      await request(app.getHttpServer())
+        .post("/api/v1/auth/password-reset/request")
+        .send({ email: "not-an-email" })
+        .expect(400);
+      expect(calls).toHaveLength(0);
+    });
+
+    it("confirming needs no session either — the token in the body is the credential", async () => {
+      reset();
+      resolvedUser = null;
+      await request(app.getHttpServer())
+        .post("/api/v1/auth/password-reset/confirm")
+        .send({ token: "a-real-looking-token", newPassword: "a-long-enough-password" })
+        .expect(204);
+
+      expect(calls[0]).toEqual({
+        method: "confirmPasswordReset",
+        args: ["a-real-looking-token", "a-long-enough-password"],
+      });
+    });
+
+    it("applies the same password floor as any newly created password", async () => {
+      reset();
+      await request(app.getHttpServer())
+        .post("/api/v1/auth/password-reset/confirm")
+        .send({ token: "x", newPassword: "short" })
+        .expect(400);
+      expect(calls).toHaveLength(0);
+    });
+
+    it("answers PASSWORD_RESET_TOKEN_INVALID for a bad, used or expired token — one code for all three", async () => {
+      reset();
+      const response = await request(app.getHttpServer())
+        .post("/api/v1/auth/password-reset/confirm")
+        .send({ token: "invalid-token", newPassword: "a-long-enough-password" });
+
+      expect(response.status).toBe(401);
+      expect(response.body.error.code).toBe("PASSWORD_RESET_TOKEN_INVALID");
     });
   });
 

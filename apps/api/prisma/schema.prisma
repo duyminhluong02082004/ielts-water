@@ -147,9 +147,10 @@ model User {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
-  attempts        Attempt[]
-  savedVocabulary SavedVocabularyItem[]
-  sessions        Session[]
+  attempts            Attempt[]
+  savedVocabulary     SavedVocabularyItem[]
+  sessions            Session[]
+  passwordResetTokens PasswordResetToken[]
 }
 
 /// ACC-01 — a logged-in session, server-side and revocable.
@@ -181,6 +182,27 @@ model Session {
 
   @@index([userId])
   @@index([expiresAt])
+}
+
+/// ACC-05 — a single-use, expiring password reset link.
+///
+/// Same shape as Session for the same reason: only the SHA-256 hash of the
+/// opaque token is stored, so a table leak hands out no usable links. `usedAt`
+/// rather than deleting on use keeps a record that a reset happened without
+/// leaving a second request able to reuse the same link — a row with `usedAt`
+/// set is treated exactly like an expired one.
+model PasswordResetToken {
+  id     String @id @default(uuid(7)) @db.Uuid
+  userId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  tokenHash String @unique
+
+  expiresAt DateTime  @db.Timestamptz(3)
+  usedAt    DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([userId])
 }
 
 // --- attempts: Reading and Writing, drafts and submissions -------------------

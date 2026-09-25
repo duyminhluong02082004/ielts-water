@@ -29,6 +29,7 @@ export type AuthFailure =
   | { kind: "email_taken" }
   | { kind: "locked" }
   | { kind: "deactivated" }
+  | { kind: "reset_token_invalid" }
   | { kind: "validation"; fields: Record<string, string> }
   | { kind: "network" }
   | { kind: "unexpected"; status: number };
@@ -79,6 +80,7 @@ async function toFailure(response: Response): Promise<AuthFailure> {
   if (code === "EMAIL_ALREADY_REGISTERED") return { kind: "email_taken" };
   if (code === "ACCOUNT_TEMPORARILY_LOCKED") return { kind: "locked" };
   if (code === "ACCOUNT_DEACTIVATED") return { kind: "deactivated" };
+  if (code === "PASSWORD_RESET_TOKEN_INVALID") return { kind: "reset_token_invalid" };
   if (code === "VALIDATION_FAILED") {
     return { kind: "validation", fields: body.error?.details?.fields ?? {} };
   }
@@ -211,6 +213,37 @@ export async function changePassword(input: {
 
 export const deactivateAccount = (password: string) => confirmed("/auth/deactivate", password);
 export const deleteAccount = (password: string) => confirmed("/auth/delete", password);
+
+/**
+ * ACC-05 — request a reset link. Always resolves `{ ok: true }` on a real
+ * response, whatever the server found: the endpoint deliberately answers the
+ * same way for an unknown email as for a real one, so there is nothing for
+ * this client to branch on either. Only a genuine network failure is
+ * distinguished, because "we could not reach the server" and "check your
+ * inbox" must not look the same on screen.
+ */
+export async function requestPasswordReset(email: string): Promise<{ ok: true } | { ok: false; failure: AuthFailure }> {
+  const response = await post("/auth/password-reset/request", { email });
+  if (!response) return { ok: false, failure: { kind: "network" } };
+  if (response.ok) return { ok: true };
+
+  return { ok: false, failure: await toFailure(response) };
+}
+
+/**
+ * ACC-05 — confirm a reset. `token` is whatever the link in the email
+ * carried, opaque to this client.
+ */
+export async function confirmPasswordReset(input: {
+  token: string;
+  newPassword: string;
+}): Promise<{ ok: true } | { ok: false; failure: AuthFailure }> {
+  const response = await post("/auth/password-reset/confirm", input);
+  if (!response) return { ok: false, failure: { kind: "network" } };
+  if (response.ok) return { ok: true };
+
+  return { ok: false, failure: await toFailure(response) };
+}
 
 /** Reactivates a deactivated account and signs in, in one step. */
 export async function reactivate(input: { email: string; password: string }): Promise<AuthResult> {

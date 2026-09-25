@@ -44,6 +44,8 @@ const PUBLIC_ROUTES: { method: string; path: string; why: string }[] = [
   { method: "POST", path: "/auth/login", why: "same" },
   { method: "POST", path: "/auth/logout", why: "logging out with no session is the state asked for (ACC-01)" },
   { method: "POST", path: "/auth/reactivate", why: "a deactivated learner has no session, which is the point (ACC-08)" },
+  { method: "POST", path: "/auth/password-reset/request", why: "a learner asking for this has no session, which is why they're here (ACC-05)" },
+  { method: "POST", path: "/auth/password-reset/confirm", why: "the reset token in the body is the credential, not a session cookie (ACC-05)" },
   {
     method: "POST",
     path: "/quick-translate",
@@ -152,7 +154,7 @@ async function main(): Promise<void> {
     }
     check(
       "…and the public list has not silently grown",
-      PUBLIC_ROUTES.length === 6,
+      PUBLIC_ROUTES.length === 8,
       `${PUBLIC_ROUTES.length} entries — if a route was added, it needs a reason in the QA-05 record`,
     );
 

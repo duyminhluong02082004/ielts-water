@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
+import { MessagingModule } from "../messaging/messaging.module";
 import { PrismaModule } from "../prisma/prisma.module";
 import { AUTHENTICATED_USER_PROVIDER, AuthenticatedUserGuard } from "./current-user";
 import { AuthController } from "./auth.controller";
@@ -20,7 +21,7 @@ import { SessionUserProvider } from "./session-user.provider";
  * would mean a new controller is unprotected until someone remembers.
  */
 @Module({
-  imports: [PrismaModule],
+  imports: [PrismaModule, MessagingModule],
   controllers: [AuthController],
   providers: [
     AuthService,

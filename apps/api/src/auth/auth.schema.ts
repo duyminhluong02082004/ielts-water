@@ -99,8 +99,34 @@ export const ChangePasswordRequestSchema = z
     path: ["newPassword"],
   });
 
+/**
+ * ACC-05 — request a reset link. Deliberately just the email: this endpoint
+ * always answers the same way regardless of what it finds (`auth.service.ts`),
+ * so there is nothing else for the caller to send.
+ */
+export const RequestPasswordResetRequestSchema = z
+  .object({
+    email: EmailSchema,
+  })
+  .strict();
+
+/**
+ * ACC-05 — confirm a reset. `token` has no length floor beyond 1: it is
+ * opaque, caller-supplied, and a malformed one fails the lookup exactly like
+ * an expired one, not the validator. `newPassword` gets the full
+ * `PasswordSchema` floor, same as any newly created password.
+ */
+export const ConfirmPasswordResetRequestSchema = z
+  .object({
+    token: z.string().min(1).max(500),
+    newPassword: PasswordSchema,
+  })
+  .strict();
+
 export type ChangePasswordRequest = z.infer<typeof ChangePasswordRequestSchema>;
 export type ConfirmPasswordRequest = z.infer<typeof ConfirmPasswordRequestSchema>;
 export type UpdateAccountRequest = z.infer<typeof UpdateAccountRequestSchema>;
 export type RegisterRequest = z.infer<typeof RegisterRequestSchema>;
 export type LoginRequest = z.infer<typeof LoginRequestSchema>;
+export type RequestPasswordResetRequest = z.infer<typeof RequestPasswordResetRequestSchema>;
+export type ConfirmPasswordResetRequest = z.infer<typeof ConfirmPasswordResetRequestSchema>;

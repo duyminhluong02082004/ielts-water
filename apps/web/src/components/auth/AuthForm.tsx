@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { login, reactivate, register, type AuthFailure } from "../../lib/api/authClient";
 import { useAccount } from "./AccountProvider";
@@ -25,6 +25,10 @@ const PASSWORD_MIN_LENGTH = 10;
 export function AuthForm({ mode }: { mode: Mode }) {
   const router = useRouter();
   const { refresh } = useAccount();
+  // ACC-05 — ResetPasswordForm sends a learner here with `?reset=1` after a
+  // successful reset. A query param rather than a passed prop: the redirect
+  // is a full navigation, not a client-side handoff with state to carry.
+  const justReset = useSearchParams().get("reset") === "1";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -78,6 +82,12 @@ export function AuthForm({ mode }: { mode: Mode }) {
           ? "Tài khoản để lưu từ vựng, bài viết và tiến độ của bạn."
           : "Đăng nhập để tiếp tục việc học của bạn."}
       </p>
+
+      {!isRegister && justReset ? (
+        <p role="status" className="mt-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm leading-relaxed text-emerald-800">
+          Mật khẩu đã được đặt lại. Đăng nhập bằng mật khẩu mới của bạn.
+        </p>
+      ) : null}
 
       <form onSubmit={onSubmit} className="mt-8 space-y-5" noValidate>
         <Field label="Email" htmlFor="email">
@@ -187,12 +197,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
         )}
       </p>
 
-      {/* Password reset is ACC-04 and needs email delivery (MSG-01). Saying
-          so is better than a link that goes nowhere — the same rule WRT-03
-          followed by shipping without a submit button. */}
       {isRegister ? null : (
         <p className="mt-2 text-xs text-slate-500">
-          Quên mật khẩu? Tính năng đặt lại mật khẩu chưa có — hiện tại bạn cần nhớ mật khẩu của mình.
+          <Link href="/forgot-password" className="font-medium text-cyan-700 hover:underline">
+            Quên mật khẩu?
+          </Link>
         </p>
       )}
     </main>
@@ -248,6 +257,11 @@ function messageFor(failure: AuthFailure, mode: Mode): string {
       // draft of this string said "sign in again", which is a dead end because
       // login answers ACCOUNT_DEACTIVATED every time.
       return "Tài khoản này đang tạm khoá.";
+    case "reset_token_invalid":
+      // Unreachable from login/register — ACC-05's own code, only ever
+      // returned by /auth/password-reset/confirm. Handled here only because
+      // AuthFailure is one shared union and the switch must stay exhaustive.
+      return "Không đăng nhập được lúc này. Bạn thử lại sau một chút nhé.";
     case "validation":
       if (failure.fields.password) {
         return `Mật khẩu cần ít nhất ${PASSWORD_MIN_LENGTH} ký tự.`;
