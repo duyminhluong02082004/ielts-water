@@ -37,6 +37,8 @@ import {
   cleanPartialWordSelection,
   resolveEditedSelectionRange,
 } from "../../lib/reading-study/manualSelectionOffsets";
+import { canShowTeacherReadinessPreview } from "../../lib/reading-study/teacherReadinessAccess";
+import { useAccount } from "../auth/AccountProvider";
 import {
   buildVocabPackPreview,
   createUserVocabPackFromPreview,
@@ -2035,6 +2037,12 @@ export function ReadingStudyPage({
   lesson,
   searchParams,
 }: ReadingStudyPageProps) {
+  // Reading Teacher Readiness gate — see canShowTeacherReadinessPreview's
+  // own doc comment. "loading" (session not yet resolved) reads through
+  // as not-authorized by construction, so the panel never flashes visible
+  // before account resolution completes.
+  const { state: accountState } = useAccount();
+
   const [activeTab, setActiveTab] = useState<StudyToolTab | null>(null);
   const [selectedPassageNumber, setSelectedPassageNumber] = useState<
     number | null
@@ -2975,9 +2983,22 @@ const getActiveParagraphLabel = (paragraphId: string) =>
     "--study-font-scale": fontScale,
   } as CSSProperties;
 
-  const isTeacherPreviewEnabled =
-    getSearchParamValue(searchParams, "teacher") === "1" ||
-    getSearchParamValue(searchParams, "debug") === "readiness";
+  // Reading — Teacher Readiness gate hardening. Previously the query
+  // string alone (?teacher=1 or ?debug=readiness) rendered the panel for
+  // any visitor — a presentation switch, never an authorization check
+  // (ACC-09 doc §5.1 documented this and deferred the fix here). The
+  // query param stays required even for an authorized account — a
+  // teacher reading a lesson as a learner is not shown authoring chrome
+  // they did not explicitly ask for. This remains presentation gating
+  // only: the underlying lesson/readiness data is already present in
+  // every visitor's client bundle regardless of this check — no
+  // server-side change is in scope here.
+  const isTeacherPreviewEnabled = canShowTeacherReadinessPreview({
+    accountStatus: accountState.status,
+    accountRole: accountState.status === "signed-in" ? accountState.account.role : null,
+    teacherParam: getSearchParamValue(searchParams, "teacher"),
+    debugParam: getSearchParamValue(searchParams, "debug"),
+  });
 
   const isMapReady = activeMapItems.length > 0;
   const isBreakdownReady = activeBreakdowns.length > 0;

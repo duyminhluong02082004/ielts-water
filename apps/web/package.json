@@ -22,6 +22,7 @@
     "verify:vocabulary-folder-delete-subtree": "tsx scripts/verify-vocabulary-folder-delete-subtree.ts",
     "verify:vocabulary-collection-picker": "tsx scripts/verify-vocabulary-collection-picker.ts",
     "verify:manual-selection-integrity": "tsx scripts/verify-manual-selection-integrity.ts",
+    "verify:reading-teacher-readiness-gate": "tsx scripts/verify-reading-teacher-readiness-gate.ts",
     "verify:submissions": "tsx scripts/verify-writing-submissions.ts",
     "verify:provenance": "tsx scripts/verify-content-provenance.ts"
   },
