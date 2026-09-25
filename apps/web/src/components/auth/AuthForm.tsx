@@ -258,9 +258,11 @@ function messageFor(failure: AuthFailure, mode: Mode): string {
       // login answers ACCOUNT_DEACTIVATED every time.
       return "Tài khoản này đang tạm khoá.";
     case "reset_token_invalid":
-      // Unreachable from login/register — ACC-05's own code, only ever
-      // returned by /auth/password-reset/confirm. Handled here only because
-      // AuthFailure is one shared union and the switch must stay exhaustive.
+    case "verification_token_invalid":
+      // Unreachable from login/register — ACC-05's and ACC-04's own codes,
+      // only ever returned by their own confirm endpoints. Handled here only
+      // because AuthFailure is one shared union and the switch must stay
+      // exhaustive.
       return "Không đăng nhập được lúc này. Bạn thử lại sau một chút nhé.";
     case "validation":
       if (failure.fields.password) {

@@ -379,6 +379,9 @@ async function main(): Promise<void> {
     });
     const resetUserId = resetRegistered.json.id as string;
     const resetOriginalSession = sessionFrom(resetRegistered.setCookie) as string;
+    // Registering also sends a verification email now (ACC-04) — clear that
+    // capture so the checks below observe only what they trigger themselves.
+    clearLastEmail();
 
     const unknownEmailRequest = await call("POST", "/auth/password-reset/request", {
       body: { email: `no-such-account-${stamp}@example.invalid` },
@@ -464,6 +467,89 @@ async function main(): Promise<void> {
     check(
       "an expired token answers the same PASSWORD_RESET_TOKEN_INVALID as a bad one",
       expiredConfirm.status === 401 && errorCode(expiredConfirm.json) === "PASSWORD_RESET_TOKEN_INVALID",
+    );
+
+    // --- ACC-04: email verification -----------------------------------------------
+    // Its own throwaway user too, for the same reason as ACC-05's.
+    const emailVerify = `api-check-verify-${stamp}@example.invalid`;
+    clearLastEmail();
+    const verifyRegistered = await call("POST", "/auth/register", {
+      body: { email: emailVerify, password: `verify-password-${stamp}` },
+    });
+    const verifyUserId = verifyRegistered.json.id as string;
+    const verifySession = sessionFrom(verifyRegistered.setCookie) as string;
+
+    check(
+      "registering sends a verification email automatically, unverified until confirmed",
+      verifyRegistered.json.emailVerified === false && lastEmailSent()?.to === emailVerify,
+    );
+    check("…with the Vietnamese verification subject", lastEmailSent()?.subject.includes("Xác thực email") ?? false);
+
+    const firstVerifyToken = decodeURIComponent(/token=([^\s&]+)/.exec(lastEmailSent()?.text ?? "")?.[1] ?? "");
+    check("a token round-tripped out of the rendered verification email", firstVerifyToken.length > 0);
+
+    const resendNoSession = await call("POST", "/auth/email-verification/resend");
+    check("resending needs a session — registration already issued one", resendNoSession.status === 401);
+
+    clearLastEmail();
+    const resent = await call("POST", "/auth/email-verification/resend", { as: verifySession });
+    check("resending with a session → 204", resent.status === 204);
+    check(
+      "…and asking again invalidates the first link — exactly one live token remains",
+      (await prisma.emailVerificationToken.count({ where: { userId: verifyUserId, usedAt: null } })) === 1,
+    );
+    const secondVerifyToken = decodeURIComponent(/token=([^\s&]+)/.exec(lastEmailSent()?.text ?? "")?.[1] ?? "");
+
+    const staleVerifyConfirm = await call("POST", "/auth/email-verification/confirm", {
+      body: { token: firstVerifyToken },
+    });
+    check(
+      "the superseded first link no longer works",
+      staleVerifyConfirm.status === 401 && errorCode(staleVerifyConfirm.json) === "EMAIL_VERIFICATION_TOKEN_INVALID",
+    );
+
+    const verifyConfirmed = await call("POST", "/auth/email-verification/confirm", {
+      body: { token: secondVerifyToken },
+    });
+    check("confirming with a valid token → 204", verifyConfirmed.status === 204);
+    check(
+      "…confirmed in the database: emailVerified is now true",
+      (await prisma.user.findUnique({ where: { id: verifyUserId } }))?.emailVerified === true,
+    );
+
+    const reusedVerifyToken = await call("POST", "/auth/email-verification/confirm", {
+      body: { token: secondVerifyToken },
+    });
+    check(
+      "the same verification token cannot be used twice",
+      reusedVerifyToken.status === 401 && errorCode(reusedVerifyToken.json) === "EMAIL_VERIFICATION_TOKEN_INVALID",
+    );
+
+    clearLastEmail();
+    const resendAfterVerified = await call("POST", "/auth/email-verification/resend", { as: verifySession });
+    check(
+      "resending once already verified → 204 but sends nothing — nobody needs a link they no longer need",
+      resendAfterVerified.status === 204 && lastEmailSent() === undefined,
+    );
+
+    // An expired token answers the same as an invalid one, proved directly
+    // against the row.
+    const expiryProbe = await call("POST", "/auth/register", {
+      body: { email: `api-check-verify-expiry-${stamp}@example.invalid`, password: `verify-expiry-${stamp}` },
+    });
+    const expiryUserId = expiryProbe.json.id as string;
+    const expiredVerifyToken = decodeURIComponent(/token=([^\s&]+)/.exec(lastEmailSent()?.text ?? "")?.[1] ?? "");
+    await prisma.emailVerificationToken.updateMany({
+      where: { userId: expiryUserId, usedAt: null },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    const expiredVerifyConfirm = await call("POST", "/auth/email-verification/confirm", {
+      body: { token: expiredVerifyToken },
+    });
+    check(
+      "an expired verification token answers the same EMAIL_VERIFICATION_TOKEN_INVALID as a bad one",
+      expiredVerifyConfirm.status === 401 &&
+        errorCode(expiredVerifyConfirm.json) === "EMAIL_VERIFICATION_TOKEN_INVALID",
     );
 
     // --- ACC-08: deactivate, reactivate, delete ---------------------------------
@@ -1019,6 +1105,8 @@ async function main(): Promise<void> {
               `leaver-${stamp}@example.invalid`,
               `bystander-${stamp}@example.invalid`,
               `api-check-reset-${stamp}@example.invalid`,
+              `api-check-verify-${stamp}@example.invalid`,
+              `api-check-verify-expiry-${stamp}@example.invalid`,
             ],
           },
         },

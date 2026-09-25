@@ -46,6 +46,7 @@ const PUBLIC_ROUTES: { method: string; path: string; why: string }[] = [
   { method: "POST", path: "/auth/reactivate", why: "a deactivated learner has no session, which is the point (ACC-08)" },
   { method: "POST", path: "/auth/password-reset/request", why: "a learner asking for this has no session, which is why they're here (ACC-05)" },
   { method: "POST", path: "/auth/password-reset/confirm", why: "the reset token in the body is the credential, not a session cookie (ACC-05)" },
+  { method: "POST", path: "/auth/email-verification/confirm", why: "the verification token in the body is the credential, not a session cookie (ACC-04)" },
   {
     method: "POST",
     path: "/quick-translate",
@@ -63,6 +64,7 @@ const GUARDED_ROUTES: { method: string; path: string; body?: unknown }[] = [
   { method: "GET", path: "/auth/sessions" },
   { method: "POST", path: "/auth/sessions/revoke-others" },
   { method: "POST", path: "/auth/logout-all" },
+  { method: "POST", path: "/auth/email-verification/resend" },
   { method: "GET", path: "/vocabulary" },
   { method: "POST", path: "/vocabulary", body: {} },
   { method: "GET", path: "/vocabulary/x" },
@@ -154,7 +156,7 @@ async function main(): Promise<void> {
     }
     check(
       "…and the public list has not silently grown",
-      PUBLIC_ROUTES.length === 8,
+      PUBLIC_ROUTES.length === 9,
       `${PUBLIC_ROUTES.length} entries — if a route was added, it needs a reason in the QA-05 record`,
     );
 

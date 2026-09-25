@@ -21,6 +21,7 @@ import {
 import { AuthService, type AccountView, type SessionView } from "./auth.service";
 import {
   ChangePasswordRequestSchema,
+  ConfirmEmailVerificationRequestSchema,
   ConfirmPasswordRequestSchema,
   ConfirmPasswordResetRequestSchema,
   LoginRequestSchema,
@@ -28,6 +29,7 @@ import {
   RequestPasswordResetRequestSchema,
   UpdateAccountRequestSchema,
   type ChangePasswordRequest,
+  type ConfirmEmailVerificationRequest,
   type ConfirmPasswordRequest,
   type ConfirmPasswordResetRequest,
   type LoginRequest,
@@ -171,6 +173,33 @@ export class AuthController {
     @Body(new ZodBodyPipe(ConfirmPasswordResetRequestSchema)) body: ConfirmPasswordResetRequest,
   ): Promise<void> {
     await this.auth.confirmPasswordReset(body.token, body.newPassword);
+  }
+
+  /**
+   * ACC-04 — resend a verification link. Behind the guard, unlike the
+   * password-reset request above: a learner needing this by definition still
+   * has a session (registration issues one automatically), so there is no
+   * locked-out case to design a non-enumerating public endpoint for.
+   */
+  @Post("email-verification/resend")
+  @HttpCode(204)
+  @UseGuards(AuthenticatedUserGuard)
+  async resendEmailVerification(@CurrentUser() user: AuthenticatedUser): Promise<void> {
+    await this.auth.resendEmailVerification(user.id);
+  }
+
+  /**
+   * ACC-04 — confirm a verification link. Not behind the guard, same
+   * reasoning as `password-reset/confirm`: the token in the body is the
+   * credential, and a learner clicking this from a different device or an
+   * expired session must not need one first.
+   */
+  @Post("email-verification/confirm")
+  @HttpCode(204)
+  async confirmEmailVerification(
+    @Body(new ZodBodyPipe(ConfirmEmailVerificationRequestSchema)) body: ConfirmEmailVerificationRequest,
+  ): Promise<void> {
+    await this.auth.confirmEmailVerification(body.token);
   }
 
   /**

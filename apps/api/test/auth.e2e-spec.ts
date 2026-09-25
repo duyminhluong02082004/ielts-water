@@ -99,6 +99,22 @@ describe("Auth endpoints (e2e, no database)", () => {
           }
           return Promise.resolve();
         },
+        resendEmailVerification: (...args: unknown[]) => {
+          calls.push({ method: "resendEmailVerification", args });
+          return Promise.resolve();
+        },
+        confirmEmailVerification: (...args: unknown[]) => {
+          calls.push({ method: "confirmEmailVerification", args });
+          if (args[0] === "invalid-token") {
+            return Promise.reject(
+              new UnauthorizedException({
+                code: "EMAIL_VERIFICATION_TOKEN_INVALID",
+                message: "This verification link is invalid or has expired.",
+              }),
+            );
+          }
+          return Promise.resolve();
+        },
         deactivate: (...args: unknown[]) => {
           calls.push({ method: "deactivate", args });
           return Promise.resolve();
@@ -501,6 +517,55 @@ describe("Auth endpoints (e2e, no database)", () => {
 
       expect(response.status).toBe(401);
       expect(response.body.error.code).toBe("PASSWORD_RESET_TOKEN_INVALID");
+    });
+  });
+
+  // --- ACC-04 -----------------------------------------------------------------
+
+  describe("email verification", () => {
+    it("resending requires a session — unlike a forgotten password, registration already issued one", async () => {
+      reset();
+      resolvedUser = null;
+      await request(app.getHttpServer()).post("/api/v1/auth/email-verification/resend").expect(401);
+      expect(calls).toHaveLength(0);
+    });
+
+    it("resending with a session → 204", async () => {
+      reset();
+      await request(app.getHttpServer())
+        .post("/api/v1/auth/email-verification/resend")
+        .set("Cookie", `${SESSION_COOKIE_NAME}=stub-token`)
+        .expect(204);
+      expect(calls[0]).toEqual({ method: "resendEmailVerification", args: [ACCOUNT.id] });
+    });
+
+    it("confirming needs no session — the token in the body is the credential", async () => {
+      reset();
+      resolvedUser = null;
+      await request(app.getHttpServer())
+        .post("/api/v1/auth/email-verification/confirm")
+        .send({ token: "a-real-looking-token" })
+        .expect(204);
+      expect(calls[0]).toEqual({ method: "confirmEmailVerification", args: ["a-real-looking-token"] });
+    });
+
+    it("rejects an empty token before it reaches the service", async () => {
+      reset();
+      await request(app.getHttpServer())
+        .post("/api/v1/auth/email-verification/confirm")
+        .send({ token: "" })
+        .expect(400);
+      expect(calls).toHaveLength(0);
+    });
+
+    it("answers EMAIL_VERIFICATION_TOKEN_INVALID for a bad, used or expired token", async () => {
+      reset();
+      const response = await request(app.getHttpServer())
+        .post("/api/v1/auth/email-verification/confirm")
+        .send({ token: "invalid-token" });
+
+      expect(response.status).toBe(401);
+      expect(response.body.error.code).toBe("EMAIL_VERIFICATION_TOKEN_INVALID");
     });
   });
 

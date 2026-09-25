@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { updateAccount } from "../../lib/api/authClient";
+import { resendEmailVerification, updateAccount } from "../../lib/api/authClient";
 import { useAccount } from "./AccountProvider";
 import { ChangePassword } from "./ChangePassword";
 import { LeaveAccount } from "./LeaveAccount";
@@ -16,9 +16,9 @@ import { SessionList } from "./SessionList";
  * page that has to exist first, and building it as a settings page now would
  * be building `ACC-10` badly and early.
  *
- * Everything it shows is true, including the parts that are not finished:
- * email verification is displayed as unverified with a plain note that the
- * feature does not exist yet, rather than hidden or dressed up as pending.
+ * Email verification (`ACC-04`) is the one piece of "not finished yet" this
+ * page used to have to state plainly. It is finished now — a real resend
+ * button below, rather than a note that the feature does not exist.
  */
 export function AccountPage() {
   const { state, refresh, signOut } = useAccount();
@@ -27,6 +27,9 @@ export function AccountPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+
+  const [resending, setResending] = useState(false);
+  const [resendState, setResendState] = useState<"idle" | "sent" | "error">("idle");
 
   const account = state.status === "signed-in" ? state.account : null;
 
@@ -125,13 +128,34 @@ export function AccountPage() {
       <dl className="mt-10 divide-y divide-slate-200 border-t border-slate-200 text-sm">
         <Row label="Email">
           <span className="text-slate-900">{account.email}</span>
-          {/* Truthful rather than flattering: verification does not exist yet,
-              so the page says so instead of showing a hopeful "pending". */}
           {!account.emailVerified ? (
-            <p className="mt-1 text-xs text-slate-500">
-              Chưa xác minh — tính năng xác minh email chưa có, nên hiện chưa có gì phụ thuộc vào
-              việc này.
-            </p>
+            <div className="mt-1.5">
+              <p className="text-xs text-slate-500">Chưa xác minh.</p>
+              <button
+                type="button"
+                disabled={resending}
+                onClick={async () => {
+                  setResending(true);
+                  setResendState("idle");
+                  const result = await resendEmailVerification();
+                  setResending(false);
+                  setResendState(result.ok ? "sent" : "error");
+                }}
+                className="mt-1 text-xs font-medium text-cyan-700 hover:underline disabled:text-slate-400"
+              >
+                {resending ? "Đang gửi…" : "Gửi lại email xác thực"}
+              </button>
+              {resendState === "sent" ? (
+                <p role="status" className="mt-1 text-xs text-emerald-700">
+                  Đã gửi. Kiểm tra hộp thư của bạn.
+                </p>
+              ) : null}
+              {resendState === "error" ? (
+                <p role="alert" className="mt-1 text-xs text-rose-700">
+                  Không gửi được lúc này. Bạn thử lại sau một chút nhé.
+                </p>
+              ) : null}
+            </div>
           ) : null}
         </Row>
         <Row label="Vai trò">
