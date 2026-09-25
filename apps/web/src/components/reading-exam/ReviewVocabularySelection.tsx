@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { splitParagraphSentences } from "../../lib/reading/sentenceBreakdownIntegrity";
 import { computePopoverPlacement } from "../../lib/reading-exam/popoverPlacement";
+import { resolveEditedSelectionRange } from "../../lib/reading-study/manualSelectionOffsets";
 import type { UseReviewManualLexiconSelectionsResult } from "../../lib/reading-exam/useReviewManualLexiconSelections";
 import { resolveQuestionSelectionTarget } from "../../lib/reading-exam/questionSelectionBoundary";
 import {
@@ -596,6 +597,25 @@ export function ReviewVocabularySelection({
     openSelectionPopover,
   ]);
 
+  // Manual Selection integrity hardening — this surface shares
+  // PassageSelectionPopover's `onAdd: (...) => boolean` contract with
+  // Study Mode, and now ALSO shares its re-anchoring behavior via the
+  // same resolveEditedSelectionRange helper (never duplicated): an edited
+  // selectedText that no longer matches the originally captured span must
+  // be re-anchored against the real raw source before saving, or refused
+  // rather than persisted with stale/mismatched offsets. Getting `false`
+  // back from this function already makes the SHARED popover stay open
+  // and show its own re-anchor error — no separate UI needed here.
+  //
+  // PASSAGE source: the raw source string is `paragraph.text` from the
+  // `paragraphs` prop (the same lookup the capture listener above already
+  // does). QUESTION source: the raw source string is `pending.contextSentence`
+  // itself — for a question region that field is already the FULL raw
+  // region text (see the capture listener's own "not a sentence
+  // extraction" comment), captured live off the DOM at selection time, so
+  // it needs no separate recomputation on a successful re-anchor (the
+  // whole region stays the context regardless of exactly where inside it
+  // the offsets point).
   function handleAdd({
     selectedText,
     note,
@@ -606,33 +626,81 @@ export function ReviewVocabularySelection({
     note: string;
     startOffset: number;
     endOffset: number;
-  }) {
-    if (!pending || !note.trim()) return;
+  }): boolean {
+    if (!pending || !note.trim()) return false;
 
     if (pending.source === "QUESTION") {
+      const resolvedRange = resolveEditedSelectionRange({
+        paragraphText: pending.contextSentence,
+        editedText: selectedText,
+        originalStartOffset: startOffset,
+        originalEndOffset: endOffset,
+      });
+      if (!resolvedRange) return false;
+
+      const finalSelectedText = pending.contextSentence.slice(
+        resolvedRange.startOffset,
+        resolvedRange.endOffset,
+      );
+
       addSelection({
         source: "QUESTION",
-        questionTarget: { ...pending.questionTarget, startOffset, endOffset },
-        selectedText,
+        questionTarget: {
+          ...pending.questionTarget,
+          startOffset: resolvedRange.startOffset,
+          endOffset: resolvedRange.endOffset,
+        },
+        selectedText: finalSelectedText,
         contextSentence: pending.contextSentence,
         note,
       });
-    } else {
-      addSelection({
-        passageNumber: pending.passageNumber,
-        paragraphId: pending.paragraphId,
-        sentenceId: pending.sentenceId,
-        selectedText,
-        contextSentence: pending.contextSentence,
-        note,
-        startOffset,
-        endOffset,
-      });
+
+      setPending(null);
+      setSavedFeedback(`Saved “${finalSelectedText}” to My Lexicon`);
+      window.getSelection()?.removeAllRanges();
+
+      return true;
     }
 
+    const paragraph = paragraphs.find((item) => item.id === pending.paragraphId);
+    if (!paragraph) return false;
+
+    const resolvedRange = resolveEditedSelectionRange({
+      paragraphText: paragraph.text,
+      editedText: selectedText,
+      originalStartOffset: startOffset,
+      originalEndOffset: endOffset,
+    });
+    if (!resolvedRange) return false;
+
+    const finalSelectedText = paragraph.text.slice(
+      resolvedRange.startOffset,
+      resolvedRange.endOffset,
+    );
+
+    const { contextSentence, sentenceId } = findContextSentence({
+      paragraphId: pending.paragraphId,
+      paragraphText: paragraph.text,
+      start: resolvedRange.startOffset,
+      end: resolvedRange.endOffset,
+    });
+
+    addSelection({
+      passageNumber: pending.passageNumber,
+      paragraphId: pending.paragraphId,
+      sentenceId,
+      selectedText: finalSelectedText,
+      contextSentence,
+      note,
+      startOffset: resolvedRange.startOffset,
+      endOffset: resolvedRange.endOffset,
+    });
+
     setPending(null);
-    setSavedFeedback(`Saved “${selectedText}” to My Lexicon`);
+    setSavedFeedback(`Saved “${finalSelectedText}” to My Lexicon`);
     window.getSelection()?.removeAllRanges();
+
+    return true;
   }
 
   function handleCancel() {
