@@ -396,6 +396,9 @@ model SavedVocabularyItem {
   status     VocabularyStatus @default(NEW)
   difficulty Int              @default(3)
   userNote   String?
+  // VOC-04 (V5-05) — the only P0 schema addition this round. No ease-factor
+  // column: `difficulty` above is already the scheduler's ease-like state.
+  isFavorite Boolean          @default(false)
 
   // The VOC-02 review schedule. Belongs here, on the learner's item, so a word
   // met in Reading and later in Writing has one schedule, not two.

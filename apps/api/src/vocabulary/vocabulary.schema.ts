@@ -56,6 +56,27 @@ const ProvenanceSchema = z
   })
   .strict();
 
+/**
+ * VOC-04 (V5-05) — a learner's existing schedule, carried over when a
+ * previously browser-only word is saved to the account for the first time
+ * (the migration flow). Applied only when this row is being *created*: a
+ * later re-encounter of a word the learner already has must never reset a
+ * schedule that has moved on since, which is the existing (and unchanged)
+ * rule for `save()`.
+ */
+const InitialReviewStateSchema = z
+  .object({
+    status: z.enum(VOCABULARY_STATUSES),
+    difficulty: z.number().int().min(1).max(5),
+    reviewCount: z.number().int().min(0),
+    correctCount: z.number().int().min(0),
+    wrongCount: z.number().int().min(0),
+    lastReviewedAt: z.iso.datetime().nullable().optional(),
+    nextReviewAt: z.iso.datetime().nullable().optional(),
+    reviewIntervalDays: z.number().int().min(0).max(365).nullable().optional(),
+  })
+  .strict();
+
 export const SaveVocabularyRequestSchema = z
   .object({
     term: z.string().trim().min(1).max(TERM_MAX_LENGTH),
@@ -74,6 +95,15 @@ export const SaveVocabularyRequestSchema = z
      * plays the identical role for attempts.
      */
     clientItemId: z.string().trim().min(1).max(200).optional(),
+    /**
+     * VOC-04 (V5-05) — when migrating a browser-only save into the account,
+     * the caller's own original save time. Applied only on creation, same
+     * reasoning as `initialReviewState` below: a later re-encounter must not
+     * move a `savedAt` the row already has. Omitted, the server's own clock
+     * applies (BE-03's shipped behaviour, unchanged).
+     */
+    savedAt: z.iso.datetime().optional(),
+    initialReviewState: InitialReviewStateSchema.optional(),
   })
   .strict();
 
@@ -84,6 +114,9 @@ export const UpdateSavedVocabularyRequestSchema = z
     status: z.enum(VOCABULARY_STATUSES).optional(),
     note: z.string().trim().max(NOTE_MAX_LENGTH).nullable().optional(),
     difficulty: z.number().int().min(1).max(5).optional(),
+    // VOC-04 (V5-05). The four-screen PWA's My Lexicon has a favorites
+    // filter, so favorite state has to exist server-side, not just locally.
+    isFavorite: z.boolean().optional(),
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, {
@@ -113,6 +146,15 @@ export const RecordReviewRequestSchema = z
         reviewIntervalDays: z.number().int().min(0).max(365),
       })
       .strict(),
+    /**
+     * VOC-04 (V5-05) — optimistic concurrency, the same shape BE-04's
+     * `expectedDraftVersion` plays for attempts. Two devices can review the
+     * same word; a caller that states the `reviewCount` it last saw is
+     * refused if it has moved since, rather than silently overwriting
+     * whichever device wrote last. Optional: a caller that omits it keeps
+     * BE-03's shipped behaviour (no check).
+     */
+    expectedReviewCount: z.number().int().min(0).optional(),
   })
   .strict();
 
@@ -153,6 +195,7 @@ export type SavedVocabularyResponse = {
   status: (typeof VOCABULARY_STATUSES)[number];
   difficulty: number;
   note: string | null;
+  isFavorite: boolean;
   reviewCount: number;
   correctCount: number;
   wrongCount: number;

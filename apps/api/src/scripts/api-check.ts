@@ -784,6 +784,122 @@ async function main(): Promise<void> {
     await call("DELETE", `/vocabulary/${noClientItemId.json.id as string}`, { as: userA });
     await prisma.vocabularyItem.deleteMany({ where: { normalizedTerm: convergeTerm } });
 
+    // --- VOC-04 (V5-05): the P0 server contract --------------------------------
+    // A browser-only word being migrated into the account for the first time
+    // carries its own history — it must not land looking freshly saved today
+    // with a reset schedule.
+    const migratedTerm = `migrated-${stamp}`;
+    const migratedClientItemId = `migrated:${stamp}`;
+    const originalSavedAt = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const initialReviewState = {
+      status: "LEARNING",
+      difficulty: 4,
+      reviewCount: 5,
+      correctCount: 4,
+      wrongCount: 1,
+      lastReviewedAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
+      nextReviewAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(),
+      reviewIntervalDays: 6,
+    };
+    const migrated = await call("POST", "/vocabulary", {
+      as: userA,
+      body: { ...saveBody(migratedTerm), clientItemId: migratedClientItemId, savedAt: originalSavedAt, initialReviewState },
+    });
+    check(
+      "migrating a word preserves its original savedAt, not the server's clock",
+      migrated.status === 201 && migrated.json.savedAt === originalSavedAt,
+    );
+    check(
+      "…and carries over the initial review state, not a reset schedule",
+      migrated.json.status === "LEARNING" &&
+        migrated.json.difficulty === 4 &&
+        migrated.json.reviewCount === 5 &&
+        migrated.json.correctCount === 4 &&
+        migrated.json.wrongCount === 1 &&
+        migrated.json.reviewIntervalDays === 6,
+    );
+
+    // A later re-encounter of the SAME migrated word must not move savedAt or
+    // the schedule again — both are create-only, exactly like a fresh word's
+    // status/note are left untouched on re-save.
+    const reencountered = await call("POST", "/vocabulary", {
+      as: userA,
+      body: {
+        ...saveBody(migratedTerm, "WRITING"),
+        clientItemId: migratedClientItemId,
+        savedAt: new Date().toISOString(),
+        initialReviewState: { ...initialReviewState, reviewCount: 99, status: "NEW" },
+      },
+    });
+    check(
+      "…and a later re-encounter of the same row does not move either one",
+      reencountered.json.savedAt === originalSavedAt && reencountered.json.reviewCount === 5 && reencountered.json.status === "LEARNING",
+    );
+
+    const favorited = await call("PATCH", `/vocabulary/${migrated.json.id as string}`, {
+      as: userA,
+      body: { isFavorite: true },
+    });
+    check("isFavorite can be set on update", favorited.status === 200 && favorited.json.isFavorite === true);
+    const favoritedAgain = await call("PATCH", `/vocabulary/${migrated.json.id as string}`, {
+      as: userA,
+      body: { note: "vẫn thích" },
+    });
+    check("…and an update that omits it leaves it alone", favoritedAgain.json.isFavorite === true);
+
+    // Two devices can review the same word between syncs — a stale write is
+    // refused rather than silently overwritten.
+    const staleReview = await call("POST", `/vocabulary/${migrated.json.id as string}/reviews`, {
+      as: userA,
+      body: {
+        mode: "QUICK_RECALL",
+        result: "CORRECT",
+        reviewedAt: new Date().toISOString(),
+        schedule: { status: "LEARNING", difficulty: 4, nextReviewAt: new Date().toISOString(), reviewIntervalDays: 7 },
+        expectedReviewCount: 999,
+      },
+    });
+    check(
+      "a review whose expectedReviewCount has moved on → 409 REVIEW_COUNT_CONFLICT",
+      staleReview.status === 409 && errorCode(staleReview.json) === "REVIEW_COUNT_CONFLICT",
+    );
+    check(
+      "…and the refusal carries the current state to reconcile against",
+      (staleReview.json.error as Json).details !== undefined &&
+        ((staleReview.json.error as Json).details as Json).current !== undefined,
+    );
+
+    const freshReview = await call("POST", `/vocabulary/${migrated.json.id as string}/reviews`, {
+      as: userA,
+      body: {
+        mode: "QUICK_RECALL",
+        result: "CORRECT",
+        reviewedAt: new Date().toISOString(),
+        schedule: { status: "LEARNING", difficulty: 4, nextReviewAt: new Date().toISOString(), reviewIntervalDays: 7 },
+        expectedReviewCount: 5,
+      },
+    });
+    check(
+      "…while the correct expectedReviewCount is accepted and advances the count",
+      freshReview.status === 201 && freshReview.json.reviewCount === 6,
+    );
+    const noExpectation = await call("POST", `/vocabulary/${migrated.json.id as string}/reviews`, {
+      as: userA,
+      body: {
+        mode: "QUICK_RECALL",
+        result: "CORRECT",
+        reviewedAt: new Date().toISOString(),
+        schedule: { status: "LEARNING", difficulty: 4, nextReviewAt: new Date().toISOString(), reviewIntervalDays: 7 },
+      },
+    });
+    check(
+      "…and omitting it entirely still works — unchanged BE-03 behaviour",
+      noExpectation.status === 201 && noExpectation.json.reviewCount === 7,
+    );
+
+    await call("DELETE", `/vocabulary/${migrated.json.id as string}`, { as: userA });
+    await prisma.vocabularyItem.deleteMany({ where: { normalizedTerm: migratedTerm } });
+
     // --- isolation between learners --------------------------------------------
     const bReads = await call("GET", `/vocabulary/${savedId}`, { as: userB });
     check("another learner reading A's item → 404, not 403", bReads.status === 404);

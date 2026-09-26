@@ -37,6 +37,7 @@ const SAVED = {
   status: "NEW" as const,
   difficulty: 3,
   note: null,
+  isFavorite: false,
   reviewCount: 0,
   correctCount: 0,
   wrongCount: 0,
@@ -246,6 +247,76 @@ describe("Vocabulary endpoints (e2e, no database)", () => {
       const response = await request(app.getHttpServer()).delete("/api/v1/vocabulary/abc");
       expect(response.status).toBe(204);
       expect(response.body).toEqual({});
+    });
+
+    it("accepts savedAt and initialReviewState for a migrated word (VOC-04 / V5-05)", async () => {
+      reset();
+      const initialReviewState = {
+        status: "LEARNING",
+        difficulty: 4,
+        reviewCount: 3,
+        correctCount: 2,
+        wrongCount: 1,
+        lastReviewedAt: "2026-09-01T00:00:00.000Z",
+        nextReviewAt: "2026-09-20T00:00:00.000Z",
+        reviewIntervalDays: 6,
+      };
+      await request(app.getHttpServer())
+        .post("/api/v1/vocabulary")
+        .send({
+          term: "nocturnal",
+          provenance: { skill: "READING", sourceKind: "TEACHER_LEXICON", contentRef: { lessonId: "kakapo-demo" } },
+          savedAt: "2026-08-15T00:00:00.000Z",
+          initialReviewState,
+        })
+        .expect(201);
+
+      const passed = calls[0].args[0] as { savedAt?: string; initialReviewState?: unknown };
+      expect(passed.savedAt).toBe("2026-08-15T00:00:00.000Z");
+      expect(passed.initialReviewState).toEqual(initialReviewState);
+    });
+
+    it("rejects an out-of-range difficulty inside initialReviewState", async () => {
+      reset();
+      const response = await request(app.getHttpServer())
+        .post("/api/v1/vocabulary")
+        .send({
+          term: "nocturnal",
+          provenance: { skill: "READING", sourceKind: "TEACHER_LEXICON", contentRef: { lessonId: "kakapo-demo" } },
+          initialReviewState: {
+            status: "LEARNING",
+            difficulty: 9,
+            reviewCount: 0,
+            correctCount: 0,
+            wrongCount: 0,
+          },
+        });
+      expect(response.status).toBe(400);
+      expect(calls).toHaveLength(0);
+    });
+
+    it("accepts isFavorite on update (VOC-04 / V5-05)", async () => {
+      reset();
+      await request(app.getHttpServer())
+        .patch("/api/v1/vocabulary/abc")
+        .send({ isFavorite: true })
+        .expect(200);
+      expect((calls[0].args[1] as { isFavorite?: boolean }).isFavorite).toBe(true);
+    });
+
+    it("accepts expectedReviewCount on a review (VOC-04 / V5-05)", async () => {
+      reset();
+      await request(app.getHttpServer())
+        .post("/api/v1/vocabulary/abc/reviews")
+        .send({
+          mode: "QUICK_RECALL",
+          result: "CORRECT",
+          reviewedAt: new Date().toISOString(),
+          schedule: { status: "LEARNING", difficulty: 3, nextReviewAt: new Date().toISOString(), reviewIntervalDays: 1 },
+          expectedReviewCount: 2,
+        })
+        .expect(201);
+      expect((calls[0].args[1] as { expectedReviewCount?: number }).expectedReviewCount).toBe(2);
     });
   });
 
