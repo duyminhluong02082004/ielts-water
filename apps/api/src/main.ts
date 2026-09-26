@@ -17,6 +17,17 @@ async function bootstrap(): Promise<void> {
 
   const configService = app.get(ConfigService<Env, true>);
 
+  // DEP-01. QA-02 §3.3 named this exact setting as the one to flip once a
+  // known reverse proxy sits in front: `1` trusts exactly the nearest hop's
+  // X-Forwarded-For entry as the client address, which is what Railway's
+  // edge is. Left off outside production so a local caller cannot hand
+  // itself a fake address by sending its own X-Forwarded-For — the header
+  // read QA-02 refused to do directly, now scoped to only the one hop that
+  // is allowed to supply it.
+  if (configService.get("NODE_ENV", { infer: true }) === "production") {
+    app.set("trust proxy", 1);
+  }
+
   // RD-22B: apps/web (browser) calling apps/api directly for the first time
   // (Quick Translate) — a genuine cross-origin request in local dev (3000
   // vs 3001). General app-wide seam, not Quick-Translate-specific: any

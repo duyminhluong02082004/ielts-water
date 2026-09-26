@@ -90,7 +90,7 @@ Removed. The limiter's own unit test exercises the mechanism directly, which is 
 | Not here | Where |
 |---|---|
 | A distributed limiter | `DEP-02`, §3.4 |
-| `trust proxy` configuration | `DEP-01`, §3.3 |
+| `trust proxy` configuration | **Done, 26 Sep 2026** — `DEP-01` §2, `apps/api/src/main.ts`. Production-only, trusting exactly one hop for Railway's edge |
 | Whether `/quick-translate` should require a session at all | **Decided in `QA-05` §4 (22 Sep 2026): no, not for now.** This ceiling is the mitigation instead. The Reading lane may still choose to require a session later, on its own product reasoning — that question was never closed, only deferred |
 | Request body size limits | Express defaults apply; not audited here |
 | Security headers (HSTS, CSP) | `DEP-02` — they belong with TLS termination |
