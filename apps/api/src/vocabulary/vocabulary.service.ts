@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import type { InputJsonValue } from "../generated/prisma/internal/prismaNamespace";
 import { PrismaService } from "../prisma/prisma.service";
 import {
@@ -45,6 +45,7 @@ export class VocabularyService {
    */
   async save(userId: string, request: SaveVocabularyRequest): Promise<SavedVocabularyResponse> {
     const normalizedTerm = normalizeTerm(request.term);
+    const initial = request.initialReviewState;
 
     const saved = await this.prisma.$transaction(async (tx) => {
       const item = await tx.vocabularyItem.upsert({
@@ -64,12 +65,37 @@ export class VocabularyService {
         // (it already points here), and the one case where it would not is a
         // caller reusing the same clientItemId after the word's normalised
         // form changed, which should repoint the row rather than leave it
-        // silently stale.
+        // silently stale. `savedAt` and `initialReviewState` are deliberately
+        // NOT applied here — see the create branch below for why.
         update: {
           vocabularyItemId: item.id,
           ...(request.note === undefined ? {} : { userNote: request.note }),
         },
-        create: { userId, vocabularyItemId: item.id, clientItemId, userNote: request.note },
+        // VOC-04 (V5-05) — the migration case: a browser-only word being
+        // saved to the account for the first time carries its own history
+        // with it, so it does not land looking freshly saved today with a
+        // reset schedule. Both are create-only: once the row exists, a later
+        // re-encounter must never move `savedAt` or overwrite a schedule
+        // that has since progressed on the server.
+        create: {
+          userId,
+          vocabularyItemId: item.id,
+          clientItemId,
+          userNote: request.note,
+          ...(request.savedAt ? { savedAt: new Date(request.savedAt) } : {}),
+          ...(initial
+            ? {
+                status: initial.status,
+                difficulty: initial.difficulty,
+                reviewCount: initial.reviewCount,
+                correctCount: initial.correctCount,
+                wrongCount: initial.wrongCount,
+                lastReviewedAt: initial.lastReviewedAt ? new Date(initial.lastReviewedAt) : undefined,
+                nextReviewAt: initial.nextReviewAt ? new Date(initial.nextReviewAt) : undefined,
+                reviewIntervalDays: initial.reviewIntervalDays ?? undefined,
+              }
+            : {}),
+        },
       });
 
       await tx.vocabularyProvenance.create({
@@ -156,6 +182,7 @@ export class VocabularyService {
         // `null` clears the note; omitting the field leaves it alone. The
         // schema allows both, so the distinction has to survive to here.
         ...(request.note === undefined ? {} : { userNote: request.note }),
+        ...(request.isFavorite === undefined ? {} : { isFavorite: request.isFavorite }),
       },
     });
 
@@ -177,13 +204,31 @@ export class VocabularyService {
    * writes, one transaction: the append-only log, and the schedule fields on
    * the learner item (VOC-03 invariant 6 — review history belongs to the saved
    * item, not to a provenance record).
+   *
+   * VOC-04 (V5-05) — optimistic concurrency on `reviewCount`, the same shape
+   * BE-04's `expectedDraftVersion` plays for attempts. Two devices can review
+   * the same word between syncs; a stale write is refused rather than
+   * silently overwriting whichever device's review lands last, and the
+   * refusal carries the current state so the client has something to
+   * reconcile against.
    */
   async recordReview(
     userId: string,
     id: string,
     request: RecordReviewRequest,
   ): Promise<SavedVocabularyResponse> {
-    await this.assertOwned(userId, id);
+    const current = await this.findOwnedReviewCount(userId, id);
+
+    if (
+      request.expectedReviewCount !== undefined &&
+      request.expectedReviewCount !== current.reviewCount
+    ) {
+      throw new ConflictException({
+        code: "REVIEW_COUNT_CONFLICT",
+        message: "This word's review state has changed since it was last read.",
+        details: { current: await this.getOwned(userId, id) },
+      });
+    }
 
     await this.prisma.$transaction([
       this.prisma.vocabularyReviewLog.create({
@@ -231,6 +276,15 @@ export class VocabularyService {
     if (!row) throw notFound();
     return toResponse(row);
   }
+
+  private async findOwnedReviewCount(userId: string, id: string): Promise<{ reviewCount: number }> {
+    const found = await this.prisma.savedVocabularyItem.findFirst({
+      where: { id, userId },
+      select: { reviewCount: true },
+    });
+    if (!found) throw notFound();
+    return found;
+  }
 }
 
 function notFound(): NotFoundException {
@@ -256,6 +310,7 @@ type SavedRow = {
   status: SavedVocabularyResponse["status"];
   difficulty: number;
   userNote: string | null;
+  isFavorite: boolean;
   reviewCount: number;
   correctCount: number;
   wrongCount: number;
@@ -283,6 +338,7 @@ function toResponse(row: SavedRow): SavedVocabularyResponse {
     status: row.status,
     difficulty: row.difficulty,
     note: row.userNote,
+    isFavorite: row.isFavorite,
     reviewCount: row.reviewCount,
     correctCount: row.correctCount,
     wrongCount: row.wrongCount,
