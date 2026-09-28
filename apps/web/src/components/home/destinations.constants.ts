@@ -43,7 +43,8 @@ export const skillDestinations: Destination[] = [
   {
     id: "listening",
     label: "Listening",
-    status: "comingSoon",
+    status: "available",
+    href: "/listening",
     description:
       "Nghe kỹ hơn, nhận ra đoạn mình bỏ lỡ và học lại thay vì chỉ xem đáp án.",
     icon: "🎧",
