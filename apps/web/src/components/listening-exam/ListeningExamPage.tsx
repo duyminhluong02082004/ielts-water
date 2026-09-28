@@ -1,9 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { BrandHomeLink } from "../layout/BrandHomeLink";
-import { useScriptPlayback } from "../../lib/listening-exam/useScriptPlayback";
+import { useAccount } from "../auth/AccountProvider";
+import { PLAYBACK_RATES, useScriptPlayback } from "../../lib/listening-exam/useScriptPlayback";
 import { buildListeningAttemptResponses, calculateListeningScore } from "../../lib/listening-exam/scoring";
+import { startAttempt, submitAttempt } from "../../lib/api/attemptsClient";
 import { ListeningMultipleChoiceQuestion } from "./ListeningMultipleChoiceQuestion";
 import { ListeningShortAnswerQuestion } from "./ListeningShortAnswerQuestion";
 import type { ListeningLessonData } from "../../data/listening/listening-lessons";
@@ -14,43 +17,92 @@ type ListeningExamPageProps = {
 };
 
 /**
- * First Listening pass — deliberately minimal, one mode, no timer, no
- * persistence (in-memory only; a page refresh loses progress, same as
- * Reading before its own draft storage existed). Proves: authored script
- * data -> browser-synthesised audio (useScriptPlayback, no TTS vendor) ->
- * question UI -> scored submit -> transcript reveal, end to end for one
- * demo lesson. `AttemptResponse`/scoring reuse the same skill-agnostic
- * shape (types/learning.types.ts) Reading already populates with
- * `skill: "READING"`, so wiring this to the real Attempts API later is a
- * persistence change, not a rebuild of this page.
+ * Listening's exam page. Answers stay in-memory while the learner works
+ * (same as before persistence existed) — only the finished attempt is
+ * saved, and only for a signed-in learner. A guest can still take the
+ * lesson end to end; they just get today's inline score+transcript instead
+ * of a saved, shareable-later Attempt Review page. That fallback is also
+ * what a signed-in learner sees if saving fails (network/API error): a
+ * failed save must never look like a failed exam.
  */
 export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
+  const router = useRouter();
+  const { state: accountState } = useAccount();
   const playback = useScriptPlayback(lesson.script);
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [responses, setResponses] = useState<AttemptResponse[] | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [startedAt, setStartedAt] = useState(() => Date.now());
 
   function handleAnswerChange(questionId: number, value: string) {
     setAnswers((previous) => ({ ...previous, [questionId]: value }));
   }
 
-  function handleSubmit() {
-    const attemptId = `listening-demo-${Date.now()}`;
+  async function handleSubmit() {
+    if (submitting) return;
+    setSubmitting(true);
+
+    const localAttemptId = `listening-local-${Date.now()}`;
     const builtResponses = buildListeningAttemptResponses({
       questions: [...lesson.questions],
       answers,
-      attemptId,
+      attemptId: localAttemptId,
     });
+    const score = calculateListeningScore(builtResponses);
+    const total = lesson.questions.length;
+
+    playback.stop();
+
+    if (accountState.status === "signed-in") {
+      const started = await startAttempt({
+        skill: "LISTENING",
+        mode: "PRACTICE",
+        lessonId: lesson.testId,
+      });
+
+      if (started.ok) {
+        const submittedResult = await submitAttempt(started.attempt.id, {
+          submittedAt: new Date().toISOString(),
+          timeSpentSeconds: Math.round((Date.now() - startedAt) / 1000),
+          score,
+          maxScore: total,
+          responses: builtResponses.map((response) => ({
+            responseType: response.responseType,
+            questionId: response.questionId,
+            questionNumber: response.questionNumber,
+            userAnswer: response.userAnswer,
+            correctAnswerSnapshot: response.correctAnswerSnapshot,
+            isCorrect: response.isCorrect,
+            score: response.isCorrect ? 1 : 0,
+            maxScore: 1,
+          })),
+        });
+
+        if (submittedResult.ok) {
+          router.push(`/listening/${lesson.testId}/attempts/${submittedResult.attempt.id}?justSubmitted=1`);
+          return;
+        }
+      }
+
+      // Saving failed (network/API) — fall through to the same in-memory
+      // result a guest sees, with a small honest note rather than pretending
+      // the exam itself failed.
+      setSaveFailed(true);
+    }
 
     setResponses(builtResponses);
     setSubmitted(true);
-    playback.stop();
+    setSubmitting(false);
   }
 
   function handleRetry() {
     setAnswers({});
     setResponses(null);
     setSubmitted(false);
+    setSaveFailed(false);
+    setStartedAt(Date.now());
   }
 
   const score = responses ? calculateListeningScore(responses) : 0;
@@ -59,8 +111,17 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
 
   return (
     <main className="mx-auto min-h-screen max-w-3xl px-4 py-8">
-      <p className="text-xs font-black uppercase tracking-[0.2em] text-cyan-700">
-        <BrandHomeLink className="hover:underline" /> · Listening
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-black uppercase tracking-[0.2em] text-cyan-700">
+        <button
+          type="button"
+          onClick={() => router.back()}
+          className="appearance-none border-0 bg-transparent p-0 font-black uppercase tracking-[0.2em] text-cyan-700 hover:underline"
+        >
+          ← Quay lại
+        </button>
+        <span aria-hidden="true">·</span>
+        <BrandHomeLink className="hover:underline" />
+        <span>· Listening</span>
       </p>
 
       <h1 className="mt-2 text-2xl font-black text-slate-950">{lesson.title}</h1>
@@ -92,57 +153,81 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
             Trình duyệt này không hỗ trợ đọc văn bản thành giọng nói. Hãy thử Chrome hoặc Edge trên máy tính.
           </p>
         ) : (
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            {playback.status === "idle" || playback.status === "finished" ? (
-              <button
-                type="button"
-                onClick={playback.playFromStart}
-                className="rounded-xl bg-cyan-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-cyan-800"
-              >
-                ▶ Phát từ đầu
-              </button>
-            ) : null}
+          <>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              {playback.status === "idle" || playback.status === "finished" ? (
+                <button
+                  type="button"
+                  onClick={playback.playFromStart}
+                  className="rounded-xl bg-cyan-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-cyan-800"
+                >
+                  ▶ Phát từ đầu
+                </button>
+              ) : null}
 
-            {playback.status === "playing" ? (
-              <button
-                type="button"
-                onClick={playback.pause}
-                className="rounded-xl bg-slate-800 px-5 py-2.5 text-sm font-bold text-white hover:bg-slate-900"
-              >
-                ⏸ Tạm dừng
-              </button>
-            ) : null}
+              {playback.status === "playing" ? (
+                <button
+                  type="button"
+                  onClick={playback.pause}
+                  className="rounded-xl bg-slate-800 px-5 py-2.5 text-sm font-bold text-white hover:bg-slate-900"
+                >
+                  ⏸ Tạm dừng
+                </button>
+              ) : null}
 
-            {playback.status === "paused" ? (
-              <button
-                type="button"
-                onClick={playback.resume}
-                className="rounded-xl bg-cyan-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-cyan-800"
-              >
-                ▶ Tiếp tục
-              </button>
-            ) : null}
+              {playback.status === "paused" ? (
+                <button
+                  type="button"
+                  onClick={playback.resume}
+                  className="rounded-xl bg-cyan-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-cyan-800"
+                >
+                  ▶ Tiếp tục
+                </button>
+              ) : null}
 
-            {playback.status === "playing" || playback.status === "paused" ? (
-              <button
-                type="button"
-                onClick={playback.playFromStart}
-                className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50"
-              >
-                ↺ Phát lại từ đầu
-              </button>
-            ) : null}
+              {playback.status === "playing" || playback.status === "paused" ? (
+                <button
+                  type="button"
+                  onClick={playback.playFromStart}
+                  className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50"
+                >
+                  ↺ Phát lại từ đầu
+                </button>
+              ) : null}
 
-            <span className="text-xs text-slate-500">
-              {playback.status === "playing"
-                ? "Đang phát…"
-                : playback.status === "paused"
-                  ? "Đã tạm dừng"
-                  : playback.status === "finished"
-                    ? "Đã phát xong"
-                    : "Chưa phát"}
-            </span>
-          </div>
+              <span className="text-xs text-slate-500">
+                {playback.status === "playing"
+                  ? "Đang phát…"
+                  : playback.status === "paused"
+                    ? "Đã tạm dừng"
+                    : playback.status === "finished"
+                      ? "Đã phát xong"
+                      : "Chưa phát"}
+              </span>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold text-slate-500">Tốc độ đọc:</span>
+              {PLAYBACK_RATES.map((rate) => (
+                <button
+                  key={rate}
+                  type="button"
+                  onClick={() => playback.setRate(rate)}
+                  aria-pressed={playback.rate === rate}
+                  className={`rounded-full border px-3 py-1 text-xs font-bold ${
+                    playback.rate === rate
+                      ? "border-cyan-700 bg-cyan-700 text-white"
+                      : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  {rate === 1 ? "Bình thường" : rate < 1 ? "Chậm" : "Nhanh"}
+                </button>
+              ))}
+              {playback.playCount > 0 ? (
+                <span className="ml-auto text-xs text-slate-400">Đã phát {playback.playCount} lần</span>
+              ) : null}
+            </div>
+          </>
         )}
 
         <p className="mt-3 text-xs text-slate-500">
@@ -200,9 +285,10 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
           <button
             type="button"
             onClick={handleSubmit}
-            className="rounded-xl bg-emerald-600 px-6 py-3 text-sm font-black text-white hover:bg-emerald-700"
+            disabled={submitting}
+            className="rounded-xl bg-emerald-600 px-6 py-3 text-sm font-black text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Nộp bài
+            {submitting ? "Đang nộp…" : "Nộp bài"}
           </button>
         </div>
       ) : (
@@ -211,6 +297,15 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
             {score}/{total}
           </p>
           <p className="mt-1 text-sm text-emerald-700">Điểm bài nghe của bạn.</p>
+          {saveFailed ? (
+            <p className="mt-1 text-xs text-amber-700">
+              Không thể lưu kết quả lần này (lỗi kết nối) — nhưng đây vẫn là kết quả bạn đã làm.
+            </p>
+          ) : accountState.status !== "signed-in" ? (
+            <p className="mt-1 text-xs text-slate-500">
+              Đăng nhập để kết quả được lưu lại và xem lại sau này.
+            </p>
+          ) : null}
           <button
             type="button"
             onClick={handleRetry}
@@ -226,9 +321,20 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
           <p className="text-xs font-black uppercase tracking-[0.16em] text-slate-400">Lời thoại đầy đủ</p>
           <div className="mt-3 space-y-2 text-sm leading-6 text-slate-700">
             {lesson.script.map((line, index) => (
-              <p key={index}>
-                {line.speaker ? <span className="font-bold text-slate-900">{line.speaker}: </span> : null}
-                {line.text}
+              <p key={index} className="flex items-start gap-2">
+                <button
+                  type="button"
+                  onClick={() => playback.playLine(index)}
+                  disabled={playback.status === "unsupported"}
+                  aria-label="Phát lại câu này"
+                  className="mt-0.5 shrink-0 rounded-full border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {playback.replayingLineIndex === index ? "…" : "🔊"}
+                </button>
+                <span>
+                  {line.speaker ? <span className="font-bold text-slate-900">{line.speaker}: </span> : null}
+                  {line.text}
+                </span>
               </p>
             ))}
           </div>
