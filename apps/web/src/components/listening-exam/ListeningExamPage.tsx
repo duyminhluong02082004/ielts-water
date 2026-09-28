@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { BrandHomeLink } from "../layout/BrandHomeLink";
 import { useAccount } from "../auth/AccountProvider";
@@ -15,6 +15,12 @@ import type { AttemptResponse } from "../../types/learning.types";
 type ListeningExamPageProps = {
   lesson: ListeningLessonData;
 };
+
+function formatElapsedTime(totalSeconds: number): string {
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
 
 /**
  * Listening's exam page. Answers stay in-memory while the learner works
@@ -35,6 +41,61 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
   const [responses, setResponses] = useState<AttemptResponse[] | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const [startedAt, setStartedAt] = useState(() => Date.now());
+  // Ticks once a second while the attempt is in progress, purely to drive
+  // the visible elapsed-time display below — the value actually sent to
+  // the API at submit is computed fresh from Date.now(), not from this.
+  const [timerTick, setTimerTick] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (submitted) return;
+
+    const intervalId = window.setInterval(() => {
+      setTimerTick(Date.now());
+    }, 1000);
+
+    return () => window.clearInterval(intervalId);
+  }, [submitted]);
+
+  // No draft autosave exists for Listening (see the module doc above) — so
+  // unlike Reading's own leave-guard, there is nothing to save here. Leaving
+  // mid-attempt genuinely discards whatever the learner has answered so far,
+  // which is exactly what this warns about.
+  function hasUnsavedProgress() {
+    if (submitted) return false;
+    return Object.values(answers).some((value) => value.trim().length > 0);
+  }
+
+  function confirmLeaveCurrentAttempt() {
+    if (!hasUnsavedProgress()) return true;
+
+    return window.confirm(
+      "Bạn chưa nộp bài — nếu rời trang bây giờ, phần bạn đã làm sẽ không được lưu lại. Bạn có chắc muốn rời trang không?",
+    );
+  }
+
+  useEffect(() => {
+    function handleBeforeUnload(event: BeforeUnloadEvent) {
+      const hasAnswers = Object.values(answers).some((value) => value.trim().length > 0);
+      if (submitted || !hasAnswers) return;
+      event.preventDefault();
+      event.returnValue = "";
+    }
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [answers, submitted]);
+
+  function handleGoBack() {
+    if (!confirmLeaveCurrentAttempt()) return;
+    playback.stop();
+    router.back();
+  }
+
+  function handleGoHome() {
+    if (!confirmLeaveCurrentAttempt()) return;
+    playback.stop();
+    router.push("/");
+  }
 
   function handleAnswerChange(questionId: number, value: string) {
     setAnswers((previous) => ({ ...previous, [questionId]: value }));
@@ -108,19 +169,26 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
   const score = responses ? calculateListeningScore(responses) : 0;
   const total = lesson.questions.length;
   const answeredCount = Object.values(answers).filter((value) => value.trim()).length;
+  const elapsedSeconds = Math.max(0, Math.floor((timerTick - startedAt) / 1000));
 
   return (
     <main className="mx-auto min-h-screen max-w-6xl px-4 py-8">
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-black uppercase tracking-[0.2em] text-cyan-700">
         <button
           type="button"
-          onClick={() => router.back()}
+          onClick={handleGoBack}
           className="appearance-none border-0 bg-transparent p-0 font-black uppercase tracking-[0.2em] text-cyan-700 hover:underline"
         >
           ← Quay lại
         </button>
         <span aria-hidden="true">·</span>
-        <BrandHomeLink className="hover:underline" />
+        <BrandHomeLink
+          className="hover:underline"
+          onNavigate={(event) => {
+            event.preventDefault();
+            handleGoHome();
+          }}
+        />
         <span>· Listening</span>
       </p>
 
@@ -141,6 +209,11 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
         {lesson.source ? (
           <span className="rounded-full bg-slate-100 px-3 py-1.5 text-sm font-bold text-slate-600">
             {lesson.source}
+          </span>
+        ) : null}
+        {!submitted ? (
+          <span className="rounded-full bg-amber-50 px-3 py-1.5 text-sm font-bold text-amber-700">
+            ⏱ {formatElapsedTime(elapsedSeconds)}
           </span>
         ) : null}
       </div>
@@ -280,7 +353,7 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
       {!submitted ? (
         <div className="sticky bottom-4 mt-6 flex items-center justify-between rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-lg backdrop-blur">
           <p className="text-base text-slate-600">
-            Đã trả lời {answeredCount}/{total} câu.
+            Đã trả lời {answeredCount}/{total} câu · ⏱ {formatElapsedTime(elapsedSeconds)}
           </p>
           <button
             type="button"

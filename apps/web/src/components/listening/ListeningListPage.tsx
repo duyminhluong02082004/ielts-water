@@ -17,11 +17,6 @@ export function ListeningListPage() {
             Chọn bài Listening của bạn.
           </h1>
 
-          <p className="mt-4 max-w-2xl text-base leading-7 text-slate-600">
-            Đang trong giai đoạn thử nghiệm ban đầu — audio được đọc trực
-            tiếp bằng trình duyệt, chưa phải giọng thu âm thật.
-          </p>
-
           <div className="mt-8 grid gap-5">
             {lessons.map((lesson) => (
               <article
