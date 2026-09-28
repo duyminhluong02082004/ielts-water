@@ -4162,7 +4162,7 @@ input:disabled {
 
 .studyHelpHistorySubtitle {
   margin: 0 0 10px;
-  color: #94a3b8 !important;
+  color: #cbd5e1 !important;
   font-size: 12px;
 }
 
@@ -4192,7 +4192,7 @@ input:disabled {
 
 .studyHelpHistoryMetricLabel {
   display: block;
-  color: #94a3b8 !important;
+  color: #cbd5e1 !important;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -4221,7 +4221,7 @@ input:disabled {
 
 .studyHelpHistoryEmpty {
   margin: 0;
-  color: #94a3b8 !important;
+  color: #cbd5e1 !important;
   font-size: 12px;
   font-style: italic;
 }
@@ -4331,17 +4331,28 @@ input:disabled {
   background: rgba(79, 70, 229, 0.9);
 }
 
+/* .vocabularyBridge lives inside .reviewSummaryBar, the same permanently
+   dark "glass" card .studyHelpHistory does (see that section's comment) --
+   these overrides exist for the same reason theirs do, to reinforce this
+   card's own colors against a generic light-mode rule, and must restate the
+   SAME colors as the base rules above, not a light-background palette. They
+   previously didn't (e.g. near-black #0f172a for .vocabularyBridgeCount),
+   which read as barely-visible text on this card's always-dark background
+   whenever the surrounding page was in Light/Paper mode. */
 .attemptReviewPage:not(.attemptReviewDark) .vocabularyBridgeLabel {
-  color: #16a34a !important;
+  color: #86efac !important;
 }
 
 .attemptReviewPage:not(.attemptReviewDark) .vocabularyBridgeCount {
-  color: #0f172a !important;
+  color: #f8fafc !important;
 }
 
-.attemptReviewPage:not(.attemptReviewDark) .vocabularyBridgeDue,
+.attemptReviewPage:not(.attemptReviewDark) .vocabularyBridgeDue {
+  color: #bae6fd !important;
+}
+
 .attemptReviewPage:not(.attemptReviewDark) .vocabularyBridgeEmpty {
-  color: #475569 !important;
+  color: #94a3b8 !important;
 }
 
 /* =========================
