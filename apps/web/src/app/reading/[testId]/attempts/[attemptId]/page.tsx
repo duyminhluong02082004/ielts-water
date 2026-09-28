@@ -1287,6 +1287,7 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
         timerText="Đang xem lại"
         submitted={true}
         attemptMode="EXAM"
+        onGoBack={() => router.back()}
         onGoHome={() => router.push("/")}
         onSubmit={() => {}}
         onReset={() => router.push(`/reading/${testId}/start`)}

@@ -20,6 +20,8 @@ type ExamTopBarProps = {
   onTimerDurationChange?: (durationSeconds: number) => void;
   onSubmit: () => void;
   onReset: () => void;
+  /** Returns to wherever the learner came from — one step back, not all the way home. */
+  onGoBack?: () => void;
   onGoHome?: () => void;
   rightSlot?: ReactNode;
 };
@@ -48,6 +50,7 @@ export function ExamTopBar({
   timerOptions = [],
   selectedTimerDurationSeconds,
   onTimerDurationChange,
+  onGoBack,
   onGoHome,
   onSubmit,
   onReset,
@@ -60,6 +63,19 @@ export function ExamTopBar({
       <div className={styles.topbarInner}>
         <div>
           <p className={styles.kicker}>
+            {onGoBack ? (
+              <>
+                <button
+                  type="button"
+                  className={styles.topbarBrandButton}
+                  onClick={onGoBack}
+                  title="Quay lại trang trước"
+                >
+                  ← Quay lại
+                </button>{" "}
+                ·{" "}
+              </>
+            ) : null}
             <BrandHomeLink
               className={styles.topbarBrandButton}
               onNavigate={

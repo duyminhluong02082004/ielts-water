@@ -3001,7 +3001,15 @@ const getActiveParagraphLabel = (paragraphId: string) =>
           <div className={styles.heroTop}>
             <div>
               <p className={styles.heroKicker}>
-                <BrandHomeLink className={styles.heroKickerLink} /> · Chế độ Học
+                <button
+                  type="button"
+                  className={styles.heroKickerLink}
+                  onClick={() => router.back()}
+                  title="Quay lại trang trước"
+                >
+                  ← Quay lại
+                </button>{" "}
+                · <BrandHomeLink className={styles.heroKickerLink} /> · Chế độ Học
               </p>
 
               <h1 className={styles.heroTitle}>{lesson.title}</h1>

@@ -2633,6 +2633,15 @@ function handleGoHome() {
   router.push("/");
 }
 
+// Same leave-guard as Home — one step back is still leaving an unsubmitted
+// attempt — but returns to wherever the learner actually came from (the
+// lesson start page, most of the time) rather than always jumping to /.
+function handleGoBack() {
+  if (!confirmLeaveCurrentAttempt()) return;
+
+  router.back();
+}
+
 // Pause & Study: save the in-progress Practice attempt (no confirm dialog —
 // this is non-destructive and explicit) and jump to Study Mode for the
 // same lesson/scope. Study Mode's own "Resume Practice" affordance picks
@@ -3409,6 +3418,7 @@ const layoutStyle = {
       timerText={timerText}
       submitted={submitted}
       attemptMode={attemptMode}
+      onGoBack={handleGoBack}
       onGoHome={handleGoHome}
       onSubmit={handleSubmit}
       onReset={handleReset}
