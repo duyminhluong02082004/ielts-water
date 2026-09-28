@@ -173,14 +173,14 @@ export function ListeningAttemptReviewPage({ testId, attemptId }: ListeningAttem
         </p>
       ) : null}
 
-      <h1 className="mt-2 text-2xl font-black text-slate-950">{lesson.title}</h1>
-      <p className="mt-1 text-sm text-slate-600">{lesson.subtitle}</p>
+      <h1 className="mt-2 text-3xl font-black text-slate-950 md:text-4xl">{lesson.title}</h1>
+      <p className="mt-1 text-base text-slate-600">{lesson.subtitle}</p>
 
-      <section className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-center">
-        <p className="text-3xl font-black text-emerald-800">
+      <section className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-center">
+        <p className="text-4xl font-black text-emerald-800">
           {score}/{maxScore}
         </p>
-        <p className="mt-1 text-sm text-emerald-700">Độ chính xác: {accuracyPercent}%</p>
+        <p className="mt-1 text-base text-emerald-700">Độ chính xác: {accuracyPercent}%</p>
       </section>
 
       <section className="mt-6 space-y-3">
@@ -191,33 +191,33 @@ export function ListeningAttemptReviewPage({ testId, attemptId }: ListeningAttem
           return (
             <div
               key={question.id}
-              className={`rounded-2xl border p-4 ${
+              className={`rounded-2xl border p-5 md:p-6 ${
                 result?.isCorrect ? "border-emerald-200 bg-emerald-50" : "border-rose-200 bg-rose-50"
               }`}
             >
-              <p className="text-sm font-semibold text-slate-900">
+              <p className="text-base font-bold text-slate-900 md:text-lg">
                 Câu {question.questionNumber}. {question.questionText}
               </p>
-              <p className="mt-2 text-xs leading-5 text-slate-700">
+              <p className="mt-2 text-sm leading-6 text-slate-700">
                 Bạn trả lời: <span className="font-bold">{response?.userAnswer || "(bỏ trống)"}</span>
               </p>
               {!result?.isCorrect ? (
-                <p className="text-xs leading-5 text-slate-700">
+                <p className="text-sm leading-6 text-slate-700">
                   Đáp án đúng: <span className="font-bold">{result?.correctAnswerDisplay ?? question.correctAnswer}</span>
                 </p>
               ) : null}
-              <p className="mt-1 text-xs font-bold text-slate-500">
+              <p className="mt-1 text-sm font-bold text-slate-500">
                 {result?.isCorrect ? "Đúng" : "Sai"}
               </p>
-              <p className="mt-1 text-xs leading-5 text-slate-600">{question.explanationVi}</p>
+              <p className="mt-1 text-sm leading-6 text-slate-600">{question.explanationVi}</p>
             </div>
           );
         })}
       </section>
 
-      <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5">
+      <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 md:p-6">
         <p className="text-xs font-black uppercase tracking-[0.16em] text-slate-400">Lời thoại đầy đủ</p>
-        <div className="mt-3 space-y-2 text-sm leading-6 text-slate-700">
+        <div className="mt-3 space-y-3 text-base leading-7 text-slate-700">
           {lesson.script.map((line, index) => (
             <p key={index} className="flex items-start gap-2">
               <button
@@ -225,7 +225,7 @@ export function ListeningAttemptReviewPage({ testId, attemptId }: ListeningAttem
                 onClick={() => playback.playLine(index)}
                 disabled={playback.status === "unsupported"}
                 aria-label="Phát lại câu này"
-                className="mt-0.5 shrink-0 rounded-full border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                className="mt-0.5 shrink-0 rounded-full border border-slate-300 px-2.5 py-1 text-sm hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {playback.replayingLineIndex === index ? "…" : "🔊"}
               </button>
@@ -241,7 +241,7 @@ export function ListeningAttemptReviewPage({ testId, attemptId }: ListeningAttem
       <div className="mt-6 flex justify-center">
         <Link
           href={`/listening/${testId}/exam`}
-          className="rounded-xl border border-cyan-300 bg-white px-5 py-2.5 text-sm font-bold text-cyan-800 hover:bg-cyan-50"
+          className="rounded-xl border border-cyan-300 bg-white px-6 py-3 text-base font-bold text-cyan-800 hover:bg-cyan-50"
         >
           Làm lại
         </Link>

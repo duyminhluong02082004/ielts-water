@@ -124,32 +124,32 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
         <span>· Listening</span>
       </p>
 
-      <h1 className="mt-2 text-2xl font-black text-slate-950">{lesson.title}</h1>
-      <p className="mt-1 text-sm text-slate-600">{lesson.subtitle}</p>
+      <h1 className="mt-2 text-3xl font-black text-slate-950 md:text-4xl">{lesson.title}</h1>
+      <p className="mt-1 text-base text-slate-600">{lesson.subtitle}</p>
 
       <div className="mt-3 flex flex-wrap gap-2">
         {lesson.topic ? (
-          <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700">
+          <span className="rounded-full bg-indigo-50 px-3 py-1.5 text-sm font-bold text-indigo-700">
             {lesson.topic}
           </span>
         ) : null}
         {lesson.difficulty ? (
-          <span className="rounded-full bg-cyan-50 px-3 py-1 text-xs font-bold text-cyan-700">
+          <span className="rounded-full bg-cyan-50 px-3 py-1.5 text-sm font-bold text-cyan-700">
             {lesson.difficulty}
           </span>
         ) : null}
         {lesson.source ? (
-          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600">
+          <span className="rounded-full bg-slate-100 px-3 py-1.5 text-sm font-bold text-slate-600">
             {lesson.source}
           </span>
         ) : null}
       </div>
 
-      <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm md:p-6">
         <p className="text-xs font-black uppercase tracking-[0.16em] text-slate-400">Bài nghe</p>
 
         {playback.status === "unsupported" ? (
-          <p className="mt-2 text-sm text-rose-700">
+          <p className="mt-2 text-base text-rose-700">
             Trình duyệt này không hỗ trợ đọc văn bản thành giọng nói. Hãy thử Chrome hoặc Edge trên máy tính.
           </p>
         ) : (
@@ -159,7 +159,7 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
                 <button
                   type="button"
                   onClick={playback.playFromStart}
-                  className="rounded-xl bg-cyan-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-cyan-800"
+                  className="rounded-xl bg-cyan-700 px-6 py-3 text-base font-bold text-white hover:bg-cyan-800"
                 >
                   ▶ Phát từ đầu
                 </button>
@@ -169,7 +169,7 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
                 <button
                   type="button"
                   onClick={playback.pause}
-                  className="rounded-xl bg-slate-800 px-5 py-2.5 text-sm font-bold text-white hover:bg-slate-900"
+                  className="rounded-xl bg-slate-800 px-6 py-3 text-base font-bold text-white hover:bg-slate-900"
                 >
                   ⏸ Tạm dừng
                 </button>
@@ -179,7 +179,7 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
                 <button
                   type="button"
                   onClick={playback.resume}
-                  className="rounded-xl bg-cyan-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-cyan-800"
+                  className="rounded-xl bg-cyan-700 px-6 py-3 text-base font-bold text-white hover:bg-cyan-800"
                 >
                   ▶ Tiếp tục
                 </button>
@@ -189,13 +189,13 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
                 <button
                   type="button"
                   onClick={playback.playFromStart}
-                  className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50"
+                  className="rounded-xl border border-slate-300 px-5 py-3 text-base font-bold text-slate-700 hover:bg-slate-50"
                 >
                   ↺ Phát lại từ đầu
                 </button>
               ) : null}
 
-              <span className="text-xs text-slate-500">
+              <span className="text-sm text-slate-500">
                 {playback.status === "playing"
                   ? "Đang phát…"
                   : playback.status === "paused"
@@ -207,14 +207,14 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
             </div>
 
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <span className="text-xs font-bold text-slate-500">Tốc độ đọc:</span>
+              <span className="text-sm font-bold text-slate-500">Tốc độ đọc:</span>
               {PLAYBACK_RATES.map((rate) => (
                 <button
                   key={rate}
                   type="button"
                   onClick={() => playback.setRate(rate)}
                   aria-pressed={playback.rate === rate}
-                  className={`rounded-full border px-3 py-1 text-xs font-bold ${
+                  className={`rounded-full border px-4 py-1.5 text-sm font-bold ${
                     playback.rate === rate
                       ? "border-cyan-700 bg-cyan-700 text-white"
                       : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
@@ -224,13 +224,13 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
                 </button>
               ))}
               {playback.playCount > 0 ? (
-                <span className="ml-auto text-xs text-slate-400">Đã phát {playback.playCount} lần</span>
+                <span className="ml-auto text-sm text-slate-400">Đã phát {playback.playCount} lần</span>
               ) : null}
             </div>
           </>
         )}
 
-        <p className="mt-3 text-xs text-slate-500">
+        <p className="mt-3 text-sm text-slate-500">
           Bạn có thể phát lại nhiều lần khi luyện tập — đề thi thật chỉ phát một lần duy nhất.
         </p>
       </section>
@@ -262,7 +262,7 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
 
               {submitted ? (
                 <div
-                  className={`mt-1 rounded-xl px-4 py-2 text-xs leading-5 ${
+                  className={`mt-1 rounded-xl px-4 py-3 text-sm leading-6 ${
                     response?.isCorrect ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800"
                   }`}
                 >
@@ -279,37 +279,37 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
 
       {!submitted ? (
         <div className="sticky bottom-4 mt-6 flex items-center justify-between rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-lg backdrop-blur">
-          <p className="text-sm text-slate-600">
+          <p className="text-base text-slate-600">
             Đã trả lời {answeredCount}/{total} câu.
           </p>
           <button
             type="button"
             onClick={handleSubmit}
             disabled={submitting}
-            className="rounded-xl bg-emerald-600 px-6 py-3 text-sm font-black text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="rounded-xl bg-emerald-600 px-6 py-3 text-base font-black text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {submitting ? "Đang nộp…" : "Nộp bài"}
           </button>
         </div>
       ) : (
         <div className="sticky bottom-4 mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-center shadow-lg">
-          <p className="text-3xl font-black text-emerald-800">
+          <p className="text-4xl font-black text-emerald-800">
             {score}/{total}
           </p>
-          <p className="mt-1 text-sm text-emerald-700">Điểm bài nghe của bạn.</p>
+          <p className="mt-1 text-base text-emerald-700">Điểm bài nghe của bạn.</p>
           {saveFailed ? (
-            <p className="mt-1 text-xs text-amber-700">
+            <p className="mt-1 text-sm text-amber-700">
               Không thể lưu kết quả lần này (lỗi kết nối) — nhưng đây vẫn là kết quả bạn đã làm.
             </p>
           ) : accountState.status !== "signed-in" ? (
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-sm text-slate-500">
               Đăng nhập để kết quả được lưu lại và xem lại sau này.
             </p>
           ) : null}
           <button
             type="button"
             onClick={handleRetry}
-            className="mt-3 rounded-xl border border-emerald-300 bg-white px-5 py-2.5 text-sm font-bold text-emerald-800 hover:bg-emerald-50"
+            className="mt-3 rounded-xl border border-emerald-300 bg-white px-5 py-2.5 text-base font-bold text-emerald-800 hover:bg-emerald-50"
           >
             Làm lại
           </button>
@@ -317,9 +317,9 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
       )}
 
       {submitted ? (
-        <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5">
+        <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 md:p-6">
           <p className="text-xs font-black uppercase tracking-[0.16em] text-slate-400">Lời thoại đầy đủ</p>
-          <div className="mt-3 space-y-2 text-sm leading-6 text-slate-700">
+          <div className="mt-3 space-y-3 text-base leading-7 text-slate-700">
             {lesson.script.map((line, index) => (
               <p key={index} className="flex items-start gap-2">
                 <button
@@ -327,7 +327,7 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
                   onClick={() => playback.playLine(index)}
                   disabled={playback.status === "unsupported"}
                   aria-label="Phát lại câu này"
-                  className="mt-0.5 shrink-0 rounded-full border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="mt-0.5 shrink-0 rounded-full border border-slate-300 px-2.5 py-1 text-sm hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {playback.replayingLineIndex === index ? "…" : "🔊"}
                 </button>
