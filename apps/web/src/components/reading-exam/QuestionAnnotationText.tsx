@@ -490,7 +490,7 @@ function renderOverlapBadge(
       className={styles.manualLexiconOverlapBadge}
       role="button"
       tabIndex={0}
-      title="Saved to My Lexicon — click to view"
+      title="Đã lưu vào Từ vựng của tôi — nhấn để xem"
       data-annotation-ui="true"
       onClick={(event) => {
         event.preventDefault();
@@ -564,7 +564,7 @@ function renderDecoratedText(
           key={`question-manual-lexicon-${decoration.selectionId}-${index}`}
           className={styles.manualLexiconMark}
           data-manual-lexicon-mark="true"
-          title="Saved to My Lexicon"
+          title="Đã lưu vào Từ vựng của tôi"
           onClick={
             onSelectManualLexiconSelection
               ? (event) => {
@@ -617,7 +617,7 @@ function renderDecoratedText(
         className={className}
         data-passage-annotation="true"
         data-annotation-id={decoration.annotationId}
-        title={decoration.isNote ? undefined : "Saved highlight"}
+        title={decoration.isNote ? undefined : "Phần đánh dấu đã lưu"}
         onClick={(event) => {
           if (!onSelectAnnotation) return;
 
@@ -647,7 +647,7 @@ function renderDecoratedText(
         {segText}
         {decoration.isNote ? (
           <span className={styles.savedNoteBadge} data-annotation-ui="true">
-            Note
+            Ghi chú
           </span>
         ) : null}
         {decoration.isNote && decoration.noteText ? (

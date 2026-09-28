@@ -85,7 +85,7 @@ export function QuestionTypeGuidanceDisclosure({
         onClick={() => setIsOpen((current) => !current)}
         aria-expanded={isOpen}
       >
-        {isOpen ? "▲ How to answer this" : "💡 How to answer this"}
+        {isOpen ? "▲ Cách làm dạng này" : "💡 Cách làm dạng này"}
       </button>
 
       {isOpen && (
@@ -95,16 +95,6 @@ export function QuestionTypeGuidanceDisclosure({
             className={styles.questionTypeGuidancePanelVi}
             text={guidance.bodyVi}
             region={{ kind: "guidance", groupId, lang: "vi" }}
-            annotations={annotations}
-            selectedAnnotationId={selectedAnnotationId}
-            onSelectAnnotation={onSelectAnnotation}
-            manualLexicon={manualLexicon}
-          />
-          <QuestionAnnotationText
-            as="p"
-            className={styles.questionTypeGuidancePanelEn}
-            text={guidance.bodyEn}
-            region={{ kind: "guidance", groupId, lang: "en" }}
             annotations={annotations}
             selectedAnnotationId={selectedAnnotationId}
             onSelectAnnotation={onSelectAnnotation}

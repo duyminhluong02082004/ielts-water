@@ -117,7 +117,7 @@ export function PassageLayerControl({
             className={styles.vocabCaptureInfoButton}
             onClick={toggleInfo}
             onBlur={() => setTooltipPosition(null)}
-            aria-label={`What does ${label} do?`}
+            aria-label={`${label} dùng để làm gì?`}
             aria-expanded={Boolean(tooltipPosition)}
           >
             ⓘ

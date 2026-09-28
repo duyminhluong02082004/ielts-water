@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { BrandHomeLink } from "../layout/BrandHomeLink";
 import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -95,16 +96,16 @@ type StudyToolTab = "map" | "breakdown" | "vocab";
 type SupportLevel = "english" | "hint" | "bilingual";
 
 const SUPPORT_LEVEL_OPTIONS: { id: SupportLevel; label: string; title: string }[] = [
-  { id: "english", label: "English", title: "English only — passage text only" },
+  { id: "english", label: "Tiếng Anh", title: "Chỉ tiếng Anh — chỉ hiển thị bài đọc" },
   {
     id: "hint",
-    label: "Hint",
-    title: "Hint mode — a short Quick Map line under each paragraph",
+    label: "Gợi ý",
+    title: "Chế độ gợi ý — một dòng Tóm tắt nhanh ngắn gọn dưới mỗi đoạn",
   },
   {
     id: "bilingual",
-    label: "Bilingual",
-    title: "Full bilingual — main idea, writer's move, and transition under each paragraph",
+    label: "Song ngữ",
+    title: "Song ngữ đầy đủ — ý chính, cách triển khai và câu chuyển ý dưới mỗi đoạn",
   },
 ];
 
@@ -163,7 +164,7 @@ function getParagraphDisplayLabel({
   paragraphId: string;
   labelLookup?: Record<string, string>;
 }) {
-  return labelLookup?.[paragraphId] ?? "Paragraph";
+  return labelLookup?.[paragraphId] ?? "Đoạn văn";
 }
 
 function getParagraphAnchorId(paragraphId: string) {
@@ -264,21 +265,21 @@ const LESSON_SAVE_OPTIONS: {
 }[] = [
   {
     kind: "teacherPack",
-    title: "Save Teacher Pack",
-    description: "The key vocabulary prepared for this lesson.",
+    title: "Lưu Gói từ vựng giáo viên",
+    description: "Từ vựng trọng tâm được chuẩn bị cho bài học này.",
     variantClassName: styles.vocabSaveOptionCardTeacherPack,
     isRecommended: true,
   },
   {
     kind: "lookedUpWords",
-    title: "Save looked-up words",
-    description: "Words you opened while reading this passage.",
+    title: "Lưu từ đã tra",
+    description: "Những từ bạn đã mở khi đọc bài này.",
     variantClassName: styles.vocabSaveOptionCardLookedUpWords,
   },
   {
     kind: "manualSelections",
-    title: "Save manual selections",
-    description: "Words or phrases you selected yourself.",
+    title: "Lưu từ tự chọn",
+    description: "Từ hoặc cụm từ bạn tự chọn.",
     variantClassName: styles.vocabSaveOptionCardManualSelections,
   },
 ];
@@ -304,15 +305,15 @@ function roundFontScale(scale: number) {
 }
 
 const LEXICON_SOURCE_LABELS: Record<string, string> = {
-  PASSAGE_TEXT: "Passage text",
-  QUESTION_TEXT: "Question text",
-  QUESTION_LANGUAGE: "Question text",
-  TEACHER_CURATED: "Teacher curated",
-  AI_DRAFT: "AI draft",
-  ANSWER_CRITICAL: "Answer critical",
-  ACADEMIC_TRANSFER: "Academic transfer",
-  CUSTOM: "Custom",
-  passage: "Passage text",
+  PASSAGE_TEXT: "Văn bản bài đọc",
+  QUESTION_TEXT: "Văn bản câu hỏi",
+  QUESTION_LANGUAGE: "Văn bản câu hỏi",
+  TEACHER_CURATED: "Giáo viên tuyển chọn",
+  AI_DRAFT: "Bản nháp AI",
+  ANSWER_CRITICAL: "Quan trọng cho đáp án",
+  ACADEMIC_TRANSFER: "Từ vựng học thuật",
+  CUSTOM: "Tự thêm",
+  passage: "Văn bản bài đọc",
 };
 
 function formatLexiconSourceLabel(source: string) {
@@ -357,11 +358,11 @@ function VoiceButton({
       disabled={isUnsupported}
       title={
         isUnsupported
-          ? "Voice playback is not supported in this browser"
-          : `Play ${region} pronunciation`
+          ? "Trình duyệt này không hỗ trợ phát âm thanh"
+          : `Nghe phát âm giọng ${region}`
       }
     >
-      🔊 {region} Voice
+      🔊 Giọng {region}
     </button>
   );
 }
@@ -482,10 +483,10 @@ function inferSentenceRoleLabel({
   breakdown?: SentenceBreakdownV2;
 }): string {
   if (breakdown?.sentenceRole) return breakdown.sentenceRole;
-  if (breakdown?.isEvidenceSentence) return "Evidence sentence";
-  if (isFirstInParagraph) return "Key sentence";
-  if (isLikelyTransitionSentence(original)) return "Transition sentence";
-  if (isLikelyDenseSentence(original)) return "Dense sentence";
+  if (breakdown?.isEvidenceSentence) return "Câu bằng chứng";
+  if (isFirstInParagraph) return "Câu quan trọng";
+  if (isLikelyTransitionSentence(original)) return "Câu chuyển ý";
+  if (isLikelyDenseSentence(original)) return "Câu dài, nhiều ý";
 
   return "";
 }
@@ -794,7 +795,7 @@ function renderPassageTextWithHotspotsAndNotes({
             )
           }
         >
-          NOTE
+          GHI CHÚ
         </button>,
       );
 
@@ -835,7 +836,7 @@ function renderPassageTextWithHotspotsAndNotes({
         >
           {text.slice(renderable.start, renderable.end)}
           <span className={styles.manualNoteHotspotBadge} data-annotation-ui="true">
-            NOTE
+            GHI CHÚ
           </span>
         </button>,
       );
@@ -1206,8 +1207,8 @@ function VocabDetailCard({
   if (!entry) {
     return (
       <EmptyStudyState
-        title="Click a highlighted word"
-        description="Important words and phrases in the passage become learning hotspots when lexicon data is available."
+        title="Bấm vào một từ được đánh dấu"
+        description="Những từ và cụm từ quan trọng trong bài đọc sẽ trở thành điểm học từ vựng khi có dữ liệu từ vựng."
       />
     );
   }
@@ -1218,16 +1219,16 @@ function VocabDetailCard({
     <section className={styles.learningDetailCard}>
       <div className={styles.detailHeader}>
         <div>
-          <p className={styles.detailKicker}>Vocabulary detail</p>
+          <p className={styles.detailKicker}>Chi tiết từ vựng</p>
           <h3 className={styles.detailTitle}>{entry.text}</h3>
           <p className={styles.detailMeta}>
-            {entry.level ?? "Level pending"} · {entry.type} ·{" "}
+            {entry.level ?? "Chưa có cấp độ"} · {entry.type} ·{" "}
             {formatLexiconSourceLabel(entry.source)}
           </p>
         </div>
 
         <button type="button" className={styles.detailCloseButton} onClick={onClose}>
-          Close
+          Đóng
         </button>
       </div>
 
@@ -1256,29 +1257,29 @@ function VocabDetailCard({
       </div>
 
       <div className={styles.detailGrid}>
-        <DetailRow label="Vietnamese">{entry.meaningVi}</DetailRow>
-        <DetailRow label="Simple English">{entry.simpleMeaningEn}</DetailRow>
-        <DetailRow label="Context">
+        <DetailRow label="Tiếng Việt">{entry.meaningVi}</DetailRow>
+        <DetailRow label="Tiếng Anh đơn giản">{entry.simpleMeaningEn}</DetailRow>
+        <DetailRow label="Ngữ cảnh">
           {entry.contextMeaningVi ?? entry.contextMeaningEn}
         </DetailRow>
-        <DetailRow label="Collocations">
+        <DetailRow label="Cụm từ đi kèm">
           <TagList items={entry.collocations} />
         </DetailRow>
-        <DetailRow label="Synonyms / alternatives">
+        <DetailRow label="Từ đồng nghĩa / thay thế">
           <TagList items={entry.synonyms} />
         </DetailRow>
-        <DetailRow label="Antonyms">
+        <DetailRow label="Từ trái nghĩa">
           <TagList items={entry.antonyms ?? []} />
         </DetailRow>
-        <DetailRow label="Usage note">{entry.usageNote}</DetailRow>
-        <DetailRow label="Common mistakes">
+        <DetailRow label="Ghi chú cách dùng">{entry.usageNote}</DetailRow>
+        <DetailRow label="Lỗi thường gặp">
           <TagList items={entry.commonMistakes ?? []} />
         </DetailRow>
       </div>
 
       {entry.exampleBank.length > 0 ? (
         <div className={styles.exampleBank}>
-          <strong>Example Bank · Ví dụ mở rộng</strong>
+          <strong>Ví dụ mở rộng</strong>
           {entry.exampleBank.map((example) => (
             <div key={`${example.en}-${example.vi}`} className={styles.exampleItem}>
               <p>{example.en}</p>
@@ -1294,7 +1295,7 @@ function VocabDetailCard({
 function SentenceHeading({ sentence }: { sentence: SentenceChoice }) {
   return (
     <h3 className={styles.detailTitle}>
-      Sentence {sentence.sentenceNumber}
+      Câu {sentence.sentenceNumber}
       {sentence.roleLabel ? (
         <span className={styles.sentenceRoleTag}>{sentence.roleLabel}</span>
       ) : null}
@@ -1310,8 +1311,8 @@ function BreakdownDetailCard({
   if (!sentence) {
     return (
       <EmptyStudyState
-        title="Choose a sentence"
-        description="Select a sentence above to see its full breakdown."
+        title="Chọn một câu"
+        description="Chọn một câu ở trên để xem phân tích đầy đủ."
       />
     );
   }
@@ -1321,7 +1322,7 @@ function BreakdownDetailCard({
       <div className={styles.breakdownPendingNote}>
         <SentenceHeading sentence={sentence} />
         <p className={styles.breakdownPendingText}>
-          Breakdown not ready yet for this sentence.
+          Câu này chưa có phân tích.
         </p>
       </div>
     );
@@ -1332,19 +1333,19 @@ function BreakdownDetailCard({
   return (
     <section className={styles.learningDetailCard}>
       <div>
-        <p className={styles.detailKicker}>Sentence breakdown</p>
+        <p className={styles.detailKicker}>Phân tích câu</p>
         <SentenceHeading sentence={sentence} />
       </div>
 
       <div className={styles.detailGrid}>
-        <DetailRow label="Original">{breakdown.original}</DetailRow>
-        <DetailRow label="Simple English">{breakdown.simpleEnglish}</DetailRow>
-        <DetailRow label="Vietnamese">{breakdown.vietnamese}</DetailRow>
+        <DetailRow label="Nguyên văn">{breakdown.original}</DetailRow>
+        <DetailRow label="Tiếng Anh đơn giản">{breakdown.simpleEnglish}</DetailRow>
+        <DetailRow label="Tiếng Việt">{breakdown.vietnamese}</DetailRow>
       </div>
 
       {breakdown.chunks.length > 0 ? (
         <div className={styles.chunkList}>
-          <strong>Chunk-by-chunk</strong>
+          <strong>Tách theo cụm từ</strong>
           {breakdown.chunks.map((chunk) => (
             <div key={`${chunk.text}-${chunk.meaningVi}`} className={styles.chunkItem}>
               <span>{chunk.text}</span>
@@ -1356,8 +1357,8 @@ function BreakdownDetailCard({
       ) : null}
 
       <div className={styles.detailGrid}>
-        <DetailRow label="Grammar skeleton">{breakdown.grammarSkeleton}</DetailRow>
-        <DetailRow label="Reading function">
+        <DetailRow label="Cấu trúc ngữ pháp">{breakdown.grammarSkeleton}</DetailRow>
+        <DetailRow label="Chức năng của câu">
           {breakdown.readingFunctionVi ?? breakdown.readingFunction}
         </DetailRow>
       </div>
@@ -1376,8 +1377,8 @@ function renderMapItems({
   if (items.length === 0) {
     return (
       <EmptyStudyState
-        title="Passage map is not ready yet"
-        description="When the lesson package includes passage-map data, this area will automatically show paragraph gist, writer move, and reading direction."
+        title="Bản đồ đoạn văn chưa sẵn sàng"
+        description="Khi bài học có dữ liệu bản đồ đoạn văn, khu vực này sẽ tự động hiện ý chính từng đoạn, cách triển khai của tác giả và hướng đọc."
       />
     );
   }
@@ -1411,7 +1412,7 @@ function renderMapItems({
 
           {item.writerMove || item.writerMoveVi ? (
             <div className={styles.mapSection}>
-              <p className={styles.mapSectionLabel}>Writer&apos;s move</p>
+              <p className={styles.mapSectionLabel}>Cách triển khai của tác giả</p>
               {item.writerMove ? (
                 <p className={styles.mapTextEn}>{item.writerMove}</p>
               ) : null}
@@ -1453,7 +1454,7 @@ function renderMapItems({
 
           {item.beginnerTip || item.beginnerTipVi ? (
             <div className={`${styles.mapSection} ${styles.mapTipSection}`}>
-              <p className={styles.mapSectionLabel}>Beginner tip</p>
+              <p className={styles.mapSectionLabel}>Mẹo cho người mới bắt đầu</p>
               {item.beginnerTip ? (
                 <p className={styles.mapTextEn}>{item.beginnerTip}</p>
               ) : null}
@@ -1468,7 +1469,7 @@ function renderMapItems({
             className={styles.mapJumpButton}
             onClick={() => onFocusParagraph(item.paragraphId)}
           >
-            Jump to {getParagraphLabel(item.paragraphId)}
+            Đến {getParagraphLabel(item.paragraphId)}
           </button>
         </article>
       ))}
@@ -1524,8 +1525,8 @@ function renderBreakdownParagraphPicker({
   if (breakdowns.length === 0) {
     return (
       <EmptyStudyState
-        title="Sentence breakdowns are not ready yet"
-        description="When the lesson package includes breakdown data, difficult sentences will be split into simple English, Vietnamese meaning, chunks, and grammar skeletons automatically."
+        title="Phân tích câu chưa sẵn sàng"
+        description="Khi bài học có dữ liệu phân tích câu, những câu khó sẽ tự động được tách thành tiếng Anh đơn giản, nghĩa tiếng Việt, cụm từ và cấu trúc ngữ pháp."
       />
     );
   }
@@ -1534,10 +1535,10 @@ function renderBreakdownParagraphPicker({
     <div className={styles.mapList}>
       <div className={styles.sentenceChooserIntro}>
         <h5 className={styles.sentenceChooserIntroTitle}>
-          Choose a paragraph
+          Chọn một đoạn văn
         </h5>
         <p className={styles.sentenceChooserIntroText}>
-          Pick a paragraph to open its Sentence Breakdown.
+          Chọn một đoạn văn để xem Phân tích câu của đoạn đó.
         </p>
       </div>
 
@@ -1552,8 +1553,7 @@ function renderBreakdownParagraphPicker({
             </p>
 
             <p className={styles.detailMeta}>
-              {totalSentences} sentence{totalSentences === 1 ? "" : "s"} ·{" "}
-              {readySentences} ready
+              {totalSentences} câu · {readySentences} đã sẵn sàng
             </p>
 
             <button
@@ -1561,7 +1561,7 @@ function renderBreakdownParagraphPicker({
               className={styles.mapJumpButton}
               onClick={() => onOpenParagraph(paragraph.id)}
             >
-              Choose a sentence
+              Chọn một câu
             </button>
           </article>
         );
@@ -1586,8 +1586,8 @@ function renderVocab({
   if (entries.length === 0) {
     return (
       <EmptyStudyState
-        title="Vocabulary pack is not ready yet"
-        description="When lexicon data is available, Study Mode will automatically show essential words, collocations, context meanings, and save-to-pack options."
+        title="Gói từ vựng chưa sẵn sàng"
+        description="Khi có dữ liệu từ vựng, Chế độ Học sẽ tự động hiện từ cốt lõi, cụm từ đi kèm, nghĩa theo ngữ cảnh và các lựa chọn lưu vào gói từ vựng."
       />
     );
   }
@@ -1599,7 +1599,7 @@ function renderVocab({
         className={styles.lexiconOverviewTrigger}
         onClick={onOpenLexiconOverview}
       >
-        Open full Lexicon ({entries.length} words)
+        Xem toàn bộ Từ vựng ({entries.length} từ)
       </button>
 
       {entries.slice(0, 14).map((entry) => {
@@ -1614,24 +1614,24 @@ function renderVocab({
               <div>
                 <h3 className={styles.detailTitle}>{entry.text}</h3>
                 <p className={styles.detailMeta}>
-                  {entry.type} · {entry.level ?? "Level pending"} ·{" "}
+                  {entry.type} · {entry.level ?? "Chưa có cấp độ"} ·{" "}
                   {entry.learningPriority}
                 </p>
               </div>
 
               {entry.isAnswerCritical ? (
                 <span className={styles.answerCriticalBadge}>
-                  answer-critical
+                  quan trọng cho đáp án
                 </span>
               ) : null}
             </div>
 
             <div className={styles.detailGrid}>
-              <DetailRow label="Vietnamese">{entry.meaningVi}</DetailRow>
-              <DetailRow label="Simple English">
+              <DetailRow label="Tiếng Việt">{entry.meaningVi}</DetailRow>
+              <DetailRow label="Tiếng Anh đơn giản">
                 {entry.simpleMeaningEn}
               </DetailRow>
-              <DetailRow label="Collocations">
+              <DetailRow label="Cụm từ đi kèm">
                 <TagList items={entry.collocations.slice(0, 4)} />
               </DetailRow>
             </div>
@@ -1642,7 +1642,7 @@ function renderVocab({
                 className={styles.mapJumpButton}
                 onClick={() => onFocusParagraph(preferredOccurrence.paragraphId)}
               >
-                See in {getParagraphLabel(preferredOccurrence.paragraphId)}
+                Xem trong {getParagraphLabel(preferredOccurrence.paragraphId)}
               </button>
             ) : null}
           </article>
@@ -1651,8 +1651,8 @@ function renderVocab({
 
       {entries.length > 14 ? (
         <p className={styles.listCardNote}>
-          Showing the first 14 of {entries.length} words here. Open the full
-          Lexicon for search, filters, and My Lexicon.
+          Đang hiện 14/{entries.length} từ đầu tiên. Mở toàn bộ Từ vựng để
+          tìm kiếm, lọc và xem Từ vựng của tôi.
         </p>
       ) : null}
     </div>
@@ -1684,7 +1684,7 @@ function renderParagraphSupport({
 
     return (
       <div className={styles.quickMapBox}>
-        <strong className={styles.quickMapLabel}>Quick Map</strong>
+        <strong className={styles.quickMapLabel}>Tóm tắt nhanh</strong>
         <p className={styles.quickMapText}>{quickMapText}</p>
       </div>
     );
@@ -1724,7 +1724,7 @@ function renderParagraphSupport({
         {hasWriterMove ? (
           <div className={styles.fullSupportRow}>
             <span className={styles.fullSupportRowLabel}>
-              Writer&apos;s move
+              Cách triển khai của tác giả
             </span>
             {mapItem.writerMove ? (
               <p className={styles.fullSupportTextEn}>{mapItem.writerMove}</p>
@@ -1809,13 +1809,13 @@ function PracticeLauncherModal({
         className={styles.modalCard}
         role="dialog"
         aria-modal="true"
-        aria-label="Start Practice"
+        aria-label="Bắt đầu luyện tập"
         onClick={(event) => event.stopPropagation()}
       >
         <div className={styles.modalHeader}>
           <div>
-            <p className={styles.detailKicker}>Study → Practice</p>
-            <h3 className={styles.modalTitle}>Start Practice</h3>
+            <p className={styles.detailKicker}>Học → Luyện tập</p>
+            <h3 className={styles.modalTitle}>Bắt đầu luyện tập</h3>
           </div>
 
           <button
@@ -1823,12 +1823,12 @@ function PracticeLauncherModal({
             className={styles.detailCloseButton}
             onClick={onClose}
           >
-            Close
+            Đóng
           </button>
         </div>
 
         <div className={styles.modalSection}>
-          <p className={styles.modalSectionLabel}>Scope</p>
+          <p className={styles.modalSectionLabel}>Phạm vi</p>
 
           <div className={styles.modalOptionRow}>
             <button
@@ -1838,7 +1838,7 @@ function PracticeLauncherModal({
               }`}
               onClick={() => setScope("full")}
             >
-              All available content
+              Toàn bộ nội dung
             </button>
 
             {passageNumbers.length > 1
@@ -1853,7 +1853,7 @@ function PracticeLauncherModal({
                     }`}
                     onClick={() => setScope(`passage:${passageNumber}`)}
                   >
-                    Passage {passageNumber}
+                    Bài đọc {passageNumber}
                   </button>
                 ))
               : null}
@@ -1862,7 +1862,7 @@ function PracticeLauncherModal({
 
         <div className={styles.modalSection}>
           <p className={styles.modalSectionLabel}>
-            Time <span className={styles.modalSectionHint}>(10–180 min)</span>
+            Thời gian <span className={styles.modalSectionHint}>(10–180 phút)</span>
           </p>
 
           <div className={styles.modalOptionRow}>
@@ -1875,7 +1875,7 @@ function PracticeLauncherModal({
                 }`}
                 onClick={() => setMinutes(preset)}
               >
-                {preset} min
+                {preset} phút
               </button>
             ))}
           </div>
@@ -1893,7 +1893,7 @@ function PracticeLauncherModal({
             onClose();
           }}
         >
-          Start Practice
+          Bắt đầu luyện tập
         </Link>
       </div>
     </div>
@@ -1942,15 +1942,11 @@ function LessonVocabSavePrompt({
 
   function getOptionTitle(kind: LessonSaveOptionKind, fallbackTitle: string) {
     if (kind === "lookedUpWords") {
-      return `Save ${unsavedLookedUpCount} looked-up word${
-        unsavedLookedUpCount === 1 ? "" : "s"
-      }`;
+      return `Lưu ${unsavedLookedUpCount} từ đã tra`;
     }
 
     if (kind === "manualSelections") {
-      return `Save ${unsavedManualCount} manual selection${
-        unsavedManualCount === 1 ? "" : "s"
-      }`;
+      return `Lưu ${unsavedManualCount} từ tự chọn`;
     }
 
     return fallbackTitle;
@@ -1966,14 +1962,14 @@ function LessonVocabSavePrompt({
         className={styles.modalCard}
         role="dialog"
         aria-modal="true"
-        aria-label="Save vocabulary from this lesson"
+        aria-label="Lưu từ vựng từ bài học này"
         onClick={(event) => event.stopPropagation()}
       >
         <div className={styles.modalHeader}>
           <div>
-            <p className={styles.detailKicker}>Study → Practice</p>
+            <p className={styles.detailKicker}>Học → Luyện tập</p>
             <h3 className={styles.modalTitle}>
-              Save vocabulary from this lesson?
+              Lưu từ vựng từ bài học này?
             </h3>
           </div>
 
@@ -1982,7 +1978,7 @@ function LessonVocabSavePrompt({
             className={styles.detailCloseButton}
             onClick={onDismiss}
           >
-            Close
+            Đóng
           </button>
         </div>
 
@@ -1998,7 +1994,7 @@ function LessonVocabSavePrompt({
                 {getOptionTitle(option.kind, option.title)}
                 {option.isRecommended ? (
                   <span className={styles.vocabSaveOptionCardBadge}>
-                    Best default
+                    Khuyên dùng
                   </span>
                 ) : null}
               </span>
@@ -2015,7 +2011,7 @@ function LessonVocabSavePrompt({
             className={styles.modalOptionButton}
             onClick={onReviewFirst}
           >
-            Review first
+            Xem lại trước
           </button>
 
           <button
@@ -2023,7 +2019,7 @@ function LessonVocabSavePrompt({
             className={styles.modalTextAction}
             onClick={onNotNow}
           >
-            Not now
+            Để sau
           </button>
         </div>
       </div>
@@ -3004,7 +3000,9 @@ const getActiveParagraphLabel = (paragraphId: string) =>
         <section className={styles.heroCard}>
           <div className={styles.heroTop}>
             <div>
-              <p className={styles.heroKicker}>IELTS Water · Study Mode</p>
+              <p className={styles.heroKicker}>
+                <BrandHomeLink className={styles.heroKickerLink} /> · Chế độ Học
+              </p>
 
               <h1 className={styles.heroTitle}>{lesson.title}</h1>
 
@@ -3012,16 +3010,16 @@ const getActiveParagraphLabel = (paragraphId: string) =>
 
               <div className={styles.heroChipRow}>
                 <span className={styles.heroScopeChip}>
-                  Scope: {scopeResolution.scopeConfig.scopeLabel} ·{" "}
-                  {scopeResolution.scopeConfig.questionIds.length} questions
+                  Phạm vi: {scopeResolution.scopeConfig.scopeLabel} ·{" "}
+                  {scopeResolution.scopeConfig.questionIds.length} câu hỏi
                 </span>
 
-                <StudyStatusChip label="Map" isReady={isMapReady} />
+                <StudyStatusChip label="Bản đồ" isReady={isMapReady} />
                 <StudyStatusChip
-                  label="Breakdown"
+                  label="Phân tích câu"
                   isReady={isBreakdownReady}
                 />
-                <StudyStatusChip label="Vocab" isReady={isVocabReady} />
+                <StudyStatusChip label="Từ vựng" isReady={isVocabReady} />
               </div>
             </div>
           </div>
@@ -3049,7 +3047,7 @@ const getActiveParagraphLabel = (paragraphId: string) =>
                       }`}
                       onClick={() => setSelectedPassageNumber(passageNumber)}
                     >
-                      Passage {passageNumber}
+                      Bài đọc {passageNumber}
                     </button>
                   );
                 })}
@@ -3060,7 +3058,7 @@ const getActiveParagraphLabel = (paragraphId: string) =>
           </div>
 
           <div className={styles.studyBarControls}>
-            <div className={styles.supportLevelControl} role="group" aria-label="Reading support level">
+            <div className={styles.supportLevelControl} role="group" aria-label="Mức hỗ trợ đọc hiểu">
               {SUPPORT_LEVEL_OPTIONS.map((option) => (
                 <button
                   key={option.id}
@@ -3085,7 +3083,7 @@ const getActiveParagraphLabel = (paragraphId: string) =>
                 className={styles.fontSizeButton}
                 onClick={handleDecreaseFontScale}
                 disabled={fontScale <= MIN_FONT_SCALE}
-                aria-label="Decrease text size"
+                aria-label="Giảm cỡ chữ"
               >
                 A−
               </button>
@@ -3094,7 +3092,7 @@ const getActiveParagraphLabel = (paragraphId: string) =>
                 className={styles.fontSizeButton}
                 onClick={handleIncreaseFontScale}
                 disabled={fontScale >= MAX_FONT_SCALE}
-                aria-label="Increase text size"
+                aria-label="Tăng cỡ chữ"
               >
                 A+
               </button>
@@ -3106,13 +3104,13 @@ const getActiveParagraphLabel = (paragraphId: string) =>
               onClick={handleToggleTheme}
               title={
                 theme === "midnight"
-                  ? "Switch to paper mode"
-                  : "Switch to midnight mode"
+                  ? "Chuyển sang chế độ giấy"
+                  : "Chuyển sang chế độ tối"
               }
               aria-label={
                 theme === "midnight"
-                  ? "Switch to paper mode"
-                  : "Switch to midnight mode"
+                  ? "Chuyển sang chế độ giấy"
+                  : "Chuyển sang chế độ tối"
               }
             >
               {theme === "midnight" ? "☀️" : "🌙"}
@@ -3126,16 +3124,16 @@ const getActiveParagraphLabel = (paragraphId: string) =>
                 setIsLexiconModalOpen(true);
               }}
             >
-              Lexicon · {activeLexiconEntries.length}
+              Từ vựng · {activeLexiconEntries.length}
             </button>
 
             {resumablePracticeDraft ? (
               <Link
                 href={getDraftContinueHref(resumablePracticeDraft)}
                 className={styles.resumePracticeCta}
-                title="Return to your unfinished Practice attempt"
+                title="Quay lại bài Luyện tập chưa hoàn thành của bạn"
               >
-                Resume Practice
+                Tiếp tục Luyện tập
               </Link>
             ) : null}
 
@@ -3144,7 +3142,7 @@ const getActiveParagraphLabel = (paragraphId: string) =>
               className={styles.studyBarPracticeCta}
               onClick={() => setIsPracticeModalOpen(true)}
             >
-              Ready to Practice
+              Sẵn sàng luyện tập
             </button>
           </div>
         </div>
@@ -3179,7 +3177,7 @@ const getActiveParagraphLabel = (paragraphId: string) =>
                         }`}
                         onClick={() => handleOpenParagraphBreakdown(paragraph.id)}
                       >
-                        Breakdown
+                        Phân tích câu
                       </button>
                     </div>
 
@@ -3239,13 +3237,13 @@ const getActiveParagraphLabel = (paragraphId: string) =>
             <div className={styles.studyToolsHeader}>
               <div className={styles.studyToolsHeaderRow}>
                 <h2 className={styles.studyToolsTitle}>
-                  Study Tools · Passage {activePassageNumber}
+                  Công cụ học · Bài đọc {activePassageNumber}
                 </h2>
 
                 {activeParagraphs.length > 1 ? (
                   <div
                     className={styles.studyToolsParagraphChips}
-                    aria-label="Jump to paragraph"
+                    aria-label="Đến đoạn văn"
                   >
                     {activeParagraphs.map((paragraph, index) => (
                       <button
@@ -3253,7 +3251,7 @@ const getActiveParagraphLabel = (paragraphId: string) =>
                         type="button"
                         className={styles.studyToolsParagraphChip}
                         onClick={() => focusStudyParagraph(paragraph.id)}
-                        title={`Jump to ${getActiveParagraphLabel(paragraph.id)}`}
+                        title={`Đến ${getActiveParagraphLabel(paragraph.id)}`}
                       >
                         {index + 1}
                       </button>
@@ -3265,9 +3263,9 @@ const getActiveParagraphLabel = (paragraphId: string) =>
               <div className={styles.studyToolsTabRow}>
                 {(
                   [
-                    { id: "map", label: "Map" },
-                    { id: "breakdown", label: "Breakdown" },
-                    { id: "vocab", label: "Vocab" },
+                    { id: "map", label: "Bản đồ" },
+                    { id: "breakdown", label: "Phân tích câu" },
+                    { id: "vocab", label: "Từ vựng" },
                   ] as { id: StudyToolTab; label: string }[]
                 ).map((tab) => {
                   const isActive = activeTab === tab.id;
@@ -3301,10 +3299,9 @@ const getActiveParagraphLabel = (paragraphId: string) =>
                 <div className={styles.paragraphBreakdownPanel}>
                   <div className={styles.sentenceChooserHeader}>
                     <div>
-                      <p className={styles.detailKicker}>Breakdown</p>
+                      <p className={styles.detailKicker}>Phân tích câu</p>
                       <h4 className={styles.sentenceChooserTitle}>
-                        {getActiveParagraphLabel(breakdownParagraph.id)}{" "}
-                        sentences
+                        Các câu trong {getActiveParagraphLabel(breakdownParagraph.id)}
                       </h4>
                     </div>
 
@@ -3313,15 +3310,15 @@ const getActiveParagraphLabel = (paragraphId: string) =>
                       className={styles.detailCloseButton}
                       onClick={handleCloseBreakdown}
                     >
-                      Close
+                      Đóng
                     </button>
                   </div>
 
                   <div className={styles.paragraphBreakdownBody}>
                     {breakdownSentenceChoices.length === 0 ? (
                       <EmptyStudyState
-                        title="No sentences found yet"
-                        description="This paragraph is available, but Study Mode could not split it into sentence choices."
+                        title="Chưa tìm thấy câu nào"
+                        description="Đoạn văn này đã có, nhưng Chế độ Học chưa thể tách thành các câu để chọn."
                       />
                     ) : selectedBreakdownSentence ? (
                       // Detail screen: replaces the chooser entirely so the
@@ -3333,7 +3330,7 @@ const getActiveParagraphLabel = (paragraphId: string) =>
                           className={styles.breakdownBackButton}
                           onClick={() => setSelectedSentenceId(null)}
                         >
-                          ← Choose another sentence
+                          ← Chọn câu khác
                         </button>
 
                         {breakdownSentenceChoices.length > 1 ? (
@@ -3361,11 +3358,11 @@ const getActiveParagraphLabel = (paragraphId: string) =>
                                   }
                                   title={
                                     isPending
-                                      ? `Sentence ${sentence.sentenceNumber} — breakdown not ready yet`
-                                      : `Sentence ${sentence.sentenceNumber}`
+                                      ? `Câu ${sentence.sentenceNumber} — chưa có phân tích`
+                                      : `Câu ${sentence.sentenceNumber}`
                                   }
                                 >
-                                  S{sentence.sentenceNumber}
+                                  C{sentence.sentenceNumber}
                                 </button>
                               );
                             })}
@@ -3382,10 +3379,10 @@ const getActiveParagraphLabel = (paragraphId: string) =>
                       <>
                         <div className={styles.sentenceChooserIntro}>
                           <h5 className={styles.sentenceChooserIntroTitle}>
-                            Choose a Sentence Breakdown
+                            Chọn một câu để phân tích
                           </h5>
                           <p className={styles.sentenceChooserIntroText}>
-                            Pick the sentence you want to decode.
+                            Chọn câu bạn muốn tìm hiểu.
                           </p>
                         </div>
 
@@ -3405,7 +3402,7 @@ const getActiveParagraphLabel = (paragraphId: string) =>
                                 onClick={() => setSelectedSentenceId(sentence.id)}
                               >
                                 <span className={styles.sentenceChoiceNumber}>
-                                  Sentence {sentence.sentenceNumber}
+                                  Câu {sentence.sentenceNumber}
                                   {sentence.roleLabel ? (
                                     <span
                                       className={styles.sentenceRoleTag}
@@ -3417,7 +3414,7 @@ const getActiveParagraphLabel = (paragraphId: string) =>
                                     <span
                                       className={styles.sentencePendingTag}
                                     >
-                                      Breakdown not ready yet
+                                      Chưa có phân tích
                                     </span>
                                   ) : null}
                                 </span>
@@ -3458,8 +3455,8 @@ const getActiveParagraphLabel = (paragraphId: string) =>
                 })
               ) : (
                 <EmptyStudyState
-                  title="Click a highlighted word or choose a paragraph breakdown"
-                  description="Study Tools shows rich detail here as you interact with the passage on the left. You can also browse the Map, Breakdown, and Vocab tabs above at any time."
+                  title="Bấm vào một từ được đánh dấu hoặc chọn phân tích một đoạn văn"
+                  description="Công cụ học sẽ hiện chi tiết ở đây khi bạn thao tác với bài đọc bên trái. Bạn cũng có thể xem các tab Bản đồ, Phân tích câu và Từ vựng ở trên bất cứ lúc nào."
                 />
               )}
             </div>
@@ -3538,7 +3535,7 @@ const getActiveParagraphLabel = (paragraphId: string) =>
 
       <VocabQuizModal
         isOpen={isBattleQuizOpen}
-        quizTitle="Vocabulary Battle"
+        quizTitle="Đấu trường từ vựng"
         scopeLabel={lesson.title}
         poolItems={lessonQuizPool}
         onClose={() => setIsBattleQuizOpen(false)}

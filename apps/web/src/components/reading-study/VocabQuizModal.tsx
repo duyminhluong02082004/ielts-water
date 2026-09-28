@@ -31,10 +31,10 @@ type AnsweredQuestionResult = {
 // the pool shrinking out from under an already-open quiz.
 function getGenericGateMessage(reasonCode: VocabQuizGateReasonCode | undefined) {
   if (reasonCode === "TOO_FEW_DISTINCT_ANSWERS") {
-    return "Need a bit more variety — some saved meanings are too similar.";
+    return "Cần đa dạng hơn một chút — một số nghĩa đã lưu quá giống nhau.";
   }
 
-  return "Not enough saved words to start a quiz yet.";
+  return "Chưa đủ từ đã lưu để bắt đầu bài đấu từ.";
 }
 
 // True only when every underlying pool item in this question's dedupe
@@ -68,8 +68,8 @@ function VocabQuizQuestionView({
   const wasCorrect = selectedOptionIndex === question.correctOptionIndex;
   const primaryItem = question.poolItems[0];
   const answerLabel = isManualSourceQuestion(question)
-    ? "meaning / note"
-    : "meaning";
+    ? "nghĩa / ghi chú"
+    : "nghĩa";
   const progressPercent = Math.round(
     ((questionNumber - 1) / totalQuestions) * 100,
   );
@@ -78,9 +78,9 @@ function VocabQuizQuestionView({
     <div className={styles.vocabQuizQuestionView}>
       <div className={styles.vocabQuizProgressHeader}>
         <p className={styles.vocabQuizProgress}>
-          Question {questionNumber} of {totalQuestions}
+          Câu {questionNumber} / {totalQuestions}
         </p>
-        <p className={styles.vocabQuizScoreLive}>Score {correctSoFar}</p>
+        <p className={styles.vocabQuizScoreLive}>Điểm {correctSoFar}</p>
       </div>
 
       <div className={styles.vocabQuizProgressTrack}>
@@ -92,7 +92,7 @@ function VocabQuizQuestionView({
 
       <h4 className={styles.vocabQuizPrompt}>{primaryItem.prompt}</h4>
       <p className={styles.vocabQuizInstruction}>
-        Choose the correct {answerLabel}.
+        Chọn {answerLabel} đúng.
       </p>
 
       <div className={styles.vocabQuizOptionGrid}>
@@ -127,7 +127,7 @@ function VocabQuizQuestionView({
 
       {!hasAnswered ? (
         <p className={styles.vocabQuizKeyboardHint}>
-          Tip: press 1–4 to answer
+          Mẹo: nhấn phím 1–4 để chọn đáp án
         </p>
       ) : (
         <div
@@ -138,7 +138,7 @@ function VocabQuizQuestionView({
           }`}
         >
           <p className={styles.vocabQuizFeedbackText}>
-            {wasCorrect ? "🎉 Correct!" : "Not quite — correct answer above."}
+            {wasCorrect ? "🎉 Chính xác!" : "Chưa đúng — đáp án đúng ở trên."}
           </p>
 
           <button
@@ -146,7 +146,7 @@ function VocabQuizQuestionView({
             className={styles.vocabQuizNextButton}
             onClick={onNext}
           >
-            {isLastQuestion ? "See Results →" : "Next Question →"}
+            {isLastQuestion ? "Xem kết quả →" : "Câu tiếp theo →"}
           </button>
         </div>
       )}
@@ -165,10 +165,10 @@ function getSummaryHeadline({
 
   const accuracy = correctCount / totalQuestions;
 
-  if (accuracy === 1) return "🏆 Perfect run — every word locked in!";
-  if (accuracy >= 0.7) return "💪 Strong round — a few more reps to lock it in.";
+  if (accuracy === 1) return "🏆 Hoàn hảo — bạn đã nắm chắc mọi từ!";
+  if (accuracy >= 0.7) return "💪 Khá tốt — luyện thêm vài lần nữa để nhớ chắc.";
 
-  return "📚 Good training round — replay to build these up.";
+  return "📚 Một lượt luyện tập tốt — chơi lại để củng cố thêm.";
 }
 
 function VocabQuizSummaryView({
@@ -205,14 +205,14 @@ function VocabQuizSummaryView({
       {missedResults.length > 0 ? (
         <div className={styles.vocabQuizMissedList}>
           <p className={styles.lexiconSourceBarLabel}>
-            Words to review again
+            Những từ cần ôn lại
           </p>
 
           {missedResults.map((result) => {
             const primaryItem = result.question.poolItems[0];
             const answerLabel = isManualSourceQuestion(result.question)
-              ? "meaning / note"
-              : "meaning";
+              ? "nghĩa / ghi chú"
+              : "nghĩa";
 
             return (
               <div
@@ -232,7 +232,7 @@ function VocabQuizSummaryView({
         </div>
       ) : (
         <p className={styles.lexiconEmptyState}>
-          Perfect run — every word correct!
+          Hoàn hảo — mọi từ đều đúng!
         </p>
       )}
 
@@ -242,14 +242,14 @@ function VocabQuizSummaryView({
           className={styles.vocabBattleCta}
           onClick={onRetry}
         >
-          ⚔ Retry Quiz
+          ⚔ Làm lại
         </button>
         <button
           type="button"
           className={styles.modalTextAction}
           onClick={onClose}
         >
-          Close
+          Đóng
         </button>
       </div>
     </div>
@@ -454,7 +454,7 @@ export function VocabQuizModal({
               className={styles.modalTextAction}
               onClick={onClose}
             >
-              Close
+              Đóng
             </button>
           </div>
         ) : isSummary ? (

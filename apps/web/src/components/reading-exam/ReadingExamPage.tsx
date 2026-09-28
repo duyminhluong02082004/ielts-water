@@ -3537,34 +3537,34 @@ const layoutStyle = {
       <div className={styles.examUtilityBar}>
         <div className={styles.examUtilityLabel}>
           {submitted
-            ? "Review tools"
+            ? "Công cụ xem lại"
             : attemptMode === "PRACTICE"
-              ? "Practice tools"
+              ? "Công cụ luyện tập"
               : attemptMode === "STUDY"
-                ? "Study tools"
-                : "Exam tools"}
+                ? "Công cụ học tập"
+                : "Công cụ làm bài thi"}
         </div>
 
         {attemptMode === "PRACTICE" && !submitted && assistUsage ? (
           <div
             className={styles.hintCostGuide}
-            title={`Hint costs — Paragraph Gist ${PARAGRAPH_GIST_COST}, Vocabulary ${TEACHER_LEXICON_HINT_COST}, Sentence Help ${SENTENCE_HELP_COST} credit(s)`}
+            title={`Chi phí gợi ý — Tóm tắt đoạn ${PARAGRAPH_GIST_COST}, Từ vựng ${TEACHER_LEXICON_HINT_COST}, Phân tích câu ${SENTENCE_HELP_COST} lượt trợ giúp`}
           >
             <span className={styles.hintCostGuideFull}>
               <span className={styles.hintCostGuideFullLabel}>
-                Hint costs
+                Chi phí gợi ý
               </span>
               <span className={styles.hintCostGuideItem}>
-                💡 Gist {PARAGRAPH_GIST_COST}
+                💡 Tóm tắt {PARAGRAPH_GIST_COST}
               </span>
               <span className={styles.hintCostGuideItem}>
-                Aa Vocabulary {TEACHER_LEXICON_HINT_COST}
+                Aa Từ vựng {TEACHER_LEXICON_HINT_COST}
               </span>
               <span className={styles.hintCostGuideItem}>
-                💬 Sentence {SENTENCE_HELP_COST}
+                💬 Phân tích câu {SENTENCE_HELP_COST}
               </span>
             </span>
-            <span className={styles.hintCostGuideCompact}>Hint costs ⓘ</span>
+            <span className={styles.hintCostGuideCompact}>Chi phí gợi ý ⓘ</span>
           </div>
         ) : null}
 
@@ -3592,8 +3592,8 @@ const layoutStyle = {
               aria-expanded={!isTimerChipCollapsed}
               aria-label={
                 isTimerChipCollapsed
-                  ? `Show timer, currently ${timerText}`
-                  : `Hide timer, currently ${timerText}`
+                  ? `Hiện đồng hồ, hiện tại ${timerText}`
+                  : `Ẩn đồng hồ, hiện tại ${timerText}`
               }
             >
               <span aria-hidden="true">⏱</span>
@@ -3603,14 +3603,14 @@ const layoutStyle = {
 
           <PassageLayerControl
             icon="🌙"
-            label="Dark"
+            label="Tối"
             isOn={reviewTheme === "midnight"}
             onToggle={handleToggleReviewTheme}
-            switchAriaLabel="Dark mode"
+            switchAriaLabel="Chế độ tối"
             switchTitle={
               reviewTheme === "midnight"
-                ? "Dark mode is on — toggle off for Paper mode"
-                : "Paper mode is on — toggle on for Dark mode"
+                ? "Đang bật Chế độ tối — tắt để dùng Chế độ giấy"
+                : "Đang bật Chế độ giấy — bật để dùng Chế độ tối"
             }
           />
 
@@ -3618,8 +3618,8 @@ const layoutStyle = {
             type="button"
             className={`${styles.reviewToolToggleButton} ${styles.iconToolButton}`}
             onClick={handleDecreaseReadingFontScale}
-            title="Decrease text size"
-            aria-label="Decrease text size"
+            title="Giảm cỡ chữ"
+            aria-label="Giảm cỡ chữ"
           >
             A−
           </button>
@@ -3628,8 +3628,8 @@ const layoutStyle = {
             type="button"
             className={`${styles.reviewToolToggleButton} ${styles.iconToolButton}`}
             onClick={handleIncreaseReadingFontScale}
-            title="Increase text size"
-            aria-label="Increase text size"
+            title="Tăng cỡ chữ"
+            aria-label="Tăng cỡ chữ"
           >
             A+
           </button>
@@ -3693,7 +3693,7 @@ const layoutStyle = {
           type="button"
           className={styles.resizeDivider}
           onMouseDown={handleDividerMouseDown}
-          aria-label="Resize passage and question panels"
+          aria-label="Thay đổi kích thước khung bài đọc và câu hỏi"
         >
           <span />
         </button>
@@ -3772,7 +3772,7 @@ practiceVocabPopoverHint !== undefined ? (
     className={styles.annotationEditBubble}
     style={annotationToolbarStyle}
     role="dialog"
-    aria-label="Annotation controls"
+    aria-label="Công cụ đánh dấu"
   >
     <div className={styles.annotationEditColorGroup}>
       {(["yellow", "green", "blue", "pink"] as const).map((color) => (
@@ -3785,8 +3785,8 @@ practiceVocabPopoverHint !== undefined ? (
               : ""
           } ${styles[`annotationEditColorButton${color[0].toUpperCase()}${color.slice(1)}`]}`}
           onClick={() => handleChangeSelectedAnnotationColor(color)}
-          aria-label={`Change annotation color to ${color}`}
-          title={`Change color to ${color}`}
+          aria-label={`Đổi màu đánh dấu sang ${color}`}
+          title={`Đổi màu sang ${color}`}
         />
       ))}
     </div>
@@ -3796,7 +3796,7 @@ practiceVocabPopoverHint !== undefined ? (
       className={styles.annotationEditActionButton}
       onClick={handleOpenEditSelectedNote}
     >
-      {selectedAnnotation.type === "NOTE" ? "Edit note" : "Add note"}
+      {selectedAnnotation.type === "NOTE" ? "Sửa ghi chú" : "Thêm ghi chú"}
     </button>
 
 {selectedAnnotation.type === "NOTE" && (
@@ -3811,7 +3811,7 @@ practiceVocabPopoverHint !== undefined ? (
       clearSelectedAnnotation();
     }}
   >
-    Remove note
+    Xoá ghi chú
   </button>
 )}
 
@@ -3820,15 +3820,15 @@ practiceVocabPopoverHint !== undefined ? (
       className={styles.annotationEditDeleteButton}
       onClick={handleDeleteSelectedAnnotation}
     >
-      Delete
+      Xoá
     </button>
 
     <button
       type="button"
       className={styles.annotationEditCloseButton}
       onClick={clearSelectedAnnotation}
-      aria-label="Close annotation controls"
-      title="Close"
+      aria-label="Đóng công cụ đánh dấu"
+      title="Đóng"
     >
       ×
     </button>

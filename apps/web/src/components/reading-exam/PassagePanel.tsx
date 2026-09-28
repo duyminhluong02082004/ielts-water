@@ -772,11 +772,11 @@ function openManualLexiconSelection(
 function getLexiconTitle(hint: TeacherLexiconHint) {
   if (!hint.isRevealed) {
     return hint.canAfford
-      ? `Unlock vocabulary hint (costs ${hint.cost} credit${hint.cost === 1 ? "" : "s"})`
-      : "Not enough Assist Credits";
+      ? `Mở khoá gợi ý từ vựng (tốn ${hint.cost} lượt trợ giúp)`
+      : "Không đủ lượt trợ giúp";
   }
 
-  return hint.isExpanded ? "Collapse vocabulary hint" : "Expand vocabulary hint";
+  return hint.isExpanded ? "Thu gọn gợi ý từ vựng" : "Xem gợi ý từ vựng";
 }
 
 // Teacher Lexicon segment. `noteOverlay`, when present, means this span also
@@ -833,7 +833,7 @@ function renderLexiconOnlyMark(
       // walk SelectionToolbar uses to compute selection offsets.
       title={
         isNote
-          ? `Saved note underneath · ${getLexiconTitle(hint)}`
+          ? `Có ghi chú bên dưới · ${getLexiconTitle(hint)}`
           : getLexiconTitle(hint)
       }
       onClick={(event) => {
@@ -852,7 +852,7 @@ function renderLexiconOnlyMark(
       {segText}
       {showBadge ? (
         <span className={styles.savedNoteBadge} data-annotation-ui="true">
-          Note
+          Ghi chú
         </span>
       ) : null}
 
@@ -905,7 +905,7 @@ function renderAnnotationMark(
       onClick={(event) =>
         handleSavedAnnotationClick(event, annotation.annotationId, context.onSelectAnnotation)
       }
-      title={isNote ? undefined : "Saved highlight"}
+      title={isNote ? undefined : "Đoạn đã đánh dấu"}
       data-passage-annotation="true"
       data-annotation-id={annotation.annotationId}
       data-paragraph-id={context.paragraphId}
@@ -915,7 +915,7 @@ function renderAnnotationMark(
       {segText}
       {isNote && showBadge ? (
         <span className={styles.savedNoteBadge} data-annotation-ui="true">
-          Note
+          Ghi chú
         </span>
       ) : null}
 
@@ -955,7 +955,7 @@ function renderManualLexiconMark(
       className={styles.manualLexiconMark}
       role="button"
       tabIndex={0}
-      title="Saved to My Lexicon — click to view"
+      title="Đã lưu vào Từ vựng của tôi — bấm để xem"
       data-passage-annotation="true"
       onClick={(event) => {
         event.stopPropagation();
@@ -1004,7 +1004,7 @@ function renderManualLexiconOverlapBadge(
       className={styles.manualLexiconOverlapBadge}
       role="button"
       tabIndex={0}
-      title="Saved to My Lexicon — click to view"
+      title="Đã lưu vào Từ vựng của tôi — bấm để xem"
       data-annotation-ui="true"
       onClick={(event) => {
         event.stopPropagation();
@@ -1038,9 +1038,9 @@ function renderFullyObscuredNoteBadge(
       key={`evidence-obscured-note-${key}-${note.id}`}
       className={styles.evidenceObscuredNoteBadge}
       data-annotation-ui="true"
-      title={note.noteText ? `Saved note: ${note.noteText}` : "Saved note"}
+      title={note.noteText ? `Ghi chú đã lưu: ${note.noteText}` : "Ghi chú đã lưu"}
     >
-      Note
+      Ghi chú
     </span>
   );
 }
@@ -1171,7 +1171,7 @@ function renderComposedWindow(
           className={styles.activeEvidenceHighlight}
         >
           <span className={styles.activeEvidenceBadge} data-annotation-ui="true">
-            Evidence for Q{context.activeEvidence?.questionNumber}
+            Bằng chứng cho câu {context.activeEvidence?.questionNumber}
           </span>
           {segText}
         </mark>,
@@ -1250,17 +1250,17 @@ function truncateToWords(text: string, maxWords: number): string {
 }
 
 function getCreditLabel(cost: number): string {
-  return `${cost} credit${cost === 1 ? "" : "s"}`;
+  return `${cost} lượt trợ giúp`;
 }
 
 function getSentenceTriggerTitle(hint: SentenceHelpHint) {
   if (!hint.isRevealed) {
     return hint.canAfford
-      ? `Unlock Sentence Help (costs ${hint.cost} credit${hint.cost === 1 ? "" : "s"})`
-      : "Not enough Assist Credits";
+      ? `Mở khoá Phân tích câu (tốn ${hint.cost} lượt trợ giúp)`
+      : "Không đủ lượt trợ giúp";
   }
 
-  return hint.isExpanded ? "Collapse Sentence Help" : "Expand Sentence Help";
+  return hint.isExpanded ? "Thu gọn Phân tích câu" : "Xem Phân tích câu";
 }
 
 export function PassagePanel({
@@ -1381,11 +1381,11 @@ export function PassagePanel({
   return (
     <section className={styles.panel}>
       <div className={styles.panelHeader}>
-        <h2 className={styles.panelTitle}>Reading Passage</h2>
+        <h2 className={styles.panelTitle}>Bài đọc</h2>
         <p className={styles.panelHint}>
           {readOnly
-            ? "Review your submitted attempt. Saved highlights, notes and evidence can be shown here."
-            : "Select any word, phrase or sentence to highlight or take notes."}
+            ? "Xem lại bài làm đã nộp. Các đoạn đánh dấu, ghi chú và bằng chứng đã lưu có thể hiển thị ở đây."
+            : "Chọn một từ, cụm từ hoặc câu bất kỳ để đánh dấu hoặc ghi chú."}
         </p>
       </div>
 
@@ -1537,8 +1537,8 @@ export function PassagePanel({
           // label rather than asserting a specific, possibly-wrong number.
           function getSentenceLabel(hint: SentenceHelpHint) {
             return typeof hint.sentenceOrdinal === "number"
-              ? `Sentence ${hint.sentenceOrdinal}`
-              : "Sentence";
+              ? `Câu ${hint.sentenceOrdinal}`
+              : "Câu";
           }
 
           // RD-16: paragraph-scoped "Collapse help" only renders while this
@@ -1587,20 +1587,18 @@ export function PassagePanel({
                     title={
                       gistHint.isRevealed
                         ? gistHint.isExpanded
-                          ? "Collapse this paragraph's gist"
-                          : "Expand this paragraph's gist"
+                          ? "Thu gọn Tóm tắt đoạn"
+                          : "Xem Tóm tắt đoạn"
                         : gistHint.canAfford
-                          ? `Unlock this paragraph's gist (costs ${gistHint.cost} credit${
-                              gistHint.cost === 1 ? "" : "s"
-                            })`
-                          : "Not enough Assist Credits"
+                          ? `Mở khoá Tóm tắt đoạn (tốn ${gistHint.cost} lượt trợ giúp)`
+                          : "Không đủ lượt trợ giúp"
                     }
                   >
                     {gistHint.isRevealed
                       ? gistHint.isExpanded
-                        ? "▲ Gist"
-                        : "▼ Gist"
-                      : "💡 Gist"}
+                        ? "▲ Tóm tắt"
+                        : "▼ Tóm tắt"
+                      : "💡 Tóm tắt"}
                   </button>
                 ) : null}
               </p>
@@ -1611,10 +1609,10 @@ export function PassagePanel({
                     type="button"
                     className={styles.paragraphCollapseHelpButton}
                     onClick={() => onCollapseParagraphHelp?.(paragraph.id)}
-                    title="Collapse expanded Study Help in this paragraph"
+                    title="Thu gọn phần Trợ giúp học tập đang mở trong đoạn này"
                     data-annotation-ui="true"
                   >
-                    Collapse help
+                    Thu gọn trợ giúp
                   </button>
                 </div>
               ) : null}
@@ -1634,7 +1632,7 @@ export function PassagePanel({
                             rather than recomputing any numbering/lettering
                             of its own, so this can never drift from what
                             the learner is already looking at. */}
-                        Unlock {formatParagraphLabel(paragraph.label)} Gist ·{" "}
+                        Mở khoá Tóm tắt {formatParagraphLabel(paragraph.label)} ·{" "}
                         {getCreditLabel(gistHint.cost)}
                       </p>
                       <div className={styles.hintConfirmActions}>
@@ -1649,7 +1647,7 @@ export function PassagePanel({
                           disabled={!gistHint.canAfford}
                           data-annotation-ui="true"
                         >
-                          Unlock
+                          Mở khoá
                         </button>
                         <button
                           type="button"
@@ -1657,12 +1655,12 @@ export function PassagePanel({
                           onClick={() => onCancelPendingHint?.()}
                           data-annotation-ui="true"
                         >
-                          Cancel
+                          Huỷ
                         </button>
                       </div>
                       {!gistHint.canAfford ? (
                         <p className={styles.hintConfirmInsufficient}>
-                          Not enough Assist Credits.
+                          Không đủ lượt trợ giúp.
                         </p>
                       ) : null}
                     </div>
@@ -1774,13 +1772,11 @@ export function PassagePanel({
                         title={
                           isLocked
                             ? hint.canAfford
-                              ? `Unlock vocabulary hint (costs ${hint.cost} credit${
-                                  hint.cost === 1 ? "" : "s"
-                                })`
-                              : "Not enough Assist Credits"
+                              ? `Mở khoá gợi ý từ vựng (tốn ${hint.cost} lượt trợ giúp)`
+                              : "Không đủ lượt trợ giúp"
                             : hint.isExpanded
-                              ? "Collapse vocabulary hint"
-                              : "Expand vocabulary hint"
+                              ? "Thu gọn gợi ý từ vựng"
+                              : "Xem gợi ý từ vựng"
                         }
                       >
                         {hint.text}
@@ -1810,7 +1806,7 @@ export function PassagePanel({
                         {pendingHintId === hint.id ? (
                           <div className={styles.hintConfirmPrompt}>
                             <p className={styles.hintConfirmPromptText}>
-                              Unlock Sentence Help · “
+                              Mở khoá Phân tích câu · “
                               {truncateToWords(hint.text, 7)}” ·{" "}
                               {getCreditLabel(hint.cost)}
                             </p>
@@ -1827,7 +1823,7 @@ export function PassagePanel({
                                 disabled={!hint.canAfford}
                                 data-annotation-ui="true"
                               >
-                                Unlock
+                                Mở khoá
                               </button>
                               <button
                                 type="button"
@@ -1835,12 +1831,12 @@ export function PassagePanel({
                                 onClick={() => onCancelPendingHint?.()}
                                 data-annotation-ui="true"
                               >
-                                Cancel
+                                Huỷ
                               </button>
                             </div>
                             {!hint.canAfford ? (
                               <p className={styles.hintConfirmInsufficient}>
-                                Not enough Assist Credits.
+                                Không đủ lượt trợ giúp.
                               </p>
                             ) : null}
                           </div>
@@ -1867,8 +1863,8 @@ export function PassagePanel({
                                 data-annotation-ui="true"
                               >
                                 {hint.isSavedToMyLexicon
-                                  ? "Saved to My Lexicon ✓"
-                                  : "Save to My Lexicon"}
+                                  ? "Đã lưu vào Từ vựng của tôi ✓"
+                                  : "Lưu vào Từ vựng của tôi"}
                               </button>
                             ) : null}
                           </>
@@ -1899,7 +1895,7 @@ export function PassagePanel({
                         {pendingHintId === hint.id ? (
                           <div className={styles.hintConfirmPrompt}>
                             <p className={styles.hintConfirmPromptText}>
-                              Teacher Lexicon · “{hint.text}” ·{" "}
+                              Từ vựng giáo viên · “{hint.text}” ·{" "}
                               {getCreditLabel(hint.cost)}
                             </p>
                             <div className={styles.hintConfirmActions}>
@@ -1915,7 +1911,7 @@ export function PassagePanel({
                                 disabled={!hint.canAfford}
                                 data-annotation-ui="true"
                               >
-                                Unlock
+                                Mở khoá
                               </button>
                               <button
                                 type="button"
@@ -1923,12 +1919,12 @@ export function PassagePanel({
                                 onClick={() => onCancelPendingHint?.()}
                                 data-annotation-ui="true"
                               >
-                                Cancel
+                                Huỷ
                               </button>
                             </div>
                             {!hint.canAfford ? (
                               <p className={styles.hintConfirmInsufficient}>
-                                Not enough Assist Credits.
+                                Không đủ lượt trợ giúp.
                               </p>
                             ) : null}
                           </div>
@@ -1938,7 +1934,7 @@ export function PassagePanel({
                               {hint.text}
                             </p>
                             <p className={styles.teacherLexiconStripLabel}>
-                              Simple English
+                              Tiếng Anh đơn giản
                             </p>
                             <p className={styles.teacherLexiconStripEn}>
                               {hint.simpleMeaningEn}
@@ -1963,8 +1959,8 @@ export function PassagePanel({
                                 data-annotation-ui="true"
                               >
                                 {hint.isSavedToMyLexicon
-                                  ? "Saved to My Lexicon ✓"
-                                  : "Save to My Lexicon"}
+                                  ? "Đã lưu vào Từ vựng của tôi ✓"
+                                  : "Lưu vào Từ vựng của tôi"}
                               </button>
                             ) : null}
                           </>

@@ -14,12 +14,12 @@ type PracticeAssistRailProps = {
 
 function getCreditLine(pointsRemaining: number) {
   return pointsRemaining > 0
-    ? `✨ ${pointsRemaining} Assist Credits`
-    : "No Assist Credits left";
+    ? `✨ ${pointsRemaining} lượt trợ giúp`
+    : "Đã hết lượt trợ giúp";
 }
 
 function getUnlockedHintCountLine(unlockedHintCount: number) {
-  return `${unlockedHintCount} hint${unlockedHintCount === 1 ? "" : "s"} unlocked`;
+  return `Đã mở khoá ${unlockedHintCount} gợi ý`;
 }
 
 // Exact copy per the Phase 3 Assist Mode redesign's rail state table —
@@ -42,12 +42,12 @@ function getExtraLines({
   }
 
   if (pointsRemaining > 0) {
-    return ["Select a hint in the passage to unlock it."];
+    return ["Chọn một gợi ý trong bài đọc để mở khoá."];
   }
 
   return unlockedHintCount > 0
-    ? ["Hint locations are shown.", "Unlocked hints remain available."]
-    : ["Hint locations are shown."];
+    ? ["Vị trí gợi ý đang được hiển thị.", "Các gợi ý đã mở khoá vẫn có thể xem lại."]
+    : ["Vị trí gợi ý đang được hiển thị."];
 }
 
 export function PracticeAssistRail({
@@ -71,7 +71,7 @@ export function PracticeAssistRail({
       <div className={styles.practiceAssistRailTopRow}>
         <span
           className={styles.practiceAssistPoints}
-          title="Assist Credits remaining for this Practice attempt"
+          title="Số lượt trợ giúp còn lại cho lượt Luyện tập này"
         >
           {getCreditLine(pointsRemaining)}
         </span>
@@ -84,11 +84,11 @@ export function PracticeAssistRail({
             aria-pressed={isAssistModeActive}
             title={
               isAssistModeActive
-                ? "Hide where hints are available in the passage"
-                : "Show where hints are available in the passage"
+                ? "Ẩn vị trí các gợi ý có trong bài đọc"
+                : "Hiện vị trí các gợi ý có trong bài đọc"
             }
           >
-            {isAssistModeActive ? "Hide hint locations" : "Show hint locations"}
+            {isAssistModeActive ? "Ẩn vị trí gợi ý" : "Hiện vị trí gợi ý"}
           </button>
         ) : null}
 
@@ -98,9 +98,9 @@ export function PracticeAssistRail({
             isLowOnPoints ? styles.practiceAssistPauseLinkLow : ""
           }`}
           onClick={onPauseAndStudy}
-          title="Save this attempt and switch to Study Mode for this passage"
+          title="Lưu lượt làm này và chuyển sang Chế độ Học cho bài đọc này"
         >
-          Need more support? Pause &amp; Study
+          Cần thêm hỗ trợ? Tạm dừng &amp; Học
         </button>
       </div>
 

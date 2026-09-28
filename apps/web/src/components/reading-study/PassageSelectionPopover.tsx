@@ -236,9 +236,9 @@ export function PassageSelectionPopover({
       onClick={(event) => event.stopPropagation()}
       onMouseUp={(event) => event.stopPropagation()}
       role="dialog"
-      aria-label="Save to My Lexicon"
+      aria-label="Lưu vào Từ vựng của tôi"
     >
-      <p className={styles.selectionPopoverKicker}>Save to My Lexicon</p>
+      <p className={styles.selectionPopoverKicker}>Lưu vào Từ vựng của tôi</p>
 
       <input
         type="text"
@@ -252,10 +252,10 @@ export function PassageSelectionPopover({
           setReAnchorError(false);
         }}
         onKeyDown={handleEnterSubmits}
-        aria-label="Selected text"
+        aria-label="Đoạn đã chọn"
       />
 
-      <p className={styles.selectionPopoverContextLabel}>Context sentence</p>
+      <p className={styles.selectionPopoverContextLabel}>Câu ví dụ</p>
       <p className={styles.selectionPopoverContextText}>
         {pending.contextSentence}
       </p>
@@ -267,8 +267,8 @@ export function PassageSelectionPopover({
         value={note}
         onChange={(event) => setNote(event.target.value)}
         onKeyDown={handleEnterSubmits}
-        placeholder="Note or meaning..."
-        aria-label="Note or meaning (required)"
+        placeholder="Ghi chú hoặc nghĩa của từ..."
+        aria-label="Ghi chú hoặc nghĩa của từ (bắt buộc)"
       />
 
       {reAnchorError && (
@@ -283,7 +283,7 @@ export function PassageSelectionPopover({
           className={styles.selectionPopoverCancelButton}
           onClick={onCancel}
         >
-          Cancel
+          Huỷ
         </button>
 
         <button
@@ -292,7 +292,7 @@ export function PassageSelectionPopover({
           onClick={handleSaveClick}
           disabled={!canSave}
         >
-          Save to My Lexicon
+          Lưu vào Từ vựng của tôi
         </button>
       </div>
     </div>

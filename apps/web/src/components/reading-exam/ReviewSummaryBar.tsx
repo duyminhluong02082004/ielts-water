@@ -183,8 +183,8 @@ export function ReviewSummaryBar({
     <section id="review-summary-bar" className={styles.reviewSummaryBar}>
       <div className={styles.reviewSummaryTopRow}>
         <div>
-          <p className={styles.reviewSummaryLabel}>Review Summary</p>
-          <h3 className={styles.reviewSummaryTitle}>Answer overview</h3>
+          <p className={styles.reviewSummaryLabel}>Tổng kết bài làm</p>
+          <h3 className={styles.reviewSummaryTitle}>Tổng quan đáp án</h3>
         </div>
 
         {onClose && (
@@ -192,7 +192,7 @@ export function ReviewSummaryBar({
             type="button"
             className={styles.reviewToolCloseButton}
             onClick={onClose}
-            aria-label="Hide review summary"
+            aria-label="Ẩn tổng kết bài làm"
           >
             ×
           </button>
@@ -218,13 +218,13 @@ export function ReviewSummaryBar({
 
           <div className={styles.reviewSummaryStats}>
             <span className={styles.reviewStatCorrect}>
-              Correct: {summary.correct}
+              Đúng: {summary.correct}
             </span>
             <span className={styles.reviewStatWrong}>
-              Wrong: {summary.wrong}
+              Sai: {summary.wrong}
             </span>
             <span className={styles.reviewStatUnanswered}>
-              Blank: {summary.unanswered}
+              Bỏ trống: {summary.unanswered}
             </span>
           </div>
         </div>
@@ -296,7 +296,7 @@ export function ReviewSummaryBar({
                               : styles.reviewQuestionChipUnanswered
                         }`}
                         onClick={() => onJumpToQuestion(question.id)}
-                        title={`Jump to question ${question.questionNumber}`}
+                        title={`Đến câu hỏi ${question.questionNumber}`}
                       >
                         <span className={styles.reviewQuestionChipIcon}>
                           {getStatusIcon(status)}
@@ -314,9 +314,9 @@ export function ReviewSummaryBar({
 
       {isStudyHelpHistoryVisible && (
         <div className={styles.studyHelpHistory}>
-          <p className={styles.studyHelpHistoryLabel}>Study Help history</p>
+          <p className={styles.studyHelpHistoryLabel}>Lịch sử Trợ giúp học tập</p>
           <p className={styles.studyHelpHistorySubtitle}>
-            What you unlocked during this Practice attempt.
+            Những gì bạn đã mở khoá trong lượt Luyện tập này.
           </p>
 
           {studyHelpUsage ? (
@@ -327,7 +327,7 @@ export function ReviewSummaryBar({
                     {studyHelpUsage.creditsSpent} / {studyHelpUsage.creditsBudget}
                   </span>
                   <span className={styles.studyHelpHistoryMetricLabel}>
-                    Credits spent
+                    Lượt trợ giúp đã dùng
                   </span>
                 </div>
 
@@ -336,7 +336,7 @@ export function ReviewSummaryBar({
                     {studyHelpUsage.totalUnlocked}
                   </span>
                   <span className={styles.studyHelpHistoryMetricLabel}>
-                    Unlocked
+                    Đã mở khoá
                   </span>
                 </div>
               </div>
@@ -344,30 +344,30 @@ export function ReviewSummaryBar({
               {studyHelpUsage.totalUnlocked > 0 ? (
                 <div className={styles.studyHelpHistoryBreakdown}>
                   <span className={styles.studyHelpHistoryBreakdownItem}>
-                    Gist: {studyHelpUsage.gistCount}
+                    Tóm tắt đoạn: {studyHelpUsage.gistCount}
                   </span>
                   <span className={styles.studyHelpHistoryBreakdownItem}>
-                    Sentence Help: {studyHelpUsage.sentenceHelpCount}
+                    Phân tích câu: {studyHelpUsage.sentenceHelpCount}
                   </span>
                   <span className={styles.studyHelpHistoryBreakdownItem}>
-                    Teacher Lexicon: {studyHelpUsage.teacherLexiconCount}
+                    Từ vựng giáo viên: {studyHelpUsage.teacherLexiconCount}
                   </span>
                   <span className={styles.studyHelpHistoryBreakdownItem}>
-                    Question Language: {studyHelpUsage.questionLanguageCount}
+                    Giải thích câu hỏi: {studyHelpUsage.questionLanguageCount}
                   </span>
                   <span className={styles.studyHelpHistoryBreakdownItem}>
-                    Quick Translate: {studyHelpUsage.quickTranslateCount}
+                    Dịch nhanh: {studyHelpUsage.quickTranslateCount}
                   </span>
                 </div>
               ) : (
                 <p className={styles.studyHelpHistoryEmpty}>
-                  No Study Help was unlocked in this attempt.
+                  Bạn chưa mở khoá Trợ giúp học tập nào trong lượt làm bài này.
                 </p>
               )}
             </>
           ) : (
             <p className={styles.studyHelpHistoryEmpty}>
-              Study Help history wasn&rsquo;t recorded for this attempt.
+              Lịch sử Trợ giúp học tập không được ghi lại cho lượt làm bài này.
             </p>
           )}
         </div>
@@ -378,19 +378,16 @@ export function ReviewSummaryBar({
           {vocabularySummary.totalCount > 0 ? (
             <>
               <p className={styles.vocabularyBridgeLabel}>
-                Vocabulary from this lesson
+                Từ vựng từ bài học này
               </p>
               <p className={styles.vocabularyBridgeCount}>
-                You have {vocabularySummary.totalCount} saved word
-                {vocabularySummary.totalCount === 1 ? "" : "s"} from{" "}
-                {lessonTitle || "this lesson"}.
+                Bạn đã lưu {vocabularySummary.totalCount} từ từ{" "}
+                {lessonTitle || "bài học này"}.
               </p>
 
               {vocabularySummary.dueCount > 0 ? (
                 <p className={styles.vocabularyBridgeDue}>
-                  {vocabularySummary.dueCount}{" "}
-                  {vocabularySummary.dueCount === 1 ? "is" : "are"} ready for
-                  review.
+                  {vocabularySummary.dueCount} từ đã đến hạn ôn tập.
                 </p>
               ) : null}
 
@@ -403,20 +400,18 @@ export function ReviewSummaryBar({
                 className={styles.vocabularyBridgeCta}
               >
                 {vocabularySummary.dueCount > 0
-                  ? `Review ${vocabularySummary.dueCount} due word${
-                      vocabularySummary.dueCount === 1 ? "" : "s"
-                    } →`
-                  : "View vocabulary →"}
+                  ? `Ôn tập ${vocabularySummary.dueCount} từ đến hạn →`
+                  : "Xem từ vựng →"}
               </Link>
             </>
           ) : (
             <>
               <p className={styles.vocabularyBridgeLabel}>
-                Found a useful word while reviewing?
+                Bạn vừa tìm thấy một từ hữu ích khi xem lại?
               </p>
               <p className={styles.vocabularyBridgeEmpty}>
-                Turn on My Lexicon and select a word or phrase from the
-                passage to save it for later review.
+                Bật Từ vựng của tôi và chọn một từ hoặc cụm từ trong bài đọc
+                để lưu lại ôn tập sau.
               </p>
 
               {onEnableMyLexicon && !isMyLexiconOn ? (
@@ -425,7 +420,7 @@ export function ReviewSummaryBar({
                   className={styles.vocabularyBridgeEnableButton}
                   onClick={onEnableMyLexicon}
                 >
-                  Turn on My Lexicon
+                  Bật Từ vựng của tôi
                 </button>
               ) : null}
             </>

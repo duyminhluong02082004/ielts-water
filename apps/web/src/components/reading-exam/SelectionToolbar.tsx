@@ -530,28 +530,28 @@ export function SelectionToolbar({
             type="button"
             className={`${styles.colorButton} ${styles.colorYellow}`}
             onClick={() => applyHighlight("yellow")}
-            aria-label="Highlight yellow"
+            aria-label="Đánh dấu màu vàng"
           />
 
           <button
             type="button"
             className={`${styles.colorButton} ${styles.colorGreen}`}
             onClick={() => applyHighlight("green")}
-            aria-label="Highlight green"
+            aria-label="Đánh dấu màu xanh lá"
           />
 
           <button
             type="button"
             className={`${styles.colorButton} ${styles.colorBlue}`}
             onClick={() => applyHighlight("blue")}
-            aria-label="Highlight blue"
+            aria-label="Đánh dấu màu xanh dương"
           />
 
           <button
             type="button"
             className={`${styles.colorButton} ${styles.colorPink}`}
             onClick={() => applyHighlight("pink")}
-            aria-label="Highlight pink"
+            aria-label="Đánh dấu màu hồng"
           />
 
           <button
@@ -559,7 +559,7 @@ export function SelectionToolbar({
             className={styles.noteButton}
             onClick={openNoteDrawer}
           >
-            Note
+            Ghi chú
           </button>
 
           <button

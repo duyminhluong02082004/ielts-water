@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { BrandHomeLink } from "../layout/BrandHomeLink";
 import styles from "../../styles/readingExam.module.css";
 
 type TimerOption = {
@@ -30,12 +31,12 @@ function getModeLabel({
   submitted: boolean;
   attemptMode: ExamTopBarMode;
 }) {
-  if (submitted) return "Review Mode";
+  if (submitted) return "Chế độ Xem lại";
 
-  if (attemptMode === "STUDY") return "Study Mode";
-  if (attemptMode === "PRACTICE") return "Practice Mode";
+  if (attemptMode === "STUDY") return "Chế độ Học";
+  if (attemptMode === "PRACTICE") return "Chế độ Luyện tập";
 
-  return "Exam Mode";
+  return "Chế độ Thi";
 }
 
 export function ExamTopBar({
@@ -59,14 +60,17 @@ export function ExamTopBar({
       <div className={styles.topbarInner}>
         <div>
           <p className={styles.kicker}>
-            <button
-              type="button"
+            <BrandHomeLink
               className={styles.topbarBrandButton}
-              onClick={onGoHome}
-              title="Go to IELTS Water home"
-            >
-              IELTS Water
-            </button>{" "}
+              onNavigate={
+                onGoHome
+                  ? (event) => {
+                      event.preventDefault();
+                      onGoHome();
+                    }
+                  : undefined
+              }
+            />{" "}
             · {modeLabel}
           </p>
 
@@ -88,7 +92,7 @@ export function ExamTopBar({
                     : styles.timer
                 }
               >
-                {submitted ? "Reviewing" : timerText}
+                {submitted ? "Đang xem lại" : timerText}
               </div>
 
               {!submitted &&
@@ -100,8 +104,8 @@ export function ExamTopBar({
                     onChange={(event) =>
                       onTimerDurationChange(Number(event.target.value))
                     }
-                    aria-label="Choose timer duration"
-                    title="Choose timer duration"
+                    aria-label="Chọn thời lượng hẹn giờ"
+                    title="Chọn thời lượng hẹn giờ"
                   >
                     {timerOptions.map((option) => (
                       <option key={option.seconds} value={option.seconds}>
@@ -122,7 +126,7 @@ export function ExamTopBar({
               onClick={onSubmit}
               disabled={submitted}
             >
-              {submitted ? "Submitted" : "Submit"}
+              {submitted ? "Đã nộp" : "Nộp bài"}
             </button>
 
             <button
@@ -130,7 +134,7 @@ export function ExamTopBar({
               className={`${styles.button} ${styles.reset}`}
               onClick={onReset}
             >
-              Reset
+              Làm lại
             </button>
           </div>
         )}

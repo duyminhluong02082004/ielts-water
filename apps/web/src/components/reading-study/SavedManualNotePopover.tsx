@@ -106,7 +106,7 @@ export function SavedManualNotePopover({
 
   function handleDeleteClick() {
     const confirmed = window.confirm(
-      `Delete "${selection.selectedText}" from Manual Selections? This cannot be undone.`,
+      `Xoá "${selection.selectedText}" khỏi Từ tự chọn? Không thể hoàn tác.`,
     );
 
     if (confirmed) onDelete(selection);
@@ -122,20 +122,20 @@ export function SavedManualNotePopover({
       onClick={(event) => event.stopPropagation()}
       onMouseUp={(event) => event.stopPropagation()}
       role="dialog"
-      aria-label="Manual selection note"
+      aria-label="Ghi chú từ tự chọn"
     >
       <p className={styles.selectionPopoverKicker}>{selection.selectedText}</p>
 
-      <p className={styles.selectionPopoverContextLabel}>Context sentence</p>
+      <p className={styles.selectionPopoverContextLabel}>Câu ví dụ</p>
       <p className={styles.selectionPopoverContextText}>
         {selection.contextSentence}
       </p>
 
       {!isEditingNote ? (
         <>
-          <p className={styles.selectionPopoverContextLabel}>Note</p>
+          <p className={styles.selectionPopoverContextLabel}>Ghi chú</p>
           <p className={styles.selectionPopoverContextText}>
-            {selection.note || "No note yet"}
+            {selection.note || "Chưa có ghi chú"}
           </p>
         </>
       ) : (
@@ -147,7 +147,7 @@ export function SavedManualNotePopover({
             value={draftNote}
             onChange={(event) => setDraftNote(event.target.value)}
             onKeyDown={handleNoteEditKeyDown}
-            aria-label="Edit note or meaning"
+            aria-label="Sửa ghi chú hoặc nghĩa của từ"
           />
 
           <button
@@ -156,7 +156,7 @@ export function SavedManualNotePopover({
             onClick={handleSaveNoteClick}
             disabled={!draftNote.trim()}
           >
-            Save note
+            Lưu ghi chú
           </button>
 
           <button
@@ -164,7 +164,7 @@ export function SavedManualNotePopover({
             className={styles.manualSelectionCancelNoteButton}
             onClick={() => setIsEditingNote(false)}
           >
-            Cancel
+            Huỷ
           </button>
         </div>
       )}
@@ -176,7 +176,7 @@ export function SavedManualNotePopover({
             className={styles.manualSelectionEditNoteButton}
             onClick={handleStartEditingNote}
           >
-            Edit note
+            Sửa ghi chú
           </button>
         ) : null}
 
@@ -185,7 +185,7 @@ export function SavedManualNotePopover({
           className={styles.manualSelectionDeleteButton}
           onClick={handleDeleteClick}
         >
-          Delete
+          Xoá
         </button>
       </div>
     </div>

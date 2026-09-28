@@ -45,7 +45,7 @@ function getAnsweredCount(
 }
 
 function getQuestionRangeLabel(items: QuestionNavigatorItem[]) {
-  if (items.length === 0) return "No questions";
+  if (items.length === 0) return "Không có câu hỏi";
 
   const firstId = items[0].id;
   const lastId = items[items.length - 1].id;
@@ -98,10 +98,10 @@ export function QuestionNavigator({
                     type="button"
                     className={styles.navigatorQuickButton}
                     onClick={onShowAttemptHistory}
-                    title="Show attempt history"
-                    aria-label="Show attempt history"
+                    title="Hiện lịch sử làm bài"
+                    aria-label="Hiện lịch sử làm bài"
                   >
-                    🕘 Attempts
+                    🕘 Lịch sử
                   </button>
                 )}
 
@@ -110,17 +110,17 @@ export function QuestionNavigator({
                     type="button"
                     className={styles.navigatorQuickButton}
                     onClick={onShowReviewSummary}
-                    title="Show review summary"
-                    aria-label="Show review summary"
+                    title="Hiện tổng kết bài làm"
+                    aria-label="Hiện tổng kết bài làm"
                   >
-                    📊 ↑ Review
+                    📊 ↑ Xem lại
                   </button>
                 )}
               </div>
             )}
 
             <p className={styles.navigatorLabel}>
-              {shouldShowPassageTabs ? "Passages & Questions" : "Questions"}
+              {shouldShowPassageTabs ? "Bài đọc & Câu hỏi" : "Câu hỏi"}
             </p>
           </div>
         </div>
@@ -148,7 +148,7 @@ export function QuestionNavigator({
                   type="button"
                   className={tabClass}
                   onClick={() => onSelectPassage?.(group.passageNumber)}
-                  title={`${group.label}: ${answeredCount}/${totalCount} answered`}
+                  title={`${group.label}: đã trả lời ${answeredCount}/${totalCount}`}
                 >
                   <span className={styles.navigatorPassageTabMain}>
                     {group.label}
@@ -160,7 +160,7 @@ export function QuestionNavigator({
 
                   <span className={styles.navigatorPassageTabMeta}>
                     {answeredCount}/{totalCount}
-                    {blankCount > 0 ? ` · ${blankCount} blank` : " · done"}
+                    {blankCount > 0 ? ` · bỏ trống ${blankCount}` : " · hoàn thành"}
                   </span>
                 </button>
               );
@@ -222,11 +222,11 @@ export function QuestionNavigator({
                 title={
                   submitted && hasCorrectAnswer
                     ? isCorrect
-                      ? "Correct"
+                      ? "Đúng"
                       : isWrong
-                        ? "Wrong"
-                        : "Unanswered"
-                    : `Question ${item.id}`
+                        ? "Sai"
+                        : "Chưa trả lời"
+                    : `Câu hỏi ${item.id}`
                 }
               >
                 {item.id}

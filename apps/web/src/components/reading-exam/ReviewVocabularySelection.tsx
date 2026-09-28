@@ -656,7 +656,7 @@ export function ReviewVocabularySelection({
       });
 
       setPending(null);
-      setSavedFeedback(`Saved “${finalSelectedText}” to My Lexicon`);
+      setSavedFeedback(`Đã lưu “${finalSelectedText}” vào Từ vựng của tôi`);
       window.getSelection()?.removeAllRanges();
 
       return true;
@@ -697,7 +697,7 @@ export function ReviewVocabularySelection({
     });
 
     setPending(null);
-    setSavedFeedback(`Saved “${finalSelectedText}” to My Lexicon`);
+    setSavedFeedback(`Đã lưu “${finalSelectedText}” vào Từ vựng của tôi`);
     window.getSelection()?.removeAllRanges();
 
     return true;
@@ -753,7 +753,7 @@ export function ReviewVocabularySelection({
             pointerEvents: "none",
           }}
         >
-          Copied ✓
+          Đã sao chép ✓
         </div>
       ) : null}
 

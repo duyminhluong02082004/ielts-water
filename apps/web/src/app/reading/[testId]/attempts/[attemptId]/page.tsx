@@ -85,7 +85,7 @@ function getParamValue(param: string | string[] | undefined) {
 }
 
 function formatSubmittedTime(submittedAt?: string) {
-  if (!submittedAt) return "Not submitted";
+  if (!submittedAt) return "Chưa nộp bài";
 
   return new Intl.DateTimeFormat("vi-VN", {
     dateStyle: "medium",
@@ -94,7 +94,7 @@ function formatSubmittedTime(submittedAt?: string) {
 }
 
 function formatTimeSpent(seconds?: number) {
-  if (seconds === undefined) return "Unknown time";
+  if (seconds === undefined) return "Không rõ thời gian";
 
   const minutes = Math.floor(seconds / 60);
   const remainingSeconds = seconds % 60;
@@ -993,8 +993,8 @@ const questionManualLexiconContext = useMemo(():
 
   const attemptStatusLabel =
     attemptIndex !== null && attemptCount > 0
-      ? `Viewing Attempt ${attemptIndex} of ${attemptCount}`
-      : "Viewing attempt";
+      ? `Đang xem lần làm ${attemptIndex}/${attemptCount}`
+      : "Đang xem bài làm";
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
@@ -1226,7 +1226,7 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
     return (
       <main className={`${styles.attemptReviewPage} ${reviewThemeClass}`}>
         <section className={styles.attemptReviewShell}>
-          <p className={styles.attemptReviewLoading}>Loading attempt...</p>
+          <p className={styles.attemptReviewLoading}>Đang tải bài làm...</p>
         </section>
       </main>
     );
@@ -1236,11 +1236,11 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
   return (
     <main className={`${styles.attemptReviewPage} ${reviewThemeClass}`}>
       <section className={styles.attemptReviewShell}>
-        <p className={styles.attemptReviewKicker}>Attempt Review</p>
-        <h1 className={styles.attemptReviewTitle}>Reading lesson not found</h1>
+        <p className={styles.attemptReviewKicker}>Xem lại bài làm</p>
+        <h1 className={styles.attemptReviewTitle}>Không tìm thấy bài đọc</h1>
         <p className={styles.attemptReviewSubtitle}>
-          This Reading lesson does not exist or has not been registered in the
-          reading lesson data source yet.
+          Bài đọc này không tồn tại hoặc chưa được đăng ký trong nguồn dữ liệu
+          bài đọc.
         </p>
       </section>
     </main>
@@ -1251,11 +1251,11 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
     return (
       <main className={`${styles.attemptReviewPage} ${reviewThemeClass}`}>
         <section className={styles.attemptReviewShell}>
-          <p className={styles.attemptReviewKicker}>Attempt Review</p>
-          <h1 className={styles.attemptReviewTitle}>Attempt not found</h1>
+          <p className={styles.attemptReviewKicker}>Xem lại bài làm</p>
+          <h1 className={styles.attemptReviewTitle}>Không tìm thấy bài làm</h1>
           <p className={styles.attemptReviewSubtitle}>
-            This attempt may have been removed from localStorage, or it belongs
-            to another browser/device.
+            Bài làm này có thể đã bị xoá khỏi bộ nhớ trình duyệt (localStorage),
+            hoặc thuộc về một trình duyệt/thiết bị khác.
           </p>
         </section>
       </main>
@@ -1265,15 +1265,15 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
   const reviewSubtitle = (
     <div className={styles.reviewTopbarSubtitleStack}>
       <span>
-        Previous Attempt
+        Lần làm trước
         {attemptIndex !== null && attemptCount > 0
-          ? ` · Attempt ${attemptIndex} of ${attemptCount}`
+          ? ` · Lần ${attemptIndex}/${attemptCount}`
           : ""}{" "}
         · {scopeLabel}
       </span>
 
       <span className={styles.reviewTopbarSubtitleMuted}>
-        Submitted on {formatSubmittedTime(attempt.submittedAt)} · Time spent:{" "}
+        Đã nộp lúc {formatSubmittedTime(attempt.submittedAt)} · Thời gian làm bài:{" "}
         {formatTimeSpent(attempt.timeSpentSeconds)}
       </span>
     </div>
@@ -1284,7 +1284,7 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
       <ExamTopBar
         title={lesson.title}
         subtitle={reviewSubtitle}
-        timerText="Reviewing"
+        timerText="Đang xem lại"
         submitted={true}
         attemptMode="EXAM"
         onGoHome={() => router.push("/")}
@@ -1300,13 +1300,13 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
             <Link
               href={`/reading/${testId}/start`}
               className={styles.attemptReviewRetakeAction}
-              title="Practice this lesson again"
+              title="Luyện tập lại bài này"
             >
               <span className={styles.attemptReviewRetakeIcon} aria-hidden>
                 ↺
               </span>
               <span className={styles.attemptReviewRetakeLabel}>
-                Practice again
+                Luyện tập lại
               </span>
             </Link>
 
@@ -1317,8 +1317,8 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
 
               <span className={styles.attemptReviewBand}>
                 {canShowBandEstimate
-                  ? `Band estimate: ${attempt.bandEstimate ?? "N/A"}/9`
-                  : `Practice accuracy: ${accuracyPercent}%`}
+                  ? `Band ước tính: ${attempt.bandEstimate ?? "N/A"}/9`
+                  : `Độ chính xác luyện tập: ${accuracyPercent}%`}
               </span>
             </div>
           </>
@@ -1339,7 +1339,7 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
               switch pair rather than differently-shaped buttons. */}
           <PassageLayerControl
             icon="🖍️"
-            label="Marks"
+            label="Đánh dấu"
             // Never show ON when there's nothing to show — an empty
             // attempt must not fake an active state just because the
             // internal preference defaults true.
@@ -1349,33 +1349,33 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
             switchAriaLabel={
               hasAnnotations
                 ? showSavedHighlights
-                  ? "Hide passage highlights and notes"
-                  : "Show passage highlights and notes"
-                : "This attempt has no highlights or notes yet"
+                  ? "Ẩn phần đánh dấu và ghi chú trong bài đọc"
+                  : "Hiện phần đánh dấu và ghi chú trong bài đọc"
+                : "Bài làm này chưa có đánh dấu hoặc ghi chú nào"
             }
             switchTitle={
               hasAnnotations
                 ? showSavedHighlights
-                  ? "Hide passage highlights and notes"
-                  : "Show passage highlights and notes"
-                : "This attempt has no highlights or notes yet."
+                  ? "Ẩn phần đánh dấu và ghi chú trong bài đọc"
+                  : "Hiện phần đánh dấu và ghi chú trong bài đọc"
+                : "Bài làm này chưa có đánh dấu hoặc ghi chú nào."
             }
           />
 
           <PassageLayerControl
             icon="🔖"
-            label="My Lexicon"
+            label="Từ vựng của tôi"
             isOn={isMyLexiconOn}
             onToggle={() => setIsMyLexiconOn((value) => !value)}
             switchAriaLabel={
-              isMyLexiconOn ? "Turn off My Lexicon" : "Turn on My Lexicon"
+              isMyLexiconOn ? "Tắt Từ vựng của tôi" : "Bật Từ vựng của tôi"
             }
             switchTitle={
               isMyLexiconOn
-                ? "Hide saved vocabulary and turn off selection capture"
-                : "Show saved vocabulary and enable selection capture"
+                ? "Ẩn từ vựng đã lưu và tắt lưu nhanh khi chọn văn bản"
+                : "Hiện từ vựng đã lưu và bật lưu nhanh khi chọn văn bản"
             }
-            infoText="When enabled, your saved vocabulary appears in the passage and selecting a new word or phrase lets you quickly copy and save it to My Lexicon. Turn it off for normal reading/selection."
+            infoText="Khi bật, từ vựng bạn đã lưu sẽ hiện trong bài đọc, và chọn một từ hoặc cụm từ mới cho phép bạn nhanh chóng sao chép và lưu vào Từ vựng của tôi. Tắt đi để đọc/chọn văn bản như bình thường."
           />
         </div>
 
@@ -1400,18 +1400,18 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
               Marks-off-once interaction. */}
           <PassageLayerControl
             icon="🧠"
-            label="Study Help"
+            label="Trợ giúp học tập"
             isOn={isStudyHelpActive}
             onToggle={handleToggleStudyHelp}
             switchAriaLabel={
-              isStudyHelpActive ? "Turn off Study Help" : "Turn on Study Help"
+              isStudyHelpActive ? "Tắt Trợ giúp học tập" : "Bật Trợ giúp học tập"
             }
             switchTitle={
               isStudyHelpActive
-                ? "Hide contextual Gist, Sentence Help and Teacher Lexicon"
-                : "Show contextual Gist, Sentence Help and Teacher Lexicon in the passage — free after submit"
+                ? "Ẩn Tóm tắt đoạn, Phân tích câu và Từ vựng giáo viên theo ngữ cảnh"
+                : "Hiện Tóm tắt đoạn, Phân tích câu và Từ vựng giáo viên theo ngữ cảnh trong bài đọc — miễn phí sau khi nộp bài"
             }
-            infoText="Free Paragraph Gist, Sentence Help and Teacher Lexicon appear right where you're reading. Turning this on hides your saved Marks once — you can turn Marks back on any time."
+            infoText="Tóm tắt đoạn, Phân tích câu và Từ vựng giáo viên miễn phí sẽ hiện ngay tại chỗ bạn đang đọc. Bật tính năng này sẽ ẩn phần Đánh dấu đã lưu một lần — bạn có thể bật lại Đánh dấu bất cứ lúc nào."
           />
 
           {/* RD-09: reframed from "Vocabulary pack" into the Lexicon
@@ -1426,24 +1426,24 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
             type="button"
             className={styles.reviewToolToggleButton}
             onClick={() => setIsStudyAssistVisible(true)}
-            title="Open your saved Lexicon — Teacher Lexicon, Sentence Help, Question Language Help, and Manual Selections, plus the bulk Essential Pack save"
+            title="Mở kho Từ vựng đã lưu — Từ vựng giáo viên, Phân tích câu, Giải thích câu hỏi và Lựa chọn thủ công, cùng với lưu nhanh Gói từ vựng cốt lõi"
           >
             <span aria-hidden>🔖</span>
-            <span className={styles.reviewToolButtonText}>Lexicon</span>
+            <span className={styles.reviewToolButtonText}>Từ vựng</span>
           </button>
         </div>
 
         <div className={styles.attemptReviewActionButtons}>
           <PassageLayerControl
             icon="🌙"
-            label="Dark"
+            label="Tối"
             isOn={reviewTheme === "midnight"}
             onToggle={handleToggleReviewTheme}
-            switchAriaLabel="Dark mode"
+            switchAriaLabel="Chế độ tối"
             switchTitle={
               reviewTheme === "midnight"
-                ? "Dark mode is on — toggle off for Paper mode"
-                : "Paper mode is on — toggle on for Dark mode"
+                ? "Đang bật Chế độ tối — tắt để dùng Chế độ giấy"
+                : "Đang bật Chế độ giấy — bật để dùng Chế độ tối"
             }
           />
 
@@ -1451,8 +1451,8 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
             type="button"
             className={styles.reviewToolToggleButton}
             onClick={handleDecreaseFontScale}
-            title="Decrease text size"
-            aria-label="Decrease text size"
+            title="Giảm cỡ chữ"
+            aria-label="Giảm cỡ chữ"
           >
             A−
           </button>
@@ -1461,8 +1461,8 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
             type="button"
             className={styles.reviewToolToggleButton}
             onClick={handleIncreaseFontScale}
-            title="Increase text size"
-            aria-label="Increase text size"
+            title="Tăng cỡ chữ"
+            aria-label="Tăng cỡ chữ"
           >
             A+
           </button>
@@ -1480,18 +1480,18 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
             }}
             title={
               isAttemptHistoryVisible
-                ? "Hide attempt history"
-                : "Show attempt history"
+                ? "Ẩn lịch sử làm bài"
+                : "Hiện lịch sử làm bài"
             }
             aria-label={
               isAttemptHistoryVisible
-                ? "Hide attempt history"
-                : "Show attempt history"
+                ? "Ẩn lịch sử làm bài"
+                : "Hiện lịch sử làm bài"
             }
           >
             <span aria-hidden>🕘</span>
             <span className={styles.reviewToolButtonText}>
-              {isAttemptHistoryVisible ? "Hide history" : "History"}
+              {isAttemptHistoryVisible ? "Ẩn lịch sử" : "Lịch sử"}
             </span>
           </button>
 
@@ -1508,18 +1508,18 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
             }}
             title={
               isReviewSummaryVisible
-                ? "Hide review summary"
-                : "Show review summary"
+                ? "Ẩn tổng kết bài làm"
+                : "Hiện tổng kết bài làm"
             }
             aria-label={
               isReviewSummaryVisible
-                ? "Hide review summary"
-                : "Show review summary"
+                ? "Ẩn tổng kết bài làm"
+                : "Hiện tổng kết bài làm"
             }
           >
             <span aria-hidden>📊</span>
             <span className={styles.reviewToolButtonText}>
-              {isReviewSummaryVisible ? "Hide summary" : "Summary"}
+              {isReviewSummaryVisible ? "Ẩn tổng kết" : "Tổng kết"}
             </span>
           </button>
 
@@ -1635,7 +1635,7 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
           type="button"
           className={styles.attemptReviewResizeDivider}
           onMouseDown={handleReviewDividerMouseDown}
-          aria-label="Resize passage and question panels"
+          aria-label="Thay đổi kích thước khung bài đọc và câu hỏi"
         >
           <span />
         </button>
@@ -1689,10 +1689,10 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
                     <span>IELTS Water</span>
                   </Link>
                   <p className={styles.attemptReviewKicker}>
-                    Notes & Highlights
+                    Ghi chú & Đánh dấu
                   </p>
                   <h2 className={styles.attemptNotesTitle}>
-                    Saved from this attempt
+                    Đã lưu từ bài làm này
                   </h2>
                 </div>
 
@@ -1700,7 +1700,7 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
                   type="button"
                   className={styles.reviewToolCloseButton}
                   onClick={() => setIsNotesVisible(false)}
-                  aria-label="Hide notes and highlights"
+                  aria-label="Ẩn ghi chú và đánh dấu"
                 >
                   ×
                 </button>
@@ -1714,7 +1714,7 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
                   >
                     <div className={styles.attemptNoteTopLine}>
                       <span className={styles.attemptNoteType}>
-                        {annotation.type === "NOTE" ? "Note" : "Highlight"}
+                        {annotation.type === "NOTE" ? "Ghi chú" : "Đánh dấu"}
                       </span>
 
                       {annotation.color && (

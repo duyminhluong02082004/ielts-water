@@ -59,39 +59,39 @@ export function NoteDrawer({
     <aside className={styles.noteDrawer}>
       <div className={styles.noteDrawerHeader}>
         <div>
-          <p className={styles.noteDrawerKicker}>IELTS Water Note</p>
-          <h2 className={styles.noteDrawerTitle}>Add / edit note</h2>
+          <p className={styles.noteDrawerKicker}>IELTS Water</p>
+          <h2 className={styles.noteDrawerTitle}>Thêm / sửa ghi chú</h2>
         </div>
 
         <button
           type="button"
           className={styles.noteDrawerClose}
           onClick={onClose}
-          aria-label="Close note drawer"
+          aria-label="Đóng khung ghi chú"
         >
           ×
         </button>
       </div>
 
       <div className={styles.noteSelectedText}>
-        <p className={styles.noteSelectedLabel}>Selected text</p>
+        <p className={styles.noteSelectedLabel}>Đoạn văn bản đã chọn</p>
         <p>{selectedText}</p>
       </div>
 
       <label className={styles.noteLabel}>
-        Your note
+        Ghi chú của bạn
         <textarea
           ref={noteTextareaRef}
           className={styles.noteTextarea}
           value={noteValue}
           onChange={(event) => onNoteChange(event.target.value)}
           onKeyDown={handleNoteKeyDown}
-          placeholder="Write a quick note, translation, keyword, or exam strategy..."
+          placeholder="Viết nhanh một ghi chú, bản dịch, từ khoá hoặc mẹo làm bài..."
         />
       </label>
 
       <p className={styles.noteKeyboardHint}>
-        Press <strong>Enter</strong> to save · Press <strong>Esc</strong> to cancel
+        Nhấn <strong>Enter</strong> để lưu · Nhấn <strong>Esc</strong> để huỷ
       </p>
 
       <div className={styles.noteDrawerActions}>
@@ -101,7 +101,7 @@ export function NoteDrawer({
           onClick={onSave}
           disabled={!noteValue.trim()}
         >
-          Save note
+          Lưu ghi chú
         </button>
 
         {canRemoveNote && (
@@ -110,7 +110,7 @@ export function NoteDrawer({
             className={styles.noteRemoveButton}
             onClick={onRemoveNote}
           >
-            Remove note
+            Xoá ghi chú
           </button>
         )}
 
@@ -119,7 +119,7 @@ export function NoteDrawer({
           className={styles.noteCancelButton}
           onClick={onClose}
         >
-          Cancel
+          Huỷ
         </button>
       </div>
     </aside>

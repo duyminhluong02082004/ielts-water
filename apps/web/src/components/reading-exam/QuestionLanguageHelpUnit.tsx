@@ -46,9 +46,9 @@ type QuestionLanguageHelpUnitProps = {
 };
 
 function getCreditLabel(cost: number): string {
-  if (cost === 0) return "Free";
+  if (cost === 0) return "Miễn phí";
 
-  return `${cost} credit${cost === 1 ? "" : "s"}`;
+  return `${cost} lượt trợ giúp`;
 }
 
 export function QuestionLanguageHelpUnit({
@@ -90,7 +90,9 @@ export function QuestionLanguageHelpUnit({
             onClick={save.onToggleSave}
             data-annotation-ui="true"
           >
-            {save.isSaved ? "Saved to My Lexicon ✓" : "Save to My Lexicon"}
+            {save.isSaved
+              ? "Đã lưu vào Từ vựng của tôi ✓"
+              : "Lưu vào Từ vựng của tôi"}
           </button>
         ) : null}
       </span>
@@ -117,8 +119,8 @@ export function QuestionLanguageHelpUnit({
         aria-expanded={paid.isPending}
         title={
           paid.canAfford
-            ? `Unlock the Vietnamese meaning (costs ${getCreditLabel(paid.cost)})`
-            : "Not enough Assist Credits"
+            ? `Mở khoá nghĩa tiếng Việt (tốn ${getCreditLabel(paid.cost)})`
+            : "Không đủ lượt trợ giúp"
         }
       >
         Hiểu nghĩa · {getCreditLabel(paid.cost)}
@@ -137,7 +139,7 @@ export function QuestionLanguageHelpUnit({
               onClick={paid.onConfirm}
               disabled={!paid.canAfford}
             >
-              Unlock
+              Mở khoá
             </button>
 
             <button
@@ -145,13 +147,13 @@ export function QuestionLanguageHelpUnit({
               className={styles.hintCancelButton}
               onClick={paid.onCancel}
             >
-              Cancel
+              Huỷ
             </button>
           </span>
 
           {!paid.canAfford && (
             <span className={styles.hintConfirmInsufficient}>
-              Not enough Assist Credits.
+              Không đủ lượt trợ giúp.
             </span>
           )}
         </span>

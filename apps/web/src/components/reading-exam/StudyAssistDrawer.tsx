@@ -93,11 +93,11 @@ function getModeLabel({
   submitted: boolean;
   attemptMode: "STUDY" | "PRACTICE" | "EXAM";
 }) {
-  if (submitted) return "Review unlocked";
-  if (attemptMode === "PRACTICE") return "Practice support";
-  if (attemptMode === "STUDY") return "Study support";
+  if (submitted) return "Đã mở khoá Review";
+  if (attemptMode === "PRACTICE") return "Hỗ trợ Luyện tập";
+  if (attemptMode === "STUDY") return "Hỗ trợ Học";
 
-  return "Locked in timed test";
+  return "Đã khoá trong bài thi tính giờ";
 }
 
 function EmptyState({ children }: { children: React.ReactNode }) {
@@ -212,7 +212,7 @@ function DrawerShell({
             type="button"
             onClick={onClose}
             aria-label={closeLabel}
-            title="Close"
+            title="Đóng"
             style={{
               width: 38,
               height: 38,
@@ -295,7 +295,7 @@ export function StudyAssistDrawer({
 
   function handleSaveEssentialPack() {
     if (essentialPackPreview.entryIds.length === 0) {
-      setSaveFeedback("No vocabulary items available to save yet.");
+      setSaveFeedback("Chưa có từ vựng nào để lưu.");
       return;
     }
 
@@ -307,14 +307,14 @@ export function StudyAssistDrawer({
 
     if (existingPack) {
       setSavedPackId(existingPack.id);
-      setSaveFeedback("This Essential Pack has already been saved.");
+      setSaveFeedback("Gói từ vựng cốt lõi này đã được lưu rồi.");
       return;
     }
 
     const pack = createUserVocabPackFromPreview({
       lessonId,
       sourceAttemptId,
-      title: `${scopeLabel} · Essential Vocabulary`,
+      title: `${scopeLabel} · Từ vựng cốt lõi`,
       source:
         vocabPackSource ?? (submitted ? "post_attempt" : "study_mode"),
       preview: essentialPackPreview,
@@ -324,7 +324,7 @@ export function StudyAssistDrawer({
 
     setSavedPackId(savedPack.id);
     setSaveFeedback(
-      `Saved ${savedPack.stats.totalItems} items to your vocabulary.`,
+      `Đã lưu ${savedPack.stats.totalItems} mục vào từ vựng của bạn.`,
     );
     reviewLexicon.onLexiconChanged?.();
   }
@@ -349,7 +349,7 @@ export function StudyAssistDrawer({
           color: "#4f46e5",
         }}
       >
-        Ready-made pack preview
+        Xem trước gói từ vựng dựng sẵn
       </p>
 
       <h3
@@ -390,7 +390,7 @@ export function StudyAssistDrawer({
         >
           <strong>{essentialPackPreview.stats.totalItems}</strong>
           <p style={{ margin: "2px 0 0", fontSize: 11, color: "#64748b" }}>
-            items
+            mục
           </p>
         </div>
 
@@ -404,7 +404,7 @@ export function StudyAssistDrawer({
         >
           <strong>{essentialPackPreview.stats.answerCriticalCount}</strong>
           <p style={{ margin: "2px 0 0", fontSize: 11, color: "#64748b" }}>
-            answer
+            đáp án
           </p>
         </div>
 
@@ -418,7 +418,7 @@ export function StudyAssistDrawer({
         >
           <strong>{essentialPackPreview.stats.transferCount}</strong>
           <p style={{ margin: "2px 0 0", fontSize: 11, color: "#64748b" }}>
-            transfer
+            chuyển dịch
           </p>
         </div>
 
@@ -432,7 +432,7 @@ export function StudyAssistDrawer({
         >
           <strong>{essentialPackPreview.stats.mistakeLinkedCount}</strong>
           <p style={{ margin: "2px 0 0", fontSize: 11, color: "#64748b" }}>
-            mistakes
+            lỗi sai
           </p>
         </div>
       </div>
@@ -467,7 +467,7 @@ export function StudyAssistDrawer({
                 : "pointer",
           }}
         >
-          {hasSavedEssentialPack ? "Pack Saved ✓" : "Save Essential Pack"}
+          {hasSavedEssentialPack ? "Đã lưu gói ✓" : "Lưu gói từ vựng cốt lõi"}
         </button>
 
         {saveFeedback ? (
@@ -486,19 +486,19 @@ export function StudyAssistDrawer({
           fontWeight: 700,
         }}
       >
-        This saves a lesson-linked vocabulary pack and creates saved lexicon
-        items for future mobile review.
+        Thao tác này sẽ lưu một gói từ vựng gắn với bài học và tạo các mục từ
+        vựng đã lưu để ôn tập trên di động sau này.
       </p>
     </div>
   );
 
   return (
     <DrawerShell
-      title="Lexicon"
-      kicker="IELTS Water · Lexicon"
+      title="Từ vựng"
+      kicker="IELTS Water · Từ vựng"
       subtitle={`${getModeLabel({ submitted, attemptMode })} · ${passageLabel} · ${scopeLabel}`}
       onClose={onClose}
-      closeLabel="Close Lexicon"
+      closeLabel="Đóng Từ vựng"
     >
       <div
         style={{
@@ -520,7 +520,7 @@ export function StudyAssistDrawer({
         >
           <strong>{lexiconEntries.length}</strong>
           <p style={{ margin: "3px 0 0", fontSize: 12, color: "#64748b" }}>
-            vocab items
+            từ vựng
           </p>
         </div>
 
@@ -534,7 +534,7 @@ export function StudyAssistDrawer({
         >
           <strong>{myLexiconCount}</strong>
           <p style={{ margin: "3px 0 0", fontSize: 12, color: "#64748b" }}>
-            saved to My Lexicon
+            đã lưu vào Từ vựng của tôi
           </p>
         </div>
       </div>
@@ -561,9 +561,9 @@ export function StudyAssistDrawer({
               fontWeight: 750,
             }}
           >
-            Review unlocked: {mistakeLinkedLexiconEntries.length}{" "}
-            mistake-linked vocab items · {answerCriticalLexiconEntries.length}{" "}
-            answer-critical items.
+            Đã mở khoá Review: {mistakeLinkedLexiconEntries.length}{" "}
+            từ vựng liên quan đến lỗi sai · {answerCriticalLexiconEntries.length}{" "}
+            từ vựng quyết định đáp án.
           </div>
         ) : null}
 
@@ -578,7 +578,7 @@ export function StudyAssistDrawer({
               color: "#4f46e5",
             }}
           >
-            Essential Pack
+            Gói từ vựng cốt lõi
           </h3>
 
           {essentialPackCard}
@@ -595,15 +595,15 @@ export function StudyAssistDrawer({
               color: "#4f46e5",
             }}
           >
-            My Lexicon ({myLexiconCount})
+            Từ vựng của tôi ({myLexiconCount})
           </h3>
 
           {myLexiconCount === 0 ? (
             <EmptyState>
-              Nothing saved yet. Turn on Study Help and use &ldquo;Save to
-              My Lexicon&rdquo; on a Teacher Lexicon term, Sentence Help
-              explanation, or Question Language Help meaning — or save the
-              Essential Pack above.
+              Chưa có gì được lưu. Hãy bật Hỗ trợ Học và dùng &ldquo;Lưu
+              vào Từ vựng của tôi&rdquo; trên một từ trong Từ vựng giáo
+              viên, phần giải thích Sentence Help, hoặc nghĩa từ Question
+              Language Help — hoặc lưu Gói từ vựng cốt lõi ở trên.
             </EmptyState>
           ) : (
             <div style={{ display: "grid", gap: 12 }}>
@@ -635,7 +635,7 @@ export function StudyAssistDrawer({
                   key={selection.id}
                   selection={selection}
                   isSaved
-                  sourceLabel="Saved language"
+                  sourceLabel="Ngôn ngữ đã lưu"
                   paragraphLabel={getManualSelectionLocationLabel(
                     selection,
                     reviewLexicon.getParagraphLabel,
