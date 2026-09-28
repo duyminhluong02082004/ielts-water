@@ -7,16 +7,16 @@ import type {
 } from "../../lib/reading/readingDiscovery";
 
 const PROGRESS_OPTIONS: { value: ReadingDiscoveryProgress; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "unseen", label: "Unseen" },
-  { value: "inProgress", label: "In progress" },
-  { value: "completed", label: "Completed" },
+  { value: "all", label: "Tất cả" },
+  { value: "unseen", label: "Chưa xem" },
+  { value: "inProgress", label: "Đang làm" },
+  { value: "completed", label: "Đã hoàn thành" },
 ];
 
 const SORT_OPTIONS: { value: ReadingDiscoverySort; label: string }[] = [
-  { value: "featured", label: "Featured" },
-  { value: "recentlyPracticed", label: "Recently practised" },
-  { value: "shortest", label: "Shortest first" },
+  { value: "featured", label: "Nổi bật" },
+  { value: "recentlyPracticed", label: "Mới luyện gần đây" },
+  { value: "shortest", label: "Ngắn nhất trước" },
   { value: "az", label: "A–Z" },
 ];
 
@@ -53,16 +53,16 @@ export function ReadingFilterBar({
     <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
       <input
         className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold outline-none transition focus:border-cyan-500 focus:bg-white"
-        placeholder="Search reading lessons..."
+        placeholder="Tìm bài Reading..."
         value={searchValue}
         onChange={(event) => onSearchChange(event.target.value)}
-        aria-label="Search reading lessons"
+        aria-label="Tìm bài Reading"
       />
 
       <div
         className="mt-4 flex flex-wrap gap-2"
         role="group"
-        aria-label="Filter by your progress"
+        aria-label="Lọc theo tiến độ của bạn"
       >
         {PROGRESS_OPTIONS.map((option) => {
           const isActive = option.value === progress;
@@ -94,9 +94,9 @@ export function ReadingFilterBar({
               event.target.value ? (event.target.value as ReadingQuestionType) : null,
             )
           }
-          aria-label="Filter by question type"
+          aria-label="Lọc theo loại câu hỏi"
         >
-          <option value="">All question types</option>
+          <option value="">Tất cả loại câu hỏi</option>
           {questionTypeOptions.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}
@@ -108,9 +108,9 @@ export function ReadingFilterBar({
           className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold outline-none"
           value={topic ?? ""}
           onChange={(event) => onTopicChange(event.target.value || null)}
-          aria-label="Filter by topic"
+          aria-label="Lọc theo chủ đề"
         >
-          <option value="">All topics</option>
+          <option value="">Tất cả chủ đề</option>
           {topicOptions.map((option) => (
             <option key={option} value={option}>
               {option}
@@ -122,7 +122,7 @@ export function ReadingFilterBar({
           className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold outline-none"
           value={sort}
           onChange={(event) => onSortChange(event.target.value as ReadingDiscoverySort)}
-          aria-label="Sort reading lessons"
+          aria-label="Sắp xếp bài Reading"
         >
           {SORT_OPTIONS.map((option) => (
             <option key={option.value} value={option.value}>

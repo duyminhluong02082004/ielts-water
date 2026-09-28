@@ -111,7 +111,7 @@ export function ReadingDraftPanel() {
           </p>
 
           <h2 className="mt-2 text-2xl font-black tracking-tight text-slate-950">
-            Continue where you left off.
+            Tiếp tục từ chỗ bạn đã dừng.
           </h2>
 
           <p className="mt-2 max-w-3xl text-sm font-semibold leading-6 text-slate-600">
@@ -126,7 +126,7 @@ export function ReadingDraftPanel() {
               type="button"
               onClick={() => scrollRailBy(-1)}
               disabled={!canScrollLeft}
-              aria-label="Show previous unfinished attempt"
+              aria-label="Xem bài dang dở trước đó"
               className="flex h-10 w-10 items-center justify-center rounded-full border border-cyan-200 bg-white text-lg font-black text-cyan-700 hover:bg-cyan-50 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white"
             >
               ‹
@@ -136,7 +136,7 @@ export function ReadingDraftPanel() {
               type="button"
               onClick={() => scrollRailBy(1)}
               disabled={!canScrollRight}
-              aria-label="Show next unfinished attempt"
+              aria-label="Xem bài dang dở tiếp theo"
               className="flex h-10 w-10 items-center justify-center rounded-full border border-cyan-200 bg-white text-lg font-black text-cyan-700 hover:bg-cyan-50 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white"
             >
               ›
@@ -180,7 +180,7 @@ export function ReadingDraftPanel() {
                 </div>
 
                 <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-black text-amber-700">
-                  In progress
+                  Đang làm
                 </span>
               </div>
 
@@ -198,11 +198,11 @@ export function ReadingDraftPanel() {
                 </span>
 
                 <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
-                  {answeredCount} answers
+                  {answeredCount} câu đã trả lời
                 </span>
 
                 <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700">
-                  {annotationCount} highlights/notes
+                  {annotationCount} highlight/ghi chú
                 </span>
               </div>
 

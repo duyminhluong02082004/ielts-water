@@ -123,7 +123,7 @@ export function ReadingListPage() {
           </p>
 
           <h1 className="mt-3 text-4xl font-black tracking-tight text-slate-950 md:text-6xl">
-            Choose your Reading lesson.
+            Chọn bài Reading của bạn.
           </h1>
 
           <p className="mt-4 max-w-3xl text-lg leading-8 text-slate-600">
@@ -135,7 +135,7 @@ export function ReadingListPage() {
         <ReadingDraftPanel />
 
         <h2 className="mb-4 text-2xl font-black tracking-tight text-slate-950">
-          Explore Reading
+          Khám phá các bài Reading
         </h2>
 
         <ReadingFilterBar
@@ -156,18 +156,18 @@ export function ReadingListPage() {
         {sortedCards.length === 0 ? (
           <div className="mt-8 rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center">
             <p className="text-lg font-black text-slate-950">
-              No Reading practice matches your filters.
+              Không có bài Reading nào khớp với bộ lọc của bạn.
             </p>
             <p className="mt-2 text-sm text-slate-600">
-              Try a different search, question type, topic, or progress
-              filter.
+              Thử đổi từ khoá tìm kiếm, loại câu hỏi, chủ đề, hoặc trạng thái
+              tiến độ khác.
             </p>
             <button
               type="button"
               onClick={handleReset}
               className="mt-5 inline-flex rounded-2xl bg-cyan-600 px-5 py-3 text-sm font-black text-white hover:bg-cyan-700"
             >
-              Reset filters
+              Đặt lại bộ lọc
             </button>
           </div>
         ) : (
@@ -179,7 +179,7 @@ export function ReadingListPage() {
                   onClick={handleReset}
                   className="text-xs font-black text-cyan-700 hover:underline"
                 >
-                  Reset filters
+                  Đặt lại bộ lọc
                 </button>
               </div>
             )}
