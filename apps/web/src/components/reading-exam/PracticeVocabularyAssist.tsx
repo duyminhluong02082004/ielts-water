@@ -56,13 +56,13 @@ export function PracticeVocabularyAssist({
       style={{ top: position.top, left: position.left }}
       onMouseDown={(event) => event.preventDefault()}
       role="dialog"
-      aria-label="Vocabulary assistance"
+      aria-label="Hỗ trợ từ vựng"
     >
       <button
         type="button"
         className={styles.practiceVocabAssistClose}
         onClick={onClose}
-        aria-label="Close vocabulary assistance"
+        aria-label="Đóng hỗ trợ từ vựng"
       >
         ×
       </button>
@@ -86,14 +86,14 @@ export function PracticeVocabularyAssist({
               onClick={() => onToggleSave(hint)}
             >
               {hint.isSavedToMyLexicon
-                ? "Saved to My Lexicon ✓"
-                : "Save to My Lexicon"}
+                ? "Đã lưu vào Từ vựng của tôi ✓"
+                : "Lưu vào Từ vựng của tôi"}
             </button>
           </div>
         ) : (
           <div className={styles.practiceVocabAssistBody}>
             <p className={styles.practiceVocabAssistPrompt}>
-              Teacher Lexicon entry available for this selection.
+              Có mục Từ vựng giáo viên cho phần được chọn này.
             </p>
             <button
               type="button"
@@ -101,11 +101,11 @@ export function PracticeVocabularyAssist({
               disabled={!hint.canAfford}
               onClick={() => onReveal(hint.id)}
             >
-              Reveal meaning · {hint.cost} credit{hint.cost === 1 ? "" : "s"}
+              Hiện nghĩa · {hint.cost} lượt trợ giúp
             </button>
             {!hint.canAfford ? (
               <p className={styles.practiceVocabAssistLowCredit}>
-                Not enough Assist credits remaining.
+                Không đủ lượt trợ giúp còn lại.
               </p>
             ) : null}
           </div>
@@ -129,8 +129,8 @@ export function PracticeVocabularyAssist({
                 onClick={quickTranslate.onSave}
               >
                 {quickTranslate.isSaved
-                  ? "Saved to My Lexicon ✓"
-                  : "Save to My Lexicon"}
+                  ? "Đã lưu vào Từ vựng của tôi ✓"
+                  : "Lưu vào Từ vựng của tôi"}
               </button>
             </>
           ) : quickTranslate.state.status === "error" ? (
@@ -149,7 +149,7 @@ export function PracticeVocabularyAssist({
           ) : (
             <>
               <p className={styles.practiceVocabAssistNoMatch}>
-                No Teacher Lexicon entry for this selection.
+                Không có mục Từ vựng giáo viên cho phần được chọn này.
               </p>
               <button
                 type="button"
@@ -162,13 +162,11 @@ export function PracticeVocabularyAssist({
               >
                 {quickTranslate.state.status === "loading"
                   ? "Đang dịch…"
-                  : `Dịch nhanh · ${quickTranslate.cost} credit${
-                      quickTranslate.cost === 1 ? "" : "s"
-                    }`}
+                  : `Dịch nhanh · ${quickTranslate.cost} lượt trợ giúp`}
               </button>
               {!quickTranslate.canAfford ? (
                 <p className={styles.practiceVocabAssistLowCredit}>
-                  Not enough Assist credits remaining.
+                  Không đủ lượt trợ giúp còn lại.
                 </p>
               ) : null}
             </>
@@ -176,7 +174,7 @@ export function PracticeVocabularyAssist({
         </div>
       ) : (
         <p className={styles.practiceVocabAssistNoMatch}>
-          No Teacher Lexicon entry for this selection.
+          Không có mục Từ vựng giáo viên cho phần được chọn này.
         </p>
       )}
     </div>

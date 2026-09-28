@@ -60,15 +60,15 @@ export function getManualSelectionLocationLabel(
   // "Question undefined" label for any of them. Labels pair with the
   // existing "Question group" (GROUP_OPTION) wording rather than
   // reinventing a separate vocabulary.
-  if (questionTarget.scope === "GROUP_OPTION") return "Question group";
-  if (questionTarget.scope === "GROUP_INSTRUCTION") return "Group instruction";
+  if (questionTarget.scope === "GROUP_OPTION") return "Nhóm câu hỏi";
+  if (questionTarget.scope === "GROUP_INSTRUCTION") return "Hướng dẫn nhóm";
 
   if (questionTarget.scope === "QUESTION_EVIDENCE") {
-    return `Question ${questionTarget.questionId} · Evidence`;
+    return `Câu ${questionTarget.questionId} · Bằng chứng`;
   }
 
   if (questionTarget.scope === "QUESTION_GUIDANCE") {
-    return `How to answer this (${questionTarget.lang.toUpperCase()})`;
+    return `Cách trả lời câu này (${questionTarget.lang.toUpperCase()})`;
   }
 
   // Batch 9: same "explicit branch, never the generic fallback" discipline
@@ -76,25 +76,25 @@ export function getManualSelectionLocationLabel(
   // would render "Question undefined" through the fallback below), and the
   // rest are questionId-bearing but deserve their own readable label rather
   // than the bare "Question N" every stem/option entry already uses.
-  if (questionTarget.scope === "SUMMARY_TEXT_BEFORE") return "Group summary";
+  if (questionTarget.scope === "SUMMARY_TEXT_BEFORE") return "Tóm tắt nhóm";
 
   if (questionTarget.scope === "SUMMARY_BLANK_TEXT_AFTER") {
-    return `Question ${questionTarget.questionId} · Summary`;
+    return `Câu ${questionTarget.questionId} · Tóm tắt`;
   }
 
   if (questionTarget.scope === "QUESTION_ANALYSIS") {
-    return `Question ${questionTarget.questionId} · Analysis`;
+    return `Câu ${questionTarget.questionId} · Phân tích`;
   }
 
   if (questionTarget.scope === "QUESTION_ANALYSIS_OPTION_CHECK") {
-    return `Question ${questionTarget.questionId} · Option check`;
+    return `Câu ${questionTarget.questionId} · Kiểm tra đáp án`;
   }
 
   if (questionTarget.scope === "QUESTION_ANALYSIS_KEYWORD_BRIDGE") {
-    return `Question ${questionTarget.questionId} · Keyword bridge`;
+    return `Câu ${questionTarget.questionId} · Từ khoá liên kết`;
   }
 
-  return `Question ${questionTarget.questionId}`;
+  return `Câu ${questionTarget.questionId}`;
 }
 
 export function isEntryHighlighted(entry: LexiconEntry) {
@@ -145,8 +145,8 @@ function LexiconVoiceButton({ text }: { text: string }) {
       type="button"
       className={styles.lexiconVoiceButton}
       onClick={handleClick}
-      aria-label={`Listen to "${text}"`}
-      title="Listen"
+      aria-label={`Nghe "${text}"`}
+      title="Nghe"
     >
       🔊
     </button>
@@ -189,8 +189,8 @@ function CopyTextButton({ text }: { text: string }) {
         isCopied ? styles.lexiconCopyButtonCopied : ""
       }`}
       onClick={handleClick}
-      aria-label={isCopied ? "Copied" : `Copy "${text}"`}
-      title={isCopied ? "Copied" : "Copy"}
+      aria-label={isCopied ? "Đã sao chép" : `Sao chép "${text}"`}
+      title={isCopied ? "Đã sao chép" : "Sao chép"}
     >
       {isCopied ? "✓" : "📋"}
     </button>
@@ -232,9 +232,9 @@ export function LexiconEntryCard({
         <div className={styles.lexiconCardTitleBlock}>
           <h3 className={styles.detailTitle}>{entry.text}</h3>
           <p className={styles.detailMeta}>
-            {entry.type} · {entry.level ?? "Level pending"}
+            {entry.type} · {entry.level ?? "Chưa xác định cấp độ"}
             {paragraphLabel ? ` · ${paragraphLabel}` : ""}
-            {passageNumber ? ` · Passage ${passageNumber}` : ""}
+            {passageNumber ? ` · Bài đọc ${passageNumber}` : ""}
           </p>
         </div>
 
@@ -248,7 +248,7 @@ export function LexiconEntryCard({
               className={styles.lexiconRemoveButton}
               onClick={() => onToggleSave(entry)}
             >
-              Remove
+              Gỡ
             </button>
           ) : (
             <button
@@ -258,7 +258,7 @@ export function LexiconEntryCard({
               }`}
               onClick={() => onToggleSave(entry)}
             >
-              {isSaved ? "Saved ✓" : "Save"}
+              {isSaved ? "Đã lưu ✓" : "Lưu"}
             </button>
           )}
         </div>
@@ -272,15 +272,15 @@ export function LexiconEntryCard({
               : styles.lexiconHighlightBadgeOff
           }`}
         >
-          {highlighted ? "Highlighted in passage" : "Lexicon-only"}
+          {highlighted ? "Được tô sáng trong bài đọc" : "Chỉ có trong từ vựng"}
         </span>
 
         {showSavedStatusBadge && !isSaved ? (
-          <span className={styles.notSavedBadge}>Not saved</span>
+          <span className={styles.notSavedBadge}>Chưa lưu</span>
         ) : null}
 
         {entry.isAnswerCritical ? (
-          <span className={styles.answerCriticalBadge}>answer-critical</span>
+          <span className={styles.answerCriticalBadge}>quan trọng cho đáp án</span>
         ) : null}
       </div>
 
@@ -296,19 +296,19 @@ export function LexiconEntryCard({
       ) : null}
 
       <div className={styles.detailGrid}>
-        <Field label="Vietnamese">{entry.meaningVi}</Field>
-        <Field label="Simple English">{entry.simpleMeaningEn}</Field>
-        <Field label="Collocations">
+        <Field label="Tiếng Việt">{entry.meaningVi}</Field>
+        <Field label="Tiếng Anh đơn giản">{entry.simpleMeaningEn}</Field>
+        <Field label="Cụm từ đi kèm">
           <ChipList items={entry.collocations.slice(0, 4)} />
         </Field>
-        <Field label="Synonyms">
+        <Field label="Từ đồng nghĩa">
           <ChipList items={entry.synonyms.slice(0, 4)} />
         </Field>
       </div>
 
       {entry.exampleBank.length > 0 ? (
         <div className={styles.exampleBank}>
-          <strong>Example</strong>
+          <strong>Ví dụ</strong>
           <div className={styles.exampleItem}>
             <p>{entry.exampleBank[0].en}</p>
             <p>{entry.exampleBank[0].vi}</p>
@@ -368,7 +368,7 @@ export function ManualSelectionCard({
     if (!onDelete) return;
 
     const confirmed = window.confirm(
-      `Delete "${selection.selectedText}" from Manual Selections? This cannot be undone.`,
+      `Xoá "${selection.selectedText}" khỏi Từ tự chọn? Hành động này không thể hoàn tác.`,
     );
 
     if (confirmed) onDelete(selection);
@@ -408,9 +408,9 @@ export function ManualSelectionCard({
         <div className={styles.lexiconCardTitleBlock}>
           <h3 className={styles.detailTitle}>{selection.selectedText}</h3>
           <p className={styles.detailMeta}>
-            {sourceLabel ?? "Manual selection"}
+            {sourceLabel ?? "Từ tự chọn"}
             {paragraphLabel ? ` · ${paragraphLabel}` : ""}
-            {passageNumber ? ` · Passage ${passageNumber}` : ""}
+            {passageNumber ? ` · Bài đọc ${passageNumber}` : ""}
           </p>
         </div>
 
@@ -423,7 +423,7 @@ export function ManualSelectionCard({
               className={styles.lexiconRemoveButton}
               onClick={() => onToggleSave(selection)}
             >
-              Remove
+              Gỡ
             </button>
           ) : (
             <button
@@ -431,7 +431,7 @@ export function ManualSelectionCard({
               className={styles.lexiconSaveButton}
               onClick={() => onToggleSave(selection)}
             >
-              Save
+              Lưu
             </button>
           )}
         </div>
@@ -441,18 +441,18 @@ export function ManualSelectionCard({
         <span
           className={`${styles.lexiconHighlightBadge} ${styles.manualSelectionBadge}`}
         >
-          {sourceLabel ?? "Manual Selection"}
+          {sourceLabel ?? "Từ tự chọn"}
         </span>
 
         {!isSaved ? (
-          <span className={styles.notSavedBadge}>Not saved</span>
+          <span className={styles.notSavedBadge}>Chưa lưu</span>
         ) : null}
       </div>
 
       <div className={styles.detailGrid}>
-        <Field label="Context sentence">{selection.contextSentence}</Field>
+        <Field label="Câu ngữ cảnh">{selection.contextSentence}</Field>
         {!isEditingNote ? (
-          <Field label="Note">{selection.note || "No note yet"}</Field>
+          <Field label="Ghi chú">{selection.note || "Chưa có ghi chú"}</Field>
         ) : null}
       </div>
 
@@ -464,7 +464,7 @@ export function ManualSelectionCard({
             value={draftNote}
             onChange={(event) => setDraftNote(event.target.value)}
             onKeyDown={handleNoteEditKeyDown}
-            aria-label="Edit note or meaning"
+            aria-label="Sửa ghi chú hoặc nghĩa"
             autoFocus
           />
 
@@ -474,7 +474,7 @@ export function ManualSelectionCard({
             onClick={handleSaveNoteClick}
             disabled={!draftNote.trim()}
           >
-            Save note
+            Lưu ghi chú
           </button>
 
           <button
@@ -482,7 +482,7 @@ export function ManualSelectionCard({
             className={styles.manualSelectionCancelNoteButton}
             onClick={() => setIsEditingNote(false)}
           >
-            Cancel
+            Huỷ
           </button>
         </div>
       ) : null}
@@ -495,7 +495,7 @@ export function ManualSelectionCard({
               className={styles.manualSelectionEditNoteButton}
               onClick={handleStartEditingNote}
             >
-              Edit note
+              Sửa ghi chú
             </button>
           ) : null}
 
@@ -505,7 +505,7 @@ export function ManualSelectionCard({
               className={styles.manualSelectionDeleteButton}
               onClick={handleDeleteClick}
             >
-              Delete
+              Xoá
             </button>
           ) : null}
         </div>

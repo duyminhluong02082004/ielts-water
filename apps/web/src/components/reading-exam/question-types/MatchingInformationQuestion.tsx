@@ -96,7 +96,7 @@ export function MatchingInformationQuestion({
       {candidateOptions && candidateOptions.length > 0 && (
         <div className={styles.headingList}>
           <p className={styles.headingListTitle}>
-            {candidateListTitle ?? "Options"}
+            {candidateListTitle ?? "Lựa chọn"}
           </p>
 
           {candidateOptions.map((option) => (
@@ -155,7 +155,7 @@ export function MatchingInformationQuestion({
                           : styles.matchingInfoChoice
                       }
                       onClick={() => onAnswerChange(item.id, letter)}
-                      aria-label={`Question ${item.id}, Paragraph ${letter}`}
+                      aria-label={`Câu hỏi ${item.id}, Đoạn văn ${letter}`}
                     >
                       ✓
                     </button>

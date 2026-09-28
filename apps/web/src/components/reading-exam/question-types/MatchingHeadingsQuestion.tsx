@@ -110,7 +110,7 @@ export function MatchingHeadingsQuestion({
       </div>
 
       <div className={styles.headingList}>
-        <p className={styles.headingListTitle}>List of Headings</p>
+        <p className={styles.headingListTitle}>Danh sách tiêu đề</p>
 
         {headings.map((heading, index) => (
           <p key={heading.value} className={styles.headingOptionLine}>

@@ -20,7 +20,7 @@ export type QuestionLanguageHelpBundleTriggerProps = {
 
 function getBundleLabel(remainingCost: number, hasAnyRevealed: boolean): string {
   const creditLabel =
-    remainingCost === 0 ? "Free" : `${remainingCost} credit${remainingCost === 1 ? "" : "s"}`;
+    remainingCost === 0 ? "Miễn phí" : `${remainingCost} lượt trợ giúp`;
 
   return hasAnyRevealed ? `Hiểu phần còn lại · ${creditLabel}` : `Hiểu tất cả · ${creditLabel}`;
 }
@@ -49,10 +49,10 @@ export function QuestionLanguageHelpBundleTrigger({
         onClick={onSelect}
         title={
           remainingCost === 0
-            ? "Reveal the remaining meanings — free"
+            ? "Hiện các nghĩa còn lại — miễn phí"
             : canAfford
-              ? `Unlock the remaining meanings (costs ${remainingCost} credit${remainingCost === 1 ? "" : "s"})`
-              : "Not enough Assist Credits"
+              ? `Mở khoá các nghĩa còn lại (tốn ${remainingCost} lượt trợ giúp)`
+              : "Không đủ lượt trợ giúp"
         }
       >
         {label}
@@ -69,16 +69,16 @@ export function QuestionLanguageHelpBundleTrigger({
               onClick={onConfirm}
               disabled={!canAfford}
             >
-              Unlock
+              Mở khoá
             </button>
 
             <button type="button" className={styles.hintCancelButton} onClick={onCancel}>
-              Cancel
+              Huỷ
             </button>
           </div>
 
           {!canAfford && (
-            <p className={styles.hintConfirmInsufficient}>Not enough Assist Credits.</p>
+            <p className={styles.hintConfirmInsufficient}>Không đủ lượt trợ giúp.</p>
           )}
         </div>
       )}

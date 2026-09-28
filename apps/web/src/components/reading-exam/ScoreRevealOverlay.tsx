@@ -58,10 +58,10 @@ export function ScoreRevealOverlay({
       type="button"
       className={styles.scoreRevealOverlay}
       onClick={onClose}
-      aria-label="Close score reveal"
+      aria-label="Đóng kết quả"
     >
       <div className={styles.scoreRevealCard}>
-        <p className={styles.scoreRevealKicker}>IELTS Water Review</p>
+        <p className={styles.scoreRevealKicker}>IELTS Water</p>
 
         <div className={styles.scoreRevealBand}>
           {canShowBandEstimate ? displayedBand.toFixed(1) : `${displayedAccuracy}%`}
@@ -69,21 +69,21 @@ export function ScoreRevealOverlay({
 
         <p className={styles.scoreRevealLabel}>
           {canShowBandEstimate
-            ? "Estimated IELTS Reading Band out of 9"
-            : "Practice Accuracy"}
+            ? "Band Reading ước tính trên thang điểm 9"
+            : "Độ chính xác luyện tập"}
         </p>
 
         <div className={styles.scoreRevealRaw}>
-          {displayedCorrect}/{total} correct
+          {displayedCorrect}/{total} câu đúng
         </div>
 
         {!canShowBandEstimate && (
           <p className={styles.scoreRevealHint}>
-            Band estimate is only shown for full IELTS-style Reading tests.
+            Band ước tính chỉ hiển thị cho bài thi Reading đầy đủ theo chuẩn IELTS.
           </p>
         )}
 
-        <p className={styles.scoreRevealHint}>Click anywhere to continue</p>
+        <p className={styles.scoreRevealHint}>Chạm vào bất kỳ đâu để tiếp tục</p>
       </div>
     </button>
   );

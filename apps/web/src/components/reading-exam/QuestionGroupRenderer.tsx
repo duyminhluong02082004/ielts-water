@@ -242,7 +242,7 @@ export function QuestionGroupRenderer({
 
     // Review (submitted) gets its own copy so the free nature reads at a
     // glance — "hints" would faintly imply a cost that doesn't exist here.
-    const label = submitted ? "learning help" : "hints";
+    const label = submitted ? "phần hỗ trợ học tập" : "gợi ý";
 
     return (
       <button
@@ -251,7 +251,7 @@ export function QuestionGroupRenderer({
         onClick={() => setIsHintPanelOpen((current) => !current)}
         aria-expanded={isHintPanelOpen}
       >
-        {isHintPanelOpen ? `▲ Hide ${label}` : `💡 Show ${label}`}
+        {isHintPanelOpen ? `▲ Ẩn ${label}` : `💡 Hiện ${label}`}
       </button>
     );
   }
@@ -671,7 +671,7 @@ function renderReviewBox(question: ReadingQuestion, userAnswer: string) {
     userAnswer,
   );
 
-  const statusLabel = isUnanswered ? "Blank" : isCorrect ? "Correct" : "Wrong";
+  const statusLabel = isUnanswered ? "Bỏ trống" : isCorrect ? "Đúng" : "Sai";
   const statusSymbol = isUnanswered ? "–" : isCorrect ? "✓" : "×";
 
   const statusClass = isUnanswered
@@ -693,12 +693,12 @@ function renderReviewBox(question: ReadingQuestion, userAnswer: string) {
 
         <div className={styles.questionReviewAnswers}>
           <span>
-            <b>Your answer</b>
+            <b>Câu trả lời của bạn</b>
             <em>{trimmedAnswer || "—"}</em>
           </span>
 
           <span>
-            <b>Correct</b>
+            <b>Đúng</b>
             <em>{correctAnswerDisplay}</em>
           </span>
         </div>
@@ -722,7 +722,7 @@ onClick={() => {
 }}
     >
       <span className={styles.questionReviewButtonDot} />
-      {isEvidenceActive ? "Evidence shown" : "Show evidence"}
+      {isEvidenceActive ? "Đã hiện bằng chứng" : "Hiện bằng chứng"}
     </button>
   )}
 
@@ -749,7 +749,7 @@ onClick={() => {
       aria-expanded={isAnalysisOpen}
     >
       <span className={styles.questionReviewButtonDot} />
-      {isAnalysisOpen ? "Analysis open" : "More analysis"}
+      {isAnalysisOpen ? "Đã mở phân tích" : "Xem thêm phân tích"}
     </button>
   )}
 
@@ -760,8 +760,8 @@ onClick={() => {
       onClick={() =>
         closeLearningReview(question.id, evidenceForSearch, isEvidenceActive)
       }
-      aria-label="Close evidence and analysis"
-      title="Close evidence and analysis"
+      aria-label="Đóng bằng chứng và phân tích"
+      title="Đóng bằng chứng và phân tích"
     >
       ×
     </button>
@@ -777,7 +777,7 @@ onClick={() => {
             <section
               className={`${styles.learningReviewBlock} ${styles.learningReviewEvidenceBlock}`}
             >
-              <span className={styles.learningReviewKicker}>Evidence</span>
+              <span className={styles.learningReviewKicker}>Bằng chứng</span>
               {/* Batch 7: QUESTION-source, keyed by this question's own id
                   — never QUESTION_STEM, even though evidenceForDisplay can
                   read like passage prose. See QUESTION_EVIDENCE's doc
@@ -810,7 +810,7 @@ onClick={() => {
                   className={styles.evidenceStudyParagraphLink}
                   onClick={() => onStudyParagraph(question.evidence)}
                 >
-                  Study this paragraph →
+                  Học đoạn văn này →
                 </button>
               )}
             </section>
@@ -820,7 +820,7 @@ onClick={() => {
             <section
   className={`${styles.learningReviewBlock} ${styles.learningReviewCoreBlock}`}
 >
-  <span className={styles.learningReviewKicker}>Question focus</span>
+  <span className={styles.learningReviewKicker}>Trọng tâm câu hỏi</span>
   <QuestionAnnotationText
     as="p"
     text={questionFocus}
@@ -837,7 +837,7 @@ onClick={() => {
             <section
   className={`${styles.learningReviewBlock} ${styles.learningReviewCoreBlock}`}
 >
-              <span className={styles.learningReviewKicker}>Reason</span>
+              <span className={styles.learningReviewKicker}>Lý do</span>
               {reasonEn && (
                 <QuestionAnnotationText
                   as="p"
@@ -867,7 +867,7 @@ onClick={() => {
             <section
   className={`${styles.learningReviewBlock} ${styles.learningReviewCoreBlock}`}
 >
-              <span className={styles.learningReviewKicker}>Answer logic</span>
+              <span className={styles.learningReviewKicker}>Logic đáp án</span>
               {answerLogicEn && (
                 <QuestionAnnotationText
                   as="p"
@@ -896,7 +896,7 @@ onClick={() => {
           {(readingTakeawayEn || readingTakeawayVi) && (
             <section className={styles.learningReviewTakeaway}>
               <span className={styles.learningReviewKicker}>
-                Reading takeaway
+                Điều cần ghi nhớ
               </span>
               {readingTakeawayEn && (
                 <QuestionAnnotationText
@@ -935,7 +935,7 @@ onClick={() => {
   className={`${styles.learningReviewBlock} ${styles.learningReviewCoreBlock}`}
 >
               <span className={styles.learningReviewKicker}>
-                Question ↔ Passage
+                Câu hỏi ↔ Bài đọc
               </span>
 
               <div className={styles.keywordBridgeList}>
@@ -996,7 +996,7 @@ onClick={() => {
             <section
   className={`${styles.learningReviewBlock} ${styles.learningReviewCoreBlock}`}
 >
-              <span className={styles.learningReviewKicker}>Trap insight</span>
+              <span className={styles.learningReviewKicker}>Bẫy cần lưu ý</span>
 
               {trapInsight.name && (
                 <strong>
@@ -1062,7 +1062,7 @@ onClick={() => {
   className={`${styles.learningReviewBlock} ${styles.learningReviewCoreBlock}`}
 >
               <span className={styles.learningReviewKicker}>
-                What may have fooled you?
+                Điều gì có thể đã khiến bạn nhầm?
               </span>
 
               {whatFooledYou.en && (
@@ -1094,7 +1094,7 @@ onClick={() => {
             <section
   className={`${styles.learningReviewBlock} ${styles.learningReviewCoreBlock}`}
 >
-              <span className={styles.learningReviewKicker}>Option check</span>
+              <span className={styles.learningReviewKicker}>Phân tích các lựa chọn</span>
 
               <div className={styles.optionCheckList}>
                 {/* Batch 9: optionKey is item.option itself — the SAME
@@ -1109,7 +1109,7 @@ onClick={() => {
 
                     {item.whyTempting && (
                       <p>
-                        <b>Why it may look tempting:</b>{" "}
+                        <b>Vì sao đáp án này có vẻ hấp dẫn:</b>{" "}
                         <QuestionAnnotationText
                           text={item.whyTempting}
                           region={{
@@ -1127,7 +1127,7 @@ onClick={() => {
                     )}
 
                     <p>
-                      <b>Why it is not the best answer:</b>{" "}
+                      <b>Vì sao đây không phải đáp án đúng nhất:</b>{" "}
                       <QuestionAnnotationText
                         text={item.whyNotBest}
                         region={{
@@ -1586,9 +1586,9 @@ onClick={() => {
     // the one place deciding which types get the extra list.
     const candidateListTitle =
       group.questionType === "MATCHING_SENTENCE_ENDINGS"
-        ? "Sentence endings"
+        ? "Phần kết câu"
         : group.questionType === "MATCHING_FEATURES"
-          ? "Features"
+          ? "Đặc điểm"
           : undefined;
 
     return (
@@ -1698,10 +1698,9 @@ function renderDiagramLabelingGroup() {
       <div className={styles.diagramLabelBox}>
         <div className={styles.diagramBirdCard}>
           <div className={styles.diagramBirdEmoji}>🦜</div>
-          <p className={styles.diagramBirdTitle}>Kākāpō body diagram</p>
+          <p className={styles.diagramBirdTitle}>Sơ đồ cơ thể chim kākāpō</p>
           <p className={styles.diagramBirdHint}>
-            Demo diagram placeholder. Later this can be replaced by an uploaded
-            image from S3.
+            Sơ đồ minh hoạ sẽ được bổ sung sau.
           </p>
         </div>
 
@@ -1789,7 +1788,7 @@ case "MATCHING_SENTENCE_ENDINGS":
       return (
         <section id={group.targetId} className={styles.examQuestionBlock}>
           {renderGroupHeader()}
-          <p>Unsupported question type: {group.questionType}</p>
+          <p>Loại câu hỏi chưa được hỗ trợ: {group.questionType}</p>
         </section>
       );
   }

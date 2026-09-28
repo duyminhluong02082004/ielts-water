@@ -89,7 +89,7 @@ export function StudyVocabularyDock({
             role="menuitem"
             onClick={() => handleMenuAction(onOpenVocabulary)}
           >
-            Open Vocabulary
+            Mở Từ vựng
           </button>
 
           {canSaveVocabulary ? (
@@ -99,7 +99,7 @@ export function StudyVocabularyDock({
               role="menuitem"
               onClick={() => handleMenuAction(onSaveVocabulary)}
             >
-              Save vocabulary
+              Lưu từ vựng
             </button>
           ) : null}
         </div>
@@ -111,14 +111,14 @@ export function StudyVocabularyDock({
         onClick={handleMainButtonClick}
         aria-haspopup={canSaveVocabulary ? "menu" : undefined}
         aria-expanded={canSaveVocabulary ? isMenuOpen : undefined}
-        aria-label="Vocabulary"
-        title="Vocabulary"
+        aria-label="Từ vựng"
+        title="Từ vựng"
       >
         <span className={styles.studyVocabularyDockGlyph} aria-hidden="true">
           Aa
         </span>
 
-        <span className={styles.studyVocabularyDockLabel}>Vocabulary</span>
+        <span className={styles.studyVocabularyDockLabel}>Từ vựng</span>
 
         {pendingCount > 0 ? (
           <span className={styles.studyVocabularyDockBadge}>

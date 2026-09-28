@@ -74,7 +74,7 @@ export function MultipleSelectionQuestion({
       </div>
 
       <p className={styles.examEmphasis}>
-        Choose <b>{maxChoices}</b> letters.
+        Chọn <b>{maxChoices}</b> đáp án.
       </p>
 
       <div className={styles.multiAnswerAnchors}>

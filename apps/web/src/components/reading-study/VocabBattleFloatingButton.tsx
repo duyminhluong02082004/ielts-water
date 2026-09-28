@@ -36,14 +36,14 @@ export function VocabBattleFloatingButton({
         isDimmed ? styles.vocabBattleFloatingButtonDimmed : ""
       }`}
       onClick={onOpen}
-      aria-label="Battle your saved vocabulary"
-      title="Battle your saved vocabulary"
+      aria-label="Đấu với từ vựng đã lưu"
+      title="Đấu với từ vựng đã lưu"
     >
       <span className={styles.vocabBattleFloatingButtonGlyph} aria-hidden="true">
         ⚔
       </span>
 
-      <span className={styles.vocabBattleFloatingButtonLabel}>Battle</span>
+      <span className={styles.vocabBattleFloatingButtonLabel}>Đấu từ</span>
     </button>
   );
 }

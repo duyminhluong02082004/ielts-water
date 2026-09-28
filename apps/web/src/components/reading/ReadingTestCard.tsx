@@ -31,9 +31,9 @@ const LEARNER_STATE_BADGE: Record<
   ReadingListingLearnerState,
   { label: string; className: string }
 > = {
-  unseen: { label: "Unseen", className: "bg-slate-100 text-slate-500" },
-  inProgress: { label: "In progress", className: "bg-amber-100 text-amber-700" },
-  completed: { label: "Completed", className: "bg-emerald-100 text-emerald-700" },
+  unseen: { label: "Chưa xem", className: "bg-slate-100 text-slate-500" },
+  inProgress: { label: "Đang làm", className: "bg-amber-100 text-amber-700" },
+  completed: { label: "Đã hoàn thành", className: "bg-emerald-100 text-emerald-700" },
 };
 
 export function ReadingTestCard({
@@ -60,7 +60,7 @@ export function ReadingTestCard({
     : questionTypePreview;
 
   const badge = !isAvailable
-    ? { label: "Coming soon", className: "bg-slate-100 text-slate-500" }
+    ? { label: "Sắp ra mắt", className: "bg-slate-100 text-slate-500" }
     : learnerState
       ? LEARNER_STATE_BADGE[learnerState]
       : LEARNER_STATE_BADGE.unseen;
@@ -94,30 +94,30 @@ export function ReadingTestCard({
           {topic}
         </span>
         <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-700">
-          {estimatedTime} min
+          {estimatedTime} phút
         </span>
       </div>
 
       <div className="mt-4 grid grid-cols-3 gap-3">
         <div className="rounded-2xl bg-slate-50 p-3 text-center">
           <p className="text-xl font-black text-slate-950">{passages}</p>
-          <p className="text-xs font-bold text-slate-500">Passage</p>
+          <p className="text-xs font-bold text-slate-500">Bài đọc</p>
         </div>
 
         <div className="rounded-2xl bg-slate-50 p-3 text-center">
           <p className="text-xl font-black text-slate-950">{questions}</p>
-          <p className="text-xs font-bold text-slate-500">Questions</p>
+          <p className="text-xs font-bold text-slate-500">Câu hỏi</p>
         </div>
 
         <div className="rounded-2xl bg-slate-50 p-3 text-center">
           <p className="text-xl font-black text-slate-950">{typeCount}</p>
-          <p className="text-xs font-bold text-slate-500">Types</p>
+          <p className="text-xs font-bold text-slate-500">Loại</p>
         </div>
       </div>
 
       <div className="mt-5">
         <p className="text-xs font-black uppercase tracking-[0.16em] text-slate-400">
-          Question types
+          Loại câu hỏi
         </p>
         <div className="mt-2 flex flex-wrap gap-2">
           {visibleQuestionTypes.map((type) => (
@@ -135,7 +135,7 @@ export function ReadingTestCard({
               aria-expanded={isQuestionTypesExpanded}
               className="rounded-full border border-dashed border-slate-300 px-3 py-1 text-xs font-bold text-slate-500 hover:border-cyan-300 hover:text-cyan-700"
             >
-              {isQuestionTypesExpanded ? "Show less" : `+${moreTypeCount} more`}
+              {isQuestionTypesExpanded ? "Thu gọn" : `+${moreTypeCount} nữa`}
             </button>
           )}
         </div>
@@ -150,12 +150,12 @@ export function ReadingTestCard({
         : "cursor-not-allowed bg-slate-100 text-slate-400"
     }`}
   >
-    Start Lesson →
+    Bắt đầu bài học →
   </a>
 
   {isAvailable && (
     <p className="mt-3 text-xs font-bold leading-5 text-slate-500">
-      Choose Study, Practice, or Timed Simulation on the next screen.
+      Chọn Học, Luyện tập, hoặc Thi có tính giờ ở màn hình tiếp theo.
     </p>
   )}
 </div>

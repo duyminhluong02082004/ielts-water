@@ -8,13 +8,13 @@
 // entry here falls back to lesson.subtitle — see readingListingMetadata.ts.
 export const registeredLessonDescriptions: Record<string, string> = {
   "kakapo-demo":
-    "A teacher-curated Reading passage about the kākāpō, with evidence-based explanations, paragraph summaries and vocabulary cards.",
+    "Bài đọc IELTS về loài vẹt kākāpō do giáo viên biên soạn, có giải thích dựa trên bằng chứng, tóm tắt từng đoạn và thẻ từ vựng.",
   "urban-farming-demo":
-    "A normal single-passage demo for testing passage-level practice, question grouping and flexible timing.",
+    "Bài demo một đoạn văn để thử luyện tập theo bài đọc, gom nhóm câu hỏi và tính giờ linh hoạt.",
   "urban-noise-demo":
-    "A longer, more IELTS-like single-passage demo on the psychology of noise in cities, with distractor-based Matching Headings, richer academic vocabulary and full Study Mode support.",
+    "Bài demo một đoạn văn dài hơn, sát với đề thi IELTS thật, về tâm lý học tiếng ồn đô thị — có dạng Nối tiêu đề gây nhiễu, từ vựng học thuật phong phú hơn và hỗ trợ đầy đủ Chế độ Học.",
   "full-reading-test-demo":
-    "A full 3-passage demo designed to test the IELTS-style setup flow, passage selection and Exam Mode behaviour.",
+    "Bài demo đầy đủ 3 đoạn văn để thử luồng thiết lập theo phong cách đề thi IELTS thật, chọn đoạn văn và Chế độ Thi.",
 };
 
 // UNREGISTERED "Coming soon" placeholders — no ReadingLesson exists for
@@ -45,7 +45,7 @@ export const comingSoonReadingTests: ReadingComingSoonEntry[] = [
     difficulty: "Band 6.5 - 7.5",
     estimatedTime: 20,
     description:
-      "A Study Mode demo focused on academic vocabulary, argument structure and AI-related reading traps.",
+      "Bài demo Chế độ Học tập trung vào từ vựng học thuật, cấu trúc lập luận và các bẫy liên quan đến AI.",
     placeholderPassages: 1,
     placeholderQuestions: 14,
     placeholderQuestionTypes: ["Matching Information", "Multiple Choice"],
@@ -58,7 +58,7 @@ export const comingSoonReadingTests: ReadingComingSoonEntry[] = [
     difficulty: "Band 6.0 - 7.0",
     estimatedTime: 20,
     description:
-      "A practice lesson for students who struggle with paragraph purpose, paraphrase and environmental vocabulary.",
+      "Bài luyện tập cho học viên gặp khó khăn với mục đích đoạn văn, diễn đạt lại (paraphrase) và từ vựng môi trường.",
     placeholderPassages: 1,
     placeholderQuestions: 13,
     placeholderQuestionTypes: ["Matching Headings", "Summary Completion"],

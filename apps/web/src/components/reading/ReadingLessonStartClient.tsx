@@ -30,7 +30,7 @@ function getDraftContinueHref(draft: ReadingAttemptDraft) {
 function formatDraftSavedAt(savedAt: string) {
   const savedDate = new Date(savedAt);
 
-  if (Number.isNaN(savedDate.getTime())) return "Unknown time";
+  if (Number.isNaN(savedDate.getTime())) return "Không rõ thời gian";
 
   return savedDate.toLocaleString("vi-VN", {
     dateStyle: "short",
@@ -132,7 +132,7 @@ export function ReadingLessonStartClient({
     if (!practiceDraft) return;
 
     const confirmed = window.confirm(
-      "Discard this unfinished Practice attempt? Its answers and progress will be lost.",
+      "Bỏ bài Luyện tập đang làm dở này? Câu trả lời và tiến trình sẽ bị mất.",
     );
 
     if (!confirmed) return;
@@ -141,11 +141,9 @@ export function ReadingLessonStartClient({
     setPracticeDraft(null);
   }
 
-  const passageLabel =
-    passageCount === 1 ? "1 passage" : `${passageCount} passages`;
+  const passageLabel = `${passageCount} bài đọc`;
 
-  const questionLabel =
-    questionCount === 1 ? "1 question" : `${questionCount} questions`;
+  const questionLabel = `${questionCount} câu hỏi`;
 
 const selectedScopeOptions = useMemo(() => {
   return selectedScopeIds
@@ -190,19 +188,17 @@ const selectedScopeOptions = useMemo(() => {
     : questionCount;
 
   const selectedScopeLabel = !hasSelection
-    ? "Full lesson by default"
+    ? "Mặc định: toàn bộ bài"
     : allQuestionsSelected
-      ? "Full lesson"
+      ? "Toàn bộ bài"
       : selectedPassageNumbers.length === 1 &&
           selectedScopeIds.length ===
             passageSections.find(
               (passageSection) =>
                 passageSection.passageNumber === selectedPassageNumbers[0],
             )?.sections.length
-        ? `Passage ${selectedPassageNumbers[0]}`
-        : `${selectedScopeIds.length} selected range${
-            selectedScopeIds.length > 1 ? "s" : ""
-          }`;
+        ? `Bài đọc ${selectedPassageNumbers[0]}`
+        : `${selectedScopeIds.length} phạm vi đã chọn`;
 
   function clearNoticeSoon(message: string) {
     setNotice(message);
@@ -269,7 +265,7 @@ const selectedScopeOptions = useMemo(() => {
     if (mode === "timed" && !canUseTimedTest) {
       setSelectedMode("practice");
       clearNoticeSoon(
-        "Exam Mode only appears for a full IELTS-style Reading test: 3 passages, around 40 questions, 60 minutes.",
+        "Chế độ Thi chỉ xuất hiện với bài đọc đầy đủ theo chuẩn IELTS: 3 bài đọc, khoảng 40 câu hỏi, 60 phút.",
       );
       return;
     }
@@ -277,7 +273,7 @@ const selectedScopeOptions = useMemo(() => {
     if (mode === "timed" && isPartialScopeSelected) {
       setSelectedMode("practice");
       clearNoticeSoon(
-        "Exam Mode is reserved for the full test. For selected passages or question ranges, Practice is the better mode.",
+        "Chế độ Thi chỉ dành cho bài đầy đủ. Với bài đọc hoặc phạm vi câu hỏi đã chọn riêng, Luyện tập là chế độ phù hợp hơn.",
       );
       return;
     }
@@ -440,7 +436,7 @@ function getScopeValue(): string {
           <div className="mt-5 space-y-2">
             <div className="flex items-center justify-between rounded-2xl bg-slate-50 px-4 py-3">
               <span className="text-xs font-black uppercase tracking-[0.14em] text-slate-400">
-                Passages
+                Bài đọc
               </span>
               <span className="text-sm font-black text-cyan-700">
                 {passageCount}
@@ -449,7 +445,7 @@ function getScopeValue(): string {
 
             <div className="flex items-center justify-between rounded-2xl bg-slate-50 px-4 py-3">
               <span className="text-xs font-black uppercase tracking-[0.14em] text-slate-400">
-                Questions
+                Câu hỏi
               </span>
               <span className="text-sm font-black text-indigo-700">
                 {questionCount}
@@ -458,17 +454,17 @@ function getScopeValue(): string {
 
             <div className="flex items-center justify-between rounded-2xl bg-slate-50 px-4 py-3">
               <span className="text-xs font-black uppercase tracking-[0.14em] text-slate-400">
-                Suggested
+                Đề xuất
               </span>
               <span className="text-sm font-black text-amber-700">
-                {suggestedMinutes} min
+                {suggestedMinutes} phút
               </span>
             </div>
           </div>
 
           <p className="mt-4 text-xs font-semibold leading-5 text-slate-500">
-            Select the full lesson, a passage, or specific question ranges. The
-            start panel updates automatically.
+            Chọn toàn bộ bài, một bài đọc, hoặc phạm vi câu hỏi cụ thể. Bảng bắt
+            đầu sẽ tự động cập nhật.
           </p>
         </section>
       </aside>
@@ -478,58 +474,58 @@ function getScopeValue(): string {
           <div className="flex min-h-[520px] flex-col justify-between rounded-[1.5rem] border border-indigo-100 bg-gradient-to-br from-indigo-50 via-white to-cyan-50 p-6">
             <div>
               <p className="text-xs font-black uppercase tracking-[0.18em] text-indigo-600">
-                Study Mode
+                Chế độ Học
               </p>
 
               <h2 className="mt-3 text-3xl font-black tracking-tight text-slate-950">
-                Start learning without choosing questions
+                Bắt đầu học mà không cần chọn câu hỏi
               </h2>
 
               <p className="mt-3 max-w-2xl text-sm font-semibold leading-7 text-slate-600">
-                Study Mode is designed for understanding the reading passage,
-                building vocabulary, viewing the passage map, and studying
-                difficult sentences. It does not show question forms or answer
-                inputs.
+                Chế độ Học giúp bạn hiểu bài đọc, xây dựng vốn từ vựng, xem bản
+                đồ bài đọc, và học các câu khó. Chế độ này không hiển thị dạng
+                câu hỏi hay ô nhập đáp án.
               </p>
 
               <div className="mt-6 grid gap-3 md:grid-cols-2">
                 <div className="rounded-3xl border border-white bg-white/80 p-5 shadow-sm">
                   <p className="text-xs font-black uppercase tracking-[0.14em] text-cyan-700">
-                    Passage Understanding
+                    Hiểu bài đọc
                   </p>
                   <p className="mt-2 text-sm font-semibold leading-6 text-slate-600">
-                    Read the passage with support from paragraph flow, main
-                    ideas, and sentence-level explanations.
+                    Đọc bài với hỗ trợ về mạch đoạn văn, ý chính, và giải thích
+                    từng câu.
                   </p>
                 </div>
 
                 <div className="rounded-3xl border border-white bg-white/80 p-5 shadow-sm">
                   <p className="text-xs font-black uppercase tracking-[0.14em] text-indigo-700">
-                    Vocabulary Engine
+                    Công cụ từ vựng
                   </p>
                   <p className="mt-2 text-sm font-semibold leading-6 text-slate-600">
-                    Build a lesson-linked vocabulary pack that can later be
-                    reviewed on mobile.
+                    Xây dựng gói từ vựng gắn với bài học, có thể ôn lại sau
+                    trên điện thoại.
                   </p>
                 </div>
 
                 <div className="rounded-3xl border border-white bg-white/80 p-5 shadow-sm">
                   <p className="text-xs font-black uppercase tracking-[0.14em] text-emerald-700">
-                    Automation Ready
+                    Sẵn sàng tự động hoá
                   </p>
                   <p className="mt-2 text-sm font-semibold leading-6 text-slate-600">
-                    Study data can later connect to attempts, wrong answers,
-                    evidence sentences, and personalized review queues.
+                    Dữ liệu học tập có thể kết nối sau này với các lượt làm
+                    bài, câu sai, câu bằng chứng, và hàng đợi ôn tập cá nhân
+                    hoá.
                   </p>
                 </div>
 
                 <div className="rounded-3xl border border-white bg-white/80 p-5 shadow-sm">
                   <p className="text-xs font-black uppercase tracking-[0.14em] text-amber-700">
-                    No Spoilers by Default
+                    Mặc định không lộ đáp án
                   </p>
                   <p className="mt-2 text-sm font-semibold leading-6 text-slate-600">
-                    Study Mode can support safe pre-attempt learning without
-                    exposing answer explanations.
+                    Chế độ Học hỗ trợ học an toàn trước khi làm bài, không để
+                    lộ giải thích đáp án.
                   </p>
                 </div>
               </div>
@@ -537,12 +533,12 @@ function getScopeValue(): string {
 
             <div className="mt-8 rounded-3xl border border-indigo-100 bg-white/90 p-5">
               <p className="text-sm font-black text-slate-950">
-                Current study scope
+                Phạm vi học hiện tại
               </p>
 
               <p className="mt-1 text-sm font-semibold leading-6 text-slate-600">
-                {selectedScopeLabel}. You do not need to select question types
-                before starting Study Mode.
+                {selectedScopeLabel}. Bạn không cần chọn loại câu hỏi trước khi
+                vào Chế độ Học.
               </p>
             </div>
           </div>
@@ -551,11 +547,11 @@ function getScopeValue(): string {
             <div className="flex flex-col gap-3 border-b border-slate-200 pb-5 md:flex-row md:items-end md:justify-between">
               <div>
                 <p className="text-xs font-black uppercase tracking-[0.18em] text-slate-400">
-                  Choose scope
+                  Chọn phạm vi
                 </p>
 
                 <h2 className="mt-2 text-2xl font-black text-slate-950">
-                  What do you want to practise?
+                  Bạn muốn luyện tập phần nào?
                 </h2>
               </div>
 
@@ -570,8 +566,8 @@ function getScopeValue(): string {
                   }`}
                 >
                   {allQuestionsSelected
-                    ? "Full lesson selected ✓"
-                    : "Select full lesson"}
+                    ? "Đã chọn toàn bộ bài ✓"
+                    : "Chọn toàn bộ bài"}
                   <span className="ml-1 opacity-80">· {questionCount}Q</span>
                 </button>
 
@@ -580,7 +576,7 @@ function getScopeValue(): string {
                   onClick={handleClearSelection}
                   className="rounded-2xl bg-slate-100 px-4 py-3 text-sm font-black text-slate-600 ring-1 ring-slate-200 hover:bg-slate-200"
                 >
-                  Clear custom scope
+                  Xoá phạm vi tuỳ chỉnh
                 </button>
               </div>
             </div>
@@ -588,11 +584,11 @@ function getScopeValue(): string {
             {!hasSelection ? (
               <div className="mt-5 rounded-3xl border border-dashed border-cyan-300 bg-cyan-50 p-5">
                 <p className="text-sm font-black text-cyan-950">
-                  No custom range selected.
+                  Chưa chọn phạm vi riêng.
                 </p>
                 <p className="mt-1 text-xs font-semibold leading-5 text-cyan-900/80">
-                  The full lesson will start by default. Select a passage or
-                  question group only if you want focused practice.
+                  Toàn bộ bài sẽ được chọn mặc định. Chỉ chọn một bài đọc hoặc
+                  nhóm câu hỏi nếu bạn muốn luyện tập tập trung.
                 </p>
               </div>
             ) : null}
@@ -643,13 +639,12 @@ function getScopeValue(): string {
 
                         <div>
                           <p className="text-base font-black text-slate-950">
-                            Passage {passageSection.passageNumber}
+                            Bài đọc {passageSection.passageNumber}
                           </p>
 
                           <p className="mt-1 text-xs font-semibold text-slate-500">
-                            {passageSection.questionCount} questions ·{" "}
-                            {passageSection.sections.length} question group
-                            {passageSection.sections.length === 1 ? "" : "s"}
+                            {passageSection.questionCount} câu hỏi ·{" "}
+                            {passageSection.sections.length} nhóm câu hỏi
                           </p>
                         </div>
                       </button>
@@ -666,8 +661,8 @@ function getScopeValue(): string {
                         }`}
                       >
                         {passageFullySelected
-                          ? "Passage selected"
-                          : "Select passage"}
+                          ? "Đã chọn bài đọc"
+                          : "Chọn bài đọc"}
                       </button>
                     </div>
 
@@ -732,14 +727,14 @@ function getScopeValue(): string {
         <section className="overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-xl">
           <div className="bg-slate-950 p-5 text-white">
             <p className="text-xs font-black uppercase tracking-[0.18em] text-cyan-300">
-              Start panel
+              Bảng bắt đầu
             </p>
 
-            <h2 className="mt-2 text-2xl font-black">Ready to begin</h2>
+            <h2 className="mt-2 text-2xl font-black">Sẵn sàng bắt đầu</h2>
 
             <p className="mt-2 text-xs font-semibold leading-5 text-slate-300">
-              Choose scope, mode and time. Practice is recommended for selected
-              ranges.
+              Chọn phạm vi, chế độ và thời gian. Nên dùng Luyện tập cho phạm vi
+              đã chọn riêng.
             </p>
           </div>
 
@@ -747,16 +742,16 @@ function getScopeValue(): string {
             {practiceDraft ? (
               <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-4">
                 <p className="text-xs font-black uppercase tracking-[0.16em] text-emerald-700">
-                  Unfinished Practice attempt
+                  Bài Luyện tập chưa hoàn thành
                 </p>
 
                 <p className="mt-2 text-sm font-black text-slate-950">
-                  {practiceDraft.scopeConfig?.scopeLabel ?? "Full lesson"}
+                  {practiceDraft.scopeConfig?.scopeLabel ?? "Toàn bộ bài"}
                 </p>
 
                 <p className="mt-1 text-xs font-semibold leading-5 text-slate-600">
-                  {countDraftAnsweredQuestions(practiceDraft)} answered ·
-                  saved {formatDraftSavedAt(practiceDraft.savedAt)}
+                  {countDraftAnsweredQuestions(practiceDraft)} câu đã trả lời ·
+                  lưu lúc {formatDraftSavedAt(practiceDraft.savedAt)}
                 </p>
 
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -764,7 +759,7 @@ function getScopeValue(): string {
                     href={getDraftContinueHref(practiceDraft)}
                     className="rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-black text-white hover:bg-emerald-700"
                   >
-                    Continue previous Practice →
+                    Tiếp tục Luyện tập trước →
                   </Link>
 
                   <button
@@ -772,19 +767,19 @@ function getScopeValue(): string {
                     onClick={handleDiscardPracticeDraft}
                     className="rounded-2xl border border-slate-300 bg-white px-4 py-3 text-xs font-black text-slate-600 hover:bg-slate-50"
                   >
-                    Discard
+                    Bỏ
                   </button>
                 </div>
 
                 <p className="mt-3 text-xs font-semibold leading-5 text-emerald-900/70">
-                  Starting a new Practice attempt below is still available.
+                  Bạn vẫn có thể bắt đầu một lượt Luyện tập mới bên dưới.
                 </p>
               </div>
             ) : null}
 
             <div className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
               <p className="text-xs font-black uppercase tracking-[0.16em] text-slate-400">
-                Current selection
+                Lựa chọn hiện tại
               </p>
 
               <p className="mt-2 text-base font-black text-slate-950">
@@ -792,9 +787,8 @@ function getScopeValue(): string {
               </p>
 
               <p className="mt-1 text-xs font-semibold leading-5 text-slate-500">
-                {effectiveSelectedQuestionCount} question
-                {effectiveSelectedQuestionCount === 1 ? "" : "s"}{" "}
-                {hasSelection ? "selected" : "included by default"}
+                {effectiveSelectedQuestionCount} câu hỏi{" "}
+                {hasSelection ? "đã chọn" : "(mặc định)"}
               </p>
             </div>
 
@@ -806,7 +800,7 @@ function getScopeValue(): string {
 
             <div>
               <p className="text-xs font-black uppercase tracking-[0.16em] text-slate-400">
-                Mode
+                Chế độ
               </p>
 
               <div
@@ -823,7 +817,7 @@ function getScopeValue(): string {
                       : "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200"
                   }`}
                 >
-                  Study
+                  Học
                 </button>
 
                 <button
@@ -835,7 +829,7 @@ function getScopeValue(): string {
                       : "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
                   }`}
                 >
-                  Practice
+                  Luyện tập
                 </button>
 
                 {canUseTimedTest ? (
@@ -850,14 +844,14 @@ function getScopeValue(): string {
                           : "bg-cyan-50 text-cyan-700 ring-1 ring-cyan-200"
                     }`}
                   >
-                    Exam Mode
+                    Chế độ Thi
                   </button>
                 ) : null}
               </div>
 
               {!canUseTimedTest ? (
                 <p className="mt-2 text-xs font-semibold leading-5 text-slate-500">
-                  Exam Mode appears for full IELTS-style Reading tests only.
+                  Chế độ Thi chỉ xuất hiện với bài đọc đầy đủ theo chuẩn IELTS.
                 </p>
               ) : null}
             </div>
@@ -865,16 +859,16 @@ function getScopeValue(): string {
             {selectedMode === "timed" ? (
               <div className="rounded-2xl bg-cyan-50 p-4 ring-1 ring-cyan-200">
                 <p className="text-xs font-black uppercase tracking-[0.16em] text-cyan-700">
-                  Official timing
+                  Thời gian thi chính thức
                 </p>
 
                 <p className="mt-2 text-base font-black text-cyan-950">
-                  60 minutes
+                  60 phút
                 </p>
 
                 <p className="mt-1 text-xs font-semibold leading-5 text-cyan-950/70">
-                  Exam Mode follows full IELTS Reading conditions: 3 passages,
-                  around 40 questions, 60 minutes.
+                  Chế độ Thi tuân theo điều kiện thi IELTS Reading đầy đủ: 3
+                  bài đọc, khoảng 40 câu hỏi, 60 phút.
                 </p>
               </div>
             ) : null}
@@ -882,7 +876,7 @@ function getScopeValue(): string {
             {selectedMode === "practice" ? (
               <div>
                 <p className="text-xs font-black uppercase tracking-[0.16em] text-slate-400">
-                  Practice time
+                  Thời gian luyện tập
                 </p>
 
                 <div className="mt-2 grid grid-cols-3 gap-2">
@@ -899,14 +893,14 @@ function getScopeValue(): string {
                     >
                       {minutes}
                       <span className="block text-[0.6rem] uppercase tracking-[0.1em]">
-                        min
+                        phút
                       </span>
                     </button>
                   ))}
 
                   <label className="col-span-3 rounded-2xl bg-emerald-50 p-3 ring-1 ring-emerald-200">
                     <span className="text-xs font-black uppercase tracking-[0.14em] text-emerald-800">
-                        Custom time
+                        Thời gian tuỳ chỉnh
                     </span>
 
                     <div className="mt-2 flex items-center gap-2">
@@ -918,7 +912,7 @@ function getScopeValue(): string {
                         onChange={(event) =>
                             handleCustomMinutesChange(event.target.value)
                         }
-                        placeholder="Type minutes"
+                        placeholder="Nhập số phút"
                         className="min-w-0 flex-1 rounded-xl border border-emerald-300 bg-white px-3 py-2 text-sm font-black text-slate-950 outline-none placeholder:text-slate-500 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
                         />
 
@@ -941,18 +935,18 @@ function getScopeValue(): string {
                     : "bg-cyan-600 hover:bg-cyan-700"
               }`}
             >
-              Start{" "}
+              Bắt đầu{" "}
               {selectedMode === "study"
-                ? "Study"
+                ? "Học"
                 : selectedMode === "practice"
-                  ? "Practice"
-                  : "Exam Mode"}{" "}
+                  ? "Luyện tập"
+                  : "Chế độ Thi"}{" "}
               →
             </Link>
 
             <p className="text-xs font-semibold leading-5 text-slate-500">
-              Practice supports flexible time and selected ranges. Exam Mode is
-              reserved for full IELTS-style tests.
+              Luyện tập hỗ trợ thời gian linh hoạt và phạm vi tuỳ chọn. Chế độ
+              Thi chỉ dành cho bài đầy đủ theo chuẩn IELTS.
             </p>
           </div>
         </section>

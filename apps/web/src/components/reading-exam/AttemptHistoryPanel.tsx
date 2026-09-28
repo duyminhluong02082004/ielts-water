@@ -13,7 +13,7 @@ type AttemptHistoryPanelProps = {
 };
 
 function formatSubmittedTime(submittedAt?: string) {
-  if (!submittedAt) return "Not submitted";
+  if (!submittedAt) return "Chưa nộp bài";
 
   return new Intl.DateTimeFormat("vi-VN", {
     dateStyle: "short",
@@ -22,7 +22,7 @@ function formatSubmittedTime(submittedAt?: string) {
 }
 
 function formatTimeSpent(seconds?: number) {
-  if (seconds === undefined) return "Unknown time";
+  if (seconds === undefined) return "Không rõ thời gian";
 
   const minutes = Math.floor(seconds / 60);
   const remainingSeconds = seconds % 60;
@@ -48,16 +48,15 @@ export function AttemptHistoryPanel({
     <section id="attempt-history-panel" className={styles.attemptHistoryPanel}>
       <div className={styles.attemptHistoryHeader}>
         <div>
-          <p className={styles.attemptHistoryKicker}>Attempt History</p>
+          <p className={styles.attemptHistoryKicker}>Lịch sử làm bài</p>
           <h3 className={styles.attemptHistoryTitle}>
-            You have completed this test {attempts.length}{" "}
-            {attempts.length === 1 ? "time" : "times"}.
+            Bạn đã hoàn thành bài này {attempts.length} lần.
           </h3>
         </div>
 
         <div className={styles.attemptHistoryHeaderActions}>
           <span className={styles.attemptHistoryBadge}>
-            {attempts[0]?.score ?? 0}/{attempts[0]?.maxScore ?? 0} latest
+            {attempts[0]?.score ?? 0}/{attempts[0]?.maxScore ?? 0} gần nhất
           </span>
 
           {onClose && (
@@ -65,7 +64,7 @@ export function AttemptHistoryPanel({
               type="button"
               className={styles.reviewToolCloseButton}
               onClick={onClose}
-              aria-label="Hide attempt history"
+              aria-label="Ẩn lịch sử làm bài"
             >
               ×
             </button>
@@ -94,7 +93,7 @@ export function AttemptHistoryPanel({
             >
               <div className={styles.attemptHistoryMain}>
                 <span className={styles.attemptNumber}>
-                  Attempt {attempts.length - index}
+                  Lần làm {attempts.length - index}
                 </span>
 
                 <strong className={styles.attemptScore}>
@@ -102,19 +101,19 @@ export function AttemptHistoryPanel({
                 </strong>
 
                 <span className={styles.attemptMeta}>
-                  Band estimate: {attempt.bandEstimate ?? "N/A"}
+                  Band ước tính: {attempt.bandEstimate ?? "N/A"}
                 </span>
 
                 <div className={styles.attemptHistoryActionGroup}>
                   {isCurrent && (
                     <span className={styles.currentAttemptPill}>
-                      Currently viewing
+                      Đang xem
                     </span>
                   )}
 
                   {isLatest && !isCurrent && (
                     <span className={styles.latestAttemptPill}>
-                      Just completed
+                      Vừa hoàn thành
                     </span>
                   )}
 
@@ -135,16 +134,16 @@ export function AttemptHistoryPanel({
                       className={styles.reviewPreviousAttemptButton}
                       href={reviewUrl}
                     >
-                      Open attempt
+                      Xem lại bài làm
                     </Link>
                   )}
                 </div>
               </div>
 
               <div className={styles.attemptHistoryDetails}>
-                <span>Correct: {score}</span>
-                <span>Wrong/Blank: {wrong}</span>
-                <span>Time: {formatTimeSpent(attempt.timeSpentSeconds)}</span>
+                <span>Đúng: {score}</span>
+                <span>Sai/Bỏ trống: {wrong}</span>
+                <span>Thời gian: {formatTimeSpent(attempt.timeSpentSeconds)}</span>
                 <span>{formatSubmittedTime(attempt.submittedAt)}</span>
               </div>
             </article>

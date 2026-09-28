@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { BrandHomeLink } from "../layout/BrandHomeLink";
 import type { WritingPrompt } from "../../types/writing.types";
 import {
   clearWritingDraft,
@@ -392,12 +393,15 @@ function TopBar({
   return (
     <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 backdrop-blur">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 sm:px-6">
-        <Link
-          href="/writing"
-          className="text-sm font-medium text-slate-600 hover:text-cyan-800"
-        >
-          ← Danh sách đề
-        </Link>
+        <div className="flex items-center gap-3 text-sm">
+          <BrandHomeLink className="font-bold text-slate-900 hover:text-cyan-800" />
+          <Link
+            href="/writing"
+            className="font-medium text-slate-600 hover:text-cyan-800"
+          >
+            ← Danh sách đề
+          </Link>
+        </div>
         <h1 className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900">
           {prompt.title}
         </h1>

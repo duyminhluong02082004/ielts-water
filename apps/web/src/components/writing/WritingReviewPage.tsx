@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { BrandHomeLink } from "../layout/BrandHomeLink";
 import type { WritingPrompt } from "../../types/writing.types";
 import {
   deleteWritingSubmission,
@@ -144,9 +145,12 @@ export function WritingReviewPage({ prompt, submissionId }: WritingReviewPagePro
     <div className="min-h-screen bg-slate-50">
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-4">
-          <Link href={`/writing/${prompt.id}`} className="text-sm text-slate-500 hover:text-slate-900">
-            ← Đề bài
-          </Link>
+          <div className="flex items-center gap-3 text-sm">
+            <BrandHomeLink className="font-bold text-slate-900 hover:text-cyan-800" />
+            <Link href={`/writing/${prompt.id}`} className="text-slate-500 hover:text-slate-900">
+              ← Đề bài
+            </Link>
+          </div>
           <div className="min-w-0 flex-1">
             <p className="text-xs uppercase tracking-wide text-slate-400">
               {getTaskLabel(prompt.task)} · {getCategoryLabel(prompt)}
