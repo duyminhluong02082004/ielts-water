@@ -82,7 +82,7 @@ export function ListeningAttemptReviewPage({ testId, attemptId }: ListeningAttem
 
   if (!lesson) {
     return (
-      <main className="mx-auto min-h-screen max-w-5xl px-4 py-8">
+      <main className="mx-auto min-h-screen max-w-6xl px-4 py-8">
         {kicker}
         <p className="mt-6 text-sm text-slate-600">Không tìm thấy bài nghe này.</p>
       </main>
@@ -91,7 +91,7 @@ export function ListeningAttemptReviewPage({ testId, attemptId }: ListeningAttem
 
   if (accountState.status === "loading") {
     return (
-      <main className="mx-auto min-h-screen max-w-5xl px-4 py-8">
+      <main className="mx-auto min-h-screen max-w-6xl px-4 py-8">
         {kicker}
         <p className="mt-6 text-sm text-slate-500">Đang tải…</p>
       </main>
@@ -100,7 +100,7 @@ export function ListeningAttemptReviewPage({ testId, attemptId }: ListeningAttem
 
   if (accountState.status === "signed-out") {
     return (
-      <main className="mx-auto min-h-screen max-w-5xl px-4 py-8">
+      <main className="mx-auto min-h-screen max-w-6xl px-4 py-8">
         {kicker}
         <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-5">
           <p className="text-sm text-slate-700">
@@ -119,7 +119,7 @@ export function ListeningAttemptReviewPage({ testId, attemptId }: ListeningAttem
 
   if (state.kind === "loading") {
     return (
-      <main className="mx-auto min-h-screen max-w-5xl px-4 py-8">
+      <main className="mx-auto min-h-screen max-w-6xl px-4 py-8">
         {kicker}
         <p className="mt-6 text-sm text-slate-500">Đang tải kết quả…</p>
       </main>
@@ -135,7 +135,7 @@ export function ListeningAttemptReviewPage({ testId, attemptId }: ListeningAttem
           : "Không tìm thấy kết quả phù hợp với bài nghe này.";
 
     return (
-      <main className="mx-auto min-h-screen max-w-5xl px-4 py-8">
+      <main className="mx-auto min-h-screen max-w-6xl px-4 py-8">
         {kicker}
         <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-5">
           <p className="text-sm text-slate-700">{message}</p>
@@ -164,7 +164,7 @@ export function ListeningAttemptReviewPage({ testId, attemptId }: ListeningAttem
   });
 
   return (
-    <main className="mx-auto min-h-screen max-w-5xl px-4 py-8">
+    <main className="mx-auto min-h-screen max-w-6xl px-4 py-8">
       {kicker}
 
       {justSubmitted ? (

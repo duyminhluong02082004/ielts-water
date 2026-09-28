@@ -8,7 +8,7 @@ export function ListeningListPage() {
   return (
     <ProductShell>
       <div className="min-h-screen bg-slate-50 text-slate-950">
-        <section className="mx-auto max-w-5xl px-5 py-10">
+        <section className="mx-auto max-w-6xl px-5 py-10">
           <p className="text-sm font-black uppercase tracking-[0.22em] text-cyan-700">
             IELTS Water Listening
           </p>

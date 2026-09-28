@@ -110,7 +110,7 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
   const answeredCount = Object.values(answers).filter((value) => value.trim()).length;
 
   return (
-    <main className="mx-auto min-h-screen max-w-5xl px-4 py-8">
+    <main className="mx-auto min-h-screen max-w-6xl px-4 py-8">
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-black uppercase tracking-[0.2em] text-cyan-700">
         <button
           type="button"
