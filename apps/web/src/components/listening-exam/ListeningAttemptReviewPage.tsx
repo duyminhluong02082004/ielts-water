@@ -34,6 +34,7 @@ export function ListeningAttemptReviewPage({ testId, attemptId }: ListeningAttem
   const router = useRouter();
   const searchParams = useSearchParams();
   const justSubmitted = searchParams.get("justSubmitted") === "1";
+  const autoSubmittedByTimer = searchParams.get("autoSubmitted") === "1";
   const { state: accountState } = useAccount();
   const lesson = getListeningLessonById(testId);
   const playback = useScriptPlayback(lesson?.script ?? []);
@@ -169,7 +170,9 @@ export function ListeningAttemptReviewPage({ testId, attemptId }: ListeningAttem
 
       {justSubmitted ? (
         <p className="mt-3 rounded-xl bg-emerald-50 px-4 py-2 text-sm font-bold text-emerald-800">
-          🎉 Đã nộp bài — kết quả của bạn đã được lưu lại.
+          {autoSubmittedByTimer
+            ? "⏰ Hết giờ — bài đã được tự động nộp và kết quả đã được lưu lại."
+            : "🎉 Đã nộp bài — kết quả của bạn đã được lưu lại."}
         </p>
       ) : null}
 

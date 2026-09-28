@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { BrandHomeLink } from "../layout/BrandHomeLink";
 import { useAccount } from "../auth/AccountProvider";
@@ -22,7 +22,7 @@ type ListeningExamPageProps = {
   lesson: ListeningLessonData;
 };
 
-function formatElapsedTime(totalSeconds: number): string {
+function formatDuration(totalSeconds: number): string {
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
@@ -46,6 +46,8 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
   const [submitting, setSubmitting] = useState(false);
   const [responses, setResponses] = useState<AttemptResponse[] | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [autoSubmittedByTimer, setAutoSubmittedByTimer] = useState(false);
+  const autoSubmitTriggeredRef = useRef(false);
   const [startedAt, setStartedAt] = useState(() => Date.now());
   // Ticks once a second while the attempt is in progress, purely to drive
   // the visible elapsed-time display below — the value actually sent to
@@ -56,6 +58,10 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
   // restored (or explicitly discarded), this page's own state is the source
   // of truth for the rest of the session.
   const [restoredDraftAt, setRestoredDraftAt] = useState<number | null>(null);
+
+  const timeLimitSeconds = lesson.timeLimitMinutes * 60;
+  const elapsedSeconds = Math.max(0, Math.floor((timerTick - startedAt) / 1000));
+  const remainingSeconds = Math.max(0, timeLimitSeconds - elapsedSeconds);
 
   // Restoring a draft has to happen after mount (localStorage doesn't exist
   // during server render), so `answers`/`startedAt` start at their plain
@@ -181,7 +187,10 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
         });
 
         if (submittedResult.ok) {
-          router.push(`/listening/${lesson.testId}/attempts/${submittedResult.attempt.id}?justSubmitted=1`);
+          const timerParam = autoSubmitTriggeredRef.current ? "&autoSubmitted=1" : "";
+          router.push(
+            `/listening/${lesson.testId}/attempts/${submittedResult.attempt.id}?justSubmitted=1${timerParam}`,
+          );
           return;
         }
       }
@@ -197,11 +206,27 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
     setSubmitting(false);
   }
 
+  // The countdown ending is not a suggestion — a real IELTS section ends
+  // when its time is up, so this submits whatever is answered so far
+  // automatically, exactly once (the ref guards against the effect firing
+  // again on the next tick before `submitting`/`submitted` state catches up).
+  useEffect(() => {
+    if (submitted || submitting) return;
+    if (remainingSeconds > 0) return;
+    if (autoSubmitTriggeredRef.current) return;
+
+    autoSubmitTriggeredRef.current = true;
+    setAutoSubmittedByTimer(true);
+    void handleSubmit();
+  }, [remainingSeconds, submitted, submitting]);
+
   function handleRetry() {
     setAnswers({});
     setResponses(null);
     setSubmitted(false);
     setSaveFailed(false);
+    setAutoSubmittedByTimer(false);
+    autoSubmitTriggeredRef.current = false;
     setStartedAt(Date.now());
     setRestoredDraftAt(null);
   }
@@ -209,7 +234,6 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
   const score = responses ? calculateListeningScore(responses) : 0;
   const total = lesson.questions.length;
   const answeredCount = Object.values(answers).filter((value) => value.trim()).length;
-  const elapsedSeconds = Math.max(0, Math.floor((timerTick - startedAt) / 1000));
 
   return (
     <main className="mx-auto min-h-screen max-w-6xl px-4 py-8">
@@ -252,8 +276,12 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
           </span>
         ) : null}
         {!submitted ? (
-          <span className="rounded-full bg-amber-50 px-3 py-1.5 text-sm font-bold text-amber-700">
-            ⏱ {formatElapsedTime(elapsedSeconds)}
+          <span
+            className={`rounded-full px-3 py-1.5 text-sm font-bold ${
+              remainingSeconds <= 60 ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-700"
+            }`}
+          >
+            ⏱ Còn lại {formatDuration(remainingSeconds)}
           </span>
         ) : null}
       </div>
@@ -406,7 +434,7 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
       {!submitted ? (
         <div className="sticky bottom-4 mt-6 flex items-center justify-between rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-lg backdrop-blur">
           <p className="text-base text-slate-600">
-            Đã trả lời {answeredCount}/{total} câu · ⏱ {formatElapsedTime(elapsedSeconds)}
+            Đã trả lời {answeredCount}/{total} câu · ⏱ Còn lại {formatDuration(remainingSeconds)}
           </p>
           <button
             type="button"
@@ -419,6 +447,9 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
         </div>
       ) : (
         <div className="sticky bottom-4 mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-center shadow-lg">
+          {autoSubmittedByTimer ? (
+            <p className="mb-2 text-sm font-bold text-amber-700">⏰ Hết giờ — bài đã được tự động nộp.</p>
+          ) : null}
           <p className="text-4xl font-black text-emerald-800">
             {score}/{total}
           </p>
