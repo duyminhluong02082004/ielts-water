@@ -7,6 +7,12 @@ import { useAccount } from "../auth/AccountProvider";
 import { PLAYBACK_RATES, useScriptPlayback } from "../../lib/listening-exam/useScriptPlayback";
 import { buildListeningAttemptResponses, calculateListeningScore } from "../../lib/listening-exam/scoring";
 import { startAttempt, submitAttempt } from "../../lib/api/attemptsClient";
+import {
+  clearListeningAttemptDraft,
+  hasAnyAnswer,
+  loadListeningAttemptDraft,
+  saveListeningAttemptDraft,
+} from "../../lib/listening-exam/attemptDraftStorage";
 import { ListeningMultipleChoiceQuestion } from "./ListeningMultipleChoiceQuestion";
 import { ListeningShortAnswerQuestion } from "./ListeningShortAnswerQuestion";
 import type { ListeningLessonData } from "../../data/listening/listening-lessons";
@@ -45,38 +51,63 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
   // the visible elapsed-time display below — the value actually sent to
   // the API at submit is computed fresh from Date.now(), not from this.
   const [timerTick, setTimerTick] = useState(() => Date.now());
+  // Set once, on mount, if a saved draft was found for this lesson — drives
+  // the small "Đã khôi phục..." notice. Never re-checked after that: once
+  // restored (or explicitly discarded), this page's own state is the source
+  // of truth for the rest of the session.
+  const [restoredDraftAt, setRestoredDraftAt] = useState<number | null>(null);
 
+  // Restoring a draft has to happen after mount (localStorage doesn't exist
+  // during server render), so `answers`/`startedAt` start at their plain
+  // defaults above — matching the server-rendered HTML — and this effect
+  // corrects them immediately afterwards. Same pattern as
+  // useScriptPlayback's capability check.
+  useEffect(() => {
+    const draft = loadListeningAttemptDraft(lesson.testId);
+    if (!draft || !hasAnyAnswer(draft.answers)) return;
+
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setAnswers(draft.answers);
+    setStartedAt(draft.startedAt);
+    setRestoredDraftAt(draft.savedAt);
+    setTimerTick(Date.now());
+    // Mount-only: this must run exactly once, before the autosave effect
+    // below has a chance to overwrite the just-loaded draft with the blank
+    // initial `answers`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Autosave — every answer change while the attempt is still in progress
+  // is written straight to this browser's localStorage. Simple write-on-
+  // change rather than a debounce: a Listening attempt is at most ~10
+  // answers, so there is no meaningful volume of writes to worry about.
   useEffect(() => {
     if (submitted) return;
+    if (!hasAnyAnswer(answers)) return;
 
-    const intervalId = window.setInterval(() => {
-      setTimerTick(Date.now());
-    }, 1000);
+    saveListeningAttemptDraft(lesson.testId, { answers, startedAt });
+  }, [answers, lesson.testId, startedAt, submitted]);
 
-    return () => window.clearInterval(intervalId);
-  }, [submitted]);
-
-  // No draft autosave exists for Listening (see the module doc above) — so
-  // unlike Reading's own leave-guard, there is nothing to save here. Leaving
-  // mid-attempt genuinely discards whatever the learner has answered so far,
-  // which is exactly what this warns about.
   function hasUnsavedProgress() {
     if (submitted) return false;
-    return Object.values(answers).some((value) => value.trim().length > 0);
+    return hasAnyAnswer(answers);
   }
 
+  // Unlike a plain "you'll lose everything" warning, this can honestly tell
+  // the learner their progress is already saved — the autosave effect above
+  // runs on every keystroke, so by the time this dialog can appear there is
+  // nothing left un-persisted.
   function confirmLeaveCurrentAttempt() {
     if (!hasUnsavedProgress()) return true;
 
     return window.confirm(
-      "Bạn chưa nộp bài — nếu rời trang bây giờ, phần bạn đã làm sẽ không được lưu lại. Bạn có chắc muốn rời trang không?",
+      "Bạn chưa nộp bài. Bài làm hiện tại đã được lưu tạm trên trình duyệt này — bạn có thể quay lại và tiếp tục sau, miễn là dùng cùng thiết bị/trình duyệt. Bạn vẫn muốn rời trang chứ?",
     );
   }
 
   useEffect(() => {
     function handleBeforeUnload(event: BeforeUnloadEvent) {
-      const hasAnswers = Object.values(answers).some((value) => value.trim().length > 0);
-      if (submitted || !hasAnswers) return;
+      if (submitted || !hasAnyAnswer(answers)) return;
       event.preventDefault();
       event.returnValue = "";
     }
@@ -84,6 +115,13 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [answers, submitted]);
+
+  function handleDiscardDraftAndRestart() {
+    clearListeningAttemptDraft(lesson.testId);
+    setAnswers({});
+    setRestoredDraftAt(null);
+    setStartedAt(Date.now());
+  }
 
   function handleGoBack() {
     if (!confirmLeaveCurrentAttempt()) return;
@@ -115,6 +153,7 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
     const total = lesson.questions.length;
 
     playback.stop();
+    clearListeningAttemptDraft(lesson.testId);
 
     if (accountState.status === "signed-in") {
       const started = await startAttempt({
@@ -164,6 +203,7 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
     setSubmitted(false);
     setSaveFailed(false);
     setStartedAt(Date.now());
+    setRestoredDraftAt(null);
   }
 
   const score = responses ? calculateListeningScore(responses) : 0;
@@ -217,6 +257,19 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
           </span>
         ) : null}
       </div>
+
+      {restoredDraftAt && !submitted ? (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-indigo-50 px-4 py-3 text-sm text-indigo-800">
+          <span>Đã khôi phục bài làm dở trước đó của bạn.</span>
+          <button
+            type="button"
+            onClick={handleDiscardDraftAndRestart}
+            className="font-bold underline hover:no-underline"
+          >
+            Bỏ qua, làm lại từ đầu
+          </button>
+        </div>
+      ) : null}
 
       <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm md:p-6">
         <p className="text-xs font-black uppercase tracking-[0.16em] text-slate-400">Bài nghe</p>
