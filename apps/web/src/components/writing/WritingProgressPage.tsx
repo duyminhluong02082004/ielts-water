@@ -34,11 +34,12 @@ export function WritingProgressPage() {
 
   return (
     <ProductShell>
-      <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
+      <div className="min-h-screen bg-slate-50 text-slate-950">
+      <div className="mx-auto max-w-4xl px-5 py-10">
         <header className="mb-8">
-          <p className="text-xs font-semibold uppercase tracking-wide text-cyan-700">IELTS Writing</p>
-          <h1 className="mt-1 text-3xl font-bold text-slate-900">Tiến độ luyện viết</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-600">
+          <p className="text-sm font-black uppercase tracking-[0.22em] text-cyan-700">IELTS Water Writing</p>
+          <h1 className="mt-3 text-4xl font-black tracking-tight text-slate-950 md:text-5xl">Tiến độ luyện viết</h1>
+          <p className="mt-4 max-w-2xl text-lg leading-8 text-slate-600">
             Những gì bạn đã làm — không phải điểm số. Bài viết cần người chấm mới đánh giá được, nên ở
             đây chỉ có số liệu khách quan.
           </p>
@@ -129,6 +130,7 @@ export function WritingProgressPage() {
             )}
           </>
         ) : null}
+      </div>
       </div>
     </ProductShell>
   );

@@ -212,33 +212,35 @@ export function WritingListPage() {
 
   return (
     <ProductShell>
-      <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-        <header className="mb-8">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-cyan-700">IELTS Writing</p>
-              <h1 className="mt-1 text-3xl font-bold text-slate-900">Luyện viết</h1>
-            </div>
-            <div className="flex gap-2 text-sm font-medium">
-              <Link
-                href="/writing/progress"
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-slate-700 hover:border-slate-400"
-              >
-                Tiến độ
-              </Link>
-              <Link
-                href="/writing/history"
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-slate-700 hover:border-slate-400"
-              >
-                Lịch sử
-              </Link>
-            </div>
+      <div className="min-h-screen bg-slate-50 text-slate-950">
+      <section className="mx-auto max-w-6xl px-5 py-10">
+        <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="text-sm font-black uppercase tracking-[0.22em] text-cyan-700">IELTS Water Writing</p>
+            <h1 className="mt-3 text-4xl font-black tracking-tight text-slate-950 md:text-5xl">
+              Chọn đề Writing của bạn.
+            </h1>
+            <p className="mt-4 max-w-2xl text-lg leading-8 text-slate-600">
+              Chọn một đề, viết trong điều kiện thi thật — đúng thời gian, đếm từ trực tiếp — và bài của
+              bạn được lưu tự động. Task 2 chiếm hai phần ba điểm Writing, nhưng trong phòng thi Task 1
+              luôn làm trước.
+            </p>
           </div>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-600">
-            Chọn một đề, viết trong điều kiện thi thật — đúng thời gian, đếm từ trực tiếp — và bài của
-            bạn được lưu tự động. Task 2 chiếm hai phần ba điểm Writing, nên hãy bắt đầu từ đó.
-          </p>
-        </header>
+          <div className="flex gap-2">
+            <Link
+              href="/writing/progress"
+              className="inline-flex rounded-2xl border border-cyan-600 px-4 py-2 text-sm font-black text-cyan-700 hover:bg-cyan-50"
+            >
+              Tiến độ
+            </Link>
+            <Link
+              href="/writing/history"
+              className="inline-flex rounded-2xl border border-cyan-600 px-4 py-2 text-sm font-black text-cyan-700 hover:bg-cyan-50"
+            >
+              Lịch sử
+            </Link>
+          </div>
+        </div>
 
         <div className="mb-8 flex flex-wrap gap-3">
           <FilterSelect
@@ -286,29 +288,8 @@ export function WritingListPage() {
           <p className="text-sm text-slate-500">Không có đề nào phù hợp với bộ lọc này.</p>
         ) : null}
 
-        {task2.length > 0 ? (
-          <section className="mb-10">
-            <h2 className="mb-4 text-xl font-bold text-slate-900">
-              Task 2 — Bài luận
-              <span className="ml-2 text-sm font-normal text-slate-500">
-                {task2.length} đề · 40 phút · 250 từ
-              </span>
-            </h2>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {task2.map((prompt) => (
-                <PromptCard
-                  key={prompt.id}
-                  prompt={prompt}
-                  draft={drafts[prompt.slug]}
-                  submissionCount={submissionCounts[prompt.slug]}
-                />
-              ))}
-            </div>
-          </section>
-        ) : null}
-
         {task1.length > 0 ? (
-          <section>
+          <section className="mb-10">
             <h2 className="mb-4 text-xl font-bold text-slate-900">
               Task 1 — Mô tả biểu đồ
               <span className="ml-2 text-sm font-normal text-slate-500">
@@ -327,6 +308,28 @@ export function WritingListPage() {
             </div>
           </section>
         ) : null}
+
+        {task2.length > 0 ? (
+          <section>
+            <h2 className="mb-4 text-xl font-bold text-slate-900">
+              Task 2 — Bài luận
+              <span className="ml-2 text-sm font-normal text-slate-500">
+                {task2.length} đề · 40 phút · 250 từ
+              </span>
+            </h2>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {task2.map((prompt) => (
+                <PromptCard
+                  key={prompt.id}
+                  prompt={prompt}
+                  draft={drafts[prompt.slug]}
+                  submissionCount={submissionCounts[prompt.slug]}
+                />
+              ))}
+            </div>
+          </section>
+        ) : null}
+      </section>
       </div>
     </ProductShell>
   );
