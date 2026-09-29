@@ -4,6 +4,7 @@ import { ConfigModule } from "@nestjs/config";
 import { AttemptsModule } from "./attempts/attempts.module";
 import { AuthModule } from "./auth/auth.module";
 import { HealthModule } from "./health/health.module";
+import { ListeningModule } from "./listening/listening.module";
 import { MessagingModule } from "./messaging/messaging.module";
 import { PrismaModule } from "./prisma/prisma.module";
 import { QuickTranslateModule } from "./quick-translate/quick-translate.module";
@@ -26,6 +27,7 @@ import { validateEnv } from "./config/env.schema";
     AttemptsModule,
     QuickTranslateModule,
     VocabularyModule,
+    ListeningModule,
   ],
   // QA-02. Registered at the root rather than in a feature module: it must
   // cover every route including ones added later, and it has no dependencies

@@ -421,6 +421,175 @@ model SavedVocabularyItem {
   @@index([userId, status])
 }
 
+// --- listening content: LST-01 -----------------------------------------------
+//
+// Unlike every other skill, Listening's own lesson content lives here, not in
+// apps/web's data/*.ts files. That is a deliberate, scoped exception — Reading
+// and Writing are untouched, still file-based — made because this content
+// needs to be authored/queried/filtered as data (topic, difficulty, question
+// type) rather than imported as code. Nothing here changes how Attempt,
+// AttemptResponse or the Vocabulary tables work: a Listening attempt is still
+// a plain Attempt row with skill=LISTENING and lessonId=ListeningTest.slug,
+// and a learner still saves a word through the existing Vocabulary save
+// pipeline with sourceKind=TEACHER_LEXICON, contentRef={lessonId, entryId}.
+//
+// Question type payloads are deliberately opaque Json here (ListeningQuestion
+// .payload), the same way Attempt.scopeConfig/draftState are opaque per-skill
+// Json — the eight question types have genuinely different shapes (an option
+// list vs. a table's cells vs. a map's regions vs. matching pairs), and a
+// typed discriminated union for them lives on the web adapter layer, not
+// here. Adding a ninth question type later is a web-side union addition, not
+// a migration.
+
+enum ListeningQuestionType {
+  MULTIPLE_CHOICE
+  FORM_COMPLETION
+  NOTE_COMPLETION
+  TABLE_COMPLETION
+  SENTENCE_COMPLETION
+  SUMMARY_COMPLETION
+  MATCHING
+  MAP_LABELLING
+}
+
+enum ListeningContentStatus {
+  DRAFT
+  PUBLISHED
+}
+
+model ListeningTest {
+  id     String @id @default(uuid(7)) @db.Uuid
+  // The authored reference this content is addressed by everywhere else —
+  // Attempt.lessonId, VocabularyProvenance.contentRef.lessonId. A reference,
+  // never a key (PLAT-02 §3.2), same rule every other lessonId already
+  // follows.
+  slug   String @unique
+
+  title           String
+  description     String?
+  topic           String
+  // Free text, matching the "Band 5.0-6.5" convention apps/web's Listening
+  // and Reading demo content already uses — not a separate enum.
+  difficulty      String
+  estimatedBand   Float?
+  durationMinutes Int
+
+  status ListeningContentStatus @default(PUBLISHED)
+
+  // Honesty labelling (matches the "Teacher-created Demo" convention already
+  // used in apps/web's Reading/Listening demo content): every seeded test is
+  // original coursework content, never presented as a real Cambridge/IELTS
+  // recording.
+  sourceType String @default("original")
+  source     String
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  sections   ListeningSection[]
+  vocabulary ListeningVocabularyEntry[]
+}
+
+model ListeningSection {
+  id     String        @id @default(uuid(7)) @db.Uuid
+  testId String        @db.Uuid
+  test   ListeningTest @relation(fields: [testId], references: [id], onDelete: Cascade)
+
+  sectionNumber Int
+  title         String?
+  description   String?
+
+  // Hybrid audio (LST-01 decision): present -> the player uses a real
+  // <audio> element (true seek/progress/duration/speed); absent -> it falls
+  // back to live browser TTS driven by `script`. Both can coexist — a
+  // pre-generated audioUrl and the script that was used to produce it.
+  audioUrl String?
+  // ListeningScriptLine[] ({ speaker?, text }[]) — the TTS fallback's source
+  // material. Opaque here for the same reason questions.payload is: the
+  // shape is apps/web's, not the database's, to type.
+  script   Json
+
+  questions  ListeningQuestion[]
+  transcript ListeningTranscriptSegment[]
+
+  @@unique([testId, sectionNumber])
+}
+
+// Timestamped, so a click on a transcript line can seek the real <audio>
+// element to `startTime`, or (TTS fallback) call playLine() for the
+// corresponding script line.
+model ListeningTranscriptSegment {
+  id        String           @id @default(uuid(7)) @db.Uuid
+  sectionId String           @db.Uuid
+  section   ListeningSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  order   Int
+  speaker String?
+  text    String
+
+  startTime Float
+  endTime   Float
+
+  @@index([sectionId, order])
+}
+
+model ListeningQuestion {
+  id        String           @id @default(uuid(7)) @db.Uuid
+  sectionId String           @db.Uuid
+  section   ListeningSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  // 1-40, global across the whole test (real IELTS numbering), not
+  // restarting per section.
+  questionNumber Int
+  questionType   ListeningQuestionType
+  questionText   String
+
+  // Type-specific shape — see the module doc above. e.g. MULTIPLE_CHOICE
+  // carries {options: string[]}; TABLE_COMPLETION carries {columns, rows};
+  // MAP_LABELLING carries {imageUrl, labels: {id, x, y}[]}. Shaped and
+  // validated on the web adapter, not here.
+  payload Json
+
+  correctAnswer   String
+  acceptedAnswers String[]
+  explanation     String
+
+  difficulty String?
+  // Free-text tag ("listening-for-specific-information",
+  // "understanding-paraphrase", …) — reserved for a future weakness-analysis
+  // feature (LST-01 §14), not read by anything yet.
+  skill      String?
+  keywords   String[]
+
+  @@unique([sectionId, questionNumber])
+}
+
+// Authored per-test vocabulary a learner can save into their own lexicon via
+// the existing Vocabulary save pipeline (POST /vocabulary,
+// sourceKind=TEACHER_LEXICON, contentRef={lessonId: test.slug, entryId:
+// this.slug}) — this table is the source a save points AT, not a learner's
+// own saved-word bank (that remains VocabularyItem/SavedVocabularyItem,
+// unchanged).
+model ListeningVocabularyEntry {
+  id     String        @id @default(uuid(7)) @db.Uuid
+  testId String        @db.Uuid
+  test   ListeningTest @relation(fields: [testId], references: [id], onDelete: Cascade)
+
+  slug  String
+  term  String
+  ipa   String?
+  meaning String
+  example String?
+  audioUrl String?
+  // Where in the section's audio this word is heard — same spirit as a
+  // transcript segment's startTime, one-directional (word -> moment), not a
+  // relation to a specific segment row.
+  timestampSeconds Float?
+  sectionId        String? @db.Uuid
+
+  @@unique([testId, slug])
+}
+
 // Where a learner met a saved word. One saved item may have several — first in
 // a Reading lesson, later in a Writing prompt (VOC-03 invariant 3). Each has
 // explicit skill ownership (invariant 4).
