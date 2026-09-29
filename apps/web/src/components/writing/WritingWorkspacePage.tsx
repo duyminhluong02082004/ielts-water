@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { BrandHomeLink } from "../layout/BrandHomeLink";
+import { useAccount } from "../auth/AccountProvider";
 import type { WritingPrompt } from "../../types/writing.types";
 import {
   clearWritingDraft,
@@ -12,6 +13,7 @@ import {
   type WritingDraftMode,
 } from "../../storage/writing/writingDraftStorage";
 import { saveWritingSubmission } from "../../storage/writing/writingSubmissionStorage";
+import { startAttempt, submitAttempt } from "../../lib/api/attemptsClient";
 import { countWords } from "../../lib/writing/wordCount";
 import { formatTimer } from "../../lib/reading-exam/timerUtils";
 import { WritingChart } from "./WritingChart";
@@ -34,6 +36,7 @@ type SaveState = "idle" | "saving" | "saved";
 // gave it somewhere to lead, so the button exists now and the note promising
 // it has gone.
 export function WritingWorkspacePage({ prompt }: WritingWorkspacePageProps) {
+  const { state: accountState } = useAccount();
   const [loaded, setLoaded] = useState(false);
   const [draft, setDraft] = useState<WritingDraft | null>(null);
   const [text, setText] = useState("");
@@ -164,17 +167,20 @@ export function WritingWorkspacePage({ prompt }: WritingWorkspacePageProps) {
   }
 
   /**
-   * WRT-04's submit. Three steps in an order that matters: write the
-   * submission, confirm it was written, and only then clear the draft.
+   * WRT-04's submit, extended by WRT-07 for a signed-in learner: the essay
+   * is saved through the real Attempts API (skill: "WRITING", one ESSAY
+   * response holding the whole text — WRT-01 §7) so it survives a cleared
+   * browser or a different device, and the learner is routed to the Review
+   * screen at the real attempt id. A guest, or a signed-in save that fails
+   * (network/API error), falls through to the original local-only path
+   * unchanged — a failed backend save must never look like a failed submit,
+   * same principle `saveWritingSubmission` returning `null` already used.
    *
-   * If the write fails — private mode, storage full, blocked site data — the
-   * draft is still there and the learner is told plainly. The alternative,
-   * clearing the draft first, would destroy an essay to report a success that
-   * did not happen. That is also why `saveWritingSubmission` returns `null`
-   * rather than throwing on a failed write: the caller has to decide what to
-   * say, and it must not say "đã nộp".
+   * Order still matters for the local path: write the submission, confirm
+   * it was written, and only then clear the draft — clearing first would
+   * destroy an essay to report a success that did not happen.
    */
-  function submitEssay() {
+  async function submitEssay() {
     if (!draft || submitting) return;
 
     const essay = text.trim();
@@ -182,6 +188,32 @@ export function WritingWorkspacePage({ prompt }: WritingWorkspacePageProps) {
 
     setSubmitting(true);
     setSubmitError(null);
+
+    if (accountState.status === "signed-in") {
+      const started = await startAttempt({
+        skill: "WRITING",
+        mode: "PRACTICE",
+        lessonId: prompt.id,
+        scopeConfig: { mode: draft.mode },
+      });
+
+      if (started.ok) {
+        const submittedResult = await submitAttempt(started.attempt.id, {
+          submittedAt: new Date().toISOString(),
+          timeSpentSeconds: elapsedSeconds,
+          responses: [{ responseType: "ESSAY", userAnswer: essay }],
+        });
+
+        if (submittedResult.ok) {
+          submitted.current = true;
+          clearWritingDraft(prompt.id);
+          window.location.href = `/writing/${prompt.id}/submissions/${submittedResult.attempt.id}`;
+          return;
+        }
+      }
+      // Fall through to the local-only path below — the essay is not lost,
+      // it just isn't synced this time.
+    }
 
     const submission = saveWritingSubmission({
       promptId: prompt.id,
@@ -221,6 +253,18 @@ export function WritingWorkspacePage({ prompt }: WritingWorkspacePageProps) {
   const remaining = limitSeconds - elapsedSeconds;
   const isTimed = draft?.mode === "TIMED";
   const isOverrun = isTimed && remaining < 0;
+  // Gentle, non-blocking warnings — never a hard stop (WRT-01 Decision #4:
+  // timed mode records overrun, it never force-submits).
+  const remainingWarning =
+    isTimed && !isOverrun
+      ? remaining <= 60
+        ? "Còn 1 phút"
+        : remaining <= 300
+          ? "Còn 5 phút"
+          : remaining <= 600
+            ? "Còn 10 phút"
+            : null
+      : null;
 
   if (!loaded) {
     return <div className="min-h-screen bg-slate-50" aria-busy="true" />;
@@ -239,7 +283,8 @@ export function WritingWorkspacePage({ prompt }: WritingWorkspacePageProps) {
                 : formatTimer(remaining)
               : formatTimer(elapsedSeconds)
         }
-        timerTone={isOverrun ? "overrun" : isTimed ? "timed" : "untimed"}
+        timerTone={isOverrun ? "overrun" : remainingWarning ? "warning" : isTimed ? "timed" : "untimed"}
+        remainingWarning={draft ? remainingWarning : null}
         words={words}
         minWords={prompt.prompt.minWords}
         saveState={draft ? saveState : "idle"}
@@ -372,13 +417,15 @@ function TopBar({
   prompt,
   timerText,
   timerTone,
+  remainingWarning,
   words,
   minWords,
   saveState,
 }: {
   prompt: WritingPrompt;
   timerText: string;
-  timerTone: "timed" | "untimed" | "overrun";
+  timerTone: "timed" | "untimed" | "overrun" | "warning";
+  remainingWarning: string | null;
   words: number;
   minWords: number;
   saveState: SaveState;
@@ -386,9 +433,11 @@ function TopBar({
   const timerClass =
     timerTone === "overrun"
       ? "text-rose-700"
-      : timerTone === "timed"
-        ? "text-slate-900"
-        : "text-slate-500";
+      : timerTone === "warning"
+        ? "text-amber-700"
+        : timerTone === "timed"
+          ? "text-slate-900"
+          : "text-slate-500";
 
   return (
     <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 backdrop-blur">
@@ -413,6 +462,11 @@ function TopBar({
             <dd className={`font-mono text-lg font-semibold tabular-nums ${timerClass}`}>
               {timerText}
             </dd>
+            {remainingWarning ? (
+              <span className="text-xs font-medium text-amber-700" aria-live="polite">
+                {remainingWarning}
+              </span>
+            ) : null}
           </div>
           <div className="flex items-baseline gap-2">
             <dt className="text-xs text-slate-500">Số từ</dt>

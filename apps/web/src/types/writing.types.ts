@@ -12,7 +12,8 @@ export type WritingTask = 1 | 2;
 
 export type WritingPromptStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED";
 
-// The IELTS staples. Filters, not categories — see WRT-01 §5.3.
+// The IELTS staples. Filters, not categories — see WRT-01 §5.3. Extended
+// (WRT-10) with three more topics the wider question bank spans.
 export type WritingTopic =
   | "Education"
   | "Environment"
@@ -20,7 +21,10 @@ export type WritingTopic =
   | "Health"
   | "Society"
   | "Work"
-  | "Cities";
+  | "Cities"
+  | "Tourism"
+  | "Government"
+  | "Family";
 
 // WRT-01 §5.1. Every Task 2 prompt carries exactly one. The category is not
 // decoration: it selects which self-check questions the Review shows and
@@ -98,10 +102,62 @@ export type WritingTableChart = {
   rows: WritingTableRow[];
 };
 
+export type WritingPieSlice = {
+  label: string;
+  value: number;
+};
+
+export type WritingPieChart = {
+  kind: "PIE_CHART";
+  unit: string;
+  slices: WritingPieSlice[];
+};
+
+export type WritingProcessStep = {
+  label: string;
+  description: string;
+};
+
+export type WritingProcessChart = {
+  kind: "PROCESS";
+  steps: WritingProcessStep[];
+};
+
+// No real cartographic rendering — a "map" prompt is authored as a
+// structured before/after comparison instead (WRT-01's own reasoning for
+// charts-as-data applies here too: the description must never drift from
+// what the learner is asked to summarise).
+export type WritingMapChange = {
+  label: string;
+  description: string;
+};
+
+export type WritingMapChart = {
+  kind: "MAP";
+  beforeLabel: string;
+  afterLabel: string;
+  changes: WritingMapChange[];
+};
+
+export type WritingMixedSubChart =
+  | WritingLineGraphChart
+  | WritingBarChart
+  | WritingTableChart
+  | WritingPieChart;
+
+export type WritingMixedChart = {
+  kind: "MIXED";
+  charts: WritingMixedSubChart[];
+};
+
 export type WritingChart =
   | WritingLineGraphChart
   | WritingBarChart
-  | WritingTableChart;
+  | WritingTableChart
+  | WritingPieChart
+  | WritingProcessChart
+  | WritingMapChart
+  | WritingMixedChart;
 
 // ---------------------------------------------------------------------------
 // The prompt itself

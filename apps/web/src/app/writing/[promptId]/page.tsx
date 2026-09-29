@@ -9,7 +9,7 @@ type PageProps = {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { promptId } = await params;
-  const prompt = getWritingPromptById(promptId);
+  const prompt = await getWritingPromptById(promptId);
   return {
     title: prompt ? `${prompt.title} | Luyện viết | IELTS Water` : "Luyện viết | IELTS Water",
   };
@@ -17,7 +17,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function Page({ params }: PageProps) {
   const { promptId } = await params;
-  const prompt = getWritingPromptById(promptId);
+  const prompt = await getWritingPromptById(promptId);
 
   // Only PUBLISHED prompts are reachable, and only by id — the registry is
   // the single source, same as getReadingLessonById for /reading/[testId].

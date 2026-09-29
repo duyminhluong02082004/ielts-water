@@ -11,7 +11,7 @@ type PageProps = {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { promptId } = await params;
-  const prompt = getWritingPromptById(promptId);
+  const prompt = await getWritingPromptById(promptId);
   return {
     title: prompt
       ? `Xem lại — ${prompt.title} | Luyện viết | IELTS Water`
@@ -27,7 +27,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 // learner's local data is missing.
 export default async function Page({ params }: PageProps) {
   const { promptId, submissionId } = await params;
-  const prompt = getWritingPromptById(promptId);
+  const prompt = await getWritingPromptById(promptId);
 
   if (!prompt || prompt.status !== "PUBLISHED") {
     notFound();
