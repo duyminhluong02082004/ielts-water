@@ -633,3 +633,85 @@ model VocabularyReviewLog {
 
   @@index([savedItemId, reviewedAt(sort: Desc)])
 }
+
+// --- writing content: WRT-10 --------------------------------------------------
+//
+// A scoped exception, same as Listening's: Writing's own question bank moves
+// here so it can be filtered/queried as data; Reading stays file-based. A
+// Writing submission is still just an Attempt with skill=WRITING and one
+// AttemptResponse of responseType=ESSAY (see that model's own comments,
+// WRT-01 §7) — nothing new for attempts/submissions, only the prompt content
+// itself gets a table.
+//
+// Fields mirror apps/web/src/types/writing.types.ts's WritingPrompt field for
+// field, and the provenance columns mirror apps/web/src/data/contentProvenance
+// .ts's ContentProvenance exactly (origin/author/sourceTitle/sourceUrl/
+// licence) rather than inventing differently-named columns for the same
+// claim.
+
+enum WritingContentStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model WritingTask {
+  id   String @id @default(uuid(7)) @db.Uuid
+  // The authored reference — Attempt.lessonId points here, same rule every
+  // other lessonId already follows (PLAT-02 §3.2).
+  slug String @unique
+
+  title String
+  // 1 or 2. Not an enum: filtering/display code already treats this as a
+  // plain number (apps/web's WritingTask = 1 | 2), and Task 1/Task 2 have
+  // disjoint category sets rather than needing their own separate columns.
+  task  Int
+
+  // WritingTask1Category | WritingTask2Category — which set applies is
+  // determined by `task`. Free text, validated at the API layer, same
+  // reasoning as Listening's ListeningQuestion.questionType being an enum
+  // there but not worth a second one here since the two sets never mix on
+  // one row.
+  category String
+  // ADVANTAGE_DISADVANTAGE only: OUTWEIGH | BOTH. Null for every other
+  // category (WRT-01 §5.1 — the two wordings demand different answers).
+  variant  String?
+
+  topic         String
+  // EASY | MEDIUM | HARD — the spec's own filter categories.
+  difficulty    String
+  // Band-range string ("5.5-7.0"), matching Reading/Listening's convention.
+  estimatedBand String
+
+  promptText         String
+  instruction        String
+  minimumWords       Int
+  recommendedMinutes Int
+
+  // WritingChart union (LINE_GRAPH/BAR_CHART/TABLE/…), Task 1 only, opaque —
+  // mirrors ListeningQuestion.payload; the typed shape lives on the web
+  // adapter, not here.
+  chart Json?
+
+  requirements String[]
+  outline      String[]
+  keyIdeas     String[]
+  // Task 1 only — the Task 1 equivalent of `requirements`.
+  keyFeatures  String[]
+
+  status WritingContentStatus @default(PUBLISHED)
+
+  // CNT-01 provenance (data/contentProvenance.ts's ContentProvenance).
+  origin      String
+  author      String
+  sourceTitle String?
+  sourceUrl   String?
+  licence     String?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([task])
+  @@index([topic])
+  @@index([difficulty])
+}
