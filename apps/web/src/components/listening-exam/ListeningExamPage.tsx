@@ -63,6 +63,19 @@ export function ListeningExamPage({ lesson }: ListeningExamPageProps) {
   const elapsedSeconds = Math.max(0, Math.floor((timerTick - startedAt) / 1000));
   const remainingSeconds = Math.max(0, timeLimitSeconds - elapsedSeconds);
 
+  // Ticks the countdown once a second. Without this, `timerTick` (and so
+  // `remainingSeconds`) only ever updates at mount and on draft-restore —
+  // the badge would render once and then just sit there.
+  useEffect(() => {
+    if (submitted) return;
+
+    const intervalId = window.setInterval(() => {
+      setTimerTick(Date.now());
+    }, 1000);
+
+    return () => window.clearInterval(intervalId);
+  }, [submitted]);
+
   // Restoring a draft has to happen after mount (localStorage doesn't exist
   // during server render), so `answers`/`startedAt` start at their plain
   // defaults above — matching the server-rendered HTML — and this effect
