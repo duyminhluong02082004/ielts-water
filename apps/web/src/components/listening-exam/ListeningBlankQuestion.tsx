@@ -1,25 +1,33 @@
-type ListeningShortAnswerQuestionProps = {
+type ListeningBlankQuestionProps = {
   questionNumber: number;
-  questionText: string;
+  prompt: string;
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
 };
 
-export function ListeningShortAnswerQuestion({
+/**
+ * Shared renderer for every "type one short answer" question —
+ * FORM_COMPLETION, NOTE_COMPLETION, SENTENCE_COMPLETION, SUMMARY_COMPLETION
+ * and TABLE_COMPLETION all normalize to this same shape in
+ * lib/listening-study/listeningContentAdapter.ts, differing only in how
+ * `prompt` reads ("Surname:" vs. a template sentence with a blank vs. a
+ * table row/column label) — the interaction is identical.
+ */
+export function ListeningBlankQuestion({
   questionNumber,
-  questionText,
+  prompt,
   value,
   onChange,
   disabled,
-}: ListeningShortAnswerQuestionProps) {
+}: ListeningBlankQuestionProps) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 md:p-6">
       <label
         htmlFor={`listening-question-${questionNumber}`}
         className="text-base font-bold text-slate-900 md:text-lg"
       >
-        Câu {questionNumber}. {questionText}
+        Câu {questionNumber}. {prompt}
       </label>
 
       <input
