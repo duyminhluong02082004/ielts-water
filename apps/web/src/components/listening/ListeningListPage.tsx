@@ -8,7 +8,7 @@ export function ListeningListPage() {
   return (
     <ProductShell>
       <div className="min-h-screen bg-slate-50 text-slate-950">
-        <section className="mx-auto max-w-4xl px-5 py-10">
+        <section className="mx-auto max-w-6xl px-5 py-10">
           <p className="text-sm font-black uppercase tracking-[0.22em] text-cyan-700">
             IELTS Water Listening
           </p>
@@ -16,11 +16,6 @@ export function ListeningListPage() {
           <h1 className="mt-3 text-4xl font-black tracking-tight text-slate-950 md:text-5xl">
             Chọn bài Listening của bạn.
           </h1>
-
-          <p className="mt-4 max-w-2xl text-base leading-7 text-slate-600">
-            Đang trong giai đoạn thử nghiệm ban đầu — audio được đọc trực
-            tiếp bằng trình duyệt, chưa phải giọng thu âm thật.
-          </p>
 
           <div className="mt-8 grid gap-5">
             {lessons.map((lesson) => (

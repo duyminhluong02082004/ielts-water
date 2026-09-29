@@ -41,6 +41,11 @@ export type ListeningLesson = {
   skill: "LISTENING";
   status: ListeningLessonStatus;
   estimatedTimeMinutes: number;
+  // The exam page's hard countdown — when it reaches 0 the attempt is
+  // auto-submitted, same as a real IELTS section ending. Per lesson, not a
+  // shared constant, so a longer future lesson (more questions, a longer
+  // script) isn't stuck with a 7-question lesson's limit.
+  timeLimitMinutes: number;
   topic?: string;
   difficulty?: string;
   source?: string;
