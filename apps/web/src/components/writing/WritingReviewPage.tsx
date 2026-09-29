@@ -3,21 +3,50 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BrandHomeLink } from "../layout/BrandHomeLink";
+import { useAccount } from "../auth/AccountProvider";
 import type { WritingPrompt } from "../../types/writing.types";
 import {
   deleteWritingSubmission,
   isSelfCheckTicked,
   loadWritingSubmission,
+  mirrorWritingSubmission,
   saveWritingSelfReview,
   toggleSelfCheckTick,
   type WritingSelfCheckTick,
   type WritingSubmission,
 } from "../../storage/writing/writingSubmissionStorage";
+import { getAttempt, type AttemptResource } from "../../lib/api/attemptsClient";
 import { getWritingRubricForTask } from "../../data/writing/writingRubricFramework";
-import { countParagraphs } from "../../lib/writing/wordCount";
+import { countWords, countParagraphs } from "../../lib/writing/wordCount";
+import { detectWritingSignals } from "../../lib/writing/ruleBasedFeedback";
 import { formatTimer } from "../../lib/reading-exam/timerUtils";
 import { WritingChart } from "./WritingChart";
 import { getCategoryLabel, getTaskLabel } from "./writingLabels";
+
+/** WRT-07 — maps a backend Attempt (skill=WRITING, one ESSAY response) back
+ * onto the local WritingSubmission shape the Review UI already renders, so
+ * this page needs no rendering changes, only a second data source. `mode`
+ * (TIMED/UNTIMED) rides in `scopeConfig`, the one Attempt field that
+ * survives submit — see attemptsClient.ts's startAttempt call in
+ * WritingWorkspacePage. */
+function attemptToWritingSubmission(attempt: AttemptResource, prompt: WritingPrompt): WritingSubmission {
+  const essay = attempt.responses.find((response) => response.responseType === "ESSAY");
+  const text = essay?.userAnswer ?? "";
+  const scopeConfig = attempt.scopeConfig as { mode?: string } | null;
+
+  return {
+    id: attempt.id,
+    promptId: prompt.id,
+    task: prompt.task,
+    promptTitle: prompt.title,
+    mode: scopeConfig?.mode === "UNTIMED" ? "UNTIMED" : "TIMED",
+    text,
+    wordCount: countWords(text),
+    startedAt: attempt.startedAt,
+    submittedAt: attempt.submittedAt ?? new Date().toISOString(),
+    elapsedSeconds: attempt.timeSpentSeconds ?? 0,
+  };
+}
 
 type WritingReviewPageProps = {
   prompt: WritingPrompt;
@@ -43,8 +72,10 @@ const NOTES_AUTOSAVE_DELAY_MS = 600;
 //
 // WRT-05 adds objective signals and WRT-06 adds advisories. Neither is here.
 export function WritingReviewPage({ prompt, submissionId }: WritingReviewPageProps) {
+  const { state: accountState } = useAccount();
   const [loaded, setLoaded] = useState(false);
   const [submission, setSubmission] = useState<WritingSubmission | null>(null);
+  const [isBackendSourced, setIsBackendSourced] = useState(false);
   const [ticks, setTicks] = useState<WritingSelfCheckTick[]>([]);
   const [notes, setNotes] = useState("");
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
@@ -56,21 +87,53 @@ export function WritingReviewPage({ prompt, submissionId }: WritingReviewPagePro
     latest.current = { ticks, notes };
   }, [ticks, notes]);
 
-  // Deferred read, the same pattern as the workspace: server and first client
-  // render stay identical, and the state write stays out of the effect body.
+  // WRT-07 — a signed-in learner's submission is fetched from the real
+  // Attempts API first (works across devices/reloads); a guest, or an id
+  // the backend doesn't recognise (a pre-WRT-07 local-only submission),
+  // falls back to localStorage exactly as before. Waits for `accountState`
+  // to leave "loading" first, so a guest is never shown a flash of "trying
+  // the backend" — deferred like every other client read in this app, to
+  // keep server and first client render identical.
   useEffect(() => {
-    const timer = setTimeout(() => {
+    if (accountState.status === "loading") return;
+
+    let cancelled = false;
+
+    async function load() {
+      if (accountState.status === "signed-in") {
+        const result = await getAttempt(submissionId);
+        if (cancelled) return;
+
+        if (result.ok && result.attempt.skill === "WRITING" && result.attempt.status === "SUBMITTED") {
+          const mapped = attemptToWritingSubmission(result.attempt, prompt);
+          mirrorWritingSubmission(mapped);
+          // Re-read after mirroring: picks up any self-review already saved
+          // locally on a previous visit to this same attempt.
+          const effective = loadWritingSubmission(submissionId) ?? mapped;
+          setSubmission(effective);
+          setIsBackendSourced(true);
+          setTicks(effective.selfReview?.ticks ?? []);
+          setNotes(effective.selfReview?.notes ?? "");
+          setLoaded(true);
+          return;
+        }
+      }
+
       const existing = loadWritingSubmission(submissionId);
+      if (cancelled) return;
       if (existing) {
         setSubmission(existing);
         setTicks(existing.selfReview?.ticks ?? []);
         setNotes(existing.selfReview?.notes ?? "");
       }
       setLoaded(true);
-    }, 0);
+    }
 
-    return () => clearTimeout(timer);
-  }, [submissionId]);
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [submissionId, accountState.status, prompt]);
 
   // Notes autosave, debounced. Ticks save immediately instead — a tick is one
   // deliberate action and the learner should not have to wonder whether it
@@ -140,6 +203,7 @@ export function WritingReviewPage({ prompt, submissionId }: WritingReviewPagePro
   }
 
   const paragraphs = countParagraphs(submission.text);
+  const signals = detectWritingSignals(submission.text);
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -190,6 +254,21 @@ export function WritingReviewPage({ prompt, submissionId }: WritingReviewPagePro
             note={formatSubmittedAt(submission.submittedAt)}
           />
         </section>
+
+        {/* WRT-05/06 — objective signals, stated the same way as the Fact
+            tiles above: what was detected, never what it means. */}
+        {signals.length > 0 ? (
+          <section className="mb-6 rounded-xl border border-slate-200 bg-white p-5">
+            <h2 className="text-sm font-semibold text-slate-900">Phát hiện trong bài viết</h2>
+            <ul className="mt-3 space-y-1.5">
+              {signals.map((signal) => (
+                <li key={signal.id} className="text-sm leading-relaxed text-slate-700">
+                  {signal.label}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           {/* --- the essay, and the prompt it answers ------------------- */}
@@ -374,13 +453,17 @@ export function WritingReviewPage({ prompt, submissionId }: WritingReviewPagePro
           >
             Viết lại đề này
           </Link>
-          <button
-            type="button"
-            onClick={onDelete}
-            className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50"
-          >
-            Xoá bài này
-          </button>
+          {isBackendSourced ? (
+            <p className="text-xs text-slate-500">Bài đã nộp và lưu trên tài khoản của bạn.</p>
+          ) : (
+            <button
+              type="button"
+              onClick={onDelete}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50"
+            >
+              Xoá bài này
+            </button>
+          )}
         </div>
       </main>
     </div>

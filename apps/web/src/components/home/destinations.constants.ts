@@ -53,7 +53,8 @@ export const skillDestinations: Destination[] = [
   {
     id: "writing",
     label: "Writing",
-    status: "comingSoon",
+    status: "available",
+    href: "/writing",
     description:
       "Luyện Task 1 và Task 2 để viết rõ hơn, chính xác hơn và có định hướng.",
     icon: "✍️",

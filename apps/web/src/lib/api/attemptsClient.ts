@@ -97,15 +97,56 @@ export async function startAttempt(input: {
   skill: AttemptSkill;
   mode: AttemptMode;
   lessonId: string;
+  // Skill-owned, opaque (schema.prisma's Attempt.scopeConfig comment) —
+  // Writing uses this for its TIMED/UNTIMED sitting mode, which needs to
+  // survive submit (unlike draftState, scopeConfig isn't cleared then).
+  scopeConfig?: Record<string, unknown>;
 }): Promise<AttemptResult> {
   const response = await send("POST", "/attempts", {
     skill: input.skill,
     mode: input.mode,
     contentRef: { lessonId: input.lessonId },
+    ...(input.scopeConfig ? { scopeConfig: input.scopeConfig } : {}),
   });
   if (!response) return { ok: false, failure: { kind: "network" } };
   if (response.ok) return { ok: true, attempt: (await response.json()) as AttemptResource };
   return { ok: false, failure: toFailure(response) };
+}
+
+export type AttemptListResult =
+  | { ok: true; items: AttemptResource[]; nextCursor: string | null }
+  | { ok: false; failure: AttemptFailure };
+
+/**
+ * The caller's own attempts, newest-first-by-id (server's own ordering) —
+ * used by the global cross-prompt Writing History page, unlike
+ * WritingSubmissionsPage's local, per-prompt-only history.
+ */
+export async function listAttempts(input: {
+  skill?: AttemptSkill;
+  status?: AttemptStatus;
+  cursor?: string;
+  limit?: number;
+}): Promise<AttemptListResult> {
+  const params = new URLSearchParams();
+  if (input.skill) params.set("skill", input.skill);
+  if (input.status) params.set("status", input.status);
+  if (input.cursor) params.set("cursor", input.cursor);
+  if (input.limit) params.set("limit", String(input.limit));
+
+  let response: Response;
+  try {
+    response = await fetch(`${getApiBaseUrl()}/api/v1/attempts?${params.toString()}`, {
+      credentials: "include",
+    });
+  } catch {
+    return { ok: false, failure: { kind: "network" } };
+  }
+
+  if (!response.ok) return { ok: false, failure: toFailure(response) };
+
+  const page = (await response.json()) as { items: AttemptResource[]; nextCursor: string | null };
+  return { ok: true, items: page.items, nextCursor: page.nextCursor };
 }
 
 export async function getAttempt(id: string): Promise<AttemptResult> {

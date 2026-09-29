@@ -244,6 +244,29 @@ export function saveWritingSubmission(
 }
 
 /**
+ * WRT-07 — mirrors a backend-sourced submission (a real Attempt id) into
+ * this browser's local storage under that exact id, WITHOUT touching the
+ * index: this submission's history entry is the backend attempt itself
+ * (read via GET /attempts), not this local index of purely-local
+ * submissions, so it must not appear twice. The only reason this exists at
+ * all is so `saveWritingSelfReview`/`isSelfCheckTicked` — which stay local
+ * per WRT-01 §9 decision 5 — have a row to attach to. A no-op if a row is
+ * already there (never overwrites self-review notes the learner already
+ * left on a previous visit to this same attempt).
+ */
+export function mirrorWritingSubmission(submission: WritingSubmission): void {
+  if (typeof window === "undefined") return;
+  if (readSubmissionById(submission.id)) return;
+
+  try {
+    window.localStorage.setItem(getWritingSubmissionKey(submission.id), JSON.stringify(submission));
+  } catch {
+    // Self-review just won't have anywhere to save for this session — the
+    // submission itself (from the backend) is unaffected.
+  }
+}
+
+/**
  * Replaces the learner's self-review. Returns the updated submission, or
  * `null` if there is nothing at that id — a caller must not assume a write
  * landed.
