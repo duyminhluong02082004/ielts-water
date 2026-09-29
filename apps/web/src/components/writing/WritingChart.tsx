@@ -2,6 +2,10 @@ import type {
   WritingBarChart,
   WritingChart as WritingChartData,
   WritingLineGraphChart,
+  WritingMapChart,
+  WritingMixedSubChart,
+  WritingPieChart,
+  WritingProcessChart,
   WritingTableChart,
 } from "../../types/writing.types";
 
@@ -261,6 +265,124 @@ function Table({ chart }: { chart: WritingTableChart }) {
   );
 }
 
+function PieChartView({ chart }: { chart: WritingPieChart }) {
+  const total = chart.slices.reduce((sum, slice) => sum + slice.value, 0) || 1;
+  const radius = 110;
+  const cx = VIEW_W / 2;
+  const cy = VIEW_H / 2;
+
+  // Prefix sum of angles up to (not including) each slice, rather than a
+  // mutable running total — a reassigned outer-scope variable inside a
+  // render-phase .map() trips react-hooks/immutability.
+  const startAngles = chart.slices.reduce<number[]>((angles, slice) => {
+    const previous = angles.at(-1) ?? -Math.PI / 2; // start at 12 o'clock
+    angles.push(previous + (slice.value / total) * Math.PI * 2);
+    return angles;
+  }, []);
+
+  const arcs = chart.slices.map((slice, index) => {
+    const angle = (slice.value / total) * Math.PI * 2;
+    const startAngle = index === 0 ? -Math.PI / 2 : startAngles[index - 1];
+    const endAngle = startAngle + angle;
+
+    const x1 = cx + radius * Math.cos(startAngle);
+    const y1 = cy + radius * Math.sin(startAngle);
+    const x2 = cx + radius * Math.cos(endAngle);
+    const y2 = cy + radius * Math.sin(endAngle);
+    const largeArc = angle > Math.PI ? 1 : 0;
+
+    return {
+      key: slice.label,
+      path: `M ${cx} ${cy} L ${x1} ${y1} A ${radius} ${radius} 0 ${largeArc} 1 ${x2} ${y2} Z`,
+      color: SERIES_COLORS[index % SERIES_COLORS.length],
+      percent: Math.round((slice.value / total) * 100),
+    };
+  });
+
+  return (
+    <figure>
+      <svg
+        viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
+        role="img"
+        aria-label={`Biểu đồ tròn: ${chart.slices.map((s) => s.label).join(", ")}`}
+        className="h-auto w-full"
+      >
+        {arcs.map((arc) => (
+          <path key={arc.key} d={arc.path} fill={arc.color} stroke="#fff" strokeWidth={1.5} />
+        ))}
+      </svg>
+      <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-700">
+        {chart.slices.map((slice, index) => (
+          <li key={slice.label} className="flex items-center gap-2">
+            <span
+              aria-hidden
+              className="inline-block h-3 w-3 rounded-sm"
+              style={{ background: SERIES_COLORS[index % SERIES_COLORS.length] }}
+            />
+            {slice.label} — {arcs[index].percent}%
+          </li>
+        ))}
+      </ul>
+      <figcaption className="mt-1 text-xs text-slate-500">Đơn vị: {chart.unit}</figcaption>
+    </figure>
+  );
+}
+
+function ProcessView({ chart }: { chart: WritingProcessChart }) {
+  return (
+    <ol className="flex flex-col gap-2">
+      {chart.steps.map((step, index) => (
+        <li key={step.label} className="flex gap-3">
+          <div className="flex flex-col items-center">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-cyan-700 text-xs font-bold text-white">
+              {index + 1}
+            </span>
+            {index < chart.steps.length - 1 ? (
+              <span aria-hidden className="mt-1 h-full w-px flex-1 bg-slate-300" />
+            ) : null}
+          </div>
+          <div className="pb-3">
+            <p className="text-sm font-semibold text-slate-900">{step.label}</p>
+            <p className="mt-0.5 text-sm leading-relaxed text-slate-600">{step.description}</p>
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function MapView({ chart }: { chart: WritingMapChart }) {
+  return (
+    <div>
+      <div className="grid grid-cols-2 gap-3 text-center text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <div className="rounded-lg bg-slate-100 py-2">{chart.beforeLabel}</div>
+        <div className="rounded-lg bg-slate-100 py-2">{chart.afterLabel}</div>
+      </div>
+      <ul className="mt-3 space-y-2">
+        {chart.changes.map((change) => (
+          <li key={change.label} className="rounded-lg border border-slate-200 p-3">
+            <p className="text-sm font-semibold text-slate-900">{change.label}</p>
+            <p className="mt-0.5 text-sm leading-relaxed text-slate-600">{change.description}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function MixedSubChart({ chart }: { chart: WritingMixedSubChart }) {
+  switch (chart.kind) {
+    case "LINE_GRAPH":
+      return <LineGraph chart={chart} />;
+    case "BAR_CHART":
+      return <BarChart chart={chart} />;
+    case "TABLE":
+      return <Table chart={chart} />;
+    case "PIE_CHART":
+      return <PieChartView chart={chart} />;
+  }
+}
+
 export function WritingChart({ chart }: { chart: WritingChartData }) {
   switch (chart.kind) {
     case "LINE_GRAPH":
@@ -269,5 +391,21 @@ export function WritingChart({ chart }: { chart: WritingChartData }) {
       return <BarChart chart={chart} />;
     case "TABLE":
       return <Table chart={chart} />;
+    case "PIE_CHART":
+      return <PieChartView chart={chart} />;
+    case "PROCESS":
+      return <ProcessView chart={chart} />;
+    case "MAP":
+      return <MapView chart={chart} />;
+    case "MIXED":
+      return (
+        <div className="space-y-6">
+          {chart.charts.map((sub, index) => (
+            <div key={index}>
+              <MixedSubChart chart={sub} />
+            </div>
+          ))}
+        </div>
+      );
   }
 }

@@ -2,22 +2,28 @@
 //
 //   cd apps/web && npm run verify:provenance
 //
-// Three groups.
+// Two groups.
 //
 //   Group 1 feeds validateContentProvenance deliberately broken claims and
 //   asserts each break is caught. A validator only ever run on correct data
-//   has never been shown to catch anything — the same discipline group 4 of
-//   verify:writing uses, and for the same reason.
+//   has never been shown to catch anything.
 //
-//   Group 2 checks every real Writing prompt: the claim is valid, it may
-//   publish, and the credit line shown to a learner is *derived* from the
-//   claim rather than typed beside it.
+//   Group 2 (formerly here: every real Writing prompt's provenance, checked
+//   against the file-based library) was removed by WRT-10 — Writing's
+//   question bank moved to Postgres (apps/api/src/writing/seed-data/), and
+//   apps/web no longer holds a static `writingPrompts` array to check
+//   synchronously. The equivalent check now runs at seed time:
+//   seed-writing.ts's validateSeedTask asserts the same "ORIGINAL must not
+//   also cite a source" rule (among others) against every seed file before
+//   it reaches the database.
 //
-//   Group 3 is the audit in cnt-01 §5.2, pinned. It asserts the number of
-//   Reading lessons that carry no structured provenance is still what the
-//   record says. When the Reading author adds it, this check FAILS — on
-//   purpose: that failure means the record has gone stale and needs updating,
-//   which is better than a document that quietly stops being true.
+//   Group 3 (kept, renumbered nowhere — its own comments still say "3" on
+//   purpose, matching cnt-01 §5.2's own numbering) is the audit in cnt-01
+//   §5.2, pinned. It asserts the number of Reading lessons that carry no
+//   structured provenance is still what the record says. When the Reading
+//   author adds it, this check FAILS — on purpose: that failure means the
+//   record has gone stale and needs updating, which is better than a
+//   document that quietly stops being true.
 
 import {
   formatProvenance,
@@ -25,8 +31,6 @@ import {
   validateContentProvenance,
   type ContentProvenance,
 } from "../src/data/contentProvenance";
-import { writingPrompts } from "../src/data/writing/writing-prompts";
-import { validateWritingPrompt } from "../src/data/writing/validateWritingPrompt";
 import { getAllReadingLessons } from "../src/data/reading/reading-lessons";
 
 let pass = 0;
@@ -133,49 +137,6 @@ check(
   "an ADAPTED claim formats with its source and licence",
   formatProvenance({ origin: "ADAPTED", author: "A", sourceTitle: "T", licence: "CC BY 4.0" }) ===
     "Adapted from T (CC BY 4.0) — A",
-);
-
-// ---------------------------------------------------------------------
-group("2. Every Writing prompt carries a claim it is allowed to ship");
-// ---------------------------------------------------------------------
-
-check("the library is not empty", writingPrompts.length > 0, String(writingPrompts.length));
-
-for (const prompt of writingPrompts) {
-  const problems = problemsFor(prompt.provenance);
-  check(`${prompt.id}: provenance is internally consistent`, problems.length === 0, problems.map((p) => `${p.field}: ${p.problem}`).join("; "));
-  check(`${prompt.id}: may be published`, mayPublish(prompt.provenance));
-  check(
-    `${prompt.id}: the credit line is derived from the claim`,
-    prompt.source === formatProvenance(prompt.provenance),
-    `shown "${prompt.source}"`,
-  );
-}
-
-// And through the real validator, so the two new rules are reachable from
-// the check that already gates the library.
-const allValid = writingPrompts.every((prompt) => validateWritingPrompt(prompt).errors.length === 0);
-check("every prompt still passes validateWritingPrompt with the new rules", allValid);
-
-// A PUBLISHED prompt with an unestablished origin must be refused by the
-// validator, not merely frowned at.
-const unverified = {
-  ...writingPrompts[0],
-  provenance: { origin: "UNVERIFIED" as const, author: "A", unverifiedReason: "unknown" },
-  source: "Provenance not established",
-};
-const unverifiedErrors = validateWritingPrompt(unverified).errors;
-check(
-  "a PUBLISHED prompt with UNVERIFIED provenance is rejected",
-  unverifiedErrors.some((error) => error.includes("UNVERIFIED")),
-  unverifiedErrors.join("; "),
-);
-
-// A credit line typed by hand rather than derived must be rejected too.
-const mismatched = { ...writingPrompts[0], source: "Original — someone else entirely" };
-check(
-  "a credit line that disagrees with the claim is rejected",
-  validateWritingPrompt(mismatched).errors.some((error) => error.includes("does not match provenance")),
 );
 
 // ---------------------------------------------------------------------

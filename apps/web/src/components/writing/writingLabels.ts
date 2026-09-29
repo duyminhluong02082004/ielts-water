@@ -1,5 +1,5 @@
 import type {
-  WritingPrompt,
+  WritingAdvantageDisadvantageVariant,
   WritingTask1Category,
   WritingTask2Category,
   WritingTopic,
@@ -36,9 +36,20 @@ const TOPIC_LABELS: Record<WritingTopic, string> = {
   Society: "Xã hội",
   Work: "Công việc",
   Cities: "Đô thị",
+  Tourism: "Du lịch",
+  Government: "Chính phủ",
+  Family: "Gia đình",
 };
 
-export function getCategoryLabel(prompt: WritingPrompt): string {
+// A structural subset of WritingPrompt, not the full type — this is
+// deliberately loose enough that both a full WritingPrompt (the workspace/
+// review pages) and a lighter list-view summary (WritingListPage, which
+// doesn't fetch the full prompt just to render a card) can call it.
+type CategoryLabelSource =
+  | { task: 1; category: WritingTask1Category }
+  | { task: 2; category: WritingTask2Category; variant?: WritingAdvantageDisadvantageVariant };
+
+export function getCategoryLabel(prompt: CategoryLabelSource): string {
   if (prompt.task === 1) return TASK_1_CATEGORY_LABELS[prompt.category];
 
   const base = TASK_2_CATEGORY_LABELS[prompt.category];
@@ -56,4 +67,22 @@ export function getTopicLabel(topic: WritingTopic): string {
 
 export function getTaskLabel(task: 1 | 2): string {
   return task === 1 ? "Task 1" : "Task 2";
+}
+
+/**
+ * A submitted essay's `lessonId` is the prompt's slug (PLAT-02 §3.2 — a
+ * content reference, not a key). The Progress/History pages only have this
+ * string to show a learner, so this turns "wrt-t2-opinion-choose-where-to-
+ * work" into "Task 2 · Opinion choose where to work" rather than exposing
+ * the raw slug — same rule as never showing "p1" for a Reading paragraph.
+ */
+export function getLessonTaskFromId(lessonId: string): 1 | 2 {
+  return lessonId.startsWith("wrt-t1-") ? 1 : 2;
+}
+
+export function getFriendlyLessonTitle(lessonId: string): string {
+  const stripped = lessonId.replace(/^wrt-t[12]-/, "");
+  const words = stripped.split("-").filter(Boolean);
+  if (words.length === 0) return lessonId;
+  return words[0].charAt(0).toUpperCase() + words[0].slice(1) + " " + words.slice(1).join(" ");
 }
