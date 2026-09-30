@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   buildBuckets,
   bucketKeyFor,
+  computeStreak,
   percentage,
   resolveLesson,
+  shiftDay,
   type Catalog,
 } from "../src/progress/progress-rules";
 import { ProgressActivityQuerySchema } from "../src/progress/progress.schema";
@@ -70,6 +72,31 @@ describe("activity buckets", () => {
 
   it("has no buckets for 'all time' when there is no activity", () => {
     expect(buildBuckets("all", "UTC", now, null).keys).toEqual([]);
+  });
+});
+
+describe("study streak", () => {
+  const days = (...list: string[]) => new Set(list);
+
+  it("counts consecutive days ending today", () => {
+    expect(computeStreak(days("2026-09-28", "2026-09-29", "2026-09-30"), "2026-09-30")).toEqual({ current: 3, longest: 3, activeToday: true });
+  });
+
+  it("keeps the streak alive while today is still open", () => {
+    expect(computeStreak(days("2026-09-28", "2026-09-29"), "2026-09-30")).toEqual({ current: 2, longest: 2, activeToday: false });
+  });
+
+  it("resets after a whole missed day, but remembers the longest run", () => {
+    expect(computeStreak(days("2026-09-20", "2026-09-21", "2026-09-22", "2026-09-28"), "2026-09-30")).toEqual({ current: 0, longest: 3, activeToday: false });
+  });
+
+  it("crosses month and year boundaries", () => {
+    expect(computeStreak(days("2026-12-31", "2027-01-01"), "2027-01-01").current).toBe(2);
+    expect(shiftDay("2028-03-01", -1)).toBe("2028-02-29");
+  });
+
+  it("is zero with no study days", () => {
+    expect(computeStreak(new Set(), "2026-09-30")).toEqual({ current: 0, longest: 0, activeToday: false });
   });
 });
 

@@ -131,6 +131,20 @@ export function getProgressActivity(input: {
   return getJson<ProgressActivity>(`/progress/activity?${params.toString()}`);
 }
 
+export type ProgressStreak = {
+  timeZone: string;
+  currentStreak: number;
+  longestStreak: number;
+  activeToday: boolean;
+  lastActiveDate: string | null;
+  today: { date: string; activities: number; studySeconds: number };
+  week: { date: string; activities: number; studySeconds: number }[];
+};
+
+export function getProgressStreak(timeZone: string): Promise<ProgressResult<ProgressStreak>> {
+  return getJson<ProgressStreak>(`/progress/streak?tz=${encodeURIComponent(timeZone)}`);
+}
+
 export function getProgressHistory(input: {
   skill?: ProgressSkill;
   cursor?: string;

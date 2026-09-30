@@ -5,8 +5,11 @@ import { countWords } from "../writing/word-count";
 import {
   buildBuckets,
   bucketKeyFor,
+  computeStreak,
+  dayKey,
   percentage,
   resolveLesson,
+  shiftDay,
   type Catalog,
   type ProgressSkill,
   type ResolvedLesson,
@@ -18,6 +21,8 @@ import type {
   ProgressHistoryItemResource,
   ProgressHistoryQuery,
   ProgressOverviewResource,
+  ProgressStreakQuery,
+  ProgressStreakResource,
 } from "./progress.schema";
 
 const SKILLS: ProgressSkill[] = ["READING", "LISTENING", "WRITING", "SPEAKING"];
@@ -252,6 +257,46 @@ export class ProgressService {
         activities: list.reduce((sum, bucket) => sum + bucket.total, 0),
         studySeconds: list.reduce((sum, bucket) => sum + bucket.studySeconds, 0),
       },
+    };
+  }
+
+  /**
+   * The study streak: days (in the learner's zone) with at least one
+   * completed activity in any skill, counted with the same content rules as
+   * everything else here.
+   */
+  async getStreak(userId: string, query: ProgressStreakQuery): Promise<ProgressStreakResource> {
+    const [rows, catalog] = await Promise.all([
+      this.prisma.attempt.findMany({
+        where: { userId, status: "SUBMITTED" },
+        select: { skill: true, lessonId: true, submittedAt: true, timeSpentSeconds: true },
+      }),
+      this.loadCatalog(),
+    ]);
+
+    const perDay = new Map<string, { activities: number; studySeconds: number }>();
+    for (const row of rows) {
+      if (!row.submittedAt || !resolveLesson(row.skill, row.lessonId, catalog)) continue;
+      const day = dayKey(row.submittedAt, query.tz);
+      const entry = perDay.get(day) ?? { activities: 0, studySeconds: 0 };
+      entry.activities += 1;
+      entry.studySeconds += row.timeSpentSeconds ?? 0;
+      perDay.set(day, entry);
+    }
+
+    const today = dayKey(new Date(), query.tz);
+    const streak = computeStreak(new Set(perDay.keys()), today);
+    const dayView = (date: string) => ({ date, activities: perDay.get(date)?.activities ?? 0, studySeconds: perDay.get(date)?.studySeconds ?? 0 });
+    const days = [...perDay.keys()].sort();
+
+    return {
+      timeZone: query.tz,
+      currentStreak: streak.current,
+      longestStreak: streak.longest,
+      activeToday: streak.activeToday,
+      lastActiveDate: days.length ? days[days.length - 1] : null,
+      today: dayView(today),
+      week: Array.from({ length: 7 }, (_, index) => dayView(shiftDay(today, index - 6))),
     };
   }
 

@@ -130,6 +130,41 @@ export function bucketKeyFor(date: Date, timeZone: string, granularity: "day" | 
   return granularity === "day" ? key : key.slice(0, 7);
 }
 
+/** The YYYY-MM-DD day `offset` days away from `day` (calendar arithmetic, zone-free). */
+export function shiftDay(day: string, offset: number): string {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, date + offset)).toISOString().slice(0, 10);
+}
+
+export type Streak = { current: number; longest: number; activeToday: boolean };
+
+/**
+ * A study day is any day with at least one completed activity. The current
+ * streak runs back from today — or from yesterday while today is still open,
+ * so a learner who has not studied *yet* today has not lost their streak.
+ * Missing a whole day resets it.
+ */
+export function computeStreak(activeDays: Set<string>, today: string): Streak {
+  const activeToday = activeDays.has(today);
+  let current = 0;
+  let cursor = activeToday ? today : shiftDay(today, -1);
+  while (activeDays.has(cursor)) {
+    current += 1;
+    cursor = shiftDay(cursor, -1);
+  }
+
+  let longest = 0;
+  let run = 0;
+  let previous: string | null = null;
+  for (const day of [...activeDays].sort()) {
+    run = previous !== null && shiftDay(previous, 1) === day ? run + 1 : 1;
+    longest = Math.max(longest, run);
+    previous = day;
+  }
+
+  return { current, longest, activeToday };
+}
+
 export function percentage(part: number, whole: number): number {
   return whole === 0 ? 0 : Math.round((part / whole) * 1000) / 10;
 }

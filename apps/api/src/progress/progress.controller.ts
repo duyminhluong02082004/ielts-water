@@ -6,6 +6,9 @@ import { ProgressService } from "./progress.service";
 import {
   ProgressActivityQuerySchema,
   ProgressHistoryQuerySchema,
+  ProgressStreakQuerySchema,
+  type ProgressStreakQuery,
+  type ProgressStreakResource,
   type ProgressActivityQuery,
   type ProgressActivityResource,
   type ProgressHistoryItemResource,
@@ -34,6 +37,15 @@ export class ProgressController {
     @Query(new ZodBodyPipe(ProgressActivityQuerySchema)) query: ProgressActivityQuery,
   ): Promise<ProgressActivityResource> {
     return this.progress.getActivity(user.id, query);
+  }
+
+  // Light on purpose — the homepage asks for this on every visit.
+  @Get("streak")
+  getStreak(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query(new ZodBodyPipe(ProgressStreakQuerySchema)) query: ProgressStreakQuery,
+  ): Promise<ProgressStreakResource> {
+    return this.progress.getStreak(user.id, query);
   }
 
   // Also serves "recent activity": the first page with a small limit.

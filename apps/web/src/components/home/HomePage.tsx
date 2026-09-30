@@ -1,6 +1,7 @@
 import styles from "../../styles/site.module.css";
 import { ProductShell } from "../layout/ProductShell";
 import { HomeContinueLearningStrip } from "./HomeContinueLearningStrip";
+import { HomeStreakCard } from "./HomeStreakCard";
 import { HomeSectionNav } from "./HomeSectionNav";
 import { HomeHero } from "./HomeHero";
 import { HomeValueProposition } from "./HomeValueProposition";
@@ -25,6 +26,7 @@ export function HomePage() {
       <div id="hero" className={styles.bandHero}>
         <div className={styles.container}>
           <HomeContinueLearningStrip />
+          <HomeStreakCard />
           <HomeHero />
         </div>
       </div>

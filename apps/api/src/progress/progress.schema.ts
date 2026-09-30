@@ -27,6 +27,26 @@ export const ProgressActivityQuerySchema = z
 
 export type ProgressActivityQuery = z.infer<typeof ProgressActivityQuerySchema>;
 
+export const ProgressStreakQuerySchema = z
+  .object({
+    tz: z.string().trim().min(1).max(64).refine(isValidTimeZone, { message: "Unknown time zone" }).default("UTC"),
+  })
+  .strict();
+
+export type ProgressStreakQuery = z.infer<typeof ProgressStreakQuerySchema>;
+
+export type ProgressStreakResource = {
+  timeZone: string;
+  // Consecutive study days up to today (or yesterday, while today is open).
+  currentStreak: number;
+  longestStreak: number;
+  activeToday: boolean;
+  lastActiveDate: string | null;
+  today: { date: string; activities: number; studySeconds: number };
+  // The last 7 days, oldest first, for a week-at-a-glance strip.
+  week: { date: string; activities: number; studySeconds: number }[];
+};
+
 export const ProgressHistoryQuerySchema = PaginationQuerySchema.extend({
   skill: z.enum(PROGRESS_SKILLS).optional(),
 }).strict();
