@@ -17,6 +17,7 @@ import { AuthenticatedUserGuard, CurrentUser, type AuthenticatedUser } from "../
 import { ZodBodyPipe } from "../common/validation/zod-body.pipe";
 import { SpeakingRecordingsService } from "./speaking-recordings.service";
 import { SpeakingAssessmentService } from "./assessment/speaking-assessment.service";
+import { PronunciationService, type PronunciationResource } from "./pronunciation/pronunciation.service";
 import {
   ListRecordingsQuerySchema,
   MAX_RECORDING_BYTES,
@@ -41,6 +42,7 @@ export class SpeakingRecordingsController {
   constructor(
     private readonly recordings: SpeakingRecordingsService,
     private readonly assessment: SpeakingAssessmentService,
+    private readonly pronunciation: PronunciationService,
   ) {}
 
   @Post("recordings")
@@ -79,6 +81,24 @@ export class SpeakingRecordingsController {
   @HttpCode(204)
   remove(@CurrentUser() user: AuthenticatedUser, @Param("id", ParseUUIDPipe) id: string): Promise<void> {
     return this.recordings.remove(user.id, id);
+  }
+
+  @Get("recordings/:id/pronunciation")
+  getPronunciation(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("id", ParseUUIDPipe) id: string,
+  ): Promise<PronunciationResource> {
+    return this.pronunciation.getForRecording(user.id, id);
+  }
+
+  // Re-queues a FAILED assessment; returns the (now pending) state.
+  @Post("recordings/:id/pronunciation/retry")
+  @HttpCode(202)
+  retryPronunciation(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("id", ParseUUIDPipe) id: string,
+  ): Promise<PronunciationResource> {
+    return this.pronunciation.retry(user.id, id);
   }
 
   @Get("sessions/:attemptId")

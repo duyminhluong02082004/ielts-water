@@ -5,6 +5,7 @@ import { NestExpressApplication } from "@nestjs/platform-express";
 import { AppModule } from "./app.module";
 import { HttpExceptionFilter } from "./common/filters/http-exception.filter";
 import type { Env } from "./config/env.schema";
+import { PronunciationJobsService } from "./speaking/pronunciation/pronunciation-jobs.service";
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -44,6 +45,10 @@ async function bootstrap(): Promise<void> {
   });
 
   await app.listen(configService.get("PORT", { infer: true }));
+
+  // SPK-02. Picked up here rather than in a lifecycle hook so the seed
+  // scripts, which boot the same AppModule, never start background work.
+  void app.get(PronunciationJobsService).resumePending();
 }
 
 bootstrap();

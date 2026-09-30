@@ -12,6 +12,7 @@ import {
   type SpeakingSession,
 } from "../../lib/api/speakingClient";
 import { RecordingPlayer } from "./RecordingPlayer";
+import { PronunciationTranscript } from "./PronunciationTranscript";
 import { SampleAnswer } from "./SampleAnswer";
 import { SelfReviewForm } from "./SelfReviewForm";
 import { SpeakingCueCard } from "./SpeakingCueCard";
@@ -182,7 +183,10 @@ function Review({ attemptId }: { attemptId: string }) {
                 <h2 className="text-xl font-black leading-snug text-slate-950">{question.questionText}</h2>
               )}
               {recording ? (
-                <RecordingPlayer key={recording.id} src={recording.playbackUrl} durationMs={recording.durationMs} />
+                <>
+                  <RecordingPlayer key={recording.id} src={recording.playbackUrl} durationMs={recording.durationMs} />
+                  <PronunciationTranscript key={`p-${recording.id}`} recordingId={recording.id} playbackUrl={recording.playbackUrl} />
+                </>
               ) : (
                 <p className="text-sm italic text-slate-500">Bạn chưa ghi âm câu này.</p>
               )}

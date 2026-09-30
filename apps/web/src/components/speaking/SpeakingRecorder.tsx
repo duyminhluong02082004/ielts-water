@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { SpeakingRecording } from "../../lib/api/speakingClient";
 import type { AnswerRecorder } from "../../lib/speaking/useAnswerRecorder";
 import { RecordingPlayer } from "./RecordingPlayer";
+import { PronunciationTranscript } from "./PronunciationTranscript";
 import { SpeakingTimer } from "./SpeakingTimer";
 import {
   MICROPHONE_DENIED_MESSAGE,
@@ -37,12 +38,15 @@ export function SpeakingRecorder({
   saved,
   startLabel = "Bắt đầu ghi âm",
   hideStart = false,
+  showPronunciation = true,
 }: {
   answer: AnswerRecorder;
   saved: SpeakingRecording | null;
   startLabel?: string;
   // Part 2 starts speaking from its own flow, not from this button.
   hideStart?: boolean;
+  // Off in the mock test: like the real exam, feedback waits for the review.
+  showPronunciation?: boolean;
 }) {
   const [confirmingReplace, setConfirmingReplace] = useState(false);
   const chip = statusChip(answer, saved);
@@ -141,6 +145,9 @@ export function SpeakingRecorder({
         <div className="mt-4 space-y-3">
           <RecordingPlayer key={saved.id} src={saved.playbackUrl} durationMs={saved.durationMs} />
           {!confirmingReplace && !hideStart ? <SecondaryButton onClick={requestRecord}>Ghi lại</SecondaryButton> : null}
+          {showPronunciation ? (
+            <PronunciationTranscript key={`pronunciation-${saved.id}`} recordingId={saved.id} playbackUrl={saved.playbackUrl} />
+          ) : null}
         </div>
       ) : null}
 

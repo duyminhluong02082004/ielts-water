@@ -293,3 +293,45 @@ export function saveSelfReview(input: {
 export function getSpeakingProgress(): Promise<SpeakingResult<SpeakingProgress>> {
   return request<SpeakingProgress>("/speaking/progress");
 }
+
+// --- pronunciation (SPK-02) -------------------------------------------------
+
+export type PronunciationWordStatus = "correct" | "needs_improvement" | "incorrect";
+
+export type PronunciationWord = {
+  word: string;
+  display: string;
+  pronunciationScore: number | null;
+  status: PronunciationWordStatus;
+  errorType: string | null;
+  feedback: string;
+  // Seconds from the start of the recording.
+  startTime: number;
+  endTime: number;
+  phonemes: { phoneme: string; score: number | null }[];
+};
+
+export type PronunciationAssessment = {
+  recordingId: string;
+  status: "not_available" | "pending" | "processing" | "completed" | "failed";
+  transcript: string | null;
+  overallScore: number | null;
+  accuracyScore: number | null;
+  fluencyScore: number | null;
+  prosodyScore: number | null;
+  provider: string | null;
+  language: string | null;
+  errorCode: string | null;
+  words: PronunciationWord[];
+  updatedAt: string | null;
+};
+
+export function getPronunciation(recordingId: string): Promise<SpeakingResult<PronunciationAssessment>> {
+  return request<PronunciationAssessment>(`/speaking/recordings/${encodeURIComponent(recordingId)}/pronunciation`);
+}
+
+export function retryPronunciation(recordingId: string): Promise<SpeakingResult<PronunciationAssessment>> {
+  return request<PronunciationAssessment>(`/speaking/recordings/${encodeURIComponent(recordingId)}/pronunciation/retry`, {
+    method: "POST",
+  });
+}

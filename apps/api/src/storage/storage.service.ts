@@ -15,6 +15,9 @@ export const STORAGE_SERVICE = Symbol("STORAGE_SERVICE");
 export interface StorageService {
   readonly isConfigured: boolean;
   put(key: string, body: Buffer, contentType: string): Promise<void>;
+  // Server-side read, for work done on a stored file (e.g. assessing a
+  // recording). Learners never get bytes this way — they get signed URLs.
+  get(key: string): Promise<Buffer>;
   getSignedReadUrl(key: string, ttlSeconds: number): Promise<string>;
   delete(key: string): Promise<void>;
 }
@@ -31,6 +34,10 @@ export class UnconfiguredStorageService implements StorageService {
   readonly isConfigured = false;
 
   put(): Promise<void> {
+    return Promise.reject(storageNotConfigured());
+  }
+
+  get(): Promise<Buffer> {
     return Promise.reject(storageNotConfigured());
   }
 

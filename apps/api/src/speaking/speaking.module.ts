@@ -8,6 +8,9 @@ import { SpeakingService } from "./speaking.service";
 import { SpeakingRecordingsService } from "./speaking-recordings.service";
 import { SpeakingAssessmentService } from "./assessment/speaking-assessment.service";
 import { SelfReviewAssessmentService } from "./assessment/self-review-assessment.service";
+import { PronunciationJobsService } from "./pronunciation/pronunciation-jobs.service";
+import { PronunciationService } from "./pronunciation/pronunciation.service";
+import { pronunciationAssessmentProvider } from "./pronunciation/pronunciation.providers";
 
 @Module({
   imports: [AuthModule, PrismaModule, StorageModule],
@@ -17,6 +20,10 @@ import { SelfReviewAssessmentService } from "./assessment/self-review-assessment
     SpeakingRecordingsService,
     SpeakingAssessmentService,
     SelfReviewAssessmentService,
+    pronunciationAssessmentProvider,
+    PronunciationJobsService,
+    PronunciationService,
   ],
+  exports: [PronunciationJobsService],
 })
 export class SpeakingModule {}
