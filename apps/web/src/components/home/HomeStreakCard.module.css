@@ -67,28 +67,64 @@
 }
 
 .flameIcon {
+  position: relative;
+  z-index: 1;
   display: inline-block;
 }
 
 .flameLit .flameIcon {
-  animation: flameBreathe 3.6s ease-in-out infinite;
-  transform-origin: 50% 90%;
+  animation: flameFlicker 1.8s ease-in-out infinite;
+  transform-origin: 50% 85%;
 }
 
-@keyframes flameBreathe {
+/* A candle-like flicker: the flame leans, stretches and settles. Small
+   enough to stay calm, large enough to read as alive. */
+@keyframes flameFlicker {
   0%,
   100% {
-    transform: translateY(0) scale(1);
+    transform: translateY(0) rotate(0deg) scale(1, 1);
   }
-  50% {
-    transform: translateY(-2px) scale(1.04);
+  20% {
+    transform: translateY(-2px) rotate(-4deg) scale(0.97, 1.07);
+  }
+  40% {
+    transform: translateY(-1px) rotate(3deg) scale(1.03, 0.97);
+  }
+  60% {
+    transform: translateY(-3px) rotate(-2deg) scale(0.98, 1.09);
+  }
+  80% {
+    transform: translateY(-1px) rotate(2deg) scale(1.02, 0.99);
+  }
+}
+
+/* A warm halo behind the flame that breathes with it (opacity only). */
+.flameLit::before {
+  content: "";
+  position: absolute;
+  inset: 10px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(249, 115, 22, 0.35), rgba(249, 115, 22, 0) 70%);
+  animation: haloBreathe 1.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes haloBreathe {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.95);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.12);
   }
 }
 
 .celebrate .flameLit .flameIcon {
   animation:
     flamePop 700ms cubic-bezier(0.34, 1.56, 0.64, 1) both,
-    flameBreathe 3.6s ease-in-out 700ms infinite;
+    flameFlicker 1.8s ease-in-out 700ms infinite;
 }
 
 .celebrate .flameLit::after {
@@ -419,6 +455,7 @@
   }
 
   .flameIcon,
+  .flameLit::before,
   .flameLit::after,
   .countOld,
   .countNew,
