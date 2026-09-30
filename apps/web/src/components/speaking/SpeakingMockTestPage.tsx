@@ -208,14 +208,14 @@ function MockTest({ test }: { test: SpeakingMockTest }) {
           {preparing ? (
             <SecondaryButton onClick={preparation.skip}>Đã sẵn sàng — bắt đầu nói</SecondaryButton>
           ) : null}
-          {part2Phase === "speaking" || saved ? <SpeakingRecorder answer={answer} saved={saved} /> : null}
+          {part2Phase === "speaking" || saved ? <SpeakingRecorder answer={answer} saved={saved} showPronunciation={false} /> : null}
         </>
       ) : (
         <>
           <article className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
             <h2 className="text-2xl font-black leading-snug text-slate-950">{step.question.questionText}</h2>
           </article>
-          <SpeakingRecorder answer={answer} saved={saved} />
+          <SpeakingRecorder answer={answer} saved={saved} showPronunciation={false} />
         </>
       )}
 
