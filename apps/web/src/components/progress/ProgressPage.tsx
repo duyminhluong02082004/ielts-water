@@ -40,7 +40,7 @@ export function ProgressPage() {
           <p className="text-sm font-black uppercase tracking-[0.22em] text-cyan-700">IELTS Water Progress</p>
           <h1 className="mt-3 text-3xl font-black tracking-tight text-slate-950 sm:text-4xl md:text-5xl">Tiến độ học tập</h1>
           <p className="mt-4 max-w-2xl text-lg leading-8 text-slate-600">
-            Tổng hợp từ chính những bài bạn đã làm ở Listening, Writing và Speaking — không có con số nào được ước đoán.
+            Theo dõi những gì bạn đã luyện, kỹ năng nào đang tiến bộ và các bài bạn vừa làm.
           </p>
 
           <div className="mt-8">
