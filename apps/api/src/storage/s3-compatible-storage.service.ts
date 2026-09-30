@@ -31,6 +31,12 @@ export class S3CompatibleStorageService implements StorageService {
     );
   }
 
+  async get(key: string): Promise<Buffer> {
+    const result = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+    if (!result.Body) throw new Error(`Stored object ${key} has no body`);
+    return Buffer.from(await result.Body.transformToByteArray());
+  }
+
   getSignedReadUrl(key: string, ttlSeconds: number): Promise<string> {
     return getSignedUrl(this.client, new GetObjectCommand({ Bucket: this.bucket, Key: key }), {
       expiresIn: ttlSeconds,

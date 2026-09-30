@@ -899,6 +899,8 @@ model SpeakingRecording {
   completedAt DateTime @db.Timestamptz(3)
   createdAt   DateTime @default(now()) @db.Timestamptz(3)
 
+  pronunciation PronunciationAssessment?
+
   // One answer per question per session: recording again replaces it.
   @@unique([attemptId, questionKey])
   @@index([userId, createdAt(sort: Desc)])
@@ -939,4 +941,94 @@ model SpeakingAssessment {
 
   @@index([attemptId])
   @@index([userId])
+}
+
+// --- speaking pronunciation: SPK-02 --------------------------------------------
+//
+// Word-level pronunciation feedback on what the learner actually said: speech
+// recognition turns the recording into the words spoken, and each of those
+// words is scored. Nothing here is compared with a sample answer. A score is
+// 0-100 pronunciation accuracy from the provider — it is not an IELTS band and
+// nothing converts it into one.
+//
+// Processed asynchronously after upload. A failed assessment never touches the
+// recording itself.
+
+enum PronunciationAssessmentStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum PronunciationWordStatus {
+  CORRECT
+  NEEDS_IMPROVEMENT
+  INCORRECT
+}
+
+model PronunciationAssessment {
+  id          String            @id @default(uuid(7)) @db.Uuid
+  recordingId String            @unique @db.Uuid
+  recording   SpeakingRecording @relation(fields: [recordingId], references: [id], onDelete: Cascade)
+
+  status   PronunciationAssessmentStatus @default(PENDING)
+  // How many times processing has been tried — caps automatic retries.
+  attempts Int                           @default(0)
+
+  provider     String?
+  language     String?
+  modelVersion String?
+
+  // The words the learner said, as recognised. Empty string when the
+  // recording held no recognisable speech.
+  transcript String?
+
+  // 0-100, as returned (or aggregated) by the provider. Null until COMPLETED.
+  overallScore  Float?
+  accuracyScore Float?
+  fluencyScore  Float?
+  prosodyScore  Float?
+
+  // Machine-readable reason for FAILED (TRANSCODE_FAILED, PROVIDER_ERROR, …).
+  errorCode    String?
+  errorMessage String?
+
+  startedAt   DateTime? @db.Timestamptz(3)
+  completedAt DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+
+  words PronunciationWordResult[]
+
+  @@index([status])
+}
+
+model PronunciationWordResult {
+  id           String                  @id @default(uuid(7)) @db.Uuid
+  assessmentId String                  @db.Uuid
+  assessment   PronunciationAssessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+
+  // Position in the transcript, from 0.
+  order   Int
+  // As recognised, lower case ("relax"); `display` keeps the transcript's own
+  // capitalisation and punctuation ("relax.").
+  word    String
+  display String
+
+  pronunciationScore Float?
+  status             PronunciationWordStatus
+  // The provider's own error label (None, Mispronunciation, …), kept verbatim.
+  errorType          String?
+  feedback           String
+
+  // Seconds from the start of the recording — what "Listen" seeks to.
+  startTime Float
+  endTime   Float
+
+  // [{ phoneme, score }] in IPA when the provider scores phonemes; null
+  // otherwise. The column exists now so phoneme-level UI needs no migration.
+  phonemes Json?
+
+  @@unique([assessmentId, order])
 }

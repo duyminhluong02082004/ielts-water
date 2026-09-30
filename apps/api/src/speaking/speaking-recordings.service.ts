@@ -13,6 +13,7 @@ import { uuidv7 } from "../common/ids/uuidv7";
 import { STORAGE_SERVICE, storageNotConfigured, type StorageService } from "../storage/storage.service";
 import { SpeakingService } from "./speaking.service";
 import { SpeakingAssessmentService } from "./assessment/speaking-assessment.service";
+import { PronunciationService } from "./pronunciation/pronunciation.service";
 import {
   MAX_RECORDING_BYTES,
   PLAYBACK_URL_TTL_SECONDS,
@@ -54,6 +55,7 @@ export class SpeakingRecordingsService {
     private readonly prisma: PrismaService,
     private readonly speaking: SpeakingService,
     private readonly assessment: SpeakingAssessmentService,
+    private readonly pronunciation: PronunciationService,
     @Inject(STORAGE_SERVICE) private readonly storage: StorageService,
   ) {}
 
@@ -145,6 +147,11 @@ export class SpeakingRecordingsService {
     // Recording again replaces the old answer — its audio goes too. Failing
     // to delete it leaves an unreferenced object, never a broken recording.
     if (replaced) await this.deleteObjectQuietly(replaced.storageKey);
+
+    // Assessed in the background; a failure there never affects the save.
+    await this.pronunciation.requestFor(row.id).catch((error: unknown) =>
+      this.logger.warn(`Could not queue pronunciation for ${row.id}: ${error instanceof Error ? error.message : error}`),
+    );
 
     return this.toResource(row);
   }
