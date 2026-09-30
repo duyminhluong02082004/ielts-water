@@ -10,6 +10,7 @@ import { PrismaModule } from "./prisma/prisma.module";
 import { QuickTranslateModule } from "./quick-translate/quick-translate.module";
 import { VocabularyModule } from "./vocabulary/vocabulary.module";
 import { WritingModule } from "./writing/writing.module";
+import { SpeakingModule } from "./speaking/speaking.module";
 import { RateLimitGuard } from "./common/rate-limit/rate-limit.guard";
 import { validateEnv } from "./config/env.schema";
 
@@ -30,6 +31,7 @@ import { validateEnv } from "./config/env.schema";
     VocabularyModule,
     ListeningModule,
     WritingModule,
+    SpeakingModule,
   ],
   // QA-02. Registered at the root rather than in a feature module: it must
   // cover every route including ones added later, and it has no dependencies

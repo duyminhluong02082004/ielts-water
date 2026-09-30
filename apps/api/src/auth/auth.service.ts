@@ -1,7 +1,8 @@
-import { ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
+import { ConflictException, Inject, Injectable, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { PrismaService } from "../prisma/prisma.service";
 import { MessagingService } from "../messaging/messaging.service";
+import { STORAGE_SERVICE, storageNotConfigured, type StorageService } from "../storage/storage.service";
 import type { Env } from "../config/env.schema";
 import {
   DUMMY_PASSWORD_HASH_PROMISE,
@@ -83,6 +84,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly messaging: MessagingService,
     private readonly config: ConfigService<Env, true>,
+    @Inject(STORAGE_SERVICE) private readonly storage: StorageService,
   ) {}
 
   /**
@@ -579,9 +581,25 @@ export class AuthService {
    * analytics feature that does not exist, is not a trade this product gets to
    * make on their behalf. If aggregate retention is ever wanted it needs a
    * consent story, and `PROG-03` owns that conversation.
+   *
+   * Speaking recordings are the one thing the cascade cannot reach: the rows
+   * go with it, but the audio lives in object storage. So the audio is
+   * deleted first, and if that fails the account is not deleted — a learner
+   * who is told their account is gone must not still have their voice on a
+   * server. They can simply try again.
    */
   async deleteAccount(userId: string, request: ConfirmPasswordRequest): Promise<void> {
     await this.assertPassword(userId, request.password);
+
+    const recordings = await this.prisma.speakingRecording.findMany({
+      where: { userId },
+      select: { storageKey: true },
+    });
+    if (recordings.length > 0) {
+      if (!this.storage.isConfigured) throw storageNotConfigured();
+      for (const recording of recordings) await this.storage.delete(recording.storageKey);
+    }
+
     await this.prisma.user.delete({ where: { id: userId } });
   }
 
