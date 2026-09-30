@@ -88,7 +88,8 @@ export const learningToolDestinations: Destination[] = [
   {
     id: "progress",
     label: "Tiến độ",
-    status: "comingSoon",
+    status: "available",
+    href: "/progress",
     description: "Theo dõi quá trình luyện tập và những phần còn cần cải thiện.",
     icon: "📈",
   },

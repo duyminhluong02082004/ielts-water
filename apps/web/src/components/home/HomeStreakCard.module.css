@@ -1,0 +1,479 @@
+/* Study streak card. Motion is transform/opacity only; the one-off
+   animations (.celebrate …) run only when the component adds those classes
+   for a real increase, and everything that moves is switched off under
+   prefers-reduced-motion at the bottom. */
+
+.card {
+  --streak-fire: #f97316;
+  --streak-fire-soft: #fff7ed;
+  --streak-fire-border: #fed7aa;
+
+  margin: 0 0 var(--space-lg);
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--space-lg);
+  background: var(--surface);
+  border: 1px solid var(--color-brand-soft-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-md) var(--space-lg);
+  box-shadow: var(--shadow-sm);
+  transition:
+    transform 220ms ease,
+    box-shadow 220ms ease,
+    border-color 220ms ease;
+}
+
+.card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+  border-color: var(--color-brand);
+}
+
+/* ---- Fire ---- */
+
+.flame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius-md);
+  font-size: 34px;
+  line-height: 1;
+}
+
+.flameLit {
+  background: var(--streak-fire-soft);
+  border: 1px solid var(--streak-fire-border);
+}
+
+/* The glow is a pseudo-element faded with opacity, not an animated shadow. */
+.flameLit::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  box-shadow: 0 0 0 4px rgba(249, 115, 22, 0.18), 0 6px 18px rgba(249, 115, 22, 0.28);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.flameIdle {
+  background: var(--surface-muted);
+  border: 1px solid var(--color-border);
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+.flameIcon {
+  position: relative;
+  z-index: 1;
+  display: inline-block;
+}
+
+.flameLit .flameIcon {
+  animation: flameFlicker 1.8s ease-in-out infinite;
+  transform-origin: 50% 85%;
+}
+
+/* A candle-like flicker: the flame leans, stretches and settles. Small
+   enough to stay calm, large enough to read as alive. */
+@keyframes flameFlicker {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg) scale(1, 1);
+  }
+  20% {
+    transform: translateY(-2px) rotate(-4deg) scale(0.97, 1.07);
+  }
+  40% {
+    transform: translateY(-1px) rotate(3deg) scale(1.03, 0.97);
+  }
+  60% {
+    transform: translateY(-3px) rotate(-2deg) scale(0.98, 1.09);
+  }
+  80% {
+    transform: translateY(-1px) rotate(2deg) scale(1.02, 0.99);
+  }
+}
+
+/* A warm halo behind the flame that breathes with it (opacity only). */
+.flameLit::before {
+  content: "";
+  position: absolute;
+  inset: 10px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(249, 115, 22, 0.35), rgba(249, 115, 22, 0) 70%);
+  animation: haloBreathe 1.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes haloBreathe {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.95);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+.celebrate .flameLit .flameIcon {
+  animation:
+    flamePop 700ms cubic-bezier(0.34, 1.56, 0.64, 1) both,
+    flameFlicker 1.8s ease-in-out 700ms infinite;
+}
+
+.celebrate .flameLit::after {
+  animation: glowFade 1.6s ease-out both;
+}
+
+@keyframes flamePop {
+  0% {
+    transform: scale(0.85);
+  }
+  55% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes glowFade {
+  0% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ---- Headline + streak number ---- */
+
+.main {
+  min-width: 0;
+}
+
+.headline {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 22px;
+  font-weight: var(--font-weight-heavy);
+  color: var(--color-text);
+  line-height: 1.15;
+}
+
+.count {
+  position: relative;
+  display: inline-grid;
+  overflow: hidden;
+  font-size: 40px;
+  line-height: 1;
+  color: var(--streak-fire);
+  font-variant-numeric: tabular-nums;
+}
+
+.countOld {
+  position: absolute;
+  inset: 0;
+  animation: countOut 520ms ease-in both;
+}
+
+.countNew {
+  animation: countIn 520ms 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes countOut {
+  to {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+}
+
+@keyframes countIn {
+  from {
+    transform: translateY(100%) scale(0.9);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.countLabel {
+  font-size: 18px;
+}
+
+.sub {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+
+.subAlert {
+  color: #b45309;
+  font-weight: 700;
+}
+
+/* ---- 7-day strip ---- */
+
+.week {
+  margin: var(--space-sm) 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  gap: 8px;
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--color-text-faint);
+}
+
+.dayToday {
+  color: var(--color-brand-strong);
+}
+
+.dot {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-pill);
+  border: 2px solid var(--color-border);
+  background: var(--surface);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 900;
+  color: #fff;
+  transition: transform 180ms ease;
+}
+
+.dotActive {
+  border-color: var(--streak-fire);
+  background: var(--streak-fire);
+}
+
+.day:hover .dotActive {
+  transform: scale(1.05);
+}
+
+.dotToday {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+/* Today not done yet while a streak is alive: a soft ring that breathes
+   out to say "this one is still open". */
+.dotPending::after,
+.dotJustDone::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.dotPending::after {
+  border: 2px solid var(--color-brand);
+  animation: todayPulse 2.4s ease-out infinite;
+}
+
+@keyframes todayPulse {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.55;
+  }
+  70%,
+  100% {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+}
+
+/* Today just completed: the dot pops and a warm glow fades out once. */
+.dotJustDone {
+  animation: dotPop 600ms 300ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.dotJustDone::after {
+  box-shadow: 0 0 0 4px rgba(249, 115, 22, 0.25), 0 0 14px rgba(249, 115, 22, 0.45);
+  animation: glowFade 1.4s 300ms ease-out both;
+}
+
+@keyframes dotPop {
+  0% {
+    transform: scale(0.6);
+  }
+  60% {
+    transform: scale(1.05);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* ---- Side: longest + link ---- */
+
+.side {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.best {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.best strong {
+  color: var(--color-text);
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 12px;
+  margin-right: -12px;
+  border-radius: var(--radius-pill);
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--color-brand-strong);
+  text-decoration: none;
+  transition: background-color 180ms ease;
+}
+
+.link:hover,
+.link:focus-visible {
+  background: var(--color-brand-soft);
+}
+
+.arrow {
+  display: inline-block;
+  transition: transform 180ms ease;
+}
+
+.link:hover .arrow,
+.link:focus-visible .arrow {
+  transform: translateX(4px);
+}
+
+.note {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-text-faint);
+}
+
+/* ---- Responsive ---- */
+
+@media (max-width: 640px) {
+  .card {
+    grid-template-columns: auto 1fr;
+    gap: var(--space-md);
+    padding: var(--space-md);
+  }
+
+  .flame {
+    width: 52px;
+    height: 52px;
+    font-size: 28px;
+    align-self: start;
+  }
+
+  .count {
+    font-size: 34px;
+  }
+
+  .countLabel,
+  .headline {
+    font-size: 17px;
+  }
+
+  .week {
+    gap: 5px;
+  }
+
+  .dot {
+    width: 26px;
+    height: 26px;
+  }
+
+  .side {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    text-align: left;
+  }
+}
+
+@media (max-width: 360px) {
+  .week {
+    gap: 3px;
+  }
+
+  .dot {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+/* ---- Reduced motion ---- */
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .dot,
+  .arrow,
+  .link {
+    transition: none;
+  }
+
+  .card:hover {
+    transform: none;
+  }
+
+  .flameIcon,
+  .flameLit::before,
+  .flameLit::after,
+  .countOld,
+  .countNew,
+  .dotPending::after,
+  .dotJustDone,
+  .dotJustDone::after {
+    animation: none !important;
+  }
+
+  .countOld,
+  .dotPending::after,
+  .flameLit::after {
+    opacity: 0;
+  }
+
+  .day:hover .dotActive,
+  .link:hover .arrow,
+  .link:focus-visible .arrow {
+    transform: none;
+  }
+}

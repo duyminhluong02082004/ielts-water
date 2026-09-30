@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { decodeCursor, resolveLimit, toPage, type Page } from "../common/http/pagination";
+import { countWords } from "./word-count";
 import type {
   ListWritingTasksQuery,
   WritingProgressResource,
@@ -102,22 +103,6 @@ export class WritingService {
 function average(values: number[]): number | null {
   if (values.length === 0) return null;
   return Math.round(values.reduce((sum, value) => sum + value, 0) / values.length);
-}
-
-// Mirrors apps/web/src/lib/writing/wordCount.ts's countWords exactly — apps/api
-// cannot import from apps/web, so this is a deliberate, small, pure-function
-// duplication rather than a cross-app dependency. Counts whitespace-separated
-// tokens that contain at least one letter or digit.
-const TOKEN_HAS_CONTENT = /[\p{L}\p{N}]/u;
-
-function countWords(text: string): number {
-  if (!text) return 0;
-
-  let count = 0;
-  for (const token of text.split(/\s+/)) {
-    if (TOKEN_HAS_CONTENT.test(token)) count += 1;
-  }
-  return count;
 }
 
 function notFound(): NotFoundException {
