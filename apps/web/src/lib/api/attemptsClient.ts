@@ -101,12 +101,16 @@ export async function startAttempt(input: {
   // Writing uses this for its TIMED/UNTIMED sitting mode, which needs to
   // survive submit (unlike draftState, scopeConfig isn't cleared then).
   scopeConfig?: Record<string, unknown>;
+  // When the learner actually began, if earlier than this request — the
+  // server defaults to "now" otherwise.
+  startedAt?: string;
 }): Promise<AttemptResult> {
   const response = await send("POST", "/attempts", {
     skill: input.skill,
     mode: input.mode,
     contentRef: { lessonId: input.lessonId },
     ...(input.scopeConfig ? { scopeConfig: input.scopeConfig } : {}),
+    ...(input.startedAt ? { startedAt: input.startedAt } : {}),
   });
   if (!response) return { ok: false, failure: { kind: "network" } };
   if (response.ok) return { ok: true, attempt: (await response.json()) as AttemptResource };
@@ -159,6 +163,26 @@ export async function getAttempt(id: string): Promise<AttemptResult> {
     return { ok: false, failure: { kind: "network" } };
   }
 
+  if (response.ok) return { ok: true, attempt: (await response.json()) as AttemptResource };
+  return { ok: false, failure: toFailure(response) };
+}
+
+/**
+ * Autosave (PATCH /attempts/:id): an in-progress attempt's draftState, time
+ * spent, or abandoning it. Speaking's mock test is the first caller — its
+ * position in the test has to survive a refresh, which localStorage alone
+ * cannot promise once the recordings themselves live on the server.
+ */
+export async function updateAttempt(
+  id: string,
+  input: {
+    draftState?: Record<string, unknown> | null;
+    timeSpentSeconds?: number;
+    status?: "ABANDONED";
+  },
+): Promise<AttemptResult> {
+  const response = await send("PATCH", `/attempts/${encodeURIComponent(id)}`, input);
+  if (!response) return { ok: false, failure: { kind: "network" } };
   if (response.ok) return { ok: true, attempt: (await response.json()) as AttemptResource };
   return { ok: false, failure: toFailure(response) };
 }
