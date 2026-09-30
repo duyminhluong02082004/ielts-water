@@ -1,0 +1,295 @@
+import { getApiBaseUrl } from "./apiConfig";
+import { formatProvenance, type ContentOrigin } from "../../data/contentProvenance";
+
+/**
+ * Browser client for /api/v1/speaking. Sessions are the generic Attempt
+ * (attemptsClient.ts, skill: "SPEAKING"); this file covers what is
+ * Speaking's own: the question bank, recordings, the self-review and
+ * progress. Same cookie-session pattern as every other client here.
+ */
+
+export type SpeakingQuestionType = "SHORT_ANSWER" | "CUE_CARD" | "DISCUSSION";
+export type SelfRating = "POOR" | "FAIR" | "GOOD" | "VERY_GOOD";
+export type SelfReviewDimension = "fluency" | "vocabulary" | "grammar" | "pronunciation" | "confidence";
+export type SelfReviewRatings = Record<SelfReviewDimension, SelfRating>;
+
+export type SpeakingVocabulary = {
+  word: string;
+  ipa: string;
+  meaning: string;
+  example: string;
+  partOfSpeech: string;
+  difficulty: string;
+};
+
+export type SampleAnswerLine = { text: string };
+
+export type SpeakingQuestion = {
+  key: string;
+  order: number;
+  part: 1 | 2 | 3;
+  questionType: SpeakingQuestionType;
+  questionText: string;
+  cueCardPoints: string[];
+  cueCardClosing: string | null;
+  followUpQuestions: string[];
+  discussionFocus: string | null;
+  difficulty: string;
+  estimatedBand: string;
+  recommendedSeconds: number;
+  preparationSeconds: number | null;
+  sampleAnswer: SampleAnswerLine[];
+  vocabulary: SpeakingVocabulary[];
+};
+
+export type SpeakingTopicSummary = {
+  id: string;
+  slug: string;
+  part: 1 | 2 | 3;
+  title: string;
+  category: string;
+  difficulty: string;
+  estimatedBand: string;
+  description: string;
+  relatedTopicSlug: string | null;
+  questionCount: number;
+  preview: string;
+};
+
+export type SpeakingTopic = SpeakingTopicSummary & {
+  usefulExpressions: string[];
+  questions: SpeakingQuestion[];
+  source: string;
+};
+
+export type SpeakingMockTestSummary = {
+  id: string;
+  slug: string;
+  title: string;
+  difficulty: string;
+  estimatedBand: string;
+  part1TopicSlugs: string[];
+  part2TopicSlug: string;
+  part3TopicSlug: string;
+};
+
+export type SpeakingMockTest = SpeakingMockTestSummary & {
+  part1Topics: SpeakingTopic[];
+  part2Topic: SpeakingTopic;
+  part3Topic: SpeakingTopic;
+};
+
+export type SpeakingRecording = {
+  id: string;
+  attemptId: string;
+  questionKey: string;
+  mimeType: string;
+  fileSize: number;
+  durationMs: number;
+  startedAt: string;
+  completedAt: string;
+  createdAt: string;
+  playbackUrl: string;
+  playbackUrlExpiresAt: string;
+};
+
+export type SelfReview = {
+  id: string;
+  ratings: SelfReviewRatings;
+  notes: string | null;
+  updatedAt: string;
+};
+
+export type SpeakingSession = {
+  attempt: {
+    id: string;
+    lessonId: string;
+    mode: string;
+    status: "IN_PROGRESS" | "SUBMITTED" | "ABANDONED";
+    startedAt: string;
+    submittedAt: string | null;
+    timeSpentSeconds: number | null;
+    draftState: unknown;
+  };
+  recordings: SpeakingRecording[];
+  selfReview: SelfReview | null;
+};
+
+export type SpeakingProgress = {
+  totalSessions: number;
+  practiceSessions: number;
+  mockTestsCompleted: number;
+  part1Sessions: number;
+  part2Sessions: number;
+  part3Sessions: number;
+  totalRecordings: number;
+  averageRecordingSeconds: number | null;
+  averageSessionSeconds: number | null;
+  recentSessions: {
+    attemptId: string;
+    lessonId: string;
+    submittedAt: string | null;
+    timeSpentSeconds: number | null;
+    recordingCount: number;
+  }[];
+};
+
+export type SpeakingFailure =
+  | { kind: "not_authenticated" }
+  | { kind: "not_found" }
+  | { kind: "network" }
+  | { kind: "storage_unavailable" }
+  | { kind: "too_large" }
+  | { kind: "unsupported_audio" }
+  | { kind: "empty_recording" }
+  | { kind: "not_in_progress" }
+  | { kind: "conflict" }
+  | { kind: "unexpected"; status: number };
+
+export type SpeakingResult<T> = { ok: true; data: T } | { ok: false; failure: SpeakingFailure };
+
+async function toFailure(response: Response): Promise<SpeakingFailure> {
+  let code: string | undefined;
+  try {
+    code = ((await response.json()) as { error?: { code?: string } }).error?.code;
+  } catch {
+    code = undefined;
+  }
+
+  if (response.status === 401) return { kind: "not_authenticated" };
+  if (response.status === 404) return { kind: "not_found" };
+  if (response.status === 503 || code === "STORAGE_NOT_CONFIGURED") return { kind: "storage_unavailable" };
+  if (response.status === 413) return { kind: "too_large" };
+  if (response.status === 415) return { kind: "unsupported_audio" };
+  if (code === "EMPTY_RECORDING") return { kind: "empty_recording" };
+  if (code === "ATTEMPT_NOT_IN_PROGRESS") return { kind: "not_in_progress" };
+  if (response.status === 409) return { kind: "conflict" };
+  return { kind: "unexpected", status: response.status };
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<SpeakingResult<T>> {
+  let response: Response;
+  try {
+    response = await fetch(`${getApiBaseUrl()}/api/v1${path}`, { ...init, credentials: "include" });
+  } catch {
+    return { ok: false, failure: { kind: "network" } };
+  }
+
+  if (!response.ok) return { ok: false, failure: await toFailure(response) };
+  if (response.status === 204) return { ok: true, data: undefined as T };
+  return { ok: true, data: (await response.json()) as T };
+}
+
+type TopicWire = Omit<SpeakingTopic, "source"> & {
+  origin: string;
+  author: string;
+  sourceTitle: string | null;
+  sourceUrl: string | null;
+  licence: string | null;
+};
+
+function toTopic(wire: TopicWire): SpeakingTopic {
+  const { origin, author, sourceTitle, sourceUrl, licence, ...rest } = wire;
+  return {
+    ...rest,
+    source: formatProvenance({
+      origin: origin as ContentOrigin,
+      author,
+      sourceTitle: sourceTitle ?? undefined,
+      sourceUrl: sourceUrl ?? undefined,
+      licence: licence ?? undefined,
+    }),
+  };
+}
+
+// --- content (public) -------------------------------------------------------
+
+export async function listSpeakingTopics(query: {
+  part?: 1 | 2 | 3;
+  category?: string;
+  difficulty?: string;
+  band?: string;
+} = {}): Promise<SpeakingResult<SpeakingTopicSummary[]>> {
+  const params = new URLSearchParams({ limit: "100" });
+  if (query.part) params.set("part", String(query.part));
+  if (query.category) params.set("category", query.category);
+  if (query.difficulty) params.set("difficulty", query.difficulty);
+  if (query.band) params.set("band", query.band);
+
+  const result = await request<{ items: SpeakingTopicSummary[] }>(`/speaking/topics?${params.toString()}`);
+  return result.ok ? { ok: true, data: result.data.items } : result;
+}
+
+export async function getSpeakingTopic(slug: string): Promise<SpeakingResult<SpeakingTopic>> {
+  const result = await request<TopicWire>(`/speaking/topics/${encodeURIComponent(slug)}`);
+  return result.ok ? { ok: true, data: toTopic(result.data) } : result;
+}
+
+export async function listSpeakingMockTests(): Promise<SpeakingResult<SpeakingMockTestSummary[]>> {
+  const result = await request<{ items: SpeakingMockTestSummary[] }>("/speaking/mock-tests?limit=100");
+  return result.ok ? { ok: true, data: result.data.items } : result;
+}
+
+export async function getSpeakingMockTest(slug: string): Promise<SpeakingResult<SpeakingMockTest>> {
+  const result = await request<
+    SpeakingMockTestSummary & { part1Topics: TopicWire[]; part2Topic: TopicWire; part3Topic: TopicWire }
+  >(`/speaking/mock-tests/${encodeURIComponent(slug)}`);
+  if (!result.ok) return result;
+  return {
+    ok: true,
+    data: {
+      ...result.data,
+      part1Topics: result.data.part1Topics.map(toTopic),
+      part2Topic: toTopic(result.data.part2Topic),
+      part3Topic: toTopic(result.data.part3Topic),
+    },
+  };
+}
+
+// --- the learner's own data -------------------------------------------------
+
+export function uploadRecording(input: {
+  attemptId: string;
+  questionKey: string;
+  audio: Blob;
+  durationMs: number;
+  startedAt: string;
+  completedAt: string;
+}): Promise<SpeakingResult<SpeakingRecording>> {
+  const form = new FormData();
+  form.set("attemptId", input.attemptId);
+  form.set("questionKey", input.questionKey);
+  form.set("durationMs", String(input.durationMs));
+  form.set("startedAt", input.startedAt);
+  form.set("completedAt", input.completedAt);
+  form.set("file", input.audio, "answer");
+  return request<SpeakingRecording>("/speaking/recordings", { method: "POST", body: form });
+}
+
+export function listRecordings(attemptId: string): Promise<SpeakingResult<SpeakingRecording[]>> {
+  return request<SpeakingRecording[]>(`/speaking/recordings?attemptId=${encodeURIComponent(attemptId)}`);
+}
+
+export function deleteRecording(id: string): Promise<SpeakingResult<void>> {
+  return request<void>(`/speaking/recordings/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export function getSpeakingSession(attemptId: string): Promise<SpeakingResult<SpeakingSession>> {
+  return request<SpeakingSession>(`/speaking/sessions/${encodeURIComponent(attemptId)}`);
+}
+
+export function saveSelfReview(input: {
+  attemptId: string;
+  ratings: SelfReviewRatings;
+  notes: string | null;
+}): Promise<SpeakingResult<SelfReview>> {
+  return request<SelfReview>("/speaking/self-review", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
+export function getSpeakingProgress(): Promise<SpeakingResult<SpeakingProgress>> {
+  return request<SpeakingProgress>("/speaking/progress");
+}

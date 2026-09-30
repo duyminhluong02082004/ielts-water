@@ -122,6 +122,12 @@ describe("Environment configuration (e2e)", () => {
     await expect(buildConfigModule()).rejects.toThrow(/Invalid environment configuration/);
   });
 
+  it("keeps variables it does not validate itself, so optional integrations still receive theirs", () => {
+    const env = validateEnv({ DATABASE_URL: VALID_DATABASE_URL, STORAGE_DRIVER: "s3", PORT: "4000" });
+
+    expect(env).toMatchObject({ STORAGE_DRIVER: "s3", PORT: 4000 });
+  });
+
   it("fails clearly when DATABASE_URL uses an unsupported protocol", async () => {
     process.env.DATABASE_URL = "mysql://user:pass@localhost:3306/db";
 

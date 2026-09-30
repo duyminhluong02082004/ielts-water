@@ -63,7 +63,8 @@ export const skillDestinations: Destination[] = [
   {
     id: "speaking",
     label: "Speaking",
-    status: "comingSoon",
+    status: "available",
+    href: "/speaking",
     description: "Luyện phản xạ, phát triển ý và xây câu trả lời tự nhiên hơn.",
     icon: "🗣️",
     theme: "rose",

@@ -152,6 +152,8 @@ model User {
   sessions                Session[]
   passwordResetTokens     PasswordResetToken[]
   emailVerificationTokens EmailVerificationToken[]
+  speakingRecordings      SpeakingRecording[]
+  speakingAssessments     SpeakingAssessment[]
 }
 
 /// ACC-01 — a logged-in session, server-side and revocable.
@@ -305,7 +307,9 @@ model Attempt {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
-  responses AttemptResponse[]
+  responses           AttemptResponse[]
+  speakingRecordings  SpeakingRecording[]
+  speakingAssessments SpeakingAssessment[]
 
   // One learner cannot hold two rows under the same client reference. Null is
   // exempt — Postgres treats NULLs as distinct in a unique index — so an
@@ -714,4 +718,225 @@ model WritingTask {
   @@index([task])
   @@index([topic])
   @@index([difficulty])
+}
+
+// --- speaking: SPK-01 ---------------------------------------------------------
+//
+// Same shape as Listening/Writing: the question bank gets its own tables so it
+// can be filtered as data, and a practice session or mock test is still just an
+// Attempt with skill=SPEAKING (no separate session table). What Speaking adds
+// that no other skill needs is binary audio: SpeakingRecording holds the
+// metadata and a storage key, never the audio itself (the bytes live in object
+// storage — MinIO in dev, Cloudflare R2 in production — behind StorageService).
+
+enum SpeakingContentStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum SpeakingQuestionType {
+  SHORT_ANSWER
+  CUE_CARD
+  DISCUSSION
+}
+
+// Who produced an assessment. Only SELF exists in practice today; AI is the
+// reserved slot for a future automated assessor writing into the same table.
+enum SpeakingAssessor {
+  SELF
+  AI
+}
+
+model SpeakingTopic {
+  id   String @id @default(uuid(7)) @db.Uuid
+  // The authored reference — Attempt.lessonId points here for Part 1/2/3
+  // practice (PLAT-02 §3.2). Prefixed by part: spk-p1-…, spk-p2-…, spk-p3-….
+  slug String @unique
+
+  // 1 | 2 | 3. A plain number for the same reason WritingTask.task is.
+  part     Int
+  title    String
+  // HOMETOWN, PEOPLE, PLACES, TECHNOLOGY, … — free text, validated at seed time.
+  category String
+
+  // EASY | MEDIUM | HARD.
+  difficulty    String
+  // Band-range string ("5.0-6.5"), matching Writing/Listening.
+  estimatedBand String
+  description   String
+
+  // A Part 2 cue card and its Part 3 discussion point at each other, so the
+  // Part 3 page can say which cue card it follows on from.
+  relatedTopicSlug  String?
+  usefulExpressions String[]
+
+  status SpeakingContentStatus @default(PUBLISHED)
+
+  // CNT-01 provenance (data/contentProvenance.ts's ContentProvenance).
+  origin      String
+  author      String
+  sourceTitle String?
+  sourceUrl   String?
+  licence     String?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  questions SpeakingQuestion[]
+
+  @@index([part])
+  @@index([category])
+  @@index([difficulty])
+}
+
+model SpeakingQuestion {
+  id      String        @id @default(uuid(7)) @db.Uuid
+  topicId String        @db.Uuid
+  topic   SpeakingTopic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  // Authored, stable across re-seeds ("spk-p1-hometown#2"). The seed script
+  // deletes and recreates topics, so the uuid above changes every run —
+  // anything outside this table (a recording, an assessment) must point here
+  // by key, never by id.
+  key   String @unique
+  order Int
+  part  Int
+
+  questionType SpeakingQuestionType
+  questionText String
+
+  // Part 2 only: the "You should say" bullets and the closing "And explain …".
+  cueCardPoints  String[]
+  cueCardClosing String?
+
+  followUpQuestions String[]
+  // Part 3 only: EXPLANATION | OPINION | COMPARISON | CAUSE_EFFECT |
+  // PREDICTION | EXAMPLES.
+  discussionFocus   String?
+
+  difficulty    String
+  estimatedBand String
+
+  recommendedSeconds Int
+  // Part 2 only (60).
+  preparationSeconds Int?
+
+  // { text: string }[] — an original model answer, one sentence per entry so
+  // the review page can read it aloud and replay a single sentence. Opaque
+  // here, typed on the web adapter (same as ListeningSection.script).
+  sampleAnswer Json
+
+  vocabulary SpeakingVocabulary[]
+
+  @@unique([topicId, order])
+}
+
+model SpeakingVocabulary {
+  id         String           @id @default(uuid(7)) @db.Uuid
+  questionId String           @db.Uuid
+  question   SpeakingQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  word         String
+  ipa          String
+  meaning      String
+  example      String
+  partOfSpeech String
+  difficulty   String
+
+  @@unique([questionId, word])
+}
+
+model SpeakingMockTest {
+  id   String @id @default(uuid(7)) @db.Uuid
+  // Attempt.lessonId for a full test. Prefixed spk-mock-.
+  slug String @unique
+
+  title         String
+  difficulty    String
+  estimatedBand String
+
+  // Slugs, not foreign keys — the same content-reference rule as above, so
+  // re-seeding topics never orphans a mock test.
+  part1TopicSlugs String[]
+  part2TopicSlug  String
+  part3TopicSlug  String
+
+  status SpeakingContentStatus @default(PUBLISHED)
+
+  origin      String
+  author      String
+  sourceTitle String?
+  sourceUrl   String?
+  licence     String?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+// One learner's answer to one question within one session. The audio itself is
+// in object storage; this row is what lets the server check ownership before
+// handing out a short-lived signed URL to it.
+model SpeakingRecording {
+  id        String  @id @default(uuid(7)) @db.Uuid
+  userId    String  @db.Uuid
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  attemptId String  @db.Uuid
+  attempt   Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  // SpeakingQuestion.key — a content reference, not a foreign key (see there).
+  questionKey String
+
+  // audio/speaking/{userId}/{attemptId}/{recordingId}.{ext} — never a URL: a
+  // stored URL would either expire or be public. Playback URLs are signed per
+  // request, after the ownership check.
+  storageKey String
+  mimeType   String
+  fileSize   Int
+  durationMs Int
+
+  startedAt   DateTime @db.Timestamptz(3)
+  completedAt DateTime @db.Timestamptz(3)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  // One answer per question per session: recording again replaces it.
+  @@unique([attemptId, questionKey])
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+// Built for the four IELTS Speaking criteria, filled in today by the learner's
+// own self-review only. A self-review stores ratings (POOR…VERY_GOOD), never a
+// band — the band columns stay NULL until an automated assessor exists, and no
+// code path converts one into the other.
+model SpeakingAssessment {
+  id        String  @id @default(uuid(7)) @db.Uuid
+  userId    String  @db.Uuid
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  attemptId String  @db.Uuid
+  attempt   Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  // Null: the assessment covers the whole session (a self-review). Set: it is
+  // about one answer (the shape a future per-answer assessor would write).
+  recordingId String? @db.Uuid
+
+  assessor SpeakingAssessor
+
+  // { fluency, vocabulary, grammar, pronunciation, confidence }, each one of
+  // POOR | FAIR | GOOD | VERY_GOOD. SELF only.
+  selfRatings Json?
+  notes       String?
+
+  // The four IELTS Speaking criteria plus overall, as bands. AI only.
+  fluencyCoherence Float?
+  lexicalResource  Float?
+  grammaticalRange Float?
+  pronunciation    Float?
+  overallBand      Float?
+  feedback         Json?
+  modelVersion     String?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([attemptId])
+  @@index([userId])
 }

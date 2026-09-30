@@ -48,6 +48,14 @@ export type Env = z.infer<typeof EnvSchema>;
  * Wired into ConfigModule.forRoot({ validate }). Throwing here fails Nest's
  * bootstrap immediately and clearly, rather than letting a malformed value
  * fall back to a default silently.
+ *
+ * Returns the validated values on top of every other variable it was given.
+ * ConfigModule copies exactly what `validate` returns into process.env, so
+ * returning only the four keys above silently dropped every other .env entry
+ * — the optional integrations that validate their own variables
+ * (quick-translate.env.ts, storage.env.ts) then never saw them in local
+ * development. @nestjs/config's own validationSchema path merges undeclared
+ * variables back for the same reason.
  */
 export function validateEnv(rawEnv: Record<string, unknown>): Env {
   const candidate = {
@@ -66,5 +74,5 @@ export function validateEnv(rawEnv: Record<string, unknown>): Env {
     throw new Error(`Invalid environment configuration — ${issues}`);
   }
 
-  return result.data;
+  return { ...rawEnv, ...result.data };
 }
