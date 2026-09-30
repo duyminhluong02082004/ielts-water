@@ -6,6 +6,7 @@ import { AppModule } from "./app.module";
 import { HttpExceptionFilter } from "./common/filters/http-exception.filter";
 import type { Env } from "./config/env.schema";
 import { PronunciationJobsService } from "./speaking/pronunciation/pronunciation-jobs.service";
+import { ListeningExplanationsService } from "./listening/explanations/listening-explanations.service";
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -49,6 +50,7 @@ async function bootstrap(): Promise<void> {
   // SPK-02. Picked up here rather than in a lifecycle hook so the seed
   // scripts, which boot the same AppModule, never start background work.
   void app.get(PronunciationJobsService).resumePending();
+  void app.get(ListeningExplanationsService).resumePending();
 }
 
 bootstrap();

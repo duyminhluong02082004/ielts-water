@@ -154,6 +154,7 @@ model User {
   emailVerificationTokens EmailVerificationToken[]
   speakingRecordings      SpeakingRecording[]
   speakingAssessments     SpeakingAssessment[]
+  answerExplanations      AnswerExplanation[]
 }
 
 /// ACC-01 — a logged-in session, server-side and revocable.
@@ -1031,4 +1032,71 @@ model PronunciationWordResult {
   phonemes Json?
 
   @@unique([assessmentId, order])
+}
+
+// ---------------------------------------------------------------------------
+// AI-02 — AI answer explanations (Listening now, Reading once RD-01 lands).
+// ---------------------------------------------------------------------------
+
+// Shared lifecycle of a stored AI result. INSUFFICIENT_EVIDENCE is a finished,
+// honest outcome: the model could not ground an explanation in the real
+// transcript/passage, so nothing is shown rather than something invented.
+enum AiResultStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  INSUFFICIENT_EVIDENCE
+  FAILED
+}
+
+// One explanation of one wrong answer to one question, at one content
+// version. Keyed by content, not by learner: two learners who gave the same
+// wrong answer to the same question get the same explanation, so the AI is
+// called once. Access is still per learner — the API only serves a row to
+// someone whose own submitted attempt contains that answer.
+model AnswerExplanation {
+  id String @id @default(uuid(7)) @db.Uuid
+
+  skill Skill
+  // Content reference (PLAT-02), not a foreign key: the test slug and the
+  // authored 1-40 question number, as stored on AttemptResponse.
+  contentSlug    String
+  questionNumber Int
+  // The learner's answer after the skill's own scoring normalisation
+  // (trim, collapse whitespace, lowercase); "" for a blank answer.
+  answerKey      String
+  // CNT-02 hash of the answer-affecting content the explanation was built
+  // from — question, options, answer key and transcript. Content changes
+  // produce a new row instead of reusing a stale explanation.
+  contentVersion String
+  // Bumped when the prompt or output contract changes, for the same reason.
+  promptVersion  String
+
+  status   AiResultStatus @default(PENDING)
+  attempts Int            @default(0)
+
+  provider String?
+  model    String?
+
+  // The validated explanation (skill-specific shape, checked against the real
+  // content before it is stored). Null until COMPLETED.
+  result Json?
+
+  // Internal only: never returned to a learner as-is.
+  errorCode    String?
+  errorMessage String?
+
+  // Who first asked — used for the per-learner daily limit that protects the
+  // free AI quota. Cleared if that account is deleted; the explanation stays.
+  requestedById String? @db.Uuid
+  requestedBy   User?   @relation(fields: [requestedById], references: [id], onDelete: SetNull)
+
+  startedAt   DateTime? @db.Timestamptz(3)
+  completedAt DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@unique([skill, contentSlug, questionNumber, answerKey, contentVersion, promptVersion])
+  @@index([status])
+  @@index([requestedById, createdAt])
 }
