@@ -26,8 +26,8 @@ export function HomePage() {
       <div id="hero" className={styles.bandHero}>
         <div className={styles.container}>
           <HomeContinueLearningStrip />
-          <HomeStreakCard />
           <HomeHero />
+          <HomeStreakCard />
         </div>
       </div>
 
