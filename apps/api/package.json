@@ -19,7 +19,8 @@
     "db:seed-listening": "npm run build && node dist/scripts/seed-listening.js",
     "db:seed-writing": "npm run build && node dist/scripts/seed-writing.js",
     "db:seed-speaking": "npm run build && node dist/scripts/seed-speaking.js",
-    "storage:init": "npm run build && node dist/scripts/storage-init.js"
+    "storage:init": "npm run build && node dist/scripts/storage-init.js",
+    "ai:check": "npm run build && node dist/scripts/ai-check.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1142.0",
