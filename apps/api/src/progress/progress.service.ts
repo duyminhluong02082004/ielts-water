@@ -7,10 +7,13 @@ import {
   bucketKeyFor,
   computeStreak,
   dayKey,
+  isRealCompletion,
   percentage,
   resolveLesson,
   shiftDay,
+  type AttemptEffort,
   type Catalog,
+  type CompletionTarget,
   type ProgressSkill,
   type ResolvedLesson,
 } from "./progress-rules";
@@ -49,6 +52,8 @@ type SubmittedRow = {
  * resolved against the real catalogue, so an attempt whose content no longer
  * exists never inflates anything.
  */
+const EMPTY_EFFORT: AttemptEffort = { answered: 0, words: 0, recordings: new Map() };
+
 @Injectable()
 export class ProgressService {
   constructor(private readonly prisma: PrismaService) {}
@@ -266,17 +271,23 @@ export class ProgressService {
    * everything else here.
    */
   async getStreak(userId: string, query: ProgressStreakQuery): Promise<ProgressStreakResource> {
-    const [rows, catalog] = await Promise.all([
+    const [rows, catalog, targets] = await Promise.all([
       this.prisma.attempt.findMany({
         where: { userId, status: "SUBMITTED" },
-        select: { skill: true, lessonId: true, submittedAt: true, timeSpentSeconds: true },
+        select: { id: true, skill: true, lessonId: true, submittedAt: true, timeSpentSeconds: true },
       }),
       this.loadCatalog(),
+      this.loadCompletionTargets(),
     ]);
+    const efforts = await this.loadEfforts(rows.map((row) => row.id));
 
+    // Only attempts that did the work keep a streak: opening a lesson and
+    // submitting it straight away does not count (see isRealCompletion).
     const perDay = new Map<string, { activities: number; studySeconds: number }>();
     for (const row of rows) {
       if (!row.submittedAt || !resolveLesson(row.skill, row.lessonId, catalog)) continue;
+      const target = targets.get(`${row.skill}|${row.lessonId}`);
+      if (!target || !isRealCompletion(target, efforts.get(row.id) ?? EMPTY_EFFORT)) continue;
       const day = dayKey(row.submittedAt, query.tz);
       const entry = perDay.get(day) ?? { activities: 0, studySeconds: 0 };
       entry.activities += 1;
@@ -373,6 +384,93 @@ export class ProgressService {
     });
 
     return toPage(items, limit, (item) => ({ id: item.attemptId, sortValue: item.submittedAt }));
+  }
+
+  /** What finishing each published content item takes, keyed `SKILL|lessonId`. */
+  private async loadCompletionTargets(): Promise<Map<string, CompletionTarget>> {
+    const published = { status: "PUBLISHED" as const };
+    const [sections, tasks, questions, mocks] = await Promise.all([
+      this.prisma.listeningSection.findMany({
+        where: { test: published },
+        select: { sectionNumber: true, test: { select: { slug: true } }, _count: { select: { questions: true } } },
+      }),
+      this.prisma.writingTask.findMany({ where: published, select: { slug: true, minimumWords: true } }),
+      this.prisma.speakingQuestion.findMany({
+        where: { topic: published },
+        select: { key: true, part: true, topic: { select: { slug: true } } },
+      }),
+      this.prisma.speakingMockTest.findMany({
+        where: published,
+        select: { slug: true, part1TopicSlugs: true, part2TopicSlug: true, part3TopicSlug: true },
+      }),
+    ]);
+
+    const targets = new Map<string, CompletionTarget>();
+    const listeningTotals = new Map<string, number>();
+    for (const section of sections) {
+      const count = section._count.questions;
+      targets.set(`LISTENING|${section.test.slug}:section-${section.sectionNumber}`, { skill: "LISTENING", questions: count });
+      listeningTotals.set(section.test.slug, (listeningTotals.get(section.test.slug) ?? 0) + count);
+    }
+    for (const [slug, count] of listeningTotals) targets.set(`LISTENING|${slug}`, { skill: "LISTENING", questions: count });
+
+    for (const task of tasks) targets.set(`WRITING|${task.slug}`, { skill: "WRITING", minimumWords: task.minimumWords });
+
+    const byTopic = new Map<string, { key: string; part: number }[]>();
+    for (const question of questions) {
+      const list = byTopic.get(question.topic.slug) ?? [];
+      list.push({ key: question.key, part: question.part });
+      byTopic.set(question.topic.slug, list);
+    }
+    for (const [slug, list] of byTopic) targets.set(`SPEAKING|${slug}`, { skill: "SPEAKING", questions: list });
+    for (const mock of mocks) {
+      const slugs = [...mock.part1TopicSlugs, mock.part2TopicSlug, mock.part3TopicSlug];
+      targets.set(`SPEAKING|${mock.slug}`, { skill: "SPEAKING", questions: slugs.flatMap((slug) => byTopic.get(slug) ?? []) });
+    }
+    return targets;
+  }
+
+  /** What each attempt actually contains: answers, essay length, recordings. */
+  private async loadEfforts(attemptIds: string[]): Promise<Map<string, AttemptEffort>> {
+    const efforts = new Map<string, AttemptEffort>();
+    if (attemptIds.length === 0) return efforts;
+    const effortOf = (attemptId: string) => {
+      let effort = efforts.get(attemptId);
+      if (!effort) {
+        effort = { answered: 0, words: 0, recordings: new Map() };
+        efforts.set(attemptId, effort);
+      }
+      return effort;
+    };
+
+    const [responses, recordings] = await Promise.all([
+      this.prisma.attemptResponse.findMany({
+        where: { attemptId: { in: attemptIds } },
+        select: { attemptId: true, responseType: true, questionNumber: true, userAnswer: true },
+      }),
+      this.prisma.speakingRecording.findMany({
+        where: { attemptId: { in: attemptIds } },
+        select: { attemptId: true, questionKey: true, durationMs: true },
+      }),
+    ]);
+
+    const answeredQuestions = new Map<string, Set<number>>();
+    for (const response of responses) {
+      if (!response.userAnswer.trim()) continue;
+      const effort = effortOf(response.attemptId);
+      if (response.responseType === "ESSAY") {
+        effort.words = Math.max(effort.words, countWords(response.userAnswer));
+      } else if (response.questionNumber !== null) {
+        const seen = answeredQuestions.get(response.attemptId) ?? new Set<number>();
+        seen.add(response.questionNumber);
+        answeredQuestions.set(response.attemptId, seen);
+        effort.answered = seen.size;
+      }
+    }
+    for (const recording of recordings) {
+      effortOf(recording.attemptId).recordings.set(recording.questionKey, recording.durationMs);
+    }
+    return efforts;
   }
 
   private async loadCatalog(): Promise<Catalog> {

@@ -168,3 +168,49 @@ export function computeStreak(activeDays: Set<string>, today: string): Streak {
 export function percentage(part: number, whole: number): number {
   return whole === 0 ? 0 : Math.round((part / whole) * 1000) / 10;
 }
+
+/**
+ * What finishing a content item takes, read from the content tables — the
+ * study streak only counts attempts that actually did the work, not ones that
+ * were opened and submitted straight away.
+ */
+export type CompletionTarget =
+  | { skill: "LISTENING"; questions: number }
+  | { skill: "WRITING"; minimumWords: number }
+  | { skill: "SPEAKING"; questions: { key: string; part: number }[] };
+
+/** What a submitted attempt actually contains. */
+export type AttemptEffort = {
+  /** Distinct questions with a non-blank answer. */
+  answered: number;
+  /** Words in the longest essay response. */
+  words: number;
+  /** questionKey → recorded duration in ms. */
+  recordings: Map<string, number>;
+};
+
+export const REAL_COMPLETION = {
+  /** Listening: at least half of the questions answered. */
+  listeningAnsweredShare: 0.5,
+  /** Writing: at least half of the task's minimum word count. */
+  writingWordShare: 0.5,
+  /** Speaking Part 2: the cue-card answer must run at least this long. */
+  cueCardMinMs: 30_000,
+} as const;
+
+export function isRealCompletion(target: CompletionTarget, effort: AttemptEffort): boolean {
+  switch (target.skill) {
+    case "LISTENING":
+      return target.questions > 0 && effort.answered >= target.questions * REAL_COMPLETION.listeningAnsweredShare;
+    case "WRITING":
+      return target.minimumWords > 0 && effort.words >= target.minimumWords * REAL_COMPLETION.writingWordShare;
+    case "SPEAKING":
+      return (
+        target.questions.length > 0 &&
+        target.questions.every(({ key, part }) => {
+          const durationMs = effort.recordings.get(key);
+          return durationMs !== undefined && (part !== 2 || durationMs >= REAL_COMPLETION.cueCardMinMs);
+        })
+      );
+  }
+}

@@ -74,8 +74,8 @@ export function HomeStreakCard() {
   const sub = activeToday
     ? `Hôm nay: ${today.activities} bài · ${formatStudyTime(today.studySeconds)} — chuỗi đã được giữ.`
     : currentStreak > 0
-      ? "Hôm nay bạn chưa học — hoàn thành 1 bài bất kỳ để giữ chuỗi."
-      : "Hoàn thành 1 bài bất kỳ hôm nay để bắt đầu chuỗi.";
+      ? "Hôm nay bạn chưa làm trọn bài nào — hoàn thành 1 bài để giữ chuỗi."
+      : "Hoàn thành 1 bài hôm nay để bắt đầu chuỗi.";
 
   return (
     <section
@@ -108,7 +108,7 @@ export function HomeStreakCard() {
             const active = day.activities > 0;
             const isToday = day.date === today.date;
             const label = `${weekdayOf(day.date)} ${day.date.slice(8)}/${day.date.slice(5, 7)}: ${
-              active ? `${day.activities} bài, ${formatStudyTime(day.studySeconds)}` : "chưa học"
+              active ? `${day.activities} bài, ${formatStudyTime(day.studySeconds)}` : "chưa có bài làm trọn"
             }`;
             const dotClass = [
               styles.dot,
@@ -137,7 +137,7 @@ export function HomeStreakCard() {
       </div>
 
       <p className={styles.note}>
-        Mỗi ngày hoàn thành ít nhất 1 bài Listening, Writing hoặc Speaking để giữ chuỗi.
+        Mỗi ngày làm trọn ít nhất 1 bài để giữ chuỗi: Listening trả lời từ nửa số câu, Writing viết từ nửa số từ tối thiểu, Speaking ghi âm đủ các câu (Part 2 từ 30 giây).
       </p>
     </section>
   );

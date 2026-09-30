@@ -3,6 +3,7 @@ import {
   buildBuckets,
   bucketKeyFor,
   computeStreak,
+  isRealCompletion,
   percentage,
   resolveLesson,
   shiftDay,
@@ -109,5 +110,40 @@ describe("percentages and query validation", () => {
   it("rejects an unknown time zone and defaults range and zone", () => {
     expect(ProgressActivityQuerySchema.safeParse({ tz: "Mars/Olympus" }).success).toBe(false);
     expect(ProgressActivityQuerySchema.parse({})).toEqual({ range: "30d", tz: "UTC" });
+  });
+});
+
+describe("real completion (what keeps a streak)", () => {
+  const effort = (over: Partial<{ answered: number; words: number; recordings: [string, number][] }> = {}) => ({
+    answered: over.answered ?? 0,
+    words: over.words ?? 0,
+    recordings: new Map(over.recordings ?? []),
+  });
+
+  it("Listening needs at least half of the questions answered", () => {
+    const target = { skill: "LISTENING" as const, questions: 10 };
+    expect(isRealCompletion(target, effort({ answered: 4 }))).toBe(false);
+    expect(isRealCompletion(target, effort({ answered: 5 }))).toBe(true);
+  });
+
+  it("Writing needs at least half of the task's minimum words", () => {
+    const task2 = { skill: "WRITING" as const, minimumWords: 250 };
+    expect(isRealCompletion(task2, effort({ words: 124 }))).toBe(false);
+    expect(isRealCompletion(task2, effort({ words: 125 }))).toBe(true);
+    expect(isRealCompletion({ skill: "WRITING", minimumWords: 150 }, effort({ words: 75 }))).toBe(true);
+  });
+
+  it("Speaking needs every question recorded, and a 30s+ cue card in Part 2", () => {
+    const part1 = { skill: "SPEAKING" as const, questions: [{ key: "a#1", part: 1 }, { key: "a#2", part: 1 }] };
+    expect(isRealCompletion(part1, effort({ recordings: [["a#1", 9000]] }))).toBe(false);
+    expect(isRealCompletion(part1, effort({ recordings: [["a#1", 9000], ["a#2", 4000]] }))).toBe(true);
+    const part2 = { skill: "SPEAKING" as const, questions: [{ key: "b#1", part: 2 }] };
+    expect(isRealCompletion(part2, effort({ recordings: [["b#1", 29_000]] }))).toBe(false);
+    expect(isRealCompletion(part2, effort({ recordings: [["b#1", 30_000]] }))).toBe(true);
+  });
+
+  it("content with nothing to finish never counts", () => {
+    expect(isRealCompletion({ skill: "LISTENING", questions: 0 }, effort())).toBe(false);
+    expect(isRealCompletion({ skill: "SPEAKING", questions: [] }, effort())).toBe(false);
   });
 });
