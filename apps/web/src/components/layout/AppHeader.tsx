@@ -3,91 +3,87 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import styles from "../../styles/site.module.css";
+import styles from "./AppHeader.module.css";
 import { HeaderAccount } from "../auth/HeaderAccount";
-import {
-  skillDestinations,
-  learningToolDestinations,
-} from "../home/destinations.constants";
+import { HeaderIcon, destinationIconName } from "./HeaderIcons";
+import { skillDestinations, learningToolDestinations, type Destination } from "../home/destinations.constants";
 
 // Same config the Homepage sections and footer read from. A live
-// destination is a real route link; a Coming Soon one is a real
-// in-page anchor to its own card on Home (see the matching `id` on
-// each DestinationCard) — not a 404, not a fake button, and not
-// merely decorative either. Its muted styling carries the "not live
-// yet" signal instead of a separate "SẮP RA MẮT" label inserted into
-// the nav as if it were its own destination.
-const allDestinations = [...skillDestinations, ...learningToolDestinations];
-const liveDestinations = allDestinations.filter((d) => d.status === "available");
-const comingSoonDestinations = allDestinations.filter((d) => d.status === "comingSoon");
+// destination is a real route link; a Coming Soon one is a real in-page
+// anchor to its own card on Home — its muted styling carries the "not live
+// yet" signal. The two groups (IELTS skills, then personal learning tools)
+// are separated by a divider so the nav has a hierarchy, not one flat row.
+const isLive = (destination: Destination) => destination.status === "available" && Boolean(destination.href);
+
+function isActivePath(pathname: string | null, href: string): boolean {
+  if (!pathname) return false;
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function NavItem({ destination, pathname, tone, onNavigate }: { destination: Destination; pathname: string | null; tone: "skill" | "tool"; onNavigate?: () => void }) {
+  const icon = destinationIconName(destination.id);
+  if (!isLive(destination)) {
+    return (
+      <a href={`/#${destination.id}`} className={`${styles.navLink} ${styles.navLinkQuiet}`} title="Sắp ra mắt" onClick={onNavigate}>
+        {icon ? <HeaderIcon name={icon} size={17} className={styles.navIcon} /> : null}
+        {destination.label}
+      </a>
+    );
+  }
+  const active = isActivePath(pathname, destination.href!);
+  return (
+    <Link
+      href={destination.href!}
+      className={`${styles.navLink} ${tone === "tool" ? styles.navLinkTool : ""}`}
+      aria-current={active ? "page" : undefined}
+      onClick={onNavigate}
+    >
+      {icon ? <HeaderIcon name={icon} size={17} className={styles.navIcon} /> : null}
+      {destination.label}
+    </Link>
+  );
+}
 
 export function AppHeader() {
   const pathname = usePathname();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  // Close the mobile menu whenever the route changes (back/forward included).
+  const [menuPath, setMenuPath] = useState(pathname);
+  if (menuPath !== pathname) {
+    setMenuPath(pathname);
+    setIsMenuOpen(false);
+  }
+  const closeMenu = () => setIsMenuOpen(false);
 
   return (
-    <header className={styles.headerWrap}>
-      <nav className={styles.header} aria-label="Primary">
-        <Link
-          href="/"
-          className={styles.brand}
-          onClick={() => setIsMenuOpen(false)}
-        >
-          <span className={styles.logo}>W</span>
+    <header className={styles.wrap}>
+      <div className={styles.bar}>
+        <Link href="/" className={styles.brand} onClick={closeMenu}>
+          <span className={styles.logo} aria-hidden="true">
+            W
+          </span>
           <span className={styles.brandName}>IELTS Water</span>
         </Link>
 
-        <div className={styles.navDesktop}>
-          {liveDestinations.map((destination) => {
-            const isActive = destination.href
-              ? (pathname?.startsWith(destination.href) ?? false)
-              : false;
-
-            return (
-              <Link
-                key={destination.id}
-                className={styles.navLink}
-                href={destination.href!}
-                aria-current={isActive ? "page" : undefined}
-              >
-                <span className={styles.navIcon} aria-hidden="true">
-                  {destination.icon}
-                </span>
-                {destination.label}
-              </Link>
-            );
-          })}
-
-          <span className={styles.navDivider} aria-hidden="true" />
-
-          {comingSoonDestinations.map((destination) => (
-            <a
-              key={destination.id}
-              href={`#${destination.id}`}
-              className={styles.navLinkQuiet}
-              title="Sắp ra mắt"
-            >
-              <span className={styles.navIcon} aria-hidden="true">
-                {destination.icon}
-              </span>
-              {destination.label}
-            </a>
+        <nav className={styles.nav} aria-label="Primary">
+          {skillDestinations.map((destination) => (
+            <NavItem key={destination.id} destination={destination} pathname={pathname} tone="skill" />
           ))}
-        </div>
+          <span className={styles.navDivider} aria-hidden="true" />
+          {learningToolDestinations.map((destination) => (
+            <NavItem key={destination.id} destination={destination} pathname={pathname} tone="tool" />
+          ))}
+        </nav>
 
-        <div className={styles.headerActions}>
-          {/* ACC-01 made this real. It was a muted, hrefless placeholder
-              that said "Sắp ra mắt"; the notification bell stays a
-              placeholder because NOTIF-01 has not happened, so it keeps
-              its muted treatment and this row no longer claims the whole
-              group is unbuilt. */}
-          <span className={styles.headerAccountArea}>
-            <span className={styles.headerIconSlot} aria-hidden="true" title="Thông báo — sắp ra mắt">
-              🔔
-            </span>
-            <HeaderAccount />
-          </span>
-
+        <div className={styles.actions}>
+          {/* NOTIF-01 has not happened: the bell is a visible, honest
+              placeholder — no handler, labelled as coming soon. */}
+          <button type="button" className={styles.iconButton} aria-disabled="true" aria-label="Thông báo (sắp ra mắt)" title="Thông báo — sắp ra mắt">
+            <HeaderIcon name="bell" size={18} />
+          </button>
+          <div className={styles.accountDesktop}>
+            <HeaderAccount variant="menu" />
+          </div>
           <button
             type="button"
             className={styles.menuToggle}
@@ -96,54 +92,29 @@ export function AppHeader() {
             aria-label={isMenuOpen ? "Đóng menu" : "Mở menu"}
             onClick={() => setIsMenuOpen((open) => !open)}
           >
-            {isMenuOpen ? "✕" : "☰"}
+            <HeaderIcon name={isMenuOpen ? "close" : "menu"} size={20} />
           </button>
         </div>
-      </nav>
+      </div>
 
-      {isMenuOpen && (
-        <div id="mobile-nav-sheet" className={styles.mobileSheet}>
-          {liveDestinations.map((destination) => (
-            <Link
-              key={destination.id}
-              href={destination.href!}
-              className={styles.mobileSheetLive}
-              onClick={() => setIsMenuOpen(false)}
-            >
-              <span className={styles.navIcon} aria-hidden="true">
-                {destination.icon}
-              </span>
-              {destination.label}
-            </Link>
-          ))}
-
-          {/* The desktop account area is display:none at this width, so
-              the mobile sheet carries its own copy — otherwise signing in
-              would be unreachable on a phone, which is most of this
-              product's learners. */}
-          <div className={styles.mobileSheetAccount}>
-            <HeaderAccount onNavigate={() => setIsMenuOpen(false)} />
-          </div>
-
-          <p className={styles.mobileSheetLabel}>Sắp ra mắt</p>
-
-          <div className={styles.mobileSheetComingSoon}>
-            {comingSoonDestinations.map((destination) => (
-              <a
-                key={destination.id}
-                href={`#${destination.id}`}
-                className={styles.mobileSheetComingSoonItem}
-                onClick={() => setIsMenuOpen(false)}
-              >
-                <span className={styles.navIcon} aria-hidden="true">
-                  {destination.icon}
-                </span>
-                {destination.label}
-              </a>
+      {isMenuOpen ? (
+        <div id="mobile-nav-sheet" className={styles.sheet}>
+          <nav className={styles.sheetNav} aria-label="Primary mobile">
+            {skillDestinations.map((destination) => (
+              <NavItem key={destination.id} destination={destination} pathname={pathname} tone="skill" onNavigate={closeMenu} />
             ))}
+            <span className={styles.sheetDivider} aria-hidden="true" />
+            {learningToolDestinations.map((destination) => (
+              <NavItem key={destination.id} destination={destination} pathname={pathname} tone="tool" onNavigate={closeMenu} />
+            ))}
+          </nav>
+          {/* The desktop account menu is hidden at this width, so the sheet
+              carries its own — signing in must stay reachable on a phone. */}
+          <div className={styles.sheetAccount}>
+            <HeaderAccount variant="sheet" onNavigate={closeMenu} />
           </div>
         </div>
-      )}
+      ) : null}
     </header>
   );
 }
