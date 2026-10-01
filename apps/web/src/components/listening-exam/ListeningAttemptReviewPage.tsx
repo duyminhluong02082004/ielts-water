@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BrandHomeLink } from "../layout/BrandHomeLink";
 import { useAccount } from "../auth/AccountProvider";
 import { getListeningTest } from "../../lib/api/listeningContentClient";
@@ -13,6 +13,13 @@ import { resolveListeningRun } from "../../lib/listening-study/listeningTestReso
 import { useSectionPlayback } from "../../lib/listening-exam/useSectionPlayback";
 import { ListeningTranscriptPanel } from "./ListeningTranscriptPanel";
 import { ListeningAudioPlayer } from "./ListeningAudioPlayer";
+import { ListeningAiExplanation } from "./ListeningAiExplanation";
+import {
+  listListeningExplanations,
+  requestListeningExplanation,
+  type ExplanationFailure,
+  type ListeningExplanation,
+} from "../../lib/api/listeningExplanationsClient";
 import type { ListeningTest } from "../../types/listening.types";
 
 type ListeningAttemptReviewPageProps = {
@@ -63,6 +70,14 @@ export function ListeningAttemptReviewPage({ testId, attemptId }: ListeningAttem
 
   const [contentState, setContentState] = useState<ContentState>({ kind: "loading" });
   const [attemptState, setAttemptState] = useState<AttemptState>({ kind: "loading" });
+  // AI explanations of wrong answers — only read here; generated on request.
+  const [aiAvailable, setAiAvailable] = useState(false);
+  const [explanations, setExplanations] = useState<Record<number, ListeningExplanation>>({});
+  const [requesting, setRequesting] = useState<Record<number, boolean>>({});
+  const [explanationFailures, setExplanationFailures] = useState<Record<number, ExplanationFailure>>({});
+  const [pollTick, setPollTick] = useState(0);
+  const seekers = useRef(new Map<number, (segmentOrder: number) => void>());
+  const readyAttemptId = attemptState.kind === "ready" ? attemptState.attempt.id : null;
 
   useEffect(() => {
     let cancelled = false;
@@ -101,6 +116,54 @@ export function ListeningAttemptReviewPage({ testId, attemptId }: ListeningAttem
       cancelled = true;
     };
   }, [accountState.status, attemptId, testId]);
+
+  useEffect(() => {
+    if (!readyAttemptId) return;
+    let cancelled = false;
+    void listListeningExplanations(readyAttemptId).then((result) => {
+      if (cancelled || !result.ok) return;
+      setAiAvailable(result.data.aiAvailable);
+      setExplanations(Object.fromEntries(result.data.items.map((item) => [item.questionNumber, item])));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [readyAttemptId, pollTick]);
+
+  // While anything is being generated, re-read every 2.5s until it settles.
+  const generating = Object.values(explanations).some((item) => item.status === "pending" || item.status === "processing");
+  useEffect(() => {
+    if (!generating) return;
+    const timer = setTimeout(() => setPollTick((tick) => tick + 1), 2500);
+    return () => clearTimeout(timer);
+  }, [generating, pollTick]);
+
+  const requestExplanation = useCallback(
+    async (questionNumber: number) => {
+      if (!readyAttemptId) return;
+      setRequesting((current) => ({ ...current, [questionNumber]: true }));
+      setExplanationFailures((current) => {
+        const next = { ...current };
+        delete next[questionNumber];
+        return next;
+      });
+      const result = await requestListeningExplanation(readyAttemptId, questionNumber);
+      setRequesting((current) => ({ ...current, [questionNumber]: false }));
+      if (result.ok) setExplanations((current) => ({ ...current, [questionNumber]: result.data }));
+      else setExplanationFailures((current) => ({ ...current, [questionNumber]: result.failure }));
+    },
+    [readyAttemptId],
+  );
+
+  const registerSeek = useCallback((sectionNumber: number, seek: ((segmentOrder: number) => void) | null) => {
+    if (seek) seekers.current.set(sectionNumber, seek);
+    else seekers.current.delete(sectionNumber);
+  }, []);
+
+  const listenToEvidence = useCallback((sectionNumber: number, segmentOrder: number) => {
+    document.getElementById(`listening-review-transcript-${sectionNumber}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    seekers.current.get(sectionNumber)?.(segmentOrder);
+  }, []);
 
   const kicker = (
     <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-black uppercase tracking-[0.2em] text-cyan-700">
@@ -251,6 +314,10 @@ export function ListeningAttemptReviewPage({ testId, attemptId }: ListeningAttem
         {run.questions.map((question) => {
           const response = attempt.responses.find((candidate) => candidate.questionNumber === question.questionNumber);
           const result = resultsByQuestionNumber[question.questionNumber];
+          const explanation = explanations[question.questionNumber];
+          const questionSection = run.sections.find((section) =>
+            section.questions.some((candidate) => candidate.questionNumber === question.questionNumber),
+          );
 
           return (
             <div
@@ -273,13 +340,23 @@ export function ListeningAttemptReviewPage({ testId, attemptId }: ListeningAttem
               ) : null}
               <p className="mt-1 text-sm font-bold text-slate-500">{result?.isCorrect ? "Đúng" : "Sai"}</p>
               <p className="mt-1 text-sm leading-6 text-slate-600">{question.explanation}</p>
+              {aiAvailable && explanation && !result?.isCorrect && questionSection ? (
+                <ListeningAiExplanation
+                  explanation={explanation}
+                  requesting={Boolean(requesting[question.questionNumber])}
+                  failure={explanationFailures[question.questionNumber] ?? null}
+                  hasRealAudio={Boolean(questionSection.audioUrl)}
+                  onRequest={() => void requestExplanation(question.questionNumber)}
+                  onListen={(segmentOrder) => listenToEvidence(questionSection.sectionNumber, segmentOrder)}
+                />
+              ) : null}
             </div>
           );
         })}
       </section>
 
       {run.sections.map((section) => (
-        <ListeningReviewTranscriptSection key={section.id} section={section} />
+        <ListeningReviewTranscriptSection key={section.id} section={section} registerSeek={registerSeek} />
       ))}
 
       {test.vocabulary.length > 0 ? (
@@ -314,11 +391,30 @@ export function ListeningAttemptReviewPage({ testId, attemptId }: ListeningAttem
   );
 }
 
-function ListeningReviewTranscriptSection({ section }: { section: ListeningTest["sections"][number] }) {
+function ListeningReviewTranscriptSection({
+  section,
+  registerSeek,
+}: {
+  section: ListeningTest["sections"][number];
+  registerSeek: (sectionNumber: number, seek: ((segmentOrder: number) => void) | null) => void;
+}) {
   const [playback, audioRef] = useSectionPlayback(section);
+  const { seekToSegment } = playback;
+
+  // Lets an AI evidence quote play its own transcript segment in this player.
+  useEffect(() => {
+    registerSeek(section.sectionNumber, (segmentOrder) => {
+      const index = section.transcript.findIndex((segment) => segment.order === segmentOrder);
+      if (index >= 0) seekToSegment(index);
+    });
+    return () => registerSeek(section.sectionNumber, null);
+  }, [registerSeek, section.sectionNumber, section.transcript, seekToSegment]);
 
   return (
-    <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 md:p-6">
+    <section
+      id={`listening-review-transcript-${section.sectionNumber}`}
+      className="mt-8 scroll-mt-4 rounded-2xl border border-slate-200 bg-white p-5 md:p-6"
+    >
       <p className="text-xs font-black uppercase tracking-[0.16em] text-slate-400">
         Lời thoại đầy đủ{section.title ? ` — Phần ${section.sectionNumber}` : ""}
       </p>

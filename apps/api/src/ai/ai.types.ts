@@ -43,9 +43,20 @@ export type AiErrorCode =
   | "PROVIDER_ERROR"
   | "BLOCKED"
   | "OUTPUT_TRUNCATED"
-  | "MALFORMED_OUTPUT";
+  | "MALFORMED_OUTPUT"
+  // Output that parsed but failed a domain check: a quote not found in the
+  // real content, or disagreement with the stored answer key.
+  | "UNGROUNDED_OUTPUT"
+  | "CONTRADICTS_ANSWER_KEY";
 
-const TRANSIENT: ReadonlySet<AiErrorCode> = new Set(["TIMEOUT", "RATE_LIMITED", "PROVIDER_ERROR", "MALFORMED_OUTPUT"]);
+const TRANSIENT: ReadonlySet<AiErrorCode> = new Set([
+  "TIMEOUT",
+  "RATE_LIMITED",
+  "PROVIDER_ERROR",
+  "MALFORMED_OUTPUT",
+  "UNGROUNDED_OUTPUT",
+  "CONTRADICTS_ANSWER_KEY",
+]);
 
 /**
  * Every provider failure is turned into one of these. `message` is for logs

@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { Logger } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { ConfigService } from "@nestjs/config";
 import { NestExpressApplication } from "@nestjs/platform-express";
@@ -6,6 +7,7 @@ import { AppModule } from "./app.module";
 import { HttpExceptionFilter } from "./common/filters/http-exception.filter";
 import type { Env } from "./config/env.schema";
 import { PronunciationJobsService } from "./speaking/pronunciation/pronunciation-jobs.service";
+import { ListeningExplanationsService } from "./listening/explanations/listening-explanations.service";
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -48,7 +50,17 @@ async function bootstrap(): Promise<void> {
 
   // SPK-02. Picked up here rather than in a lifecycle hook so the seed
   // scripts, which boot the same AppModule, never start background work.
-  void app.get(PronunciationJobsService).resumePending();
+  // A failure here (e.g. the database is not up yet) must not take the API
+  // down: the work stays PENDING in the database and is resumed next boot.
+  const resumeLog = new Logger("ResumePending");
+  for (const [name, resume] of [
+    ["pronunciation", () => app.get(PronunciationJobsService).resumePending()],
+    ["listening explanations", () => app.get(ListeningExplanationsService).resumePending()],
+  ] as const) {
+    resume().catch((error: unknown) =>
+      resumeLog.error(`Could not resume ${name} jobs: ${error instanceof Error ? error.message.trim().split(/\r?\n/)[0] : String(error)}`),
+    );
+  }
 }
 
 bootstrap();

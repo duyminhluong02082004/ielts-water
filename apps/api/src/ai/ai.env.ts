@@ -17,16 +17,22 @@ const positiveInt = (min: number, max: number) =>
 const GeminiEnvSchema = z.object({
   GEMINI_API_KEY: z.string({ error: "is required when AI_PROVIDER=gemini" }).trim().min(1),
   // Configurable so a model rename on Google's side is an env change, not a deploy.
-  AI_MODEL: z.string().trim().min(1).default("gemini-2.5-flash"),
+  AI_MODEL: z.string().trim().min(1).default("gemini-3.8-flash"),
+  // Tried in order when the main model is overloaded or out of free quota.
+  AI_FALLBACK_MODELS: z
+    .string()
+    .default("gemini-3.5-flash,gemini-3.1-flash-lite")
+    .transform((value) => value.split(",").map((model) => model.trim()).filter(Boolean)),
   AI_TIMEOUT_MS: positiveInt(5_000, 120_000).default(60_000),
   // Gemini's free tier is rate-limited per minute; calls are spaced to stay under it.
-  AI_REQUESTS_PER_MINUTE: positiveInt(1, 1_000).default(8),
+  AI_REQUESTS_PER_MINUTE: positiveInt(1, 1_000).default(5),
   GEMINI_API_BASE_URL: z.string().url().default("https://generativelanguage.googleapis.com"),
 });
 
 export type GeminiConfig = {
   apiKey: string;
   model: string;
+  fallbackModels: string[];
   timeoutMs: number;
   requestsPerMinute: number;
   baseUrl: string;
@@ -46,6 +52,7 @@ export function validateAiEnv(rawEnv: Record<string, unknown>): AiAvailability {
   const result = GeminiEnvSchema.safeParse({
     GEMINI_API_KEY: blank(rawEnv.GEMINI_API_KEY),
     AI_MODEL: blank(rawEnv.AI_MODEL),
+    AI_FALLBACK_MODELS: typeof rawEnv.AI_FALLBACK_MODELS === "string" ? rawEnv.AI_FALLBACK_MODELS : undefined,
     AI_TIMEOUT_MS: blank(rawEnv.AI_TIMEOUT_MS),
     AI_REQUESTS_PER_MINUTE: blank(rawEnv.AI_REQUESTS_PER_MINUTE),
     GEMINI_API_BASE_URL: blank(rawEnv.GEMINI_API_BASE_URL),
@@ -61,6 +68,7 @@ export function validateAiEnv(rawEnv: Record<string, unknown>): AiAvailability {
     gemini: {
       apiKey: result.data.GEMINI_API_KEY,
       model: result.data.AI_MODEL,
+      fallbackModels: result.data.AI_FALLBACK_MODELS.filter((model) => model !== result.data.AI_MODEL),
       timeoutMs: result.data.AI_TIMEOUT_MS,
       requestsPerMinute: result.data.AI_REQUESTS_PER_MINUTE,
       baseUrl: result.data.GEMINI_API_BASE_URL.replace(/\/+$/, ""),
