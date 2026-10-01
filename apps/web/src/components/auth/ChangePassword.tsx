@@ -66,7 +66,8 @@ export function ChangePassword() {
   }
 
   return (
-    <section className="mt-10 rounded-xl border border-slate-200 p-5">
+    // id: the header's account menu links "Cài đặt" here.
+    <section id="account-settings" className="mt-10 scroll-mt-24 rounded-xl border border-slate-200 p-5">
       <h2 className="text-sm font-semibold text-slate-900">Đổi mật khẩu</h2>
       <p className="mt-1 text-sm leading-relaxed text-slate-600">
         Bạn cần nhập mật khẩu hiện tại.{" "}

@@ -1,83 +1,165 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useId, useRef, useState } from "react";
 import { useAccount } from "./AccountProvider";
+import { HeaderIcon } from "../layout/HeaderIcons";
+import styles from "../layout/AppHeader.module.css";
 
 /**
- * ACC-01 — the header's account area, made real.
+ * ACC-01 — the header's account area.
  *
- * It replaces a placeholder that rendered "Đăng nhập / Đăng ký / Sắp ra mắt"
- * as plain muted spans with no href and no handler. That placeholder was the
- * right call at the time — it reserved the space without pretending to work —
- * and this task is the one that earns the right to remove it.
- *
- * While the session is still being read the slot renders **nothing**. Showing
+ * While the session is still being read the slot renders **nothing**: showing
  * "Đăng nhập" during that moment would flash a sign-in prompt at someone who
  * is already signed in, on every page load.
+ *
+ * Signed in, it is an avatar button that opens a small account menu
+ * (profile, progress, settings, sign out) — sign out is no longer a bare
+ * link in the bar. `variant="sheet"` is the same set of actions laid out for
+ * the mobile menu.
  */
-export function HeaderAccount({ onNavigate }: { onNavigate?: () => void }) {
+export function HeaderAccount({ variant = "menu", onNavigate }: { variant?: "menu" | "sheet"; onNavigate?: () => void }) {
   const { state, signOut } = useAccount();
   const router = useRouter();
+  const pathname = usePathname();
   const [signingOut, setSigningOut] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [openPath, setOpenPath] = useState(pathname);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
 
-  if (state.status === "loading") {
-    return null;
+  // Any navigation closes the menu.
+  if (openPath !== pathname) {
+    setOpenPath(pathname);
+    setOpen(false);
   }
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        buttonRef.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    rootRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  if (state.status === "loading") return null;
 
   if (state.status === "signed-out") {
     return (
-      <>
-        <Link href="/login" className="text-sm font-medium text-slate-600 hover:text-slate-900" onClick={onNavigate}>
+      <div className={variant === "sheet" ? styles.sheetAuthButtons : styles.authButtons}>
+        <Link href="/login" className={styles.signInLink} onClick={onNavigate}>
           Đăng nhập
         </Link>
-        <Link
-          href="/register"
-          className="rounded-lg bg-cyan-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-cyan-800"
-          onClick={onNavigate}
-        >
+        <Link href="/register" className={styles.signUpButton} onClick={onNavigate}>
           Đăng ký
         </Link>
-      </>
+      </div>
     );
   }
 
   const { account } = state;
-  const label = account.displayName?.trim() || account.email;
+  const name = account.displayName?.trim() || account.email.split("@")[0];
+  const initial = (name.trim()[0] ?? "?").toUpperCase();
 
   async function onSignOut() {
     if (signingOut) return;
     setSigningOut(true);
     await signOut();
+    setOpen(false);
     onNavigate?.();
-    // Home rather than staying put: the current page may be one that only
-    // makes sense signed in, and leaving someone on it after signing out is
-    // how you get an empty screen with no explanation.
+    // Home rather than staying put: the current page may only make sense
+    // signed in, and leaving someone on it after signing out is how you get
+    // an empty screen with no explanation.
     router.push("/");
   }
 
-  return (
+  const close = () => {
+    setOpen(false);
+    onNavigate?.();
+  };
+
+  const items = (
     <>
-      {/* ACC-02 gave this somewhere to go. It was plain text until there was
-          an account page to link to — the same rule the placeholder this
-          component replaced was following. */}
-      <Link
-        href="/account"
-        onClick={onNavigate}
-        className="max-w-[16ch] truncate text-sm font-medium text-slate-700 hover:text-slate-900 hover:underline"
-        title={label}
-      >
-        {label}
+      <Link href="/account" role={variant === "menu" ? "menuitem" : undefined} className={styles.menuItem} onClick={close}>
+        <HeaderIcon name="user" size={16} /> Hồ sơ
       </Link>
+      <Link href="/progress" role={variant === "menu" ? "menuitem" : undefined} className={styles.menuItem} onClick={close}>
+        <HeaderIcon name="progress" size={16} /> Tiến độ học tập
+      </Link>
+      <Link href="/account#account-settings" role={variant === "menu" ? "menuitem" : undefined} className={styles.menuItem} onClick={close}>
+        <HeaderIcon name="settings" size={16} /> Cài đặt
+      </Link>
+      <span className={styles.menuDivider} aria-hidden="true" />
       <button
         type="button"
-        onClick={onSignOut}
+        role={variant === "menu" ? "menuitem" : undefined}
+        className={`${styles.menuItem} ${styles.menuItemDanger}`}
+        onClick={() => void onSignOut()}
         disabled={signingOut}
-        className="text-sm font-medium text-slate-500 hover:text-slate-900 disabled:text-slate-300"
       >
-        {signingOut ? "Đang thoát…" : "Đăng xuất"}
+        <HeaderIcon name="signOut" size={16} /> {signingOut ? "Đang đăng xuất…" : "Đăng xuất"}
       </button>
     </>
+  );
+
+  if (variant === "sheet") {
+    return (
+      <div className={styles.sheetUser}>
+        <div className={styles.sheetUserHead}>
+          <span className={styles.avatar} aria-hidden="true">
+            {initial}
+          </span>
+          <span className={styles.userText}>
+            <span className={styles.userName}>{name}</span>
+            <span className={styles.userEmail}>{account.email}</span>
+          </span>
+        </div>
+        {items}
+      </div>
+    );
+  }
+
+  return (
+    <div className={styles.userMenu} ref={rootRef}>
+      <button
+        ref={buttonRef}
+        type="button"
+        className={styles.userButton}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        onClick={() => setOpen((value) => !value)}
+        title={account.email}
+      >
+        <span className={styles.avatar} aria-hidden="true">
+          {initial}
+        </span>
+        <span className={styles.userLabel}>{name}</span>
+        <HeaderIcon name="chevronDown" size={16} className={`${styles.chevron} ${open ? styles.chevronOpen : ""}`} />
+      </button>
+      {open ? (
+        <div id={menuId} role="menu" aria-label="Tài khoản" className={styles.dropdown}>
+          <div className={styles.dropdownHead}>
+            <span className={styles.userName}>{name}</span>
+            <span className={styles.userEmail}>{account.email}</span>
+          </div>
+          {items}
+        </div>
+      ) : null}
+    </div>
   );
 }
