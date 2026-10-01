@@ -1,7 +1,7 @@
 {
   "name": "ielts-water",
   "private": true,
-  "workspaces": ["apps/*"],
+  "workspaces": ["apps/web", "apps/api"],
   "engines": {
     "node": "24.x"
   },
