@@ -1,4 +1,4 @@
-import { ConflictException, Inject, Injectable, UnauthorizedException } from "@nestjs/common";
+import { ConflictException, ForbiddenException, Inject, Injectable, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { PrismaService } from "../prisma/prisma.service";
 import { MessagingService } from "../messaging/messaging.service";
@@ -10,16 +10,8 @@ import {
   needsRehash,
   verifyPassword,
 } from "./password";
-import {
-  EMAIL_VERIFICATION_TOKEN_LIFETIME_MS,
-  createEmailVerificationToken,
-  hashEmailVerificationToken,
-} from "./email-verification-token";
-import {
-  PASSWORD_RESET_TOKEN_LIFETIME_MS,
-  createPasswordResetToken,
-  hashPasswordResetToken,
-} from "./password-reset-token";
+import { isEmailVerificationRequired } from "../messaging/smtp.env";
+import { OTP_LIFETIME_MS, OTP_MAX_ATTEMPTS, OTP_RESEND_COOLDOWN_MS, createOtp, hashOtp, normalizeOtp, otpMatches } from "./otp";
 import {
   SESSION_ABSOLUTE_LIFETIME_MS,
   SESSION_TOUCH_INTERVAL_MS,
@@ -78,8 +70,23 @@ export type SessionIssued = {
   account: AccountView;
 };
 
+/** ACC-09: when email verification is required, registering sends a code and does not sign in yet. */
+export type RegisterOutcome = SessionIssued | { verificationRequired: true; email: string };
+
+/** The two kinds of emailed code; each has its own table with the same shape. */
+type CodeRow = { id: string; tokenHash: string; attempts: number; expiresAt: Date; createdAt: Date };
+type CodeTable = {
+  findFirst(args: { where: { userId: string; usedAt: null }; orderBy: { createdAt: "desc" } }): Promise<CodeRow | null>;
+  update(args: { where: { id: string }; data: { attempts?: number; usedAt?: Date } }): Promise<unknown>;
+  deleteMany(args: { where: { userId: string; usedAt: null } }): Promise<unknown>;
+  create(args: { data: { userId: string; tokenHash: string; expiresAt: Date } }): Promise<unknown>;
+};
+
 @Injectable()
 export class AuthService {
+  /** ACC-09: unset AUTH_EMAIL_VERIFICATION means "required when real email is configured". */
+  private readonly verificationRequired = isEmailVerificationRequired(process.env);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly messaging: MessagingService,
@@ -102,7 +109,7 @@ export class AuthService {
    * recorded here rather than resolved by drift. `ACC-05` §3's endpoint is
    * the shape it would take.
    */
-  async register(request: RegisterRequest, userAgent: string | null): Promise<SessionIssued> {
+  async register(request: RegisterRequest, userAgent: string | null): Promise<RegisterOutcome> {
     const email = normalizeEmail(request.email);
 
     const existing = await this.prisma.user.findUnique({ where: { email }, select: { id: true } });
@@ -146,6 +153,10 @@ export class AuthService {
     // learner losing their new account over a delivery hiccup would be a
     // worse outcome than an unverified account with no email sent yet.
     await this.issueEmailVerification(user.id, user.email, user.displayName).catch(() => undefined);
+
+    // ACC-09: with verification required, the session comes from the code
+    // (POST /auth/email-verification/verify), not from registering.
+    if (this.verificationRequired) return { verificationRequired: true, email: user.email };
 
     const token = await this.issueSession(user.id, userAgent);
     return { token, account: toAccountView(user) };
@@ -215,6 +226,18 @@ export class AuthService {
       await this.prisma.user.update({
         where: { id: user.id },
         data: { passwordHash: await hashPassword(request.password) },
+      });
+    }
+
+    // ACC-09: the right password for an unverified account sends a fresh code
+    // and asks for it, instead of signing in. Only after the password check,
+    // so this answer reveals nothing to someone who does not know it.
+    if (this.verificationRequired && !user.emailVerified) {
+      await this.issueEmailVerification(user.id, user.email, user.displayName).catch(() => undefined);
+      throw new ForbiddenException({
+        code: "EMAIL_NOT_VERIFIED",
+        message: "Confirm your email with the code we sent before signing in.",
+        details: { email: user.email },
       });
     }
 
@@ -388,106 +411,60 @@ export class AuthService {
     // do, and nothing distinguishable from the caller's side either way.
     if (!user || !user.passwordHash) return;
 
-    await this.prisma.passwordResetToken.deleteMany({ where: { userId: user.id, usedAt: null } });
-
-    const token = createPasswordResetToken();
-    await this.prisma.passwordResetToken.create({
-      data: {
-        userId: user.id,
-        tokenHash: hashPasswordResetToken(token),
-        expiresAt: new Date(Date.now() + PASSWORD_RESET_TOKEN_LIFETIME_MS),
-      },
-    });
-
-    const webAppOrigin = this.config.get("WEB_APP_ORIGIN", { infer: true });
+    const code = await this.issueCode(this.resetCodes, user.id);
+    if (!code) return;
     await this.messaging.sendPasswordResetEmail(user.email, {
       displayName: user.displayName,
-      resetUrl: `${webAppOrigin}/reset-password?token=${encodeURIComponent(token)}`,
-      expiresInMinutes: PASSWORD_RESET_TOKEN_LIFETIME_MS / 60_000,
+      code,
+      expiresInMinutes: OTP_LIFETIME_MS / 60_000,
     });
   }
 
   /**
-   * ACC-05 — confirm a reset: set the new password and, exactly like
-   * `changePassword`, revoke every session. If the account was compromised —
-   * which "I forgot my password" and "someone else has my password" can look
-   * identical from outside — a session the attacker holds is the thing that
-   * has to stop working, not just the credential that got them it.
+   * ACC-09 — confirm a reset with the emailed code: set the new password and,
+   * exactly like `changePassword`, revoke every session. Entering the code
+   * also proves the learner reads that inbox, so the email counts as verified.
    *
-   * The token is single-use (`usedAt`) and the check is generic on purpose:
-   * missing, already-used and expired all answer the same
-   * `PASSWORD_RESET_TOKEN_INVALID`, so there is nothing here for a caller to
-   * learn about which case they hit.
+   * One generic failure for an unknown email, a wrong, used or expired code
+   * and too many guesses: `PASSWORD_RESET_CODE_INVALID`.
    */
-  async confirmPasswordReset(token: string, newPassword: string): Promise<void> {
-    const record = await this.prisma.passwordResetToken.findUnique({
-      where: { tokenHash: hashPasswordResetToken(token) },
-    });
-
-    if (!record || record.usedAt || record.expiresAt.getTime() <= Date.now()) {
+  async confirmPasswordReset(email: string, code: string, newPassword: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { email: normalizeEmail(email) } });
+    const codeId = user ? await this.consumeCode(this.resetCodes, user.id, code) : null;
+    if (!user || !codeId) {
       throw new UnauthorizedException({
-        code: "PASSWORD_RESET_TOKEN_INVALID",
-        message: "This password reset link is invalid or has expired.",
+        code: "PASSWORD_RESET_CODE_INVALID",
+        message: "This code is invalid or has expired.",
       });
     }
 
     const passwordHash = await hashPassword(newPassword);
-
     await this.prisma.$transaction([
       this.prisma.user.update({
-        where: { id: record.userId },
-        data: { passwordHash, failedLoginAttempts: 0, lockedUntil: null },
+        where: { id: user.id },
+        data: { passwordHash, failedLoginAttempts: 0, lockedUntil: null, emailVerified: true },
       }),
-      this.prisma.passwordResetToken.update({ where: { id: record.id }, data: { usedAt: new Date() } }),
-      this.prisma.session.deleteMany({ where: { userId: record.userId } }),
+      this.prisma.session.deleteMany({ where: { userId: user.id } }),
     ]);
   }
 
   /**
-   * ACC-04 — create and send a verification link. Shared by `register` (every
-   * new account gets one automatically) and `resendEmailVerification` (an
-   * authenticated learner asking again), so the token/email logic exists in
-   * exactly one place.
-   *
-   * Any earlier unused token for this user is invalidated first — same
-   * reasoning as `requestPasswordReset`: one live link at a time, not a pile
-   * of them from repeated resends.
+   * ACC-04/ACC-09 — create and email a verification code. Shared by
+   * `register`, `login` (unverified account) and the resend endpoints, so the
+   * code logic lives in one place. At most one live code; no new one inside
+   * the resend cooldown.
    */
-  private async issueEmailVerification(
-    userId: string,
-    email: string,
-    displayName: string | null,
-  ): Promise<void> {
-    await this.prisma.emailVerificationToken.deleteMany({ where: { userId, usedAt: null } });
-
-    const token = createEmailVerificationToken();
-    await this.prisma.emailVerificationToken.create({
-      data: {
-        userId,
-        tokenHash: hashEmailVerificationToken(token),
-        expiresAt: new Date(Date.now() + EMAIL_VERIFICATION_TOKEN_LIFETIME_MS),
-      },
-    });
-
-    const webAppOrigin = this.config.get("WEB_APP_ORIGIN", { infer: true });
+  private async issueEmailVerification(userId: string, email: string, displayName: string | null): Promise<void> {
+    const code = await this.issueCode(this.verificationCodes, userId);
+    if (!code) return;
     await this.messaging.sendVerificationEmail(email, {
       displayName,
-      verifyUrl: `${webAppOrigin}/verify-email?token=${encodeURIComponent(token)}`,
-      expiresInMinutes: EMAIL_VERIFICATION_TOKEN_LIFETIME_MS / 60_000,
+      code,
+      expiresInMinutes: OTP_LIFETIME_MS / 60_000,
     });
   }
 
-  /**
-   * ACC-04 — an already-signed-in learner asking for another link, because
-   * the first one expired or never arrived. Authenticated and scoped to the
-   * caller rather than public-by-email like `requestPasswordReset`: unlike a
-   * forgotten password, a learner who needs this by definition still has a
-   * session (registration issues one), so there is no locked-out case here
-   * to design a non-enumerating public endpoint for.
-   *
-   * A no-op for an already-verified account — resending a link nobody needs
-   * is not worth a second row and a second email.
-   */
+  /** ACC-04 — a signed-in learner asking for another code. A no-op once verified. */
   async resendEmailVerification(userId: string): Promise<void> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -499,30 +476,72 @@ export class AuthService {
   }
 
   /**
-   * ACC-04 — confirm a verification link. Same generic-failure shape as
-   * `confirmPasswordReset`: missing, already-used and expired all answer the
-   * same `EMAIL_VERIFICATION_TOKEN_INVALID`.
-   *
-   * Nothing is gated on `emailVerified` yet (the backlog row says this task
-   * only makes the flag able to gate something later), so confirming has
-   * exactly one effect: the flag flips true.
+   * ACC-09 — a learner who registered but is not signed in yet asking for
+   * another code. Public, so it answers the same whatever it finds.
    */
-  async confirmEmailVerification(token: string): Promise<void> {
-    const record = await this.prisma.emailVerificationToken.findUnique({
-      where: { tokenHash: hashEmailVerificationToken(token) },
-    });
+  async resendEmailVerificationTo(email: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { email: normalizeEmail(email) } });
+    if (!user || user.emailVerified || user.deactivatedAt) return;
+    await this.issueEmailVerification(user.id, user.email, user.displayName);
+  }
 
-    if (!record || record.usedAt || record.expiresAt.getTime() <= Date.now()) {
+  /**
+   * ACC-09 — confirm the email with its code, and sign in: the code proves
+   * the inbox, and the password was proven at registration or login.
+   * One generic failure for every way it can be wrong.
+   */
+  async verifyEmailCode(email: string, code: string, userAgent: string | null): Promise<SessionIssued> {
+    const user = await this.prisma.user.findUnique({ where: { email: normalizeEmail(email) } });
+    const codeId = user && !user.deactivatedAt ? await this.consumeCode(this.verificationCodes, user.id, code) : null;
+    if (!user || !codeId) {
       throw new UnauthorizedException({
-        code: "EMAIL_VERIFICATION_TOKEN_INVALID",
-        message: "This verification link is invalid or has expired.",
+        code: "EMAIL_VERIFICATION_CODE_INVALID",
+        message: "This code is invalid or has expired.",
       });
     }
 
-    await this.prisma.$transaction([
-      this.prisma.user.update({ where: { id: record.userId }, data: { emailVerified: true } }),
-      this.prisma.emailVerificationToken.update({ where: { id: record.id }, data: { usedAt: new Date() } }),
-    ]);
+    const verified = await this.prisma.user.update({ where: { id: user.id }, data: { emailVerified: true } });
+    const token = await this.issueSession(user.id, userAgent);
+    return { token, account: toAccountView(verified) };
+  }
+
+  private get verificationCodes(): CodeTable {
+    return this.prisma.emailVerificationToken as unknown as CodeTable;
+  }
+
+  private get resetCodes(): CodeTable {
+    return this.prisma.passwordResetToken as unknown as CodeTable;
+  }
+
+  /** A new code for this user, replacing any unused one — or null inside the resend cooldown. */
+  private async issueCode(table: CodeTable, userId: string): Promise<string | null> {
+    const latest = await table.findFirst({ where: { userId, usedAt: null }, orderBy: { createdAt: "desc" } });
+    if (latest && latest.expiresAt.getTime() > Date.now() && Date.now() - latest.createdAt.getTime() < OTP_RESEND_COOLDOWN_MS) {
+      return null;
+    }
+    await table.deleteMany({ where: { userId, usedAt: null } });
+    const code = createOtp();
+    await table.create({ data: { userId, tokenHash: hashOtp(userId, code), expiresAt: new Date(Date.now() + OTP_LIFETIME_MS) } });
+    return code;
+  }
+
+  /**
+   * Checks a typed code against the user's live code and spends it on
+   * success. A wrong guess counts; the last allowed wrong guess spends the
+   * code too, so six digits cannot be walked through. Returns the code row id
+   * when it matched.
+   */
+  private async consumeCode(table: CodeTable, userId: string, typed: string): Promise<string | null> {
+    const record = await table.findFirst({ where: { userId, usedAt: null }, orderBy: { createdAt: "desc" } });
+    if (!record || record.expiresAt.getTime() <= Date.now() || record.attempts >= OTP_MAX_ATTEMPTS) return null;
+
+    if (otpMatches(userId, normalizeOtp(typed), record.tokenHash)) {
+      await table.update({ where: { id: record.id }, data: { usedAt: new Date() } });
+      return record.id;
+    }
+    const attempts = record.attempts + 1;
+    await table.update({ where: { id: record.id }, data: attempts >= OTP_MAX_ATTEMPTS ? { attempts, usedAt: new Date() } : { attempts } });
+    return null;
   }
 
   /**

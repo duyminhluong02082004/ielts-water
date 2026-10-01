@@ -1,6 +1,8 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { createTransport, type Transporter } from "nodemailer";
 import type { Env } from "../config/env.schema";
+import type { SmtpConfig } from "./smtp.env";
 
 /**
  * MSG-01's seam, built the same way BE-03 built AUTHENTICATED_USER_PROVIDER
@@ -50,5 +52,32 @@ export class ConsoleEmailProvider implements EmailProvider {
   async send(message: EmailMessage): Promise<void> {
     this.logger.log(`[email] to=${message.to} subject="${message.subject}"\n${message.text}`);
     return Promise.resolve();
+  }
+}
+
+/**
+ * ACC-09 — real delivery over SMTP (Gmail App Password in the intended free
+ * setup). Errors propagate: the callers decide whether a failed send is fatal
+ * (it is not for a registration that already succeeded).
+ */
+export class SmtpEmailProvider implements EmailProvider {
+  private readonly logger = new Logger(SmtpEmailProvider.name);
+  private readonly transport: Transporter;
+
+  constructor(private readonly config: SmtpConfig) {
+    this.transport = createTransport({
+      host: config.host,
+      port: config.port,
+      secure: config.secure,
+      auth: { user: config.user, pass: config.pass },
+      connectionTimeout: 15_000,
+      socketTimeout: 20_000,
+    });
+  }
+
+  async send(message: EmailMessage): Promise<void> {
+    await this.transport.sendMail({ from: this.config.from, to: message.to, subject: message.subject, html: message.html, text: message.text });
+    // The recipient and subject only — never the body, which carries a code.
+    this.logger.log(`[email] sent to=${message.to} subject="${message.subject}"`);
   }
 }

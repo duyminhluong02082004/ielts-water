@@ -49,15 +49,16 @@ describe("Messaging (e2e, no database)", () => {
     const messaging = app.get(MessagingService);
     await messaging.sendVerificationEmail("learner@example.invalid", {
       displayName: "Lan",
-      verifyUrl: "https://ielts-water.example/verify?token=abc",
-      expiresInMinutes: 30,
+      code: "482913",
+      expiresInMinutes: 10,
     });
 
     expect(sent).toHaveLength(1);
     expect(sent[0].to).toBe("learner@example.invalid");
-    expect(sent[0].subject).toContain("Xác thực email");
-    expect(sent[0].text).toContain("https://ielts-water.example/verify?token=abc");
-    expect(sent[0].text).toContain("30 phút");
+    expect(sent[0].subject).toBe("482913 là mã xác thực IELTS Water của bạn");
+    expect(sent[0].text).toContain("Mã xác thực email IELTS Water của bạn: 482913");
+    expect(sent[0].html).toContain(">482913</span>");
+    expect(sent[0].text).toContain("10 phút");
     expect(sent[0].html).toContain("Chào Lan,");
   });
 
@@ -66,12 +67,13 @@ describe("Messaging (e2e, no database)", () => {
     const messaging = app.get(MessagingService);
     await messaging.sendPasswordResetEmail("learner@example.invalid", {
       displayName: null,
-      resetUrl: "https://ielts-water.example/reset?token=xyz",
+      code: "007731",
       expiresInMinutes: 15,
     });
 
     expect(sent).toHaveLength(1);
-    expect(sent[0].subject).toContain("Đặt lại mật khẩu");
+    expect(sent[0].subject).toContain("mã đặt lại mật khẩu");
+    expect(sent[0].text).toContain("007731");
     // No display name: falls back to the generic greeting rather than "null".
     expect(sent[0].html).toContain("Chào bạn,");
     expect(sent[0].text).toContain("15 phút");
@@ -85,8 +87,8 @@ describe("Messaging (e2e, no database)", () => {
     const messaging = app.get(MessagingService);
     await messaging.sendVerificationEmail("learner@example.invalid", {
       displayName: "<script>alert(1)</script>",
-      verifyUrl: "https://ielts-water.example/verify?token=abc",
-      expiresInMinutes: 30,
+      code: "123456",
+      expiresInMinutes: 10,
     });
 
     expect(sent[0].html).not.toContain("<script>");

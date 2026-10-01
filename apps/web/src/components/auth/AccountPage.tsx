@@ -140,14 +140,15 @@ export function AccountPage() {
                   const result = await resendEmailVerification();
                   setResending(false);
                   setResendState(result.ok ? "sent" : "error");
+                  if (result.ok) window.location.assign(`/verify-email?email=${encodeURIComponent(account.email)}`);
                 }}
                 className="mt-1 text-xs font-medium text-cyan-700 hover:underline disabled:text-slate-400"
               >
-                {resending ? "Đang gửi…" : "Gửi lại email xác thực"}
+                {resending ? "Đang gửi…" : "Gửi mã xác thực"}
               </button>
               {resendState === "sent" ? (
                 <p role="status" className="mt-1 text-xs text-emerald-700">
-                  Đã gửi. Kiểm tra hộp thư của bạn.
+                  Đã gửi mã. Kiểm tra hộp thư của bạn.
                 </p>
               ) : null}
               {resendState === "error" ? (

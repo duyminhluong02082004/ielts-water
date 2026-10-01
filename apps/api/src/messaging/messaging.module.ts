@@ -1,5 +1,8 @@
 import { Module } from "@nestjs/common";
-import { ConsoleEmailProvider, EMAIL_PROVIDER } from "./email-provider";
+import { ConfigService } from "@nestjs/config";
+import type { Env } from "../config/env.schema";
+import { ConsoleEmailProvider, EMAIL_PROVIDER, SmtpEmailProvider, type EmailProvider } from "./email-provider";
+import { validateSmtpEnv } from "./smtp.env";
 import { MessagingService } from "./messaging.service";
 
 /**
@@ -12,7 +15,18 @@ import { MessagingService } from "./messaging.service";
  * AUTHENTICATED_USER_PROVIDER.
  */
 @Module({
-  providers: [{ provide: EMAIL_PROVIDER, useClass: ConsoleEmailProvider }, MessagingService],
+  providers: [
+    {
+      // ACC-09: SMTP when configured (real mail), the console otherwise.
+      provide: EMAIL_PROVIDER,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<Env, true>): EmailProvider => {
+        const smtp = validateSmtpEnv(process.env);
+        return smtp ? new SmtpEmailProvider(smtp) : new ConsoleEmailProvider(config);
+      },
+    },
+    MessagingService,
+  ],
   exports: [EMAIL_PROVIDER, MessagingService],
 })
 export class MessagingModule {}

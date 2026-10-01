@@ -22,6 +22,12 @@ const EmailSchema = z
 
 const PasswordSchema = z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH);
 
+/** ACC-09 — a six-digit emailed code; spaces and dashes from copy-paste are allowed. */
+const CodeSchema = z
+  .string()
+  .transform((value) => value.replace(/[\s-]/g, ""))
+  .pipe(z.string().regex(/^\d{6}$/, "must be the 6-digit code"));
+
 export const RegisterRequestSchema = z
   .object({
     email: EmailSchema,
@@ -111,26 +117,29 @@ export const RequestPasswordResetRequestSchema = z
   .strict();
 
 /**
- * ACC-05 — confirm a reset. `token` has no length floor beyond 1: it is
- * opaque, caller-supplied, and a malformed one fails the lookup exactly like
- * an expired one, not the validator. `newPassword` gets the full
+ * ACC-09 — confirm a reset with the emailed code. `newPassword` gets the full
  * `PasswordSchema` floor, same as any newly created password.
  */
 export const ConfirmPasswordResetRequestSchema = z
   .object({
-    token: z.string().min(1).max(500),
+    email: EmailSchema,
+    code: CodeSchema,
     newPassword: PasswordSchema,
   })
   .strict();
 
-/**
- * ACC-04 — confirm an email verification link. Same shape reasoning as
- * `ConfirmPasswordResetRequestSchema`: `token` is opaque and caller-supplied,
- * so a malformed one fails the lookup rather than the validator.
- */
-export const ConfirmEmailVerificationRequestSchema = z
+/** ACC-09 — confirm an email with its code (and sign in). */
+export const VerifyEmailCodeRequestSchema = z
   .object({
-    token: z.string().min(1).max(500),
+    email: EmailSchema,
+    code: CodeSchema,
+  })
+  .strict();
+
+/** ACC-09 — ask for another verification code before having a session. */
+export const ResendEmailCodeRequestSchema = z
+  .object({
+    email: EmailSchema,
   })
   .strict();
 
@@ -141,4 +150,5 @@ export type RegisterRequest = z.infer<typeof RegisterRequestSchema>;
 export type LoginRequest = z.infer<typeof LoginRequestSchema>;
 export type RequestPasswordResetRequest = z.infer<typeof RequestPasswordResetRequestSchema>;
 export type ConfirmPasswordResetRequest = z.infer<typeof ConfirmPasswordResetRequestSchema>;
-export type ConfirmEmailVerificationRequest = z.infer<typeof ConfirmEmailVerificationRequestSchema>;
+export type VerifyEmailCodeRequest = z.infer<typeof VerifyEmailCodeRequestSchema>;
+export type ResendEmailCodeRequest = z.infer<typeof ResendEmailCodeRequestSchema>;
