@@ -439,12 +439,6 @@ export function AiTutorWidget() {
           ) : null}
         </span>
         <span className={styles.shadow} aria-hidden />
-        {!open ? (
-          <span className={styles.badge} aria-hidden>
-            <span className={styles.badgeDot} />
-            AI Tutor
-          </span>
-        ) : null}
       </button>
     </div>
   );
