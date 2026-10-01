@@ -1,0 +1,192 @@
+/* ------------------------------------------------------------------
+   App footer — the end of the same page system as the header and Hero:
+   light-cyan tint, navy type, teal on hover, a light cyan border. All
+   colours are globals.css tokens (see AppHeader.module.css for the map).
+   ------------------------------------------------------------------ */
+
+.wrap {
+  --ftr-text: var(--color-text);
+  --ftr-muted: color-mix(in srgb, var(--color-text) 62%, var(--color-brand-ink));
+  --ftr-faint: color-mix(in srgb, var(--ftr-muted) 72%, var(--surface));
+  --ftr-border: color-mix(in srgb, var(--color-brand-soft-border) 60%, var(--surface));
+
+  margin-top: var(--space-2xl);
+  background: color-mix(in srgb, var(--color-brand-soft) 55%, var(--surface));
+  border-top: 1px solid var(--ftr-border);
+}
+
+.inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 52px 24px 28px;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 40px;
+  align-items: start;
+}
+
+/* ---- brand ---- */
+
+.brand {
+  max-width: 300px;
+}
+
+.brandName {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--ftr-text);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 28px;
+}
+
+.logo {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--color-brand);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.description {
+  margin: 10px 0 0;
+  max-width: 280px;
+  color: var(--ftr-muted);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+/* ---- link columns ---- */
+
+.column {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+/* Same 28px line box as the brand row, so the first line of every column
+   sits on one baseline. */
+.heading {
+  margin: 0 0 6px;
+  color: var(--ftr-faint);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 28px;
+  text-transform: uppercase;
+}
+
+.link {
+  color: var(--ftr-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.85;
+  text-decoration: none;
+  transition: color 160ms ease;
+}
+
+.link:hover {
+  color: var(--color-brand);
+}
+
+.comingSoon {
+  color: var(--ftr-faint);
+  font-size: 14px;
+  line-height: 1.85;
+}
+
+.comingSoon span {
+  font-size: 12px;
+}
+
+/* ---- bottom bar ---- */
+
+.bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+  margin-top: 36px;
+  padding-top: 18px;
+  border-top: 1px solid var(--ftr-border);
+  /* Keep the right-hand links clear of the floating AI Tutor mascot
+     (fixed bottom-right, ~110px wide) when the page is scrolled to the end:
+     pad only by however much the mascot reaches into the content area. */
+  padding-right: max(0px, calc(118px - (100vw - 1280px) / 2 - 24px));
+}
+
+.copyright {
+  margin: 0;
+  color: var(--ftr-muted);
+  font-size: 12.5px;
+}
+
+.legal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+
+.legalLink {
+  color: var(--ftr-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: color 160ms ease;
+}
+
+.legalLink:hover {
+  color: var(--color-brand);
+}
+
+.link:focus-visible,
+.legalLink:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* ---- responsive ---- */
+
+@media (max-width: 760px) {
+  .inner {
+    padding: 36px 20px 24px;
+  }
+
+  .columns {
+    grid-template-columns: 1fr 1fr;
+    gap: 28px 24px;
+  }
+
+  .brand {
+    grid-column: 1 / -1;
+    max-width: none;
+  }
+
+  .bottom {
+    flex-direction: column;
+    align-items: flex-start;
+    margin-top: 28px;
+    /* The mascot sits over the bottom-right corner on phones: keep the
+       last lines short of it. */
+    padding-right: 84px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .link,
+  .legalLink {
+    transition: none;
+  }
+}
