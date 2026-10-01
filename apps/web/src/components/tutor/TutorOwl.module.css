@@ -1,0 +1,207 @@
+/* Pose-driven motion for the owl. Only transform and opacity animate. The
+   widget sets --px/--py on the pupils group to follow the pointer; a pose
+   that has its own gaze (look, thinking, answering) overrides them. */
+
+.owl {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.body,
+.wing,
+.tassel,
+.pupils,
+.lids {
+  transform-box: view-box;
+}
+
+.body {
+  transform-origin: 60px 124px;
+}
+
+.pupils {
+  transform: translate(var(--px, 0px), var(--py, 0px));
+  transition: transform 140ms ease-out;
+}
+
+/* Blink every few seconds: the lids drop over the eyes and lift again. */
+.lids {
+  transform-origin: 60px 40px;
+  transform: scaleY(0);
+  animation: blink 5.2s infinite;
+}
+
+@keyframes blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(0);
+  }
+  95% {
+    transform: scaleY(1.05);
+  }
+}
+
+.wing {
+  transform-origin: 92px 84px;
+}
+
+.tassel {
+  transform-origin: 60px 26px;
+  animation: tasselSwing 3.2s ease-in-out infinite;
+}
+
+@keyframes tasselSwing {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
+
+/* look — glance left, then right */
+.look .pupils {
+  animation: glance 2.4s ease-in-out;
+}
+
+@keyframes glance {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  25%,
+  40% {
+    transform: translate(-3.5px, 0.5px);
+  }
+  60%,
+  80% {
+    transform: translate(3.5px, 0.5px);
+  }
+}
+
+/* wave — the right wing lifts and waves */
+.wave .wing {
+  animation: wave 1.6s ease-in-out;
+}
+
+@keyframes wave {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  20% {
+    transform: rotate(-70deg);
+  }
+  40% {
+    transform: rotate(-45deg);
+  }
+  60% {
+    transform: rotate(-70deg);
+  }
+  80% {
+    transform: rotate(-45deg);
+  }
+}
+
+/* curious — the pointer is near: lean in a little */
+.curious .body {
+  transform: scale(1.04) rotate(-3deg);
+  transition: transform 200ms ease-out;
+}
+
+/* thinking — eyes up and to the side, a slow tilt */
+.thinking .pupils {
+  transform: translate(-2.5px, -3.5px);
+}
+
+.thinking .body {
+  animation: ponder 2.4s ease-in-out infinite;
+}
+
+@keyframes ponder {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(3deg);
+  }
+}
+
+/* answering — eyes down to the "screen", a quick busy bob */
+.answering .pupils {
+  transform: translate(0, 3px);
+}
+
+.answering .body {
+  animation: busy 0.5s ease-in-out infinite;
+}
+
+@keyframes busy {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+/* happy — closed smiling eyes and two nods */
+.happy .body {
+  animation: nod 1.1s ease-in-out 2;
+}
+
+@keyframes nod {
+  0%,
+  100% {
+    transform: rotate(0deg) translateY(0);
+  }
+  35% {
+    transform: rotate(0deg) translateY(4px);
+  }
+  65% {
+    transform: rotate(0deg) translateY(-1px);
+  }
+}
+
+/* sleep — eyes closed, slow breathing */
+.sleep .body {
+  animation: breathe 3.6s ease-in-out infinite;
+}
+
+.sleep .tassel {
+  animation: none;
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.025, 0.985);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lids,
+  .tassel,
+  .look .pupils,
+  .wave .wing,
+  .thinking .body,
+  .answering .body,
+  .happy .body,
+  .sleep .body {
+    animation: none;
+  }
+
+  .pupils,
+  .curious .body {
+    transition: none;
+  }
+}

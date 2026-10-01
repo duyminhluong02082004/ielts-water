@@ -1,0 +1,488 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useAccount } from "../auth/AccountProvider";
+import {
+  getCurrentTutorConversation,
+  sendTutorMessage,
+  startTutorConversation,
+  type TutorFailure,
+  type TutorMessage,
+} from "../../lib/api/tutorClient";
+import { TutorOwl, type OwlPose } from "./TutorOwl";
+import { GREETING, SKILL_STARTERS, WELCOME, isTutorHidden, skillFromPath } from "./tutorContext";
+import styles from "./AiTutorWidget.module.css";
+
+/*
+ * The IELTS AI Tutor: a mascot in the corner that is there before any chat
+ * opens, so learners can see there is a tutor to talk to.
+ *
+ *   ambient:  idle (gentle bounce) → look around → wave + speech bubble
+ *             → curious when the pointer comes near → sleep after a long pause
+ *   chat:     click → open → thinking (waiting) → answering (reply appears)
+ *             → happy (nod) → back to idle
+ *
+ * The chat pose always wins over the ambient one. Every timer only changes
+ * the pose; nothing here calls the AI except sending a message.
+ */
+
+const MAX_CHARS = 1_000;
+const FIRST_GREETING_MS = 3_500;
+const BUBBLE_VISIBLE_MS = 9_000;
+const SLEEP_AFTER_MS = 90_000;
+const BUBBLE_SEEN_KEY = "iw.tutor.bubble";
+
+const FAILURE_TEXT: Record<TutorFailure["kind"], string> = {
+  not_authenticated: "Bạn cần đăng nhập lại để trò chuyện.",
+  ai_unavailable: "AI Tutor đang tạm nghỉ. Hãy quay lại sau nhé.",
+  busy: "AI Tutor đang bận một chút. Bạn thử gửi lại sau vài giây nhé.",
+  daily_limit: "Hôm nay bạn đã hỏi nhiều rồi — quay lại vào ngày mai nhé!",
+  failed: "AI Tutor chưa trả lời được câu này. Bạn thử hỏi cách khác nhé.",
+  network: "Không thể kết nối. Kiểm tra mạng rồi thử lại.",
+};
+
+type ChatState =
+  | { kind: "closed-unloaded" }
+  | { kind: "loading" }
+  | { kind: "ready"; aiAvailable: boolean; conversationId: string | null; messages: TutorMessage[] };
+
+function bubbleAlreadySeen(key: string): boolean {
+  try {
+    return window.sessionStorage.getItem(BUBBLE_SEEN_KEY) === key;
+  } catch {
+    return false;
+  }
+}
+
+function rememberBubble(key: string) {
+  try {
+    window.sessionStorage.setItem(BUBBLE_SEEN_KEY, key);
+  } catch {
+    // Storage blocked: the greeting may simply show again.
+  }
+}
+
+export function AiTutorWidget() {
+  const pathname = usePathname() ?? "/";
+  const hidden = isTutorHidden(pathname);
+  const skill = skillFromPath(pathname);
+  const greetingKey = skill ?? "DEFAULT";
+  const { state: account } = useAccount();
+
+  const [open, setOpen] = useState(false);
+  const [ambient, setAmbient] = useState<OwlPose>("idle");
+  const [bubble, setBubble] = useState<string | null>(null);
+  const [chat, setChat] = useState<ChatState>({ kind: "closed-unloaded" });
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  const [failure, setFailure] = useState<TutorFailure | null>(null);
+  const [revealing, setRevealing] = useState<{ id: string; shown: number } | null>(null);
+  const [happy, setHappy] = useState(false);
+
+  const mascotRef = useRef<HTMLButtonElement>(null);
+  const pupilsRef = useRef<SVGGElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const lastActivity = useRef(0);
+
+  // ---- ambient state machine -------------------------------------------
+
+  // Greeting: a few seconds after arriving, wave and say hello once per
+  // skill per browser session.
+  useEffect(() => {
+    if (hidden || open) return;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    timers.push(
+      setTimeout(() => {
+        if (bubbleAlreadySeen(greetingKey)) return;
+        rememberBubble(greetingKey);
+        setAmbient("wave");
+        setBubble(GREETING[greetingKey]);
+        timers.push(setTimeout(() => setAmbient((pose) => (pose === "wave" ? "idle" : pose)), 1_700));
+        timers.push(setTimeout(() => setBubble(null), BUBBLE_VISIBLE_MS));
+      }, FIRST_GREETING_MS),
+    );
+    return () => timers.forEach(clearTimeout);
+  }, [hidden, open, greetingKey]);
+
+  // Look around now and then, and fall asleep after a long quiet spell.
+  useEffect(() => {
+    if (hidden) return;
+    lastActivity.current = Date.now();
+    let lookTimer: ReturnType<typeof setTimeout>;
+    const scheduleLook = () => {
+      lookTimer = setTimeout(() => {
+        setAmbient((pose) => (pose === "idle" ? "look" : pose));
+        setTimeout(() => setAmbient((pose) => (pose === "look" ? "idle" : pose)), 2_400);
+        scheduleLook();
+      }, 10_000 + Math.random() * 7_000);
+    };
+    scheduleLook();
+    const sleepCheck = setInterval(() => {
+      if (Date.now() - lastActivity.current > SLEEP_AFTER_MS) setAmbient((pose) => (pose === "idle" ? "sleep" : pose));
+    }, 5_000);
+    return () => {
+      clearTimeout(lookTimer);
+      clearInterval(sleepCheck);
+    };
+  }, [hidden]);
+
+  // Eyes follow the pointer (written straight to CSS variables — no
+  // re-render per mouse move); any activity wakes a sleeping owl.
+  useEffect(() => {
+    if (hidden) return;
+    let frame = 0;
+    let last: { x: number; y: number } | null = null;
+    const wake = () => {
+      lastActivity.current = Date.now();
+      setAmbient((pose) => (pose === "sleep" ? "idle" : pose));
+    };
+    const onMove = (event: PointerEvent) => {
+      last = { x: event.clientX, y: event.clientY };
+      wake();
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const owl = mascotRef.current;
+        const pupils = pupilsRef.current;
+        if (!owl || !pupils || !last) return;
+        const box = owl.getBoundingClientRect();
+        const dx = last.x - (box.left + box.width / 2);
+        const dy = last.y - (box.top + box.height * 0.45);
+        const distance = Math.hypot(dx, dy) || 1;
+        const reach = Math.min(1, distance / 220);
+        pupils.style.setProperty("--px", `${((dx / distance) * 3.5 * reach).toFixed(2)}px`);
+        pupils.style.setProperty("--py", `${((dy / distance) * 3 * reach).toFixed(2)}px`);
+      });
+    };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("keydown", wake);
+    window.addEventListener("scroll", wake, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("keydown", wake);
+      window.removeEventListener("scroll", wake);
+    };
+  }, [hidden]);
+
+  // ---- chat ------------------------------------------------------------
+
+  const signedIn = account.status === "signed-in";
+
+  useEffect(() => {
+    if (!open || !signedIn || chat.kind !== "closed-unloaded") return;
+    let cancelled = false;
+    void getCurrentTutorConversation().then((result) => {
+      if (cancelled) return;
+      setChat(
+        result.ok
+          ? {
+              kind: "ready",
+              aiAvailable: result.data.aiAvailable,
+              conversationId: result.data.conversation?.id ?? null,
+              messages: result.data.conversation?.messages ?? [],
+            }
+          : { kind: "ready", aiAvailable: false, conversationId: null, messages: [] },
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, signedIn, chat.kind]);
+
+  useEffect(() => {
+    if (open) inputRef.current?.focus();
+  }, [open]);
+
+  // Keep the newest message in view.
+  const messageCount = chat.kind === "ready" ? chat.messages.length : 0;
+  useEffect(() => {
+    const list = listRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [messageCount, sending, revealing?.shown]);
+
+  // "Answering": reveal the reply over about a second, then nod happily.
+  useEffect(() => {
+    if (!revealing || chat.kind !== "ready") return;
+    const message = chat.messages.find((candidate) => candidate.id === revealing.id);
+    if (!message) return;
+    if (revealing.shown >= message.content.length) {
+      const done = setTimeout(() => {
+        setRevealing(null);
+        setHappy(true);
+      }, 0);
+      return () => clearTimeout(done);
+    }
+    const step = Math.max(4, Math.ceil(message.content.length / 45));
+    const timer = setTimeout(() => setRevealing({ id: revealing.id, shown: revealing.shown + step }), 24);
+    return () => clearTimeout(timer);
+  }, [revealing, chat]);
+
+  useEffect(() => {
+    if (!happy) return;
+    const timer = setTimeout(() => setHappy(false), 2_400);
+    return () => clearTimeout(timer);
+  }, [happy]);
+
+  const send = useCallback(
+    async (text: string) => {
+      const content = text.trim();
+      if (!content || sending || chat.kind !== "ready") return;
+      setFailure(null);
+      setSending(true);
+      setDraft("");
+
+      let conversationId = chat.conversationId;
+      if (!conversationId) {
+        const started = await startTutorConversation();
+        if (!started.ok) {
+          setSending(false);
+          setFailure(started.failure);
+          return;
+        }
+        conversationId = started.data.id;
+      }
+
+      const optimistic: TutorMessage = { id: `local-${Date.now()}`, role: "user", content, suggestions: [], createdAt: new Date().toISOString() };
+      setChat((current) => (current.kind === "ready" ? { ...current, conversationId, messages: [...current.messages, optimistic] } : current));
+
+      const result = await sendTutorMessage(conversationId, content, skill);
+      setSending(false);
+      if (!result.ok) {
+        setFailure(result.failure);
+        return;
+      }
+      const reply = result.data;
+      setChat((current) => (current.kind === "ready" ? { ...current, messages: [...current.messages, reply] } : current));
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (reduceMotion) setHappy(true);
+      else setRevealing({ id: reply.id, shown: 0 });
+    },
+    [chat, sending, skill],
+  );
+
+  async function newConversation() {
+    if (sending) return;
+    const started = await startTutorConversation();
+    if (started.ok) {
+      setChat((current) => (current.kind === "ready" ? { ...current, conversationId: started.data.id, messages: [] } : current));
+      setFailure(null);
+      inputRef.current?.focus();
+    } else setFailure(started.failure);
+  }
+
+  function openChat() {
+    setOpen(true);
+    setBubble(null);
+    setAmbient("idle");
+  }
+
+  function onInputKey(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      void send(draft);
+    }
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        mascotRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  if (hidden) return null;
+
+  const chatPose: OwlPose | null = sending ? "thinking" : revealing ? "answering" : happy ? "happy" : null;
+  const pose = chatPose ?? ambient;
+  const ready = chat.kind === "ready" ? chat : null;
+  const lastAssistant = ready ? [...ready.messages].reverse().find((message) => message.role === "assistant") : undefined;
+
+  return (
+    <div className={styles.root}>
+      {open ? (
+        <section className={styles.panel} role="dialog" aria-label="IELTS AI Tutor">
+          <header className={styles.header}>
+            <span className={styles.avatar}>
+              <TutorOwl pose={pose} />
+            </span>
+            <div className={styles.headerText}>
+              <p className={styles.title}>IELTS AI Tutor</p>
+              <p className={styles.status}>
+                <span className={`${styles.dot} ${sending ? styles.dotBusy : ""}`} aria-hidden />
+                {sending ? "Đang suy nghĩ…" : "Online"}
+              </p>
+            </div>
+            {ready && ready.messages.length > 0 ? (
+              <button type="button" className={styles.headerButton} onClick={() => void newConversation()} title="Cuộc trò chuyện mới">
+                ＋
+              </button>
+            ) : null}
+            <button type="button" className={styles.headerButton} onClick={() => setOpen(false)} aria-label="Đóng">
+              ✕
+            </button>
+          </header>
+
+          <div className={styles.messages} ref={listRef} aria-live="polite">
+            <Bubble role="assistant">{WELCOME[greetingKey]}</Bubble>
+
+            {!signedIn ? (
+              <div className={styles.notice}>
+                <p>Đăng nhập để trò chuyện với AI Tutor và lưu lại cuộc trò chuyện.</p>
+                <Link href="/login" className={styles.noticeLink}>
+                  Đăng nhập
+                </Link>
+              </div>
+            ) : chat.kind !== "ready" ? (
+              <p className={styles.loading}>Đang mở cuộc trò chuyện…</p>
+            ) : !chat.aiAvailable ? (
+              <p className={styles.notice}>{FAILURE_TEXT.ai_unavailable}</p>
+            ) : (
+              <>
+                {chat.messages.length === 0 ? (
+                  <div className={styles.starters}>
+                    {SKILL_STARTERS.map((starter) => (
+                      <button key={starter.skill} type="button" className={styles.starter} onClick={() => void send(starter.question)}>
+                        <span aria-hidden>{starter.skill === "READING" ? "📖" : starter.skill === "LISTENING" ? "🎧" : starter.skill === "WRITING" ? "✍️" : "🎤"}</span>
+                        {starter.label}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                {chat.messages.map((message) => {
+                  const text = revealing?.id === message.id ? message.content.slice(0, revealing.shown) : message.content;
+                  return (
+                    <Bubble key={message.id} role={message.role}>
+                      {message.role === "assistant" ? <FormattedReply text={text} /> : text}
+                    </Bubble>
+                  );
+                })}
+                {sending ? (
+                  <div className={`${styles.bubble} ${styles.assistant} ${styles.typing}`} aria-label="AI Tutor đang suy nghĩ">
+                    <span />
+                    <span />
+                    <span />
+                  </div>
+                ) : null}
+                {!sending && !revealing && lastAssistant && lastAssistant.suggestions.length > 0 && chat.messages.at(-1)?.id === lastAssistant.id ? (
+                  <div className={styles.suggestions}>
+                    {lastAssistant.suggestions.map((suggestion) => (
+                      <button key={suggestion} type="button" className={styles.suggestion} onClick={() => void send(suggestion)}>
+                        {suggestion}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </>
+            )}
+            {failure ? <p className={styles.failure}>{FAILURE_TEXT[failure.kind]}</p> : null}
+          </div>
+
+          <form
+            className={styles.composer}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void send(draft);
+            }}
+          >
+            <textarea
+              ref={inputRef}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value.slice(0, MAX_CHARS))}
+              onKeyDown={onInputKey}
+              rows={1}
+              placeholder={signedIn ? "Hỏi bất cứ điều gì về IELTS…" : "Đăng nhập để hỏi AI Tutor"}
+              disabled={!ready || !ready.aiAvailable || sending}
+              className={styles.input}
+              aria-label="Tin nhắn cho AI Tutor"
+            />
+            <button type="submit" className={styles.send} disabled={!draft.trim() || !ready || !ready.aiAvailable || sending} aria-label="Gửi">
+              ➤
+            </button>
+          </form>
+        </section>
+      ) : null}
+
+      {bubble && !open ? (
+        <button type="button" className={styles.speech} onClick={openChat}>
+          {bubble}
+        </button>
+      ) : null}
+
+      <button
+        ref={mascotRef}
+        type="button"
+        className={`${styles.mascot} ${open ? styles.mascotOpen : ""}`}
+        onClick={() => (open ? setOpen(false) : openChat())}
+        onPointerEnter={() => setAmbient((current) => (current === "idle" || current === "look" || current === "sleep" ? "curious" : current))}
+        onPointerLeave={() => setAmbient((current) => (current === "curious" ? "idle" : current))}
+        aria-label={open ? "Đóng IELTS AI Tutor" : "Mở IELTS AI Tutor"}
+        aria-expanded={open}
+      >
+        <span className={styles.bounce}>
+          <TutorOwl pose={pose} pupilsRef={pupilsRef} />
+          {pose === "sleep" ? (
+            <span className={styles.zzz} aria-hidden>
+              z<span>z</span>
+            </span>
+          ) : null}
+          {pose === "thinking" && !open ? (
+            <span className={styles.thought} aria-hidden>
+              •••
+            </span>
+          ) : null}
+        </span>
+        <span className={styles.shadow} aria-hidden />
+      </button>
+    </div>
+  );
+}
+
+function Bubble({ role, children }: { role: "user" | "assistant"; children: ReactNode }) {
+  return <div className={`${styles.bubble} ${role === "user" ? styles.user : styles.assistant}`}>{children}</div>;
+}
+
+/** The tutor's reply: paragraphs, "- " bullets and **bold** only — rendered as text, never as HTML. */
+function FormattedReply({ text }: { text: string }) {
+  const blocks: ReactNode[] = [];
+  let bullets: string[] = [];
+  const flush = () => {
+    if (bullets.length) {
+      blocks.push(
+        <ul key={`ul-${blocks.length}`} className={styles.replyList}>
+          {bullets.map((item, index) => (
+            <li key={index}>{inline(item)}</li>
+          ))}
+        </ul>,
+      );
+      bullets = [];
+    }
+  };
+  // Models sometimes run bullets together on one line ("…done. - Next…");
+  // a dash right after a sentence end starts a new bullet.
+  const normalized = text.replace(/([.:!?])[ \t]+[-•][ \t]+/g, "$1\n- ");
+  for (const line of normalized.split("\n")) {
+    const bullet = /^\s*[-*•]\s+(.*)$/.exec(line);
+    if (bullet) bullets.push(bullet[1]);
+    else {
+      flush();
+      if (line.trim()) blocks.push(<p key={`p-${blocks.length}`}>{inline(line)}</p>);
+    }
+  }
+  flush();
+  return <>{blocks}</>;
+}
+
+function inline(text: string): ReactNode[] {
+  return text.split(/(\*\*[^*]+\*\*)/g).map((part, index) =>
+    part.startsWith("**") && part.endsWith("**") && part.length > 4 ? <strong key={index}>{part.slice(2, -2)}</strong> : part,
+  );
+}

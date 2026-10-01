@@ -156,6 +156,7 @@ model User {
   speakingAssessments     SpeakingAssessment[]
   answerExplanations      AnswerExplanation[]
   writingAssessments      WritingAssessment[]
+  tutorConversations      TutorConversation[]
 }
 
 /// ACC-01 — a logged-in session, server-side and revocable.
@@ -1152,4 +1153,49 @@ model WritingAssessment {
   @@unique([attemptId, promptVersion])
   @@index([userId, createdAt])
   @@index([status])
+}
+
+// AI-04 — the IELTS AI Tutor chat behind the site mascot. Conversations are
+// the learner's own (cascade with the account). Only what the learner typed
+// and the tutor's validated replies are stored — no hidden prompt state.
+enum TutorMessageRole {
+  USER
+  ASSISTANT
+}
+
+model TutorConversation {
+  id     String @id @default(uuid(7)) @db.Uuid
+  userId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // First words of the opening question, for a future conversation list.
+  title String?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  messages TutorMessage[]
+
+  @@index([userId, updatedAt(sort: Desc)])
+}
+
+model TutorMessage {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  conversationId String            @db.Uuid
+  conversation   TutorConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  role    TutorMessageRole
+  content String
+  // Which part of the site the learner was on (READING/LISTENING/WRITING/
+  // SPEAKING), so the tutor can tailor its answer. Null elsewhere.
+  skillContext Skill?
+  // Follow-up questions the tutor suggested (assistant messages only).
+  suggestions String[]
+
+  provider String?
+  model    String?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([conversationId, createdAt])
 }
