@@ -35,12 +35,35 @@ const DatabaseUrlSchema = z.string().refine(
   { message: "DATABASE_URL must be a syntactically valid postgresql:// or postgres:// URL" },
 );
 
+// PLAT-03 — extra browser origins allowed to call the API (CORS and the
+// CSRF origin guard), comma-separated, e.g. a temporary public demo link.
+// WEB_APP_ORIGIN stays the one canonical origin (it is also what email links
+// point to); these are only additionally accepted.
+const ExtraOriginsSchema = z
+  .string()
+  .transform((value) => value.split(",").map((origin) => origin.trim().replace(/\/+$/, "")).filter(Boolean))
+  .pipe(z.array(z.string().url()));
+
+// How many reverse proxies to trust for the client address (Express
+// `trust proxy`). Unset: 1 in production (Railway's edge), none otherwise.
+const TrustProxyHopsSchema = z
+  .string()
+  .regex(/^\d$/, "TRUST_PROXY_HOPS must be a single digit")
+  .transform(Number);
+
 export const EnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]),
   PORT: PortSchema,
   DATABASE_URL: DatabaseUrlSchema,
   WEB_APP_ORIGIN: z.string().url(),
+  EXTRA_WEB_ORIGINS: ExtraOriginsSchema,
+  TRUST_PROXY_HOPS: TrustProxyHopsSchema.optional(),
 });
+
+/** Every browser origin allowed to call the API: the canonical one plus any extras. */
+export function allowedWebOrigins(env: Pick<Env, "WEB_APP_ORIGIN" | "EXTRA_WEB_ORIGINS">): string[] {
+  return [env.WEB_APP_ORIGIN.replace(/\/+$/, ""), ...env.EXTRA_WEB_ORIGINS];
+}
 
 export type Env = z.infer<typeof EnvSchema>;
 
@@ -63,6 +86,8 @@ export function validateEnv(rawEnv: Record<string, unknown>): Env {
     PORT: rawEnv.PORT ?? DEFAULT_PORT,
     DATABASE_URL: rawEnv.DATABASE_URL,
     WEB_APP_ORIGIN: rawEnv.WEB_APP_ORIGIN || DEFAULT_WEB_APP_ORIGIN,
+    EXTRA_WEB_ORIGINS: typeof rawEnv.EXTRA_WEB_ORIGINS === "string" ? rawEnv.EXTRA_WEB_ORIGINS : "",
+    TRUST_PROXY_HOPS: typeof rawEnv.TRUST_PROXY_HOPS === "string" && rawEnv.TRUST_PROXY_HOPS.trim() ? rawEnv.TRUST_PROXY_HOPS.trim() : undefined,
   };
 
   const result = EnvSchema.safeParse(candidate);
