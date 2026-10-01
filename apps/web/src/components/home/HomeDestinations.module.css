@@ -1,0 +1,66 @@
+/* ------------------------------------------------------------------
+   Skills + Learning Tools sections: the first-view entrance and the faint
+   light behind the cards. Card styling itself is DestinationCard.module.css.
+
+   The entrance runs once (useRevealOnce): eyebrow, then heading, then the
+   cards one after another. Until the hook arms a section nothing is
+   hidden, so the content never depends on JavaScript to be seen.
+   ------------------------------------------------------------------ */
+
+.section {
+  position: relative;
+}
+
+.reveal {
+  transition:
+    opacity 620ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform 620ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+
+.section[data-reveal="armed"] .reveal {
+  opacity: 0;
+  transform: translateY(var(--reveal-shift, 20px));
+}
+
+.kicker {
+  --reveal-shift: 12px;
+}
+
+.heading {
+  --reveal-shift: 16px;
+  --reveal-delay: 70ms;
+}
+
+/* Each card's wrapper carries its own delay (--i, set inline); the card
+   inside keeps its transform free for hover. */
+.cardSlot {
+  --reveal-delay: calc(160ms + var(--i, 0) * 100ms);
+  height: 100%;
+}
+
+/* A soft, still light behind the cards — not animated. */
+.glow {
+  position: relative;
+}
+
+.glow::before {
+  content: "";
+  position: absolute;
+  inset: -40px -24px;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(ellipse 60% 70% at 50% 45%, rgba(8, 145, 178, 0.06), transparent 75%);
+}
+
+/* The grid needs its own stacking context so the glow sits behind the
+   cards but above the band's background. */
+.grid {
+  isolation: isolate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    transition: none;
+  }
+}
