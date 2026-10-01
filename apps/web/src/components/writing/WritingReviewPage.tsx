@@ -21,6 +21,13 @@ import { countWords, countParagraphs } from "../../lib/writing/wordCount";
 import { detectWritingSignals } from "../../lib/writing/ruleBasedFeedback";
 import { formatTimer } from "../../lib/reading-exam/timerUtils";
 import { WritingChart } from "./WritingChart";
+import { EssayParagraphWithCorrections, WritingAiAssessment } from "./WritingAiAssessment";
+import {
+  getWritingAssessment,
+  requestWritingAssessment,
+  type AssessmentFailure,
+  type WritingAssessment,
+} from "../../lib/api/writingAssessmentClient";
 import { getCategoryLabel, getTaskLabel } from "./writingLabels";
 
 /** WRT-07 — maps a backend Attempt (skill=WRITING, one ESSAY response) back
@@ -56,6 +63,11 @@ type WritingReviewPageProps = {
 const NOTES_AUTOSAVE_DELAY_MS = 600;
 
 // WRT-04's Review screen, and the place WRT-01 §6 stops being a document.
+//
+// AI-03 adds one explicit exception, on the learner's request only: an AI
+// assessment with AI-estimated criterion bands, labelled as an estimate and
+// kept separate from the self-review below, which still never counts or
+// scores anything.
 //
 // The whole screen is built on one rule, §6.4: the product never assigns a
 // number, never says the learner missed something, and never dresses an
@@ -161,6 +173,40 @@ export function WritingReviewPage({ prompt, submissionId }: WritingReviewPagePro
 
     return () => clearTimeout(timer);
   }, [notes, loaded, submission, submissionId]);
+
+  // AI-03 — the AI assessment of a backend-stored essay. Read once; the AI
+  // only runs when the learner asks, then this re-reads until it settles.
+  const [assessment, setAssessment] = useState<WritingAssessment | null>(null);
+  const [assessmentRequesting, setAssessmentRequesting] = useState(false);
+  const [assessmentFailure, setAssessmentFailure] = useState<AssessmentFailure | null>(null);
+  const [assessmentPoll, setAssessmentPoll] = useState(0);
+
+  useEffect(() => {
+    if (!isBackendSourced) return;
+    let cancelled = false;
+    void getWritingAssessment(submissionId).then((result) => {
+      if (!cancelled && result.ok) setAssessment(result.data);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isBackendSourced, submissionId, assessmentPoll]);
+
+  const assessing = assessment?.status === "pending" || assessment?.status === "processing";
+  useEffect(() => {
+    if (!assessing) return;
+    const timer = setTimeout(() => setAssessmentPoll((tick) => tick + 1), 3000);
+    return () => clearTimeout(timer);
+  }, [assessing, assessmentPoll]);
+
+  async function onRequestAssessment() {
+    setAssessmentRequesting(true);
+    setAssessmentFailure(null);
+    const result = await requestWritingAssessment(submissionId);
+    setAssessmentRequesting(false);
+    if (result.ok) setAssessment(result.data);
+    else setAssessmentFailure(result.failure);
+  }
 
   function onToggleTick(criterionId: WritingSelfCheckTick["criterionId"], questionIndex: number) {
     const next = toggleSelfCheckTick(ticks, criterionId, questionIndex);
@@ -270,6 +316,16 @@ export function WritingReviewPage({ prompt, submissionId }: WritingReviewPagePro
           </section>
         ) : null}
 
+        {assessment?.aiAvailable ? (
+          <WritingAiAssessment
+            assessment={assessment}
+            requesting={assessmentRequesting}
+            failure={assessmentFailure}
+            rubric={rubric.criteria}
+            onRequest={() => void onRequestAssessment()}
+          />
+        ) : null}
+
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           {/* --- the essay, and the prompt it answers ------------------- */}
           <div className="space-y-6">
@@ -281,7 +337,11 @@ export function WritingReviewPage({ prompt, submissionId }: WritingReviewPagePro
               <div className="mt-4 space-y-4 text-[15px] leading-relaxed text-slate-800">
                 {submission.text.split(/\n{2,}/).map((paragraph, index) => (
                   <p key={index} className="whitespace-pre-wrap">
-                    {paragraph}
+                    {assessment?.result ? (
+                      <EssayParagraphWithCorrections text={paragraph} corrections={assessment.result.languageCorrections} />
+                    ) : (
+                      paragraph
+                    )}
                   </p>
                 ))}
               </div>
@@ -357,10 +417,9 @@ export function WritingReviewPage({ prompt, submissionId }: WritingReviewPagePro
               <p className="mt-1 text-xs leading-relaxed text-slate-500">
                 Đây là bốn tiêu chí giám khảo IELTS dùng, đặt ở đây như một cách để bạn đọc lại bài
                 của chính mình. Các câu hỏi bên dưới bạn tự trả lời bằng cách đọc lại bài —{" "}
-                <strong className="font-medium text-slate-600">
-                  phần mềm không đọc bài của bạn và không cho điểm
-                </strong>
-                . Đánh dấu là ghi chú của bạn, không phải kết quả đánh giá.
+                <strong className="font-medium text-slate-600">phần tự đọc lại này không chấm điểm</strong>
+                {assessment?.aiAvailable ? " (khác với phần chấm bằng AI ở trên)" : ""}. Đánh dấu là ghi chú
+                của bạn, không phải kết quả đánh giá.
               </p>
 
               <div className="mt-4 space-y-4">
