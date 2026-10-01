@@ -155,6 +155,7 @@ model User {
   speakingRecordings      SpeakingRecording[]
   speakingAssessments     SpeakingAssessment[]
   answerExplanations      AnswerExplanation[]
+  writingAssessments      WritingAssessment[]
 }
 
 /// ACC-01 — a logged-in session, server-side and revocable.
@@ -311,6 +312,7 @@ model Attempt {
   responses           AttemptResponse[]
   speakingRecordings  SpeakingRecording[]
   speakingAssessments SpeakingAssessment[]
+  writingAssessments  WritingAssessment[]
 
   // One learner cannot hold two rows under the same client reference. Null is
   // exempt — Postgres treats NULLs as distinct in a unique index — so an
@@ -1099,4 +1101,55 @@ model AnswerExplanation {
   @@unique([skill, contentSlug, questionNumber, answerKey, contentVersion, promptVersion])
   @@index([status])
   @@index([requestedById, createdAt])
+}
+
+// AI-03 — AI assessment of one submitted Writing essay against the IELTS
+// criteria for its task. Unlike AnswerExplanation it is personal (it reads the
+// learner's own essay), so it hangs off the Attempt and is never shared.
+// The band columns are AI estimates, not IELTS scores; estimatedBand is
+// computed by the backend from the four criterion bands (writing-scoring.ts),
+// never chosen by the model.
+model WritingAssessment {
+  id        String  @id @default(uuid(7)) @db.Uuid
+  attemptId String  @db.Uuid
+  attempt   Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  userId    String  @db.Uuid
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // WritingTask.slug (PLAT-02 content reference) and its task number, 1 or 2.
+  taskSlug       String
+  task           Int
+  // CNT-02 hash of the prompt the essay answered, and of the prompt contract.
+  contentVersion String
+  promptVersion  String
+
+  // Counted by the backend (writing/word-count.ts), never by the model.
+  wordCount Int
+
+  status   AiResultStatus @default(PENDING)
+  attempts Int            @default(0)
+  provider String?
+  model    String?
+
+  // Task Achievement (Task 1) or Task Response (Task 2).
+  taskBand        Float?
+  coherenceBand   Float?
+  lexicalBand     Float?
+  grammarBand     Float?
+  estimatedBand   Float?
+
+  // Validated feedback: per-criterion notes and corrections quoted from the essay.
+  result Json?
+
+  errorCode    String?
+  errorMessage String?
+
+  startedAt   DateTime? @db.Timestamptz(3)
+  completedAt DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@unique([attemptId, promptVersion])
+  @@index([userId, createdAt])
+  @@index([status])
 }

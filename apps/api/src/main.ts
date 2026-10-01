@@ -8,6 +8,7 @@ import { HttpExceptionFilter } from "./common/filters/http-exception.filter";
 import type { Env } from "./config/env.schema";
 import { PronunciationJobsService } from "./speaking/pronunciation/pronunciation-jobs.service";
 import { ListeningExplanationsService } from "./listening/explanations/listening-explanations.service";
+import { WritingAssessmentService } from "./writing/assessment/writing-assessment.service";
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -56,6 +57,7 @@ async function bootstrap(): Promise<void> {
   for (const [name, resume] of [
     ["pronunciation", () => app.get(PronunciationJobsService).resumePending()],
     ["listening explanations", () => app.get(ListeningExplanationsService).resumePending()],
+    ["writing assessments", () => app.get(WritingAssessmentService).resumePending()],
   ] as const) {
     resume().catch((error: unknown) =>
       resumeLog.error(`Could not resume ${name} jobs: ${error instanceof Error ? error.message.trim().split(/\r?\n/)[0] : String(error)}`),
