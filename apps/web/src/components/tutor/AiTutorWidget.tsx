@@ -29,10 +29,13 @@ import styles from "./AiTutorWidget.module.css";
  */
 
 const MAX_CHARS = 1_000;
-const FIRST_GREETING_MS = 3_500;
-const BUBBLE_VISIBLE_MS = 9_000;
+const FIRST_GREETING_MS = 3_000;
+const BUBBLE_VISIBLE_MS = 14_000;
+const BUBBLE_REPEAT_MS = 45_000;
 const SLEEP_AFTER_MS = 90_000;
-const BUBBLE_SEEN_KEY = "iw.tutor.bubble";
+// Set once the learner has opened the chat or closed the bubble: from then on
+// they know the owl is the AI tutor, so it stops introducing itself.
+const BUBBLE_DONE_KEY = "iw.tutor.bubble-done";
 
 const FAILURE_TEXT: Record<TutorFailure["kind"], string> = {
   not_authenticated: "Bạn cần đăng nhập lại để trò chuyện.",
@@ -48,17 +51,17 @@ type ChatState =
   | { kind: "loading" }
   | { kind: "ready"; aiAvailable: boolean; conversationId: string | null; messages: TutorMessage[] };
 
-function bubbleAlreadySeen(key: string): boolean {
+function bubbleDone(): boolean {
   try {
-    return window.sessionStorage.getItem(BUBBLE_SEEN_KEY) === key;
+    return window.sessionStorage.getItem(BUBBLE_DONE_KEY) === "1";
   } catch {
     return false;
   }
 }
 
-function rememberBubble(key: string) {
+function markBubbleDone() {
   try {
-    window.sessionStorage.setItem(BUBBLE_SEEN_KEY, key);
+    window.sessionStorage.setItem(BUBBLE_DONE_KEY, "1");
   } catch {
     // Storage blocked: the greeting may simply show again.
   }
@@ -89,21 +92,21 @@ export function AiTutorWidget() {
 
   // ---- ambient state machine -------------------------------------------
 
-  // Greeting: a few seconds after arriving, wave and say hello once per
-  // skill per browser session.
+  // Greeting: a few seconds after each page loads, wave and introduce itself
+  // as the AI tutor; repeat now and then until the learner has opened the
+  // chat or closed the bubble once this session.
   useEffect(() => {
     if (hidden || open) return;
     const timers: ReturnType<typeof setTimeout>[] = [];
-    timers.push(
-      setTimeout(() => {
-        if (bubbleAlreadySeen(greetingKey)) return;
-        rememberBubble(greetingKey);
-        setAmbient("wave");
-        setBubble(GREETING[greetingKey]);
-        timers.push(setTimeout(() => setAmbient((pose) => (pose === "wave" ? "idle" : pose)), 1_700));
-        timers.push(setTimeout(() => setBubble(null), BUBBLE_VISIBLE_MS));
-      }, FIRST_GREETING_MS),
-    );
+    const greet = () => {
+      if (bubbleDone()) return;
+      setAmbient("wave");
+      setBubble(GREETING[greetingKey]);
+      timers.push(setTimeout(() => setAmbient((pose) => (pose === "wave" ? "idle" : pose)), 1_700));
+      timers.push(setTimeout(() => setBubble(null), BUBBLE_VISIBLE_MS));
+      timers.push(setTimeout(greet, BUBBLE_VISIBLE_MS + BUBBLE_REPEAT_MS));
+    };
+    timers.push(setTimeout(greet, FIRST_GREETING_MS));
     return () => timers.forEach(clearTimeout);
   }, [hidden, open, greetingKey]);
 
@@ -275,9 +278,15 @@ export function AiTutorWidget() {
   }
 
   function openChat() {
+    markBubbleDone();
     setOpen(true);
     setBubble(null);
     setAmbient("idle");
+  }
+
+  function dismissBubble() {
+    markBubbleDone();
+    setBubble(null);
   }
 
   function onInputKey(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -412,9 +421,15 @@ export function AiTutorWidget() {
       ) : null}
 
       {bubble && !open ? (
-        <button type="button" className={styles.speech} onClick={openChat}>
-          {bubble}
-        </button>
+        <div className={styles.speech} role="status">
+          <button type="button" className={styles.speechBody} onClick={openChat}>
+            <span className={styles.speechText}>{bubble}</span>
+            <span className={styles.speechHint}>✨ IELTS AI Tutor · bấm để chat</span>
+          </button>
+          <button type="button" className={styles.speechClose} onClick={dismissBubble} aria-label="Ẩn lời chào">
+            ✕
+          </button>
+        </div>
       ) : null}
 
       <button
@@ -441,6 +456,12 @@ export function AiTutorWidget() {
           ) : null}
         </span>
         <span className={styles.shadow} aria-hidden />
+        {!open ? (
+          <span className={styles.badge} aria-hidden>
+            <span className={styles.badgeDot} />
+            AI Tutor
+          </span>
+        ) : null}
       </button>
     </div>
   );
