@@ -42,7 +42,7 @@ export class AiService {
     return this.provider !== null;
   }
 
-  /** "gemini/gemini-2.5-flash" — stored beside each result for traceability. */
+  /** "gemini/gemini-3.8-flash" — stored beside each result for traceability. */
   get providerLabel(): string | null {
     return this.provider ? `${this.provider.name}/${this.provider.model}` : null;
   }

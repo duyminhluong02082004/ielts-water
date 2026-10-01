@@ -10,6 +10,7 @@ import { contentVersion } from "../src/common/content/content-version";
 const config = {
   apiKey: "test-key-not-real",
   model: "gemini-test",
+  fallbackModels: [] as string[],
   timeoutMs: 5_000,
   requestsPerMinute: 60_000,
   baseUrl: "https://gemini.test",
@@ -50,9 +51,16 @@ describe("AI configuration", () => {
     }
   });
 
+  it("parses fallback models, dropping the main model and blanks", () => {
+    const result = validateAiEnv({ AI_PROVIDER: "gemini", GEMINI_API_KEY: "k", AI_MODEL: "a", AI_FALLBACK_MODELS: "a, b ,,c" });
+    expect(result.configured && result.gemini.fallbackModels).toEqual(["b", "c"]);
+    const none = validateAiEnv({ AI_PROVIDER: "gemini", GEMINI_API_KEY: "k", AI_FALLBACK_MODELS: "" });
+    expect(none.configured && none.gemini.fallbackModels).toEqual([]);
+  });
+
   it("applies free-tier friendly defaults", () => {
     const result = validateAiEnv({ AI_PROVIDER: "gemini", GEMINI_API_KEY: "k" });
-    expect(result.configured && result.gemini).toMatchObject({ model: "gemini-2.5-flash", requestsPerMinute: 8, timeoutMs: 60_000 });
+    expect(result.configured && result.gemini).toMatchObject({ model: "gemini-3.8-flash", requestsPerMinute: 5, timeoutMs: 60_000 });
   });
 });
 
@@ -88,6 +96,32 @@ describe("Gemini provider", () => {
       "OUTPUT_TRUNCATED",
     );
     expect(await run(json(200, { candidates: [] }))).toBe("MALFORMED_OUTPUT");
+  });
+
+  it("falls back to the next model when one is overloaded or out of quota", async () => {
+    const seen: string[] = [];
+    const fetchMock = (async (url: string) => {
+      seen.push(url.split("/models/")[1].split(":")[0]);
+      if (seen.length === 1) return json(429, { error: { status: "RESOURCE_EXHAUSTED" } });
+      if (seen.length === 2) return json(503, { error: { status: "UNAVAILABLE" } });
+      return json(200, answer("{}", { modelVersion: "lite-1" }));
+    }) as unknown as typeof fetch;
+    const provider = new GeminiProvider({ ...config, fallbackModels: ["flash-2", "lite-1"] }, fetchMock);
+    const result = await provider.generate(request);
+    expect(seen).toEqual(["gemini-test", "flash-2", "lite-1"]);
+    expect(result.model).toBe("lite-1");
+  });
+
+  it("does not fall back on a bad request, and reports the last capacity error when all are busy", async () => {
+    let calls = 0;
+    const badRequest = (async () => {
+      calls += 1;
+      return json(400, { error: { status: "INVALID_ARGUMENT" } });
+    }) as unknown as typeof fetch;
+    expect(await codeOf(new GeminiProvider({ ...config, fallbackModels: ["x"] }, badRequest).generate(request))).toBe("INVALID_REQUEST");
+    expect(calls).toBe(1);
+    const busy = (async () => json(503, {})) as unknown as typeof fetch;
+    expect(await codeOf(new GeminiProvider({ ...config, fallbackModels: ["x", "y"] }, busy).generate(request))).toBe("PROVIDER_ERROR");
   });
 
   it("reads the retry delay Google asks for on 429", async () => {

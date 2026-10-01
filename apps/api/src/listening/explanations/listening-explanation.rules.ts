@@ -13,7 +13,7 @@ import { AiError } from "../../ai/ai.types";
  */
 
 /** Bump when the prompt or output contract changes — old rows are then not reused. */
-export const LISTENING_EXPLANATION_PROMPT_VERSION = "listening-explanation-v1";
+export const LISTENING_EXPLANATION_PROMPT_VERSION = "listening-explanation-v2";
 
 export const LISTENING_ERROR_TYPES = [
   "MISHEARD_INFORMATION",
@@ -144,7 +144,11 @@ function ground(quote: { segment: number; quote: string }, transcript: Transcrip
  * consistent with the answer key. Anything else throws a transient AiError, so
  * the job retries and, if the model keeps failing, ends FAILED — never shown.
  */
-export function validateListeningExplanation(output: ListeningExplanationOutput, context: ListeningQuestionContext): ValidatedExplanation {
+export function validateListeningExplanation(
+  output: ListeningExplanationOutput,
+  context: ListeningQuestionContext,
+  learnerAnswer: string,
+): ValidatedExplanation {
   if (!output.confirmsAnswerKey) {
     throw new AiError("CONTRADICTS_ANSWER_KEY", "The model disputed the stored answer key");
   }
@@ -161,7 +165,7 @@ export function validateListeningExplanation(output: ListeningExplanationOutput,
   const forms = [context.correctAnswer, ...context.acceptedAnswers].map(normalizeForQuote).filter((form) => form.length > 0);
   const transcriptText = normalizeForQuote(context.transcript.map((segment) => segment.text).join(" "));
   const saidVerbatim = forms.some((form) => containsWord(transcriptText, form));
-  if (saidVerbatim && !grounded.some((quote) => forms.some((form) => containsWord(normalizeForQuote(quote.quote), form)))) {
+  if (saidVerbatim && !grounded.some((quote) => forms.some((form) => containsAnswer(quote.quote, form)))) {
     throw new AiError("UNGROUNDED_OUTPUT", "The evidence does not contain the answer, although the transcript does");
   }
 
@@ -175,6 +179,14 @@ export function validateListeningExplanation(output: ListeningExplanationOutput,
   if (!output.whyCorrect.trim() || !output.howToAvoid.trim()) {
     throw new AiError("MALFORMED_OUTPUT", "Required explanation text is empty");
   }
+  // Learners read Vietnamese; an English explanation is retried, not shown.
+  for (const text of [output.whyCorrect, output.howToAvoid, output.whyLearnerWrong ?? "đ"]) {
+    if (!VIETNAMESE_LETTER.test(text)) throw new AiError("MALFORMED_OUTPUT", "Explanation text is not in Vietnamese");
+  }
+
+  // "Spelling error" is checkable, so it is checked: only a real near miss
+  // of the key earns it. Anything else claimed as spelling is not shown.
+  const errorType = output.errorType === "SPELLING_ERROR" && !isNearMiss(learnerAnswer, context) ? "UNKNOWN" : output.errorType;
 
   return {
     kind: "COMPLETED",
@@ -184,8 +196,8 @@ export function validateListeningExplanation(output: ListeningExplanationOutput,
       whyLearnerWrong: output.whyLearnerWrong?.trim() || null,
       evidence: grounded,
       distractor,
-      errorType: output.errorType,
-      errorReason: output.errorType === "UNKNOWN" ? null : output.errorReason?.trim() || null,
+      errorType,
+      errorReason: errorType === "UNKNOWN" ? null : output.errorReason?.trim() || null,
       howToAvoid: output.howToAvoid.trim(),
       vocabulary: output.vocabulary.map((entry) => ({ term: entry.term.trim(), meaningVi: entry.meaningVi.trim(), note: entry.note.trim() })),
     },
@@ -194,6 +206,29 @@ export function validateListeningExplanation(output: ListeningExplanationOutput,
 
 function containsWord(haystack: string, needle: string): boolean {
   return ` ${haystack} `.includes(` ${needle} `);
+}
+
+/**
+ * Whether a quote gives this answer: word for word, or spelled out letter by
+ * letter ("F-E-N-W-I-C-K" gives "Fenwick", "o dot fenwick" stays a word match).
+ */
+function containsAnswer(quote: string, form: string): boolean {
+  const normalized = normalizeForQuote(quote);
+  if (containsWord(normalized, form)) return true;
+  const letters = normalized.split(" ").filter((token) => token.length === 1).join("");
+  return letters.includes(form.replace(/ /g, ""));
+}
+
+// Vietnamese-only letters: any one of them means the text is Vietnamese.
+const VIETNAMESE_LETTER = /[ăâđêôơưàáạảãằắặẳẵầấậẩẫèéẹẻẽềếệểễìíịỉĩòóọỏõồốộổỗờớợởỡùúụủũừứựửữỳýỵỷỹ]/i;
+
+function isNearMiss(learnerAnswer: string, context: ListeningQuestionContext): boolean {
+  const answer = normalizeListeningAnswer(learnerAnswer);
+  if (!answer) return false;
+  return [context.correctAnswer, ...context.acceptedAnswers].some((form) => {
+    const distance = editDistance(answer, normalizeListeningAnswer(form));
+    return distance > 0 && distance <= 2;
+  });
 }
 
 // ---- Prompt ----

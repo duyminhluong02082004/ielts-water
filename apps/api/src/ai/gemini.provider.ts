@@ -26,8 +26,27 @@ export class GeminiProvider implements AiProvider {
     this.requestsPerMinute = config.requestsPerMinute;
   }
 
+  /**
+   * Tries the configured model, then each fallback, moving on only when a
+   * model is overloaded or out of quota (429/5xx/timeout). Each free-tier
+   * model has its own quota, so a fallback often answers when the first is
+   * busy. Any other failure is returned straight away.
+   */
   async generate(request: AiRequest): Promise<AiRawResponse> {
-    const url = `${this.config.baseUrl}/v1beta/models/${encodeURIComponent(this.model)}:generateContent`;
+    let lastError: AiError | null = null;
+    for (const model of [this.model, ...this.config.fallbackModels]) {
+      try {
+        return await this.generateWith(model, request);
+      } catch (error: unknown) {
+        if (!(error instanceof AiError) || !CAPACITY_ERRORS.has(error.code)) throw error;
+        lastError = error;
+      }
+    }
+    throw lastError as AiError;
+  }
+
+  private async generateWith(model: string, request: AiRequest): Promise<AiRawResponse> {
+    const url = `${this.config.baseUrl}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
     const body = {
       systemInstruction: { parts: [{ text: request.system }] },
       contents: [{ role: "user", parts: [{ text: request.prompt }] }],
@@ -77,12 +96,15 @@ export class GeminiProvider implements AiProvider {
 
     return {
       text,
-      model: payload.modelVersion ?? this.model,
+      model: payload.modelVersion ?? model,
       inputTokens: payload.usageMetadata?.promptTokenCount ?? null,
       outputTokens: payload.usageMetadata?.candidatesTokenCount ?? null,
     };
   }
 }
+
+/** Failures that mean "this model is busy or out of quota right now", not "this request is bad". */
+const CAPACITY_ERRORS = new Set(["RATE_LIMITED", "PROVIDER_ERROR", "TIMEOUT"]);
 
 function httpError(status: number, payload: GeminiResponse): AiError {
   const detail = `${status} ${payload.error?.status ?? ""} ${(payload.error?.message ?? "").slice(0, 200)}`.trim();

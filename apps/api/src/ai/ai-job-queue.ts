@@ -1,6 +1,8 @@
 import { Logger } from "@nestjs/common";
 import { AiError } from "./ai.types";
 
+const MAX_RETRY_DELAY_MS = 5 * 60_000;
+
 export type AiJobHandlers = {
   /**
    * Atomically move the row PENDING → PROCESSING (incrementing its attempt
@@ -96,7 +98,10 @@ export class AiJobQueue {
       this.logger.warn(`Job ${id} ${retry ? "will retry" : "failed"} (${code}): ${message}`);
 
       if (retry && !this.stopped) {
-        const delay = Math.max(known?.retryAfterMs ?? 0, this.baseRetryDelayMs * attempts);
+        // Exponential, so a busy free-tier provider gets time to recover; never
+        // sooner than the provider asked for.
+        const backoff = Math.min(this.baseRetryDelayMs * 2 ** (attempts - 1), MAX_RETRY_DELAY_MS);
+        const delay = Math.max(known?.retryAfterMs ?? 0, backoff);
         const timer = setTimeout(() => {
           this.timers.delete(timer);
           this.enqueue(id);

@@ -90,7 +90,9 @@ export class ListeningExplanationsService implements OnModuleDestroy {
         run: (id) => this.run(id),
         recordFailure: (id, failure) => this.recordFailure(id, failure),
       },
-      { name: "listening-explanation" },
+      // Free-tier Gemini is often briefly overloaded (503) or out of per-minute
+      // quota (429): 4 tries over ~2 minutes before giving up.
+      { name: "listening-explanation", maxAttempts: 4, baseRetryDelayMs: 15_000 },
     );
   }
 
@@ -249,7 +251,7 @@ export class ListeningExplanationsService implements OnModuleDestroy {
       prompt: buildListeningExplanationPrompt(context, row.answerKey),
       schema: ListeningExplanationOutputSchema,
     });
-    const validated = validateListeningExplanation(generated.data, context);
+    const validated = validateListeningExplanation(generated.data, context, row.answerKey);
 
     await this.prisma.answerExplanation.update({
       where: { id },
