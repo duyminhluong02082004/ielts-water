@@ -1,0 +1,145 @@
+import { HttpException, HttpStatus, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
+import { AiService } from "../ai/ai.service";
+import { AiError } from "../ai/ai.types";
+import { PrismaService } from "../prisma/prisma.service";
+import {
+  DAILY_MESSAGE_LIMIT,
+  TUTOR_SYSTEM,
+  TutorReplySchema,
+  buildTutorPrompt,
+  titleFrom,
+  type TutorSkill,
+} from "./tutor.rules";
+
+export type TutorMessageResource = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  suggestions: string[];
+  createdAt: string;
+};
+
+export type TutorConversationResource = {
+  id: string;
+  title: string | null;
+  messages: TutorMessageResource[];
+};
+
+export type TutorStatusResource = {
+  aiAvailable: boolean;
+  conversation: TutorConversationResource | null;
+};
+
+const MESSAGE_SELECT = { id: true, role: true, content: true, suggestions: true, createdAt: true } as const;
+
+/**
+ * The AI Tutor chat. A reply is generated while the request waits (a chat is
+ * interactive, unlike the queued explanations); the learner's message is kept
+ * even if the AI fails, so nothing they typed is lost.
+ */
+@Injectable()
+export class TutorService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly ai: AiService,
+  ) {}
+
+  /** The learner's most recent conversation, if any. Never calls the AI. */
+  async current(userId: string): Promise<TutorStatusResource> {
+    const conversation = await this.prisma.tutorConversation.findFirst({
+      where: { userId },
+      orderBy: { updatedAt: "desc" },
+      select: { id: true, title: true, messages: { orderBy: { createdAt: "asc" }, select: MESSAGE_SELECT } },
+    });
+    return { aiAvailable: this.ai.isConfigured, conversation: conversation ? toConversation(conversation) : null };
+  }
+
+  async start(userId: string): Promise<TutorConversationResource> {
+    const conversation = await this.prisma.tutorConversation.create({ data: { userId }, select: { id: true, title: true } });
+    return { ...conversation, messages: [] };
+  }
+
+  async send(userId: string, conversationId: string, content: string, skill: TutorSkill | null): Promise<TutorMessageResource> {
+    if (!this.ai.isConfigured) {
+      throw new ServiceUnavailableException({ code: "AI_NOT_CONFIGURED", message: "The AI tutor is not available." });
+    }
+    const conversation = await this.prisma.tutorConversation.findFirst({
+      where: { id: conversationId, userId },
+      select: { id: true, title: true, messages: { orderBy: { createdAt: "asc" }, select: { role: true, content: true } } },
+    });
+    if (!conversation) throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND", message: "Conversation not found." });
+
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const used = await this.prisma.tutorMessage.count({
+      where: { role: "USER", createdAt: { gte: since }, conversation: { userId } },
+    });
+    if (used >= DAILY_MESSAGE_LIMIT) {
+      throw new HttpException(
+        { code: "AI_DAILY_LIMIT", message: `You can send ${DAILY_MESSAGE_LIMIT} messages to the tutor per day.` },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    const text = content.trim();
+    await this.prisma.$transaction([
+      this.prisma.tutorMessage.create({ data: { conversationId, role: "USER", content: text, skillContext: skill } }),
+      this.prisma.tutorConversation.update({
+        where: { id: conversationId },
+        data: { title: conversation.title ?? titleFrom(text), updatedAt: new Date() },
+      }),
+    ]);
+
+    let generated;
+    try {
+      generated = await this.ai.generate({
+        name: "tutor-chat",
+        system: TUTOR_SYSTEM,
+        prompt: buildTutorPrompt(conversation.messages, text, skill),
+        schema: TutorReplySchema,
+        temperature: 0.5,
+        maxOutputTokens: 4_096,
+      });
+    } catch (error: unknown) {
+      const code = error instanceof AiError ? error.code : "INTERNAL_ERROR";
+      const busy = code === "RATE_LIMITED" || code === "PROVIDER_ERROR" || code === "TIMEOUT";
+      // Provider details stay in the server log; the learner gets a plain reason.
+      throw new HttpException(
+        { code: busy ? "AI_BUSY" : "AI_FAILED", message: busy ? "The tutor is busy right now. Please try again." : "The tutor could not answer." },
+        busy ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.BAD_GATEWAY,
+      );
+    }
+
+    const reply = await this.prisma.tutorMessage.create({
+      data: {
+        conversationId,
+        role: "ASSISTANT",
+        content: generated.data.reply.trim(),
+        suggestions: generated.data.suggestions.map((suggestion) => suggestion.trim()).filter(Boolean),
+        skillContext: skill,
+        provider: generated.provider,
+        model: generated.model,
+      },
+      select: MESSAGE_SELECT,
+    });
+    await this.prisma.tutorConversation.update({ where: { id: conversationId }, data: { updatedAt: new Date() } });
+    return toMessage(reply);
+  }
+}
+
+function toMessage(row: { id: string; role: "USER" | "ASSISTANT"; content: string; suggestions: string[]; createdAt: Date }): TutorMessageResource {
+  return {
+    id: row.id,
+    role: row.role === "USER" ? "user" : "assistant",
+    content: row.content,
+    suggestions: row.suggestions,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+function toConversation(row: {
+  id: string;
+  title: string | null;
+  messages: { id: string; role: "USER" | "ASSISTANT"; content: string; suggestions: string[]; createdAt: Date }[];
+}): TutorConversationResource {
+  return { id: row.id, title: row.title, messages: row.messages.map(toMessage) };
+}

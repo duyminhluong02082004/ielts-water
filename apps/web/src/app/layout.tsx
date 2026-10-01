@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Be_Vietnam_Pro, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { AccountProvider } from "../components/auth/AccountProvider";
+import { AiTutorWidget } from "../components/tutor/AiTutorWidget";
 
 const beVietnamPro = Be_Vietnam_Pro({
   variable: "--font-be-vietnam-pro",
@@ -34,7 +35,11 @@ export default function RootLayout({
           the header and every page agree about who is signed in and only
           one /auth/me request is made per page load. */}
       <body className="min-h-full flex flex-col">
-        <AccountProvider>{children}</AccountProvider>
+        <AccountProvider>
+          {children}
+          {/* AI-04: the IELTS AI Tutor mascot, on every page except timed work. */}
+          <AiTutorWidget />
+        </AccountProvider>
       </body>
     </html>
   );
