@@ -101,6 +101,10 @@ onToggleEvidence: (evidence: string, questionId?: number) => void;
   // renders no link anywhere; Evidence never renders pre-submit regardless.
   paragraphIds?: ReadonlySet<string>;
   onStudyParagraph?: (paragraphId: string) => void;
+  // RD-01 / AI: extra review content for one question (the AI explanation
+  // of a wrong answer), rendered right after its Evidence block. Omitted
+  // everywhere except historical Review.
+  renderReviewExtra?: (question: ReadingQuestion) => React.ReactNode;
 };
 
 type LearningReviewData = {
@@ -154,6 +158,7 @@ export function QuestionGroupRenderer({
   historicalResults,
   paragraphIds,
   onStudyParagraph,
+  renderReviewExtra,
 }: QuestionGroupRendererProps) {
   const groupQuestions = group.questionIds
     .map((questionId) => questions.find((question) => question.id === questionId))
@@ -768,6 +773,8 @@ onClick={() => {
   )}
 </div>
 
+      {renderReviewExtra?.(question)}
+
       {isEvidenceActive && (
   <div
     id={`learning-review-content-${question.id}`}
@@ -815,6 +822,7 @@ onClick={() => {
               )}
             </section>
           )}
+
 
           {questionFocus && (
             <section

@@ -13,6 +13,8 @@ export type Catalog = {
   writing: Map<string, { title: string; task: number }>;
   speakingTopics: Map<string, { title: string; part: number }>;
   speakingMockTests: Map<string, { title: string }>;
+  /** RD-01: Reading lessons exported from apps/web (reading-content.json). */
+  reading: Map<string, { title: string; questions: number }>;
 };
 
 export type ResolvedLesson =
@@ -21,7 +23,7 @@ export type ResolvedLesson =
   | { skill: "WRITING"; kind: "TASK"; title: string; task: number }
   | { skill: "SPEAKING"; kind: "PART"; title: string; part: number }
   | { skill: "SPEAKING"; kind: "MOCK_TEST"; title: string }
-  | { skill: "READING"; kind: "LESSON"; title: null };
+  | { skill: "READING"; kind: "LESSON"; title: string };
 
 // Listening's own content reference for single-section practice
 // (ListeningExamPage: `${slug}:section-${n}`).
@@ -53,9 +55,10 @@ export function resolveLesson(skill: ProgressSkill, lessonId: string, catalog: C
       const mock = catalog.speakingMockTests.get(lessonId);
       return mock ? { skill, kind: "MOCK_TEST", title: mock.title } : null;
     }
-    case "READING":
-      // Reading content lives in apps/web; the API cannot resolve a title.
-      return { skill, kind: "LESSON", title: null };
+    case "READING": {
+      const lesson = catalog.reading.get(lessonId);
+      return lesson ? { skill, kind: "LESSON", title: lesson.title } : null;
+    }
   }
 }
 
@@ -176,6 +179,7 @@ export function percentage(part: number, whole: number): number {
  */
 export type CompletionTarget =
   | { skill: "LISTENING"; questions: number }
+  | { skill: "READING"; questions: number }
   | { skill: "WRITING"; minimumWords: number }
   | { skill: "SPEAKING"; questions: { key: string; part: number }[] };
 
@@ -190,7 +194,7 @@ export type AttemptEffort = {
 };
 
 export const REAL_COMPLETION = {
-  /** Listening: at least half of the questions answered. */
+  /** Listening and Reading: at least half of the questions answered. */
   listeningAnsweredShare: 0.5,
   /** Writing: at least half of the task's minimum word count. */
   writingWordShare: 0.5,
@@ -201,6 +205,7 @@ export const REAL_COMPLETION = {
 export function isRealCompletion(target: CompletionTarget, effort: AttemptEffort): boolean {
   switch (target.skill) {
     case "LISTENING":
+    case "READING":
       return target.questions > 0 && effort.answered >= target.questions * REAL_COMPLETION.listeningAnsweredShare;
     case "WRITING":
       return target.minimumWords > 0 && effort.words >= target.minimumWords * REAL_COMPLETION.writingWordShare;

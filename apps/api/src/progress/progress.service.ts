@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
+import { readingLessons } from "../reading/reading-content";
 import { decodeCursor, resolveLimit, toPage, type Page } from "../common/http/pagination";
 import { countWords } from "../writing/word-count";
 import {
@@ -70,7 +71,7 @@ export class ProgressService {
       // Per attempt, so answers to content that no longer exists can be left out below.
       this.prisma.attemptResponse.groupBy({
         by: ["attemptId"],
-        where: { attempt: { ...submitted, skill: "LISTENING" }, userAnswer: { not: "" } },
+        where: { attempt: { ...submitted, skill: { in: ["LISTENING", "READING"] } }, userAnswer: { not: "" } },
         _count: { _all: true },
       }),
       this.prisma.attemptResponse.findMany({
@@ -112,10 +113,11 @@ export class ProgressService {
     }, null);
     const bands = listening.map((entry) => entry.row.bandEstimate).filter((band): band is number => band !== null);
     const completedTests = new Set(listening.filter((entry) => entry.lesson.kind === "FULL_TEST").map((entry) => entry.row.lessonId)).size;
-    const listeningIds = new Set(listening.map((entry) => entry.row.id));
-    const questionsAnswered = listeningAnswered
-      .filter((group) => listeningIds.has(group.attemptId))
-      .reduce((sum, group) => sum + group._count._all, 0);
+    const answeredIn = (entries: { row: SubmittedRow }[]) => {
+      const ids = new Set(entries.map((entry) => entry.row.id));
+      return listeningAnswered.filter((group) => ids.has(group.attemptId)).reduce((sum, group) => sum + group._count._all, 0);
+    };
+    const questionsAnswered = answeredIn(listening);
 
     // --- Writing ---------------------------------------------------------
     const writing = ofSkill("WRITING");
@@ -138,14 +140,22 @@ export class ProgressService {
     const sessionTimes = speaking.map((entry) => entry.row.timeSpentSeconds).filter((value): value is number => value !== null);
     const speakingTotal = catalog.speakingTopics.size + catalog.speakingMockTests.size;
 
-    // --- Reading (kept in the browser today) ------------------------------
+    // --- Reading (RD-01: synced from the browser on submit) ----------------
     const reading = ofSkill("READING");
+    const readingScored = reading.filter((entry) => entry.row.score !== null && (entry.row.maxScore ?? 0) > 0);
+    const readingScore = readingScored.reduce((sum, entry) => sum + (entry.row.score as number), 0);
+    const readingMax = readingScored.reduce((sum, entry) => sum + (entry.row.maxScore as number), 0);
+    const completedLessons = new Set(reading.map((entry) => entry.row.lessonId)).size;
 
     // --- Overall ---------------------------------------------------------
-    const completedActivities = completedTests + completedTasks + doneTopics.size + doneMocks.size;
-    const totalActivities = catalog.listening.size + catalog.writing.size + speakingTotal;
+    const completedActivities = completedLessons + completedTests + completedTasks + doneTopics.size + doneMocks.size;
+    const totalActivities = catalog.reading.size + catalog.listening.size + catalog.writing.size + speakingTotal;
     const studyTimeSeconds = resolved.reduce((sum, entry) => sum + (entry.row.timeSpentSeconds ?? 0), 0);
     const accuracy = maxSum > 0 ? percentage(scoreSum, maxSum) : null;
+    // Overall accuracy covers every skill that has an answer key.
+    const keyedScore = scoreSum + readingScore;
+    const keyedMax = maxSum + readingMax;
+    const accuracySkills: ProgressSkill[] = [...(readingMax > 0 ? ["READING" as const] : []), ...(maxSum > 0 ? ["LISTENING" as const] : [])];
     const dated = resolved.map((entry) => entry.row.submittedAt).filter((date): date is Date => date !== null);
 
     return {
@@ -154,17 +164,25 @@ export class ProgressService {
         totalActivities,
         percentage: percentage(completedActivities, totalActivities),
         studyTimeSeconds,
-        questionsAnswered,
-        accuracy,
-        accuracySkills: ["LISTENING"],
-        includedSkills: ["LISTENING", "WRITING", "SPEAKING"],
-        notStoredSkills: reading.length > 0 ? [] : ["READING"],
+        questionsAnswered: questionsAnswered + answeredIn(reading),
+        accuracy: keyedMax > 0 ? percentage(keyedScore, keyedMax) : null,
+        accuracySkills: accuracySkills.length ? accuracySkills : ["READING", "LISTENING"],
+        includedSkills: ["READING", "LISTENING", "WRITING", "SPEAKING"],
+        notStoredSkills: [],
         // Attempts arrive newest first (see the orderBy above).
         firstActivityAt: dated.length ? dated[dated.length - 1].toISOString() : null,
         lastActivityAt: dated.length ? dated[0].toISOString() : null,
       },
       skills: {
-        reading: { stored: reading.length > 0, submissions: reading.length, lastActivityAt: lastAt(reading) },
+        reading: {
+          stored: true,
+          completedLessons,
+          totalLessons: catalog.reading.size,
+          percentage: percentage(completedLessons, catalog.reading.size),
+          submissions: reading.length,
+          accuracy: readingMax > 0 ? percentage(readingScore, readingMax) : null,
+          lastActivityAt: lastAt(reading),
+        },
         listening: {
           completedTests,
           totalTests: catalog.listening.size,
@@ -415,6 +433,7 @@ export class ProgressService {
     for (const [slug, count] of listeningTotals) targets.set(`LISTENING|${slug}`, { skill: "LISTENING", questions: count });
 
     for (const task of tasks) targets.set(`WRITING|${task.slug}`, { skill: "WRITING", minimumWords: task.minimumWords });
+    for (const lesson of readingLessons()) targets.set(`READING|${lesson.slug}`, { skill: "READING", questions: lesson.questions.length });
 
     const byTopic = new Map<string, { key: string; part: number }[]>();
     for (const question of questions) {
@@ -486,6 +505,7 @@ export class ProgressService {
       writing: new Map(writing.map((task) => [task.slug, { title: task.title, task: task.task }])),
       speakingTopics: new Map(topics.map((topic) => [topic.slug, { title: topic.title, part: topic.part }])),
       speakingMockTests: new Map(mocks.map((mock) => [mock.slug, { title: mock.title }])),
+      reading: new Map(readingLessons().map((lesson) => [lesson.slug, { title: lesson.title, questions: lesson.questions.length }])),
     };
   }
 }

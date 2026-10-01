@@ -13,6 +13,7 @@ import { WritingModule } from "./writing/writing.module";
 import { SpeakingModule } from "./speaking/speaking.module";
 import { ProgressModule } from "./progress/progress.module";
 import { TutorModule } from "./tutor/tutor.module";
+import { ReadingModule } from "./reading/reading.module";
 import { RateLimitGuard } from "./common/rate-limit/rate-limit.guard";
 import { validateEnv } from "./config/env.schema";
 
@@ -36,6 +37,7 @@ import { validateEnv } from "./config/env.schema";
     SpeakingModule,
     ProgressModule,
     TutorModule,
+    ReadingModule,
   ],
   // QA-02. Registered at the root rather than in a feature module: it must
   // cover every route including ones added later, and it has no dependencies

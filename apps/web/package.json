@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "reading:export": "tsx scripts/export-reading-content.ts",
     "verify:vocabulary-identity-migration": "tsx scripts/verify-vocabulary-identity-migration.ts",
     "verify:vocabulary-cutover": "tsx scripts/verify-vocabulary-cutover.ts",
     "verify:vocabulary-copy": "tsx scripts/verify-vocabulary-copy.ts",

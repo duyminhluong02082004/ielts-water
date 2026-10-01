@@ -104,6 +104,9 @@ export async function startAttempt(input: {
   // When the learner actually began, if earlier than this request — the
   // server defaults to "now" otherwise.
   startedAt?: string;
+  // Makes the start idempotent (BE-04): Reading sends its browser attempt id
+  // so syncing the same attempt twice never creates a second one.
+  clientRef?: string;
 }): Promise<AttemptResult> {
   const response = await send("POST", "/attempts", {
     skill: input.skill,
@@ -111,6 +114,7 @@ export async function startAttempt(input: {
     contentRef: { lessonId: input.lessonId },
     ...(input.scopeConfig ? { scopeConfig: input.scopeConfig } : {}),
     ...(input.startedAt ? { startedAt: input.startedAt } : {}),
+    ...(input.clientRef ? { clientRef: input.clientRef } : {}),
   });
   if (!response) return { ok: false, failure: { kind: "network" } };
   if (response.ok) return { ok: true, attempt: (await response.json()) as AttemptResource };

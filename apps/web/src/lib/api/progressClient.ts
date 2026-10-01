@@ -33,7 +33,15 @@ export type ProgressOverview = {
     lastActivityAt: string | null;
   };
   skills: {
-    reading: { stored: boolean; submissions: number; lastActivityAt: string | null };
+    reading: {
+      stored: boolean;
+      completedLessons: number;
+      totalLessons: number;
+      percentage: number;
+      submissions: number;
+      accuracy: number | null;
+      lastActivityAt: string | null;
+    };
     listening: {
       completedTests: number;
       totalTests: number;
