@@ -10,6 +10,7 @@ import { PronunciationJobsService } from "./speaking/pronunciation/pronunciation
 import { ListeningExplanationsService } from "./listening/explanations/listening-explanations.service";
 import { WritingAssessmentService } from "./writing/assessment/writing-assessment.service";
 import { SpeakingAiAssessmentService } from "./speaking/assessment/speaking-ai-assessment.service";
+import { ReadingExplanationsService } from "./reading/explanations/reading-explanations.service";
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -60,6 +61,7 @@ async function bootstrap(): Promise<void> {
     ["listening explanations", () => app.get(ListeningExplanationsService).resumePending()],
     ["writing assessments", () => app.get(WritingAssessmentService).resumePending()],
     ["speaking assessments", () => app.get(SpeakingAiAssessmentService).resumePending()],
+    ["reading explanations", () => app.get(ReadingExplanationsService).resumePending()],
   ] as const) {
     resume().catch((error: unknown) =>
       resumeLog.error(`Could not resume ${name} jobs: ${error instanceof Error ? error.message.trim().split(/\r?\n/)[0] : String(error)}`),

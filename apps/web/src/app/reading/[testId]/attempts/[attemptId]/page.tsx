@@ -1,5 +1,6 @@
 "use client";
 
+import { ReadingAiExplanation, useReadingAiExplanations } from "../../../../../components/reading-exam/ReadingAiExplanation";
 import {
   useEffect,
   useMemo,
@@ -181,6 +182,9 @@ export default function AttemptReviewPage() {
   const lesson = readingLessonBundle?.lesson ?? null;
 
   const [attempt, setAttempt] = useState<LearningAttempt | null>(null);
+  // RD-01 / AI: explanations of this attempt's wrong answers (read only;
+  // generated per question when the learner asks).
+  const aiExplanations = useReadingAiExplanations(attempt);
   const [submittedAttempts, setSubmittedAttempts] = useState<LearningAttempt[]>(
     [],
   );
@@ -1764,6 +1768,19 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
             historicalResults={historicalResults}
             paragraphIds={evidenceParagraphIds}
             onStudyParagraph={handleStudyParagraph}
+            renderReviewExtra={(question) => {
+              const explanation = aiExplanations.items[question.id];
+              if (!aiExplanations.aiAvailable || !explanation) return null;
+              return (
+                <ReadingAiExplanation
+                  explanation={explanation}
+                  requesting={Boolean(aiExplanations.requesting[question.id])}
+                  failure={aiExplanations.failures[question.id] ?? null}
+                  onRequest={() => void aiExplanations.request(question.id)}
+                  onShowInPassage={(quote) => handleToggleEvidence(quote, question.id)}
+                />
+              );
+            }}
           />
         </div>
       </section>

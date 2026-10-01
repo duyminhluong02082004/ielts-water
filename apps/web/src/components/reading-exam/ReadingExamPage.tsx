@@ -1,5 +1,6 @@
 "use client";
 
+import { syncReadingAttempt } from "../../lib/reading/syncReadingAttempt";
 import {
   formatTimer,
   getElapsedSecondsFromStart,
@@ -2888,6 +2889,10 @@ function handleSubmit(options?: { skipConfirm?: boolean }) {
 
   const submittedAttempt = createSubmittedAttempt();
   saveSubmittedAttempt(submittedAttempt);
+  // RD-01: also copy it to the learner's account (Progress, streak, AI
+  // explanations). Fire-and-forget and idempotent — the browser copy above
+  // is still what Review renders, so a failure here changes nothing.
+  void syncReadingAttempt(submittedAttempt);
 
   // Annotations freeze at submit (Task 09): any in-flight annotation edit
   // UI must not carry across the submitted boundary, since every edit

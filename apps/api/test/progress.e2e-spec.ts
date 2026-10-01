@@ -19,6 +19,7 @@ const catalog: Catalog = {
     ["spk-p2-useful-technology", { title: "Useful technology", part: 2 }],
   ]),
   speakingMockTests: new Map([["spk-mock-01", { title: "Mock 1" }]]),
+  reading: new Map([["kakapo-demo", { title: "The Kākāpō", questions: 39 }]]),
 };
 
 describe("resolving an attempt's content", () => {

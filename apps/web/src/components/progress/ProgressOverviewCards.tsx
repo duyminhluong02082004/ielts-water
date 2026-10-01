@@ -121,17 +121,12 @@ export function SkillCards({ overview }: { overview: ProgressOverview }) {
     <section aria-label="Tiến độ theo kỹ năng" className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
       <SkillCard
         skill="READING"
-        percentage={null}
-        headline={reading.stored ? `${reading.submissions} bài đã nộp` : "Chưa đồng bộ lên tài khoản"}
+        percentage={reading.percentage}
+        headline={`${reading.completedLessons} / ${reading.totalLessons} bài đã làm`}
         lastActivityAt={reading.lastActivityAt}
       >
-        {reading.stored ? (
-          <Row label="Bài đã nộp" value={reading.submissions} />
-        ) : (
-          <p className="text-sm leading-relaxed text-slate-600">
-            Kết quả Reading hiện chỉ lưu trên thiết bị bạn dùng để làm bài, nên chưa thể hiện ở đây.
-          </p>
-        )}
+        <Row label="Bài đã nộp" value={reading.submissions} />
+        <Row label="Độ chính xác" value={reading.accuracy === null ? "—" : `${reading.accuracy}%`} />
       </SkillCard>
 
       <SkillCard

@@ -77,6 +77,7 @@ onToggleEvidence: (evidence: string, questionId?: number) => void;
   // renders no "Study this paragraph" link anywhere.
   paragraphIds?: ReadonlySet<string>;
   onStudyParagraph?: (paragraphId: string) => void;
+  renderReviewExtra?: (question: ReadingQuestion) => React.ReactNode;
 };
 
 export function QuestionPanel({
@@ -98,6 +99,7 @@ export function QuestionPanel({
   historicalResults,
   paragraphIds,
   onStudyParagraph,
+  renderReviewExtra,
 }: QuestionPanelProps) {
   return (
     <section className={styles.panel}>
@@ -132,6 +134,7 @@ export function QuestionPanel({
             historicalResults={historicalResults}
             paragraphIds={paragraphIds}
             onStudyParagraph={onStudyParagraph}
+            renderReviewExtra={renderReviewExtra}
           />
         ))}
       </div>
