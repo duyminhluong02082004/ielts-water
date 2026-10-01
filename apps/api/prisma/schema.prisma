@@ -940,6 +940,18 @@ model SpeakingAssessment {
   feedback         Json?
   modelVersion     String?
 
+  // AI-05 — lifecycle of an assessor: AI row (null on SELF rows). aiKey is
+  // "<attemptId>:<promptVersion>", unique, so one AI assessment exists per
+  // session and prompt contract even under concurrent requests.
+  status        AiResultStatus?
+  aiKey         String?         @unique
+  attempts      Int             @default(0)
+  provider      String?
+  errorCode     String?
+  errorMessage  String?
+  startedAt     DateTime?       @db.Timestamptz(3)
+  completedAt   DateTime?       @db.Timestamptz(3)
+
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 

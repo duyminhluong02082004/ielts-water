@@ -19,9 +19,11 @@ const GeminiEnvSchema = z.object({
   // Configurable so a model rename on Google's side is an env change, not a deploy.
   AI_MODEL: z.string().trim().min(1).default("gemini-3.8-flash"),
   // Tried in order when the main model is overloaded or out of free quota.
+  // Each free-tier model has its own daily quota (about 20 requests), so a
+  // longer list is more free capacity.
   AI_FALLBACK_MODELS: z
     .string()
-    .default("gemini-3.5-flash,gemini-3.1-flash-lite")
+    .default("gemini-3.7-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite")
     .transform((value) => value.split(",").map((model) => model.trim()).filter(Boolean)),
   AI_TIMEOUT_MS: positiveInt(5_000, 120_000).default(60_000),
   // Gemini's free tier is rate-limited per minute; calls are spaced to stay under it.

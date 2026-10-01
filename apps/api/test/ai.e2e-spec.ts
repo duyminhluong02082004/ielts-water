@@ -112,14 +112,26 @@ describe("Gemini provider", () => {
     expect(result.model).toBe("lite-1");
   });
 
-  it("does not fall back on a bad request, and reports the last capacity error when all are busy", async () => {
-    let calls = 0;
-    const badRequest = (async () => {
-      calls += 1;
-      return json(400, { error: { status: "INVALID_ARGUMENT" } });
+  it("moves past a retired or refusing model, but not past bad credentials", async () => {
+    const seen: string[] = [];
+    const mixed = (async (url: string) => {
+      seen.push(url.split("/models/")[1].split(":")[0]);
+      if (seen.length === 1) return json(404, { error: { status: "NOT_FOUND" } });
+      if (seen.length === 2) return json(400, { error: { status: "INVALID_ARGUMENT" } });
+      return json(200, answer("{}"));
     }) as unknown as typeof fetch;
-    expect(await codeOf(new GeminiProvider({ ...config, fallbackModels: ["x"] }, badRequest).generate(request))).toBe("INVALID_REQUEST");
+    await new GeminiProvider({ ...config, fallbackModels: ["b", "c"] }, mixed).generate(request);
+    expect(seen).toEqual(["gemini-test", "b", "c"]);
+
+    let calls = 0;
+    const badKey = (async () => {
+      calls += 1;
+      return json(403, { error: { status: "PERMISSION_DENIED" } });
+    }) as unknown as typeof fetch;
+    expect(await codeOf(new GeminiProvider({ ...config, fallbackModels: ["x"] }, badKey).generate(request))).toBe("AUTH_ERROR");
     expect(calls).toBe(1);
+    const allRefuse = (async () => json(400, {})) as unknown as typeof fetch;
+    expect(await codeOf(new GeminiProvider({ ...config, fallbackModels: ["x"] }, allRefuse).generate(request))).toBe("INVALID_REQUEST");
     const busy = (async () => json(503, {})) as unknown as typeof fetch;
     expect(await codeOf(new GeminiProvider({ ...config, fallbackModels: ["x", "y"] }, busy).generate(request))).toBe("PROVIDER_ERROR");
   });
@@ -180,6 +192,20 @@ describe("AiService", () => {
     await new AiService(provider).generate(task);
     expect(seen).toMatchObject({ type: "object", required: ["verdict", "reason"] });
     expect(seen).not.toHaveProperty("$schema");
+  });
+
+  it("sends the shape without size limits (Zod still enforces them)", async () => {
+    let seen: Record<string, unknown> = {};
+    const provider = fake("{}");
+    provider.generate = async (req) => {
+      seen = req.jsonSchema;
+      return { text: '{"items":["a"]}', model: "fake-1", inputTokens: null, outputTokens: null };
+    };
+    const limited = z.object({ items: z.array(z.string().max(5)).max(2) });
+    await new AiService(provider).generate({ name: "t", system: "s", prompt: "p", schema: limited });
+    expect(JSON.stringify(seen)).not.toMatch(/maxItems|maxLength/);
+    provider.generate = async () => ({ text: '{"items":["a","b","c"]}', model: "fake-1", inputTokens: null, outputTokens: null });
+    expect(await codeOf(new AiService(provider).generate({ name: "t", system: "s", prompt: "p", schema: limited }))).toBe("MALFORMED_OUTPUT");
   });
 
   it("spaces calls under the per-minute limit", async () => {

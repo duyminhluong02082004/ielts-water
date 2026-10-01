@@ -22,6 +22,20 @@ export type AiResult<T> = {
 };
 
 const DEFAULT_MAX_OUTPUT_TOKENS = 8_192;
+
+const PROVIDER_UNSAFE_KEYWORDS = ["maxItems", "minItems", "maxLength", "minLength"];
+
+function withoutKeys(node: unknown, keys: string[]): unknown {
+  if (Array.isArray(node)) return node.map((entry) => withoutKeys(entry, keys));
+  if (node && typeof node === "object") {
+    return Object.fromEntries(
+      Object.entries(node as Record<string, unknown>)
+        .filter(([key]) => !keys.includes(key))
+        .map(([key, value]) => [key, withoutKeys(value, keys)]),
+    );
+  }
+  return node;
+}
 const DEFAULT_TEMPERATURE = 0.2;
 
 /**
@@ -93,8 +107,11 @@ export class AiService {
   private jsonSchemaFor(schema: z.ZodType): Record<string, unknown> {
     let jsonSchema = this.jsonSchemas.get(schema);
     if (!jsonSchema) {
-      // "$schema" is metadata, not a constraint; providers reject or ignore it.
-      jsonSchema = { ...(z.toJSONSchema(schema, { target: "draft-2020-12" }) as Record<string, unknown>) };
+      // Only the shape goes to the provider. Size limits stay in the Zod
+      // schema, which checks every output anyway: Gemini rejects a schema with
+      // many nested length/count limits as too complex (400), and "$schema" is
+      // metadata, not a constraint.
+      jsonSchema = withoutKeys(z.toJSONSchema(schema, { target: "draft-2020-12" }), PROVIDER_UNSAFE_KEYWORDS) as Record<string, unknown>;
       delete jsonSchema.$schema;
       this.jsonSchemas.set(schema, jsonSchema);
     }

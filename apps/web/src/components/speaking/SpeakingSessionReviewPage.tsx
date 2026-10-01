@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { SpeakingAiAssessmentPanel, SpeakingAnswerAiFeedback, useSpeakingAiAssessment } from "./SpeakingAiAssessment";
 import { useEffect, useState } from "react";
 import { ProductShell } from "../layout/ProductShell";
 import { useAccount } from "../auth/AccountProvider";
@@ -58,6 +59,8 @@ export function SpeakingSessionReviewPage({ attemptId }: { attemptId: string }) 
 
 function Review({ attemptId }: { attemptId: string }) {
   const [state, setState] = useState<LoadState>({ kind: "loading" });
+  const submitted = state.kind === "ready" && state.session.attempt.status === "SUBMITTED";
+  const ai = useSpeakingAiAssessment(attemptId, submitted);
 
   useEffect(() => {
     let cancelled = false;
@@ -164,14 +167,24 @@ function Review({ attemptId }: { attemptId: string }) {
         </p>
       ) : null}
 
-      <p className="rounded-2xl bg-slate-100 px-4 py-3 text-sm text-slate-700">
-        Speaking chưa có chấm điểm tự động, nên ở đây không có band. Hãy nghe lại, so với câu trả lời mẫu và tự
-        đánh giá ở cuối trang.
-      </p>
+      {ai.assessment?.aiAvailable ? (
+        <SpeakingAiAssessmentPanel
+          assessment={ai.assessment}
+          requesting={ai.requesting}
+          failure={ai.failure}
+          onRequest={() => void ai.request()}
+        />
+      ) : (
+        <p className="rounded-2xl bg-slate-100 px-4 py-3 text-sm text-slate-700">
+          Speaking chưa có chấm điểm tự động, nên ở đây không có band. Hãy nghe lại, so với câu trả lời mẫu và tự
+          đánh giá ở cuối trang.
+        </p>
+      )}
 
       <ol className="space-y-5">
         {items.map(({ part, question }, index) => {
           const recording = byKey.get(question.key);
+          const aiFeedback = ai.assessment?.result?.answers.find((answer) => answer.questionKey === question.key);
           return (
             <li key={question.key} className="space-y-3 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
               <p className="text-xs font-black uppercase tracking-[0.18em] text-cyan-700">
@@ -186,6 +199,7 @@ function Review({ attemptId }: { attemptId: string }) {
                 <>
                   <RecordingPlayer key={recording.id} src={recording.playbackUrl} durationMs={recording.durationMs} />
                   <PronunciationTranscript key={`p-${recording.id}`} recordingId={recording.id} playbackUrl={recording.playbackUrl} />
+                  {aiFeedback ? <SpeakingAnswerAiFeedback feedback={aiFeedback} /> : null}
                 </>
               ) : (
                 <p className="text-sm italic text-slate-500">Bạn chưa ghi âm câu này.</p>

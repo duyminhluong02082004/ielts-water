@@ -27,22 +27,29 @@ export class GeminiProvider implements AiProvider {
   }
 
   /**
-   * Tries the configured model, then each fallback, moving on only when a
-   * model is overloaded or out of quota (429/5xx/timeout). Each free-tier
-   * model has its own quota, so a fallback often answers when the first is
-   * busy. Any other failure is returned straight away.
+   * Tries the configured model, then each fallback, moving on when a model
+   * is overloaded or out of quota (429/5xx/timeout) or refuses the request
+   * (400/404). Each free-tier model has its own quota, so a fallback often
+   * answers when the first is busy. Auth, safety and output errors are
+   * returned straight away.
    */
   async generate(request: AiRequest): Promise<AiRawResponse> {
-    let lastError: AiError | null = null;
+    let capacityError: AiError | null = null;
+    let modelError: AiError | null = null;
     for (const model of [this.model, ...this.config.fallbackModels]) {
       try {
         return await this.generateWith(model, request);
       } catch (error: unknown) {
-        if (!(error instanceof AiError) || !CAPACITY_ERRORS.has(error.code)) throw error;
-        lastError = error;
+        if (!(error instanceof AiError)) throw error;
+        if (CAPACITY_ERRORS.has(error.code)) capacityError = error;
+        // A retired model (404) or one that refuses this request shape (400)
+        // says nothing about the next model, so keep going.
+        else if (error.code === "INVALID_REQUEST") modelError ??= error;
+        else throw error;
       }
     }
-    throw lastError as AiError;
+    // Busy beats broken: a capacity error is worth retrying later.
+    throw (capacityError ?? modelError) as AiError;
   }
 
   private async generateWith(model: string, request: AiRequest): Promise<AiRawResponse> {
