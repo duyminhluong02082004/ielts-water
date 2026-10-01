@@ -21,7 +21,8 @@ import {
 import { AuthService, type AccountView, type SessionView } from "./auth.service";
 import {
   ChangePasswordRequestSchema,
-  ConfirmEmailVerificationRequestSchema,
+  ResendEmailCodeRequestSchema,
+  VerifyEmailCodeRequestSchema,
   ConfirmPasswordRequestSchema,
   ConfirmPasswordResetRequestSchema,
   LoginRequestSchema,
@@ -29,7 +30,8 @@ import {
   RequestPasswordResetRequestSchema,
   UpdateAccountRequestSchema,
   type ChangePasswordRequest,
-  type ConfirmEmailVerificationRequest,
+  type ResendEmailCodeRequest,
+  type VerifyEmailCodeRequest,
   type ConfirmPasswordRequest,
   type ConfirmPasswordResetRequest,
   type LoginRequest,
@@ -59,16 +61,25 @@ export class AuthController {
     return this.config.get("NODE_ENV", { infer: true }) === "production";
   }
 
+  /**
+   * 201 + session cookie, or — when email verification is required (ACC-09)
+   * — 202 `{ verificationRequired, email }` with no session: a code has been
+   * emailed, and POST /auth/email-verification/verify signs in.
+   */
   @Post("register")
   @HttpCode(201)
   async register(
     @Body(new ZodBodyPipe(RegisterRequestSchema)) body: RegisterRequest,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
-  ): Promise<AccountView> {
-    const { token, account } = await this.auth.register(body, userAgentOf(request));
-    setSessionCookie(response, token, { isProduction: this.isProduction });
-    return account;
+  ): Promise<AccountView | { verificationRequired: true; email: string }> {
+    const outcome = await this.auth.register(body, userAgentOf(request));
+    if ("verificationRequired" in outcome) {
+      response.status(202);
+      return outcome;
+    }
+    setSessionCookie(response, outcome.token, { isProduction: this.isProduction });
+    return outcome.account;
   }
 
   /**
@@ -172,7 +183,7 @@ export class AuthController {
   async confirmPasswordReset(
     @Body(new ZodBodyPipe(ConfirmPasswordResetRequestSchema)) body: ConfirmPasswordResetRequest,
   ): Promise<void> {
-    await this.auth.confirmPasswordReset(body.token, body.newPassword);
+    await this.auth.confirmPasswordReset(body.email, body.code, body.newPassword);
   }
 
   /**
@@ -189,17 +200,29 @@ export class AuthController {
   }
 
   /**
-   * ACC-04 — confirm a verification link. Not behind the guard, same
-   * reasoning as `password-reset/confirm`: the token in the body is the
-   * credential, and a learner clicking this from a different device or an
-   * expired session must not need one first.
+   * ACC-09 — confirm the email with its emailed code, and sign in. Not
+   * behind the guard: right after registering there is no session yet.
    */
-  @Post("email-verification/confirm")
-  @HttpCode(204)
-  async confirmEmailVerification(
-    @Body(new ZodBodyPipe(ConfirmEmailVerificationRequestSchema)) body: ConfirmEmailVerificationRequest,
-  ): Promise<void> {
-    await this.auth.confirmEmailVerification(body.token);
+  @Post("email-verification/verify")
+  @HttpCode(200)
+  async verifyEmailCode(
+    @Body(new ZodBodyPipe(VerifyEmailCodeRequestSchema)) body: VerifyEmailCodeRequest,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<AccountView> {
+    const { token, account } = await this.auth.verifyEmailCode(body.email, body.code, userAgentOf(request));
+    setSessionCookie(response, token, { isProduction: this.isProduction });
+    return account;
+  }
+
+  /**
+   * ACC-09 — another verification code for someone not signed in yet. Public,
+   * so always 202 whatever it finds, and rate limited by the resend cooldown.
+   */
+  @Post("email-verification/resend-code")
+  @HttpCode(202)
+  async resendEmailCode(@Body(new ZodBodyPipe(ResendEmailCodeRequestSchema)) body: ResendEmailCodeRequest): Promise<void> {
+    await this.auth.resendEmailVerificationTo(body.email);
   }
 
   /**

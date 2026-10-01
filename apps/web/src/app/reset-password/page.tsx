@@ -1,18 +1,7 @@
-import { Suspense } from "react";
-import type { Metadata } from "next";
-import { ResetPasswordForm } from "../../components/auth/ResetPasswordForm";
-import { ProductShell } from "../../components/layout/ProductShell";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = {
-  title: "Đặt lại mật khẩu | IELTS Water",
-};
-
+// ACC-09: resets are done with an emailed 6-digit code on /forgot-password.
+// Links from the old reset emails land here and are sent to that page.
 export default function Page() {
-  return (
-    <ProductShell>
-      <Suspense fallback={null}>
-        <ResetPasswordForm />
-      </Suspense>
-    </ProductShell>
-  );
+  redirect("/forgot-password");
 }

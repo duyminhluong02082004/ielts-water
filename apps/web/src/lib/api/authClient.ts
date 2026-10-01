@@ -29,8 +29,11 @@ export type AuthFailure =
   | { kind: "email_taken" }
   | { kind: "locked" }
   | { kind: "deactivated" }
-  | { kind: "reset_token_invalid" }
-  | { kind: "verification_token_invalid" }
+  | { kind: "reset_code_invalid" }
+  | { kind: "verification_code_invalid" }
+  // ACC-09: the password was right but the email is not confirmed yet; a
+  // fresh code has been emailed to `email`.
+  | { kind: "not_verified"; email: string }
   | { kind: "validation"; fields: Record<string, string> }
   | { kind: "network" }
   | { kind: "unexpected"; status: number };
@@ -40,7 +43,7 @@ export type AuthResult =
   | { ok: false; failure: AuthFailure };
 
 type ErrorBody = {
-  error?: { code?: string; details?: { fields?: Record<string, string> } };
+  error?: { code?: string; details?: { fields?: Record<string, string>; email?: string } };
 };
 
 async function send(method: string, path: string, body: unknown): Promise<Response | null> {
@@ -81,8 +84,9 @@ async function toFailure(response: Response): Promise<AuthFailure> {
   if (code === "EMAIL_ALREADY_REGISTERED") return { kind: "email_taken" };
   if (code === "ACCOUNT_TEMPORARILY_LOCKED") return { kind: "locked" };
   if (code === "ACCOUNT_DEACTIVATED") return { kind: "deactivated" };
-  if (code === "PASSWORD_RESET_TOKEN_INVALID") return { kind: "reset_token_invalid" };
-  if (code === "EMAIL_VERIFICATION_TOKEN_INVALID") return { kind: "verification_token_invalid" };
+  if (code === "PASSWORD_RESET_CODE_INVALID") return { kind: "reset_code_invalid" };
+  if (code === "EMAIL_VERIFICATION_CODE_INVALID") return { kind: "verification_code_invalid" };
+  if (code === "EMAIL_NOT_VERIFIED") return { kind: "not_verified", email: body.error?.details?.email ?? "" };
   if (code === "VALIDATION_FAILED") {
     return { kind: "validation", fields: body.error?.details?.fields ?? {} };
   }
@@ -94,9 +98,14 @@ export async function register(input: {
   email: string;
   password: string;
   displayName?: string;
-}): Promise<AuthResult> {
+}): Promise<AuthResult | { ok: true; pendingVerification: string }> {
   const response = await post("/auth/register", input);
   if (!response) return { ok: false, failure: { kind: "network" } };
+  if (response.status === 202) {
+    // ACC-09: a code was emailed; signing in happens on the verify page.
+    const body = (await response.json()) as { email: string };
+    return { ok: true, pendingVerification: body.email };
+  }
   if (response.ok) return { ok: true, account: (await response.json()) as Account };
 
   return { ok: false, failure: await toFailure(response) };
@@ -232,12 +241,10 @@ export async function requestPasswordReset(email: string): Promise<{ ok: true } 
   return { ok: false, failure: await toFailure(response) };
 }
 
-/**
- * ACC-05 — confirm a reset. `token` is whatever the link in the email
- * carried, opaque to this client.
- */
+/** ACC-09 — set a new password with the 6-digit code that was emailed. */
 export async function confirmPasswordReset(input: {
-  token: string;
+  email: string;
+  code: string;
   newPassword: string;
 }): Promise<{ ok: true } | { ok: false; failure: AuthFailure }> {
   const response = await post("/auth/password-reset/confirm", input);
@@ -247,12 +254,18 @@ export async function confirmPasswordReset(input: {
   return { ok: false, failure: await toFailure(response) };
 }
 
-/**
- * ACC-04 — confirm a verification link. `token` is whatever the emailed
- * link carried, opaque to this client.
- */
-export async function confirmEmailVerification(token: string): Promise<{ ok: true } | { ok: false; failure: AuthFailure }> {
-  const response = await post("/auth/email-verification/confirm", { token });
+/** ACC-09 — confirm the email with its emailed code; this also signs in. */
+export async function verifyEmailCode(input: { email: string; code: string }): Promise<AuthResult> {
+  const response = await post("/auth/email-verification/verify", input);
+  if (!response) return { ok: false, failure: { kind: "network" } };
+  if (response.ok) return { ok: true, account: (await response.json()) as Account };
+
+  return { ok: false, failure: await toFailure(response) };
+}
+
+/** ACC-09 — another verification code for someone not signed in yet. Always "sent" on a real response. */
+export async function resendEmailCode(email: string): Promise<{ ok: true } | { ok: false; failure: AuthFailure }> {
+  const response = await post("/auth/email-verification/resend-code", { email });
   if (!response) return { ok: false, failure: { kind: "network" } };
   if (response.ok) return { ok: true };
 

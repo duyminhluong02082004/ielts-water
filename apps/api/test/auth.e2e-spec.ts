@@ -46,6 +46,9 @@ describe("Auth endpoints (e2e, no database)", () => {
       .useValue({
         register: (...args: unknown[]) => {
           calls.push({ method: "register", args });
+          const body = args[0] as { email: string };
+          // ACC-09: with verification required, registering signs nobody in.
+          if (body.email.startsWith("pending")) return Promise.resolve({ verificationRequired: true, email: body.email });
           return Promise.resolve({ token: "stub-token", account: ACCOUNT });
         },
         login: (...args: unknown[]) => {
@@ -89,11 +92,11 @@ describe("Auth endpoints (e2e, no database)", () => {
         },
         confirmPasswordReset: (...args: unknown[]) => {
           calls.push({ method: "confirmPasswordReset", args });
-          if (args[0] === "invalid-token") {
+          if (args[1] === "000000") {
             return Promise.reject(
               new UnauthorizedException({
-                code: "PASSWORD_RESET_TOKEN_INVALID",
-                message: "This password reset link is invalid or has expired.",
+                code: "PASSWORD_RESET_CODE_INVALID",
+                message: "This code is invalid or has expired.",
               }),
             );
           }
@@ -103,16 +106,20 @@ describe("Auth endpoints (e2e, no database)", () => {
           calls.push({ method: "resendEmailVerification", args });
           return Promise.resolve();
         },
-        confirmEmailVerification: (...args: unknown[]) => {
-          calls.push({ method: "confirmEmailVerification", args });
-          if (args[0] === "invalid-token") {
+        verifyEmailCode: (...args: unknown[]) => {
+          calls.push({ method: "verifyEmailCode", args });
+          if (args[1] === "000000") {
             return Promise.reject(
               new UnauthorizedException({
-                code: "EMAIL_VERIFICATION_TOKEN_INVALID",
-                message: "This verification link is invalid or has expired.",
+                code: "EMAIL_VERIFICATION_CODE_INVALID",
+                message: "This code is invalid or has expired.",
               }),
             );
           }
+          return Promise.resolve({ token: "stub-token", account: ACCOUNT });
+        },
+        resendEmailVerificationTo: (...args: unknown[]) => {
+          calls.push({ method: "resendEmailVerificationTo", args });
           return Promise.resolve();
         },
         deactivate: (...args: unknown[]) => {
@@ -486,37 +493,41 @@ describe("Auth endpoints (e2e, no database)", () => {
       expect(calls).toHaveLength(0);
     });
 
-    it("confirming needs no session either — the token in the body is the credential", async () => {
+    it("confirming needs no session either — the emailed code is the credential", async () => {
       reset();
       resolvedUser = null;
       await request(app.getHttpServer())
         .post("/api/v1/auth/password-reset/confirm")
-        .send({ token: "a-real-looking-token", newPassword: "a-long-enough-password" })
+        .send({ email: "someone@example.invalid", code: "482 913", newPassword: "a-long-enough-password" })
         .expect(204);
 
       expect(calls[0]).toEqual({
         method: "confirmPasswordReset",
-        args: ["a-real-looking-token", "a-long-enough-password"],
+        args: ["someone@example.invalid", "482913", "a-long-enough-password"],
       });
     });
 
-    it("applies the same password floor as any newly created password", async () => {
+    it("applies the same password floor as any newly created password, and needs a 6-digit code", async () => {
       reset();
       await request(app.getHttpServer())
         .post("/api/v1/auth/password-reset/confirm")
-        .send({ token: "x", newPassword: "short" })
+        .send({ email: "someone@example.invalid", code: "482913", newPassword: "short" })
+        .expect(400);
+      await request(app.getHttpServer())
+        .post("/api/v1/auth/password-reset/confirm")
+        .send({ email: "someone@example.invalid", code: "12345", newPassword: "a-long-enough-password" })
         .expect(400);
       expect(calls).toHaveLength(0);
     });
 
-    it("answers PASSWORD_RESET_TOKEN_INVALID for a bad, used or expired token — one code for all three", async () => {
+    it("answers PASSWORD_RESET_CODE_INVALID for a wrong, used or expired code — one code for all", async () => {
       reset();
       const response = await request(app.getHttpServer())
         .post("/api/v1/auth/password-reset/confirm")
-        .send({ token: "invalid-token", newPassword: "a-long-enough-password" });
+        .send({ email: "someone@example.invalid", code: "000000", newPassword: "a-long-enough-password" });
 
       expect(response.status).toBe(401);
-      expect(response.body.error.code).toBe("PASSWORD_RESET_TOKEN_INVALID");
+      expect(response.body.error.code).toBe("PASSWORD_RESET_CODE_INVALID");
     });
   });
 
@@ -539,33 +550,54 @@ describe("Auth endpoints (e2e, no database)", () => {
       expect(calls[0]).toEqual({ method: "resendEmailVerification", args: [ACCOUNT.id] });
     });
 
-    it("confirming needs no session — the token in the body is the credential", async () => {
+    it("verifying a code needs no session, and signs in", async () => {
       reset();
       resolvedUser = null;
-      await request(app.getHttpServer())
-        .post("/api/v1/auth/email-verification/confirm")
-        .send({ token: "a-real-looking-token" })
-        .expect(204);
-      expect(calls[0]).toEqual({ method: "confirmEmailVerification", args: ["a-real-looking-token"] });
+      const response = await request(app.getHttpServer())
+        .post("/api/v1/auth/email-verification/verify")
+        .send({ email: "learner@example.invalid", code: "123-456" })
+        .expect(200);
+      expect(calls[0]).toEqual({ method: "verifyEmailCode", args: ["learner@example.invalid", "123456", null] });
+      expect(String(response.headers["set-cookie"])).toContain(SESSION_COOKIE_NAME);
     });
 
-    it("rejects an empty token before it reaches the service", async () => {
+    it("rejects a code that is not six digits before it reaches the service", async () => {
       reset();
       await request(app.getHttpServer())
-        .post("/api/v1/auth/email-verification/confirm")
-        .send({ token: "" })
+        .post("/api/v1/auth/email-verification/verify")
+        .send({ email: "learner@example.invalid", code: "12ab56" })
         .expect(400);
       expect(calls).toHaveLength(0);
     });
 
-    it("answers EMAIL_VERIFICATION_TOKEN_INVALID for a bad, used or expired token", async () => {
+    it("answers EMAIL_VERIFICATION_CODE_INVALID for a wrong, used or expired code", async () => {
       reset();
       const response = await request(app.getHttpServer())
-        .post("/api/v1/auth/email-verification/confirm")
-        .send({ token: "invalid-token" });
+        .post("/api/v1/auth/email-verification/verify")
+        .send({ email: "learner@example.invalid", code: "000000" });
 
       expect(response.status).toBe(401);
-      expect(response.body.error.code).toBe("EMAIL_VERIFICATION_TOKEN_INVALID");
+      expect(response.body.error.code).toBe("EMAIL_VERIFICATION_CODE_INVALID");
+    });
+
+    it("resending a code before signing in is public and always 202", async () => {
+      reset();
+      resolvedUser = null;
+      await request(app.getHttpServer())
+        .post("/api/v1/auth/email-verification/resend-code")
+        .send({ email: "anyone@example.invalid" })
+        .expect(202);
+      expect(calls[0]).toEqual({ method: "resendEmailVerificationTo", args: ["anyone@example.invalid"] });
+    });
+
+    it("registering with verification required answers 202 and sets no session", async () => {
+      reset();
+      const response = await request(app.getHttpServer())
+        .post("/api/v1/auth/register")
+        .send({ email: "pending@example.invalid", password: "a-long-enough-password" })
+        .expect(202);
+      expect(response.body).toEqual({ verificationRequired: true, email: "pending@example.invalid" });
+      expect(response.headers["set-cookie"]).toBeUndefined();
     });
   });
 

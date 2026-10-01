@@ -1,82 +1,146 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { confirmEmailVerification } from "../../lib/api/authClient";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState, type FormEvent } from "react";
+import { resendEmailCode, verifyEmailCode, type AuthFailure } from "../../lib/api/authClient";
 import { useAccount } from "./AccountProvider";
-
-type Status = "confirming" | "confirmed" | "invalid" | "missing" | "network";
+import { CodeInput, RESEND_COOLDOWN_SECONDS } from "./CodeInput";
 
 /**
- * ACC-04 — confirm a verification link. Auto-confirms on load rather than
- * asking for a click: the token in the URL is the whole action, and a
- * confirm button here would just be an extra step between the learner and
- * the thing the email already told them to do.
+ * ACC-09 — confirm an email with the 6-digit code that was emailed, which
+ * also signs in. Reached right after registering, after signing in to an
+ * unconfirmed account (both pass `?email=`), or from the account page.
  */
 export function VerifyEmailPage() {
-  const token = useSearchParams().get("token");
-  const { refresh } = useAccount();
-  const [status, setStatus] = useState<Status>(token ? "confirming" : "missing");
-  const confirmedRef = useRef(false);
+  const router = useRouter();
+  const params = useSearchParams();
+  const { state, refresh } = useAccount();
+  const signedInEmail = state.status === "signed-in" ? state.account.email : "";
+  const email = params.get("email") || signedInEmail;
+  const alreadyVerified = state.status === "signed-in" && state.account.emailVerified;
+
+  const [code, setCode] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  // A code was just sent by registering / signing in, so the resend button
+  // starts cooling down rather than inviting an immediate second email.
+  const [cooldown, setCooldown] = useState(RESEND_COOLDOWN_SECONDS);
 
   useEffect(() => {
-    if (!token || confirmedRef.current) return;
-    confirmedRef.current = true;
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => setCooldown((seconds) => seconds - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
 
-    confirmEmailVerification(token).then(async (result) => {
-      if (!result.ok) {
-        setStatus(result.failure.kind === "network" ? "network" : "invalid");
-        return;
-      }
-      // The header and account page read `emailVerified` from this state —
-      // re-read it so a learner who confirms while still signed in sees it
-      // flip without a manual reload.
-      await refresh();
-      setStatus("confirmed");
-    });
-  }, [token, refresh]);
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submitting || code.length !== 6 || !email) return;
+    setSubmitting(true);
+    setError(null);
+    const result = await verifyEmailCode({ email, code });
+    if (!result.ok) {
+      setSubmitting(false);
+      setError(messageFor(result.failure));
+      return;
+    }
+    await refresh();
+    router.push("/?verified=1");
+  }
+
+  async function onResend() {
+    if (cooldown > 0 || !email) return;
+    setError(null);
+    const result = await resendEmailCode(email);
+    if (!result.ok) {
+      setError(result.failure.kind === "network" ? "Không kết nối được tới máy chủ. Kiểm tra mạng rồi thử lại nhé." : "Không gửi lại được lúc này.");
+      return;
+    }
+    setCode("");
+    setNotice("Đã gửi mã mới. Mã cũ không còn dùng được.");
+    setCooldown(RESEND_COOLDOWN_SECONDS);
+  }
+
+  if (alreadyVerified) {
+    return (
+      <main className="mx-auto w-full max-w-md px-4 py-12">
+        <h1 className="text-2xl font-bold text-slate-900">Email đã được xác thực</h1>
+        <p className="mt-3 text-sm leading-relaxed text-slate-600">Tài khoản {signedInEmail} đã xác thực xong.</p>
+        <Link href="/" className="mt-6 inline-block rounded-lg bg-cyan-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-cyan-800">
+          Về trang chủ
+        </Link>
+      </main>
+    );
+  }
+
+  if (!email) {
+    return (
+      <main className="mx-auto w-full max-w-md px-4 py-12">
+        <h1 className="text-2xl font-bold text-slate-900">Xác thực email</h1>
+        <p className="mt-3 text-sm leading-relaxed text-slate-600">Đăng nhập để nhận mã xác thực gửi tới email của bạn.</p>
+        <Link href="/login" className="mt-6 inline-block rounded-lg bg-cyan-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-cyan-800">
+          Đăng nhập
+        </Link>
+      </main>
+    );
+  }
 
   return (
     <main className="mx-auto w-full max-w-md px-4 py-12">
-      <h1 className="text-2xl font-bold text-slate-900">Xác thực email</h1>
+      <h1 className="text-2xl font-bold text-slate-900">Nhập mã xác thực</h1>
+      <p className="mt-2 text-sm leading-relaxed text-slate-600">
+        Chúng tôi đã gửi một mã gồm 6 chữ số tới <span className="font-semibold text-slate-900">{email}</span>. Mã có hiệu lực trong 10 phút.
+        Không thấy email? Kiểm tra cả mục Spam/Quảng cáo.
+      </p>
 
-      {status === "confirming" ? (
-        <p className="mt-4 text-sm text-slate-600">Đang xác thực…</p>
-      ) : null}
+      <form onSubmit={onSubmit} className="mt-8 space-y-5" noValidate>
+        <CodeInput value={code} onChange={setCode} />
 
-      {status === "confirmed" ? (
-        <p role="status" className="mt-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm leading-relaxed text-emerald-800">
-          Email của bạn đã được xác thực.
-        </p>
-      ) : null}
-
-      {status === "invalid" || status === "missing" ? (
-        <div className="mt-4 rounded-lg bg-rose-50 px-3 py-2 text-sm leading-relaxed text-rose-800">
-          <p>
-            {status === "missing"
-              ? "Liên kết này thiếu thông tin cần thiết."
-              : "Liên kết này không còn hiệu lực — có thể đã hết hạn hoặc đã được dùng."}
+        {notice ? (
+          <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+            {notice}
           </p>
-          <p className="mt-2 text-xs text-rose-700">
-            Nếu bạn đã đăng nhập, vào trang{" "}
-            <Link href="/account" className="font-medium hover:underline">
-              Tài khoản
-            </Link>{" "}
-            để gửi lại email xác thực.
+        ) : null}
+        {error ? (
+          <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm leading-relaxed text-rose-800">
+            {error}
           </p>
-        </div>
-      ) : null}
+        ) : null}
 
-      {status === "network" ? (
-        <p role="alert" className="mt-4 rounded-lg bg-rose-50 px-3 py-2 text-sm leading-relaxed text-rose-800">
-          Không kết nối được tới máy chủ. Kiểm tra mạng rồi thử lại nhé.
-        </p>
-      ) : null}
+        <button
+          type="submit"
+          disabled={submitting || code.length !== 6}
+          className="w-full rounded-lg bg-cyan-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-cyan-800 disabled:cursor-not-allowed disabled:bg-slate-300"
+        >
+          {submitting ? "Đang xác thực…" : "Xác thực và vào học"}
+        </button>
+      </form>
 
-      <Link href="/" className="mt-6 inline-block text-sm text-cyan-700 hover:underline">
-        Về trang chủ
-      </Link>
+      <p className="mt-6 text-sm text-slate-600">
+        Chưa nhận được mã?{" "}
+        <button
+          type="button"
+          onClick={() => void onResend()}
+          disabled={cooldown > 0}
+          className="font-medium text-cyan-700 hover:underline disabled:cursor-not-allowed disabled:text-slate-400 disabled:no-underline"
+        >
+          {cooldown > 0 ? `Gửi lại sau ${cooldown} giây` : "Gửi lại mã"}
+        </button>
+      </p>
     </main>
   );
+}
+
+function messageFor(failure: AuthFailure): string {
+  switch (failure.kind) {
+    case "verification_code_invalid":
+      return "Mã không đúng hoặc đã hết hạn. Nhập sai 5 lần thì mã sẽ bị khoá — khi đó hãy bấm Gửi lại mã.";
+    case "validation":
+      return "Mã gồm đúng 6 chữ số.";
+    case "network":
+      return "Không kết nối được tới máy chủ. Kiểm tra mạng rồi thử lại nhé.";
+    default:
+      return "Không xác thực được lúc này. Bạn thử lại sau một chút nhé.";
+  }
 }

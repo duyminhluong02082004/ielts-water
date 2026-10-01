@@ -59,9 +59,20 @@ export function AuthForm({ mode }: { mode: Mode }) {
       : await login({ email, password });
 
     if (!result.ok) {
+      // ACC-09: right password, unconfirmed email — a fresh code was emailed.
+      if (result.failure.kind === "not_verified") {
+        router.push(`/verify-email?email=${encodeURIComponent(result.failure.email || email.trim())}`);
+        return;
+      }
       setSubmitting(false);
       setError(messageFor(result.failure, mode));
       if (result.failure.kind === "deactivated") setCanReactivate(true);
+      return;
+    }
+
+    // ACC-09: registering emailed a code; the account signs in once it is entered.
+    if ("pendingVerification" in result) {
+      router.push(`/verify-email?email=${encodeURIComponent(result.pendingVerification)}`);
       return;
     }
 
@@ -257,12 +268,13 @@ function messageFor(failure: AuthFailure, mode: Mode): string {
       // draft of this string said "sign in again", which is a dead end because
       // login answers ACCOUNT_DEACTIVATED every time.
       return "Tài khoản này đang tạm khoá.";
-    case "reset_token_invalid":
-    case "verification_token_invalid":
-      // Unreachable from login/register — ACC-05's and ACC-04's own codes,
-      // only ever returned by their own confirm endpoints. Handled here only
-      // because AuthFailure is one shared union and the switch must stay
-      // exhaustive.
+    case "reset_code_invalid":
+    case "verification_code_invalid":
+    case "not_verified":
+      // Unreachable as a message: the first two only come from their own
+      // confirm endpoints, and not_verified navigates to the code page above.
+      // Handled because AuthFailure is one shared union and the switch must
+      // stay exhaustive.
       return "Không đăng nhập được lúc này. Bạn thử lại sau một chút nhé.";
     case "validation":
       if (failure.fields.password) {
