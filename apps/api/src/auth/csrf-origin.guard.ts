@@ -1,7 +1,7 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { Request } from "express";
-import type { Env } from "../config/env.schema";
+import { allowedWebOrigins, type Env } from "../config/env.schema";
 
 /**
  * ACC-01 — CSRF defence in depth, applied to every state-changing request.
@@ -45,8 +45,11 @@ export class CsrfOriginGuard implements CanActivate {
     const origin = request.headers.origin;
     if (typeof origin !== "string" || origin.length === 0) return true;
 
-    const allowed = this.config.get("WEB_APP_ORIGIN", { infer: true });
-    if (origin === allowed) return true;
+    const allowed = allowedWebOrigins({
+      WEB_APP_ORIGIN: this.config.get("WEB_APP_ORIGIN", { infer: true }),
+      EXTRA_WEB_ORIGINS: this.config.get("EXTRA_WEB_ORIGINS", { infer: true }) ?? [],
+    });
+    if (allowed.includes(origin)) return true;
 
     throw new ForbiddenException({
       code: "ORIGIN_NOT_ALLOWED",

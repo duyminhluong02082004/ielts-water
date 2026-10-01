@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Test } from "@nestjs/testing";
 import { ConfigModule, ConfigService } from "@nestjs/config";
 import type { Env } from "../src/config/env.schema";
-import { validateEnv } from "../src/config/env.schema";
+import { allowedWebOrigins, validateEnv } from "../src/config/env.schema";
 
 const VALID_DATABASE_URL = "postgresql://ielts_water:ielts_water_dev@localhost:55432/ielts_water";
 
@@ -132,5 +132,26 @@ describe("Environment configuration (e2e)", () => {
     process.env.DATABASE_URL = "mysql://user:pass@localhost:3306/db";
 
     await expect(buildConfigModule()).rejects.toThrow(/Invalid environment configuration/);
+  });
+});
+
+describe("Public demo origins and proxy hops (PLAT-03)", () => {
+  const VALID = "postgresql://user:pass@localhost:5432/db";
+
+  it("accepts extra browser origins alongside the canonical one", () => {
+    const env = validateEnv({ DATABASE_URL: VALID, EXTRA_WEB_ORIGINS: " https://a.trycloudflare.com/ , http://192.168.1.49:3000" });
+    expect(allowedWebOrigins(env)).toEqual(["http://localhost:3000", "https://a.trycloudflare.com", "http://192.168.1.49:3000"]);
+  });
+
+  it("defaults to the canonical origin only and no proxy override", () => {
+    const env = validateEnv({ DATABASE_URL: VALID });
+    expect(allowedWebOrigins(env)).toEqual(["http://localhost:3000"]);
+    expect(env.TRUST_PROXY_HOPS).toBeUndefined();
+  });
+
+  it("rejects a malformed extra origin or hop count", () => {
+    expect(() => validateEnv({ DATABASE_URL: VALID, EXTRA_WEB_ORIGINS: "not a url" })).toThrow();
+    expect(() => validateEnv({ DATABASE_URL: VALID, TRUST_PROXY_HOPS: "two" })).toThrow();
+    expect(validateEnv({ DATABASE_URL: VALID, TRUST_PROXY_HOPS: "2" }).TRUST_PROXY_HOPS).toBe(2);
   });
 });

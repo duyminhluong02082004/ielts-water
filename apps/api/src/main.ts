@@ -5,7 +5,7 @@ import { ConfigService } from "@nestjs/config";
 import { NestExpressApplication } from "@nestjs/platform-express";
 import { AppModule } from "./app.module";
 import { HttpExceptionFilter } from "./common/filters/http-exception.filter";
-import type { Env } from "./config/env.schema";
+import { allowedWebOrigins, type Env } from "./config/env.schema";
 import { PronunciationJobsService } from "./speaking/pronunciation/pronunciation-jobs.service";
 import { ListeningExplanationsService } from "./listening/explanations/listening-explanations.service";
 import { WritingAssessmentService } from "./writing/assessment/writing-assessment.service";
@@ -30,7 +30,12 @@ async function bootstrap(): Promise<void> {
   // itself a fake address by sending its own X-Forwarded-For — the header
   // read QA-02 refused to do directly, now scoped to only the one hop that
   // is allowed to supply it.
-  if (configService.get("NODE_ENV", { infer: true }) === "production") {
+  // PLAT-03: TRUST_PROXY_HOPS overrides this when the API sits behind a
+  // known chain, e.g. a public demo link (Cloudflare tunnel -> Next proxy).
+  const trustHops = configService.get("TRUST_PROXY_HOPS", { infer: true });
+  if (trustHops !== undefined) {
+    if (trustHops > 0) app.set("trust proxy", trustHops);
+  } else if (configService.get("NODE_ENV", { infer: true }) === "production") {
     app.set("trust proxy", 1);
   }
 
@@ -45,7 +50,10 @@ async function bootstrap(): Promise<void> {
   // safe with `origin: "*"` — the browser refuses that combination outright,
   // which is why the allowlist above was never a placeholder.
   app.enableCors({
-    origin: configService.get("WEB_APP_ORIGIN", { infer: true }),
+    origin: allowedWebOrigins({
+      WEB_APP_ORIGIN: configService.get("WEB_APP_ORIGIN", { infer: true }),
+      EXTRA_WEB_ORIGINS: configService.get("EXTRA_WEB_ORIGINS", { infer: true }) ?? [],
+    }),
     credentials: true,
   });
 
