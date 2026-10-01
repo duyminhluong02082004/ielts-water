@@ -33,9 +33,6 @@ const FIRST_GREETING_MS = 3_000;
 const BUBBLE_VISIBLE_MS = 14_000;
 const BUBBLE_REPEAT_MS = 45_000;
 const SLEEP_AFTER_MS = 90_000;
-// Set once the learner has opened the chat or closed the bubble: from then on
-// they know the owl is the AI tutor, so it stops introducing itself.
-const BUBBLE_DONE_KEY = "iw.tutor.bubble-done";
 
 const FAILURE_TEXT: Record<TutorFailure["kind"], string> = {
   not_authenticated: "Bạn cần đăng nhập lại để trò chuyện.",
@@ -50,22 +47,6 @@ type ChatState =
   | { kind: "closed-unloaded" }
   | { kind: "loading" }
   | { kind: "ready"; aiAvailable: boolean; conversationId: string | null; messages: TutorMessage[] };
-
-function bubbleDone(): boolean {
-  try {
-    return window.sessionStorage.getItem(BUBBLE_DONE_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function markBubbleDone() {
-  try {
-    window.sessionStorage.setItem(BUBBLE_DONE_KEY, "1");
-  } catch {
-    // Storage blocked: the greeting may simply show again.
-  }
-}
 
 export function AiTutorWidget() {
   const pathname = usePathname() ?? "/";
@@ -83,6 +64,9 @@ export function AiTutorWidget() {
   const [failure, setFailure] = useState<TutorFailure | null>(null);
   const [revealing, setRevealing] = useState<{ id: string; shown: number } | null>(null);
   const [happy, setHappy] = useState(false);
+  // Closing the bubble stops the repeats on this page only; every page still
+  // opens with the greeting, so the owl always introduces itself as the tutor.
+  const [quietPath, setQuietPath] = useState<string | null>(null);
 
   const mascotRef = useRef<HTMLButtonElement>(null);
   const pupilsRef = useRef<SVGGElement>(null);
@@ -93,13 +77,13 @@ export function AiTutorWidget() {
   // ---- ambient state machine -------------------------------------------
 
   // Greeting: a few seconds after each page loads, wave and introduce itself
-  // as the AI tutor; repeat now and then until the learner has opened the
-  // chat or closed the bubble once this session.
+  // as the AI tutor, then again now and then while the chat stays closed.
+  const quiet = quietPath === pathname;
   useEffect(() => {
     if (hidden || open) return;
     const timers: ReturnType<typeof setTimeout>[] = [];
+    if (quiet) return;
     const greet = () => {
-      if (bubbleDone()) return;
       setAmbient("wave");
       setBubble(GREETING[greetingKey]);
       timers.push(setTimeout(() => setAmbient((pose) => (pose === "wave" ? "idle" : pose)), 1_700));
@@ -108,7 +92,7 @@ export function AiTutorWidget() {
     };
     timers.push(setTimeout(greet, FIRST_GREETING_MS));
     return () => timers.forEach(clearTimeout);
-  }, [hidden, open, greetingKey]);
+  }, [hidden, open, greetingKey, quiet]);
 
   // Look around now and then, and fall asleep after a long quiet spell.
   useEffect(() => {
@@ -278,14 +262,13 @@ export function AiTutorWidget() {
   }
 
   function openChat() {
-    markBubbleDone();
     setOpen(true);
     setBubble(null);
     setAmbient("idle");
   }
 
   function dismissBubble() {
-    markBubbleDone();
+    setQuietPath(pathname);
     setBubble(null);
   }
 
