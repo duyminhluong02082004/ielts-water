@@ -1,0 +1,142 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { api, type ApiFailure } from "./api";
+
+/** The server's rule (apps/api/src/auth/password.ts). */
+export const PASSWORD_MIN_LENGTH = 10;
+
+/** Seconds before another code can be requested — the server's own cooldown. */
+export const RESEND_COOLDOWN_SECONDS = 60;
+
+export type Account = {
+  id: string;
+  email: string;
+  displayName: string | null;
+  role: "LEARNER" | "TEACHER" | "ADMIN";
+  emailVerified: boolean;
+  createdAt: string;
+};
+
+export type AccountState = { status: "loading" } | { status: "signed-out" } | { status: "signed-in"; account: Account } | { status: "offline" };
+
+/**
+ * What signing in or up led to: signed in, an error to show, or — when the
+ * server requires a confirmed email (ACC-09) — a 6-digit code was emailed
+ * and the code screen should open for that address.
+ */
+export type AuthOutcome = { kind: "signed-in" } | { kind: "error"; message: string } | { kind: "verify-email"; email: string };
+
+type AccountContextValue = {
+  state: AccountState;
+  refresh: () => Promise<void>;
+  signIn: (email: string, password: string) => Promise<AuthOutcome>;
+  register: (email: string, password: string, displayName?: string) => Promise<AuthOutcome>;
+  verifyEmail: (email: string, code: string) => Promise<string | null>;
+  signOut: () => Promise<void>;
+};
+
+const AccountContext = createContext<AccountContextValue | null>(null);
+
+/** Learner-facing reason for a failed sign-in or sign-up (the API's codes, in Vietnamese). */
+export function authErrorMessage(failure: ApiFailure): string {
+  if (failure.kind === "network") return "Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.";
+  switch (failure.code) {
+    case "INVALID_CREDENTIALS":
+      return "Email hoặc mật khẩu không đúng.";
+    case "EMAIL_ALREADY_REGISTERED":
+      return "Email này đã có tài khoản. Hãy đăng nhập.";
+    case "ACCOUNT_TEMPORARILY_LOCKED":
+      return "Tài khoản tạm khoá do đăng nhập sai nhiều lần. Thử lại sau ít phút.";
+    case "EMAIL_VERIFICATION_CODE_INVALID":
+    case "PASSWORD_RESET_CODE_INVALID":
+      return "Mã không đúng hoặc đã hết hạn. Nhập sai 5 lần thì mã bị khoá — khi đó hãy bấm Gửi lại mã.";
+    case "ACCOUNT_DEACTIVATED":
+      return "Tài khoản đang tạm khoá. Mở lại trên web nếu bạn muốn dùng tiếp.";
+    case "VALIDATION_FAILED": {
+      const fields = failure.fields ?? {};
+      if (fields.newPassword || fields.password) return `Mật khẩu cần ít nhất ${PASSWORD_MIN_LENGTH} ký tự.`;
+      if (fields.code) return "Mã gồm đúng 6 chữ số.";
+      if (fields.email) return "Email chưa đúng định dạng.";
+      return "Thông tin chưa hợp lệ.";
+    }
+    default:
+      if (failure.status === 429) return "Bạn thử quá nhiều lần. Đợi một chút rồi thử lại.";
+      return "Đã có lỗi. Hãy thử lại.";
+  }
+}
+
+/** The signed-in account, read once at launch from the session cookie (GET /auth/me) and shared. */
+export function AccountProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<AccountState>({ status: "loading" });
+
+  const refresh = useCallback(async () => {
+    const result = await api<Account>("/auth/me");
+    if (result.ok) setState({ status: "signed-in", account: result.data });
+    else if (result.failure.kind === "http" && result.failure.status === 401) setState({ status: "signed-out" });
+    else setState({ status: "offline" });
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void api<Account>("/auth/me").then((result) => {
+      if (cancelled) return;
+      if (result.ok) setState({ status: "signed-in", account: result.data });
+      else if (result.failure.kind === "http" && result.failure.status === 401) setState({ status: "signed-out" });
+      else setState({ status: "offline" });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const signIn = useCallback(async (email: string, password: string): Promise<AuthOutcome> => {
+    const result = await api<Account>("/auth/login", { body: { email: email.trim(), password } });
+    if (!result.ok) {
+      // Right password, unconfirmed email: the server has just emailed a fresh code.
+      const failure = result.failure;
+      if (failure.kind === "http" && failure.code === "EMAIL_NOT_VERIFIED") {
+        const sentTo = typeof failure.details?.email === "string" ? failure.details.email : email.trim();
+        return { kind: "verify-email", email: sentTo };
+      }
+      return { kind: "error", message: authErrorMessage(failure) };
+    }
+    setState({ status: "signed-in", account: result.data });
+    return { kind: "signed-in" };
+  }, []);
+
+  const register = useCallback(async (email: string, password: string, displayName?: string): Promise<AuthOutcome> => {
+    const name = displayName?.trim();
+    const result = await api<Account | { verificationRequired: true; email: string }>("/auth/register", {
+      body: { email: email.trim(), password, ...(name ? { displayName: name } : {}) },
+    });
+    if (!result.ok) return { kind: "error", message: authErrorMessage(result.failure) };
+    // 202: no session yet — a code was emailed and signs the account in once entered.
+    if ("verificationRequired" in result.data) return { kind: "verify-email", email: result.data.email };
+    setState({ status: "signed-in", account: result.data });
+    return { kind: "signed-in" };
+  }, []);
+
+  const verifyEmail = useCallback(async (email: string, code: string) => {
+    const result = await api<Account>("/auth/email-verification/verify", { body: { email, code } });
+    if (!result.ok) return authErrorMessage(result.failure);
+    setState({ status: "signed-in", account: result.data });
+    return null;
+  }, []);
+
+  const signOut = useCallback(async () => {
+    await api("/auth/logout", { body: {} });
+    setState({ status: "signed-out" });
+  }, []);
+
+  const value = useMemo(() => ({ state, refresh, signIn, register, verifyEmail, signOut }), [state, refresh, signIn, register, verifyEmail, signOut]);
+  return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
+}
+
+export function useAccount(): AccountContextValue {
+  const value = useContext(AccountContext);
+  if (!value) throw new Error("useAccount must be used inside <AccountProvider>");
+  return value;
+}
+
+export function displayNameOf(account: Account): string {
+  return account.displayName?.trim() || account.email.split("@")[0];
+}
