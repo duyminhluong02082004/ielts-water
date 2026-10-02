@@ -19,14 +19,36 @@ import type {
  * payload shape is designed here, per the identity-foundation plan's
  * explicit "do not overdesign future skills" instruction.
  */
-export type VocabularySkill = "reading";
+export type VocabularySkill = "reading" | "listening" | "writing" | "speaking";
 
 /**
  * Capture-mechanism classification, carried over verbatim in meaning from
  * `UnifiedVocabularyItem.sourceKind` (vocabularyData.ts) — a different axis
  * from `VocabularySkill` (which skill), not a rename of it.
  */
-export type VocabularySourceKind = "teacher" | "manual" | "quick_translate";
+export type VocabularySourceKind =
+  | "teacher"
+  | "manual"
+  | "quick_translate"
+  // VOC-11: saved from the explanation of one of the learner's wrong answers.
+  | "mistake"
+  // VOC-04 (V5-08): saved on another device and brought down from the
+  // account — its local content (a selection, a lexicon entry) is not on
+  // this device, so it displays from its snapshot.
+  | "account";
+
+/**
+ * VOC-04 (V5-08) / VOC-11 — what an encounter needs to be shown when there
+ * is no local content to resolve it against: the meaning and the sentence
+ * it was met in, copied at save time. The same shape travels in the
+ * server provenance `payload` (`translation`, `contextSentence`,
+ * `lessonTitle`), so a word saved on one device displays on another.
+ */
+export type VocabularyProvenanceSnapshot = {
+  meaningVi?: string;
+  contextSentence?: string;
+  lessonTitle?: string;
+};
 
 /**
  * A learner-owned vocabulary identity. Deliberately NOT derived from any
@@ -119,6 +141,9 @@ export type VocabularyProvenance = {
   occurrenceRef?: string;
 
   encounteredAt: string;
+
+  /** Display data for an encounter with no local content — see above. */
+  snapshot?: VocabularyProvenanceSnapshot;
 };
 
 /**

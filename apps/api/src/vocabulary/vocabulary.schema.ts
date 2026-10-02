@@ -16,10 +16,10 @@ export const PAYLOAD_MAX_BYTES = 4000;
 
 export const VOCABULARY_STATUSES = ["NEW", "LEARNING", "KNOWN", "HIDDEN"] as const;
 const SKILLS = ["READING", "LISTENING", "WRITING", "SPEAKING"] as const;
-// Three, not two — see the enum comment in prisma/schema.prisma. VOC-08
-// already persists quick_translate as its own kind on the client.
-const SOURCE_KINDS = ["TEACHER_LEXICON", "MANUAL_SELECTION", "QUICK_TRANSLATE"] as const;
-const REVIEW_MODES = ["QUICK_RECALL", "MULTIPLE_CHOICE", "MATCHING", "TYPING", "CLOZE"] as const;
+// QUICK_TRANSLATE is its own kind — see the enum comment in prisma/schema.prisma. VOC-08
+// already persists quick_translate as its own kind on the client. VOC-11 adds MISTAKE_EXPLANATION.
+const SOURCE_KINDS = ["TEACHER_LEXICON", "MANUAL_SELECTION", "QUICK_TRANSLATE", "MISTAKE_EXPLANATION"] as const;
+const REVIEW_MODES = ["QUICK_RECALL", "MULTIPLE_CHOICE", "MATCHING", "TYPING", "CLOZE", "PRODUCTION"] as const;
 const REVIEW_RESULTS = ["CORRECT", "WRONG", "FORGOT", "EASY"] as const;
 
 /**
@@ -155,8 +155,18 @@ export const RecordReviewRequestSchema = z
      * BE-03's shipped behaviour (no check).
      */
     expectedReviewCount: z.number().int().min(0).optional(),
+    /**
+     * VOC-11 — for a PRODUCTION review (the word was used in the learner's
+     * own essay or spoken answer), the attempt it was used in. Required for
+     * that mode: it is what makes the credit once per word per attempt.
+     */
+    contextRef: z.string().trim().min(1).max(200).optional(),
   })
-  .strict();
+  .strict()
+  .refine((value) => value.mode !== "PRODUCTION" || value.contextRef !== undefined, {
+    message: "contextRef is required for a PRODUCTION review",
+    path: ["contextRef"],
+  });
 
 export type RecordReviewRequest = z.infer<typeof RecordReviewRequestSchema>;
 

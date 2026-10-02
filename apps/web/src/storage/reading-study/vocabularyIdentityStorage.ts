@@ -599,3 +599,65 @@ export function listVocabReviewLogsBySavedVocabularyItemId(
     (log) => log.savedVocabularyItemId === savedVocabularyItemId,
   );
 }
+
+/**
+ * VOC-04 (V5-08) / VOC-11 — adds one learner-owned item with its first
+ * provenance record, keeping the id it was given: a word brought down from
+ * the account keeps the identity it has on every other device, and a word
+ * saved from a wrong answer gets a freshly minted one. Does nothing (and
+ * returns false) if an item with that id already exists — never merges.
+ */
+export function insertSavedVocabularyItem(
+  item: SavedVocabularyItem,
+  provenance: Omit<VocabularyProvenance, "id" | "savedVocabularyItemId">,
+): boolean {
+  ensureVocabularyIdentityMigrated();
+  const items = listSavedVocabularyItems();
+  if (items.some((existing) => existing.id === item.id)) return false;
+
+  writeStorageArray(SAVED_VOCABULARY_ITEMS_KEY, [...items, item]);
+  writeStorageArray(VOCABULARY_PROVENANCE_KEY, [
+    ...listVocabularyProvenanceRecords(),
+    {
+      ...provenance,
+      id: createDefaultLocalIdFactory("prov")(),
+      savedVocabularyItemId: item.id,
+    },
+  ]);
+  return true;
+}
+
+/** Mints a new learner-owned item id, the same shape every other save uses. */
+export function createSavedVocabularyItemId(): string {
+  return createDefaultLocalIdFactory("savedvocab")();
+}
+
+/**
+ * VOC-04 (V5-08) — overwrites an item's review state with the state the
+ * account holds, after the two have been reconciled. Unlike
+ * `applyReviewScheduleById` this does not count a review: the reviews it
+ * reflects were already counted where they happened.
+ */
+export function replaceReviewStateById(
+  savedVocabularyItemId: string,
+  state: Pick<
+    SavedVocabularyItem,
+    | "status"
+    | "difficulty"
+    | "reviewCount"
+    | "correctCount"
+    | "wrongCount"
+    | "lastReviewedAt"
+    | "nextReviewAt"
+    | "reviewIntervalDays"
+    | "isFavorite"
+  >,
+): void {
+  ensureVocabularyIdentityMigrated();
+  writeStorageArray(
+    SAVED_VOCABULARY_ITEMS_KEY,
+    listSavedVocabularyItems().map((item) =>
+      item.id === savedVocabularyItemId ? { ...item, ...state } : item,
+    ),
+  );
+}

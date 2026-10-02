@@ -18,7 +18,10 @@ import type {
   ManualLexiconSelection,
   SavedLexiconStatus,
 } from "../../types/readingStudy.types";
-import type { VocabularyProvenance } from "../../types/vocabularyIdentity.types";
+import type {
+  VocabularyProvenance,
+  VocabularySourceKind,
+} from "../../types/vocabularyIdentity.types";
 import type { VocabQuizPoolItem } from "../reading-study/vocabQuizBuilder";
 import { isVocabularyItemDue } from "./reviewQueue";
 import {
@@ -72,7 +75,7 @@ export type UnifiedVocabularyItem = {
     adjective?: string[];
     adverb?: string[];
   };
-  sourceKind: "teacher" | "manual" | "quick_translate";
+  sourceKind: VocabularySourceKind;
   lessonId: string;
   lessonTitle: string;
   savedAt: string;
@@ -102,7 +105,7 @@ export type VocabularyFilterQuery = {
   status?: "all" | SavedLexiconStatus;
   lessonId?: "all" | string;
   level?: "all" | string;
-  sourceKind?: "all" | "teacher" | "manual" | "quick_translate";
+  sourceKind?: "all" | VocabularySourceKind;
   /** Keeps only words the review scheduler considers due right now. */
   dueOnly?: boolean;
   /** Keeps only favorited words — independent of every other filter here. */
@@ -126,6 +129,13 @@ export type VocabularyOverviewStats = {
    * card by itself.
    */
   unresolvedCount: number;
+};
+
+const SKILL_LESSON_FALLBACK: Record<VocabularyProvenance["skill"], string> = {
+  reading: "Bài Reading",
+  listening: "Bài Listening",
+  writing: "Bài Writing",
+  speaking: "Bài Speaking",
 };
 
 function normalizeString(str: string): string {
@@ -300,7 +310,48 @@ export function loadAllSavedVocabularyItems(): UnifiedVocabularyItem[] {
       continue;
     }
 
-    // Neither branch matched (an inconsistent provenance record) — skip
+    // 3. VOC-04 (V5-08) / VOC-11 — saved from a wrong answer, or brought
+    // down from the account: no local content to resolve, so it shows the
+    // meaning and sentence copied when it was saved.
+    if (
+      (provenance.sourceKind === "mistake" ||
+        provenance.sourceKind === "account") &&
+      provenance.snapshot
+    ) {
+      const snapshot = provenance.snapshot;
+      results.push({
+        id: saved.id,
+        savedVocabularyItemId: saved.id,
+        term: saved.term,
+        normalizedTerm: saved.normalizedTerm,
+        meaningVi: snapshot.meaningVi || "Từ đã lưu",
+        contextSentence: snapshot.contextSentence,
+        collocations: [],
+        synonyms: [],
+        antonyms: [],
+        sourceKind: provenance.sourceKind,
+        lessonId: provenance.sourceRef,
+        // Never the raw lesson id: a learner-facing fallback instead.
+        lessonTitle:
+          snapshot.lessonTitle ||
+          lessonTitleMap.get(provenance.sourceRef) ||
+          SKILL_LESSON_FALLBACK[provenance.skill],
+        savedAt: saved.createdAt,
+        status: saved.status || "new",
+        difficulty: saved.difficulty || 3,
+        reviewCount: saved.reviewCount || 0,
+        correctCount: saved.correctCount || 0,
+        wrongCount: saved.wrongCount || 0,
+        lastReviewedAt: saved.lastReviewedAt,
+        nextReviewAt: saved.nextReviewAt,
+        reviewIntervalDays: saved.reviewIntervalDays,
+        userNote: saved.userNote,
+        isFavorite: saved.isFavorite === true,
+      });
+      continue;
+    }
+
+    // No branch matched (an inconsistent provenance record) — skip
     // rather than fabricate a source, same locked rule as above.
   }
 
@@ -436,10 +487,7 @@ export function buildGlobalVocabQuizPool(items: UnifiedVocabularyItem[]): VocabQ
     // captured item with no authored entry behind it, same as a Manual
     // Selection, so it maps there explicitly rather than falling through
     // to "teacher" by default.
-    sourceType:
-      item.sourceKind === "manual" || item.sourceKind === "quick_translate"
-        ? "manual"
-        : "teacher",
+    sourceType: item.sourceKind === "teacher" ? "teacher" : "manual",
     level: item.level,
     createdAt: item.savedAt,
   }));

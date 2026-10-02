@@ -15,6 +15,7 @@ import {
 import { saveWritingSubmission } from "../../storage/writing/writingSubmissionStorage";
 import { startAttempt, submitAttempt } from "../../lib/api/attemptsClient";
 import { countWords } from "../../lib/writing/wordCount";
+import { TargetWordsPanel } from "../vocabulary/in-use/TargetWordsPanel";
 import { formatTimer } from "../../lib/reading-exam/timerUtils";
 import { WritingChart } from "./WritingChart";
 import { getCategoryLabel, getTaskLabel, getTopicLabel } from "./writingLabels";
@@ -345,6 +346,9 @@ export function WritingWorkspacePage({ prompt }: WritingWorkspacePageProps) {
               </ul>
             )}
           </section>
+
+          {/* VOC-11: words the learner is learning, ticked off as they use them. */}
+          <TargetWordsPanel context="writing" text={draft ? text : undefined} />
         </aside>
 
         <section className="flex flex-col">

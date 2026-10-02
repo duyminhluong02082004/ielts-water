@@ -22,6 +22,7 @@ import { detectWritingSignals } from "../../lib/writing/ruleBasedFeedback";
 import { formatTimer } from "../../lib/reading-exam/timerUtils";
 import { WritingChart } from "./WritingChart";
 import { EssayParagraphWithCorrections, WritingAiAssessment } from "./WritingAiAssessment";
+import { UsedWordsPanel } from "../vocabulary/in-use/UsedWordsPanel";
 import {
   getWritingAssessment,
   requestWritingAssessment,
@@ -325,6 +326,9 @@ export function WritingReviewPage({ prompt, submissionId }: WritingReviewPagePro
             onRequest={() => void onRequestAssessment()}
           />
         ) : null}
+
+        {/* VOC-11: saved words used in this essay. */}
+        {isBackendSourced ? <UsedWordsPanel attemptId={submissionId} context="writing" /> : null}
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           {/* --- the essay, and the prompt it answers ------------------- */}

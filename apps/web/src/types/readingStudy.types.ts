@@ -322,7 +322,9 @@ export type VocabReviewMode =
   | "multiple_choice"
   | "matching"
   | "typing"
-  | "cloze";
+  | "cloze"
+  // VOC-11: the word was used in the learner's own essay or spoken answer.
+  | "production";
 
 export type VocabReviewResult = "correct" | "wrong" | "forgot" | "easy";
 

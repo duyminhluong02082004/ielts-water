@@ -87,6 +87,8 @@ enum VocabularySourceKind {
   TEACHER_LEXICON
   MANUAL_SELECTION
   QUICK_TRANSLATE
+  // VOC-11: a word an AI explanation named as behind a wrong answer.
+  MISTAKE_EXPLANATION
 }
 
 enum VocabularyReviewMode {
@@ -95,6 +97,8 @@ enum VocabularyReviewMode {
   MATCHING
   TYPING
   CLOZE
+  // VOC-11: the learner used the word in their own essay or spoken answer.
+  PRODUCTION
 }
 
 enum VocabularyReviewResult {
@@ -652,6 +656,9 @@ model VocabularyReviewLog {
   result         VocabularyReviewResult
   reviewedAt     DateTime               @db.Timestamptz(3)
   responseTimeMs Int?
+  // VOC-11: for a PRODUCTION review, the attempt the word was used in — one
+  // credit per word per essay or session, however often it is re-checked.
+  contextRef     String?
 
   @@index([savedItemId, reviewedAt(sort: Desc)])
 }
