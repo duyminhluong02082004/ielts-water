@@ -1,0 +1,518 @@
+/* ------------------------------------------------------------------
+   The learning loop — Luyện → Hiểu → Học lại → back to Luyện. Shared by
+   the Hero's three steps and "Một vòng học khép kín" (LearningLoop.tsx).
+
+   First view (once, via useRevealOnce on .loop): node 01 appears, the
+   line draws to 02, node 02 appears, the line draws to 03, node 03
+   appears, then the return path draws from the last step back to the
+   first and node 01 answers with one soft ring — the loop closes. Then
+   everything rests; the lines settle back to a quiet tint.
+
+   Entrance pieces use delayed *animations*, not transitions, so their
+   delays never slow down the hover feedback afterwards. Without the hook
+   (no JS, reduced motion) nothing is hidden: the loop renders at rest.
+   ------------------------------------------------------------------ */
+
+.loop {
+  --node: 56px;
+  --step-gap: 950ms; /* node to node */
+  --seg: 700ms; /* one segment drawing */
+  --start: 200ms;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --line: rgba(8, 145, 178, 0.28);
+
+  position: relative;
+  isolation: isolate;
+}
+
+/* A quicker pass, for a loop near the top of the page. */
+.brisk {
+  --step-gap: 520ms;
+  --seg: 420ms;
+  --start: 250ms;
+}
+
+/* A faint, still light behind the timeline. */
+.loop::before {
+  content: "";
+  position: absolute;
+  inset: -36px 0 -24px;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(ellipse 55% 60% at 50% 40%, rgba(8, 145, 178, 0.05), transparent 72%);
+}
+
+.track {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+/* --- step ---------------------------------------------------------- */
+
+.step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 20px 8px;
+  text-align: center;
+}
+
+/* Hover light: a soft radial around the node fading down the step. */
+.step::after {
+  content: "";
+  position: absolute;
+  inset: -24px 0 -16px;
+  z-index: -1;
+  /* Two soft radials — no box edge anywhere. */
+  background:
+    radial-gradient(circle 70px at 50% 52px, rgba(8, 145, 178, 0.12), transparent 75%),
+    radial-gradient(ellipse 50% 60% at 50% 40%, rgba(236, 254, 255, 0.95), rgba(236, 254, 255, 0) 100%);
+  opacity: 0;
+  transition: opacity 260ms ease;
+  pointer-events: none;
+}
+
+.step:hover::after {
+  opacity: 1;
+}
+
+/* --- node ---------------------------------------------------------- */
+
+.node {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  width: var(--node);
+  height: var(--node);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-brand);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  /* A white gap, then a faint outline ring — the gap also trims the line. */
+  box-shadow:
+    0 0 0 6px var(--surface),
+    0 0 0 7px rgba(8, 145, 178, 0.18);
+  transition:
+    transform 260ms var(--ease-out),
+    background-color 260ms ease,
+    box-shadow 260ms ease;
+}
+
+/* The ring node 01 sends out when the loop closes. */
+.node::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: 50%;
+  border: 2px solid var(--color-brand);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.nodeIcon {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  width: 22px;
+  height: 22px;
+  padding: 4px;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--color-brand);
+  box-shadow: 0 0 0 1px rgba(8, 145, 178, 0.25);
+  transition: color 260ms ease;
+}
+
+.step:hover .node {
+  transform: scale(1.08);
+  background: #0ba5c4;
+  box-shadow:
+    0 0 0 6px var(--surface),
+    0 0 0 7px rgba(8, 145, 178, 0.3),
+    0 10px 22px -6px rgba(8, 145, 178, 0.45);
+}
+
+/* --- text ---------------------------------------------------------- */
+
+.text {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 260px;
+}
+
+.stepLabel {
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--color-brand-strong);
+}
+
+.title {
+  position: relative;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--color-text);
+  transition: color 240ms ease;
+}
+
+/* Sits outside the title's box, so showing it never moves the text. */
+.titleArrow {
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  margin-left: 8px;
+  color: var(--color-brand);
+  opacity: 0;
+  transform: translate(-6px, -50%);
+  transition:
+    opacity 240ms ease,
+    transform 240ms var(--ease-out);
+}
+
+.detail {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--color-text-muted);
+  opacity: 0.8;
+  transition: opacity 240ms ease;
+}
+
+.step:hover .title {
+  color: var(--color-brand-strong);
+}
+
+.step:hover .titleArrow {
+  opacity: 1;
+  transform: translate(0, -50%);
+}
+
+.step:hover .detail {
+  opacity: 1;
+}
+
+/* --- connecting line (horizontal) ---------------------------------- */
+
+/* Lives in steps 02 and 03, reaching back to the previous node. */
+.connector {
+  position: absolute;
+  top: calc(var(--node) / 2 - 1px);
+  left: calc(-50% + var(--node) / 2 + 10px);
+  right: calc(50% + var(--node) / 2 + 10px);
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--line) 0 4px, transparent 4px 9px);
+}
+
+.connectorFill {
+  position: absolute;
+  inset: 0;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--color-brand), #22b8cf);
+  transform-origin: left center;
+  opacity: 0.4;
+}
+
+/* Hovering a step lights the line that leads into it. */
+.connector::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 2px;
+  background: var(--color-brand);
+  opacity: 0;
+  transition: opacity 260ms ease;
+}
+
+.step:hover .connector::after {
+  opacity: 0.85;
+}
+
+/* --- return path: Học lại → Luyện ---------------------------------- */
+
+.returnPath {
+  position: relative;
+  height: 64px;
+  margin-top: 6px;
+}
+
+.returnArc {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.returnArc path,
+.returnHead path {
+  fill: none;
+  stroke: rgba(8, 145, 178, 0.45);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.returnArc path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+
+.returnHead {
+  position: absolute;
+  top: 0;
+  left: calc(100% / 6 - 6px);
+  width: 12px;
+  height: 12px;
+  overflow: visible;
+}
+
+.returnLabel {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  margin: -22px auto 0;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-brand-soft-border);
+  background: var(--surface);
+  color: var(--color-brand-ink);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.returnIcon {
+  color: var(--color-brand);
+  font-size: 14px;
+  line-height: 1;
+}
+
+/* --- entrance, first view only ------------------------------------- */
+
+.loop[data-reveal] .connectorFill {
+  opacity: 1;
+}
+
+.loop[data-reveal="armed"] .node,
+.loop[data-reveal="armed"] .text,
+.loop[data-reveal="armed"] .returnHead,
+.loop[data-reveal="armed"] .returnLabel {
+  opacity: 0;
+}
+
+.loop[data-reveal="armed"] .connectorFill {
+  transform: scaleX(0);
+}
+
+.loop[data-reveal="armed"] .returnArc path {
+  stroke-dashoffset: 1;
+}
+
+.loop[data-reveal="shown"] .node {
+  animation: nodeIn 520ms cubic-bezier(0.34, 1.3, 0.64, 1) calc(var(--start) + var(--i) * var(--step-gap)) backwards;
+}
+
+.loop[data-reveal="shown"] .text {
+  animation: fadeUp 560ms var(--ease-out) calc(var(--start) + var(--i) * var(--step-gap) + 160ms) backwards;
+}
+
+/* Each segment draws in the gap before its own node, then settles. */
+.loop[data-reveal="shown"] .connectorFill {
+  animation:
+    drawX var(--seg) cubic-bezier(0.45, 0, 0.25, 1) calc(var(--start) + var(--i) * var(--step-gap) - var(--seg)) backwards,
+    settle 600ms ease calc(var(--start) + var(--i) * var(--step-gap) + 900ms) forwards;
+}
+
+.loop[data-reveal="shown"] .returnArc path {
+  animation: drawPath 900ms cubic-bezier(0.45, 0, 0.25, 1) calc(var(--start) + 2 * var(--step-gap) + 350ms) backwards;
+}
+
+.loop[data-reveal="shown"] .returnHead {
+  animation: fadeIn 260ms ease calc(var(--start) + 2 * var(--step-gap) + 1150ms) backwards;
+}
+
+.loop[data-reveal="shown"] .returnLabel {
+  animation: fadeUp 460ms var(--ease-out) calc(var(--start) + 2 * var(--step-gap) + 700ms) backwards;
+}
+
+/* The loop closes: node 01 answers once. */
+.loop[data-reveal="shown"] .step:first-child .node::after {
+  animation: ping 900ms ease-out calc(var(--start) + 2 * var(--step-gap) + 1250ms);
+}
+
+/* --- narrow screens: a vertical journey ---------------------------- */
+
+@media (max-width: 760px) {
+  .loop {
+    --node: 52px;
+  }
+
+  .track {
+    grid-template-columns: 1fr;
+    gap: 26px;
+  }
+
+  /* One continuous vertical line behind the nodes. */
+  .track::before,
+  .track::after {
+    content: "";
+    position: absolute;
+    left: calc(var(--node) / 2 - 1px);
+    top: calc(var(--node) / 2);
+    bottom: calc(-26px - 4px);
+    width: 2px;
+  }
+
+  .track::before {
+    background: repeating-linear-gradient(180deg, var(--line) 0 4px, transparent 4px 9px);
+  }
+
+  .track::after {
+    background: linear-gradient(180deg, var(--color-brand), #22b8cf);
+    transform-origin: top center;
+    opacity: 0.4;
+  }
+
+  .step {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 18px;
+    padding: 0;
+    text-align: left;
+  }
+
+  .step::after {
+    inset: -12px -12px -12px -12px;
+    background:
+      radial-gradient(circle 60px at 38px 38px, rgba(8, 145, 178, 0.12), transparent 75%),
+      radial-gradient(ellipse 70% 80% at 25% 50%, rgba(236, 254, 255, 0.95), rgba(236, 254, 255, 0) 100%);
+  }
+
+  .connector {
+    display: none;
+  }
+
+  .text {
+    margin-top: 2px;
+    align-items: flex-start;
+    gap: 6px;
+    max-width: none;
+  }
+
+  .returnPath {
+    display: none;
+  }
+
+  .returnLabel {
+    margin: 22px 0 0;
+  }
+
+  .loop[data-reveal] .track::after {
+    opacity: 1;
+  }
+
+  .loop[data-reveal="armed"] .track::after {
+    transform: scaleY(0);
+  }
+
+  .loop[data-reveal="shown"] .track::after {
+    animation:
+      drawY calc(2 * var(--step-gap) + 500ms) cubic-bezier(0.45, 0, 0.25, 1) var(--start) backwards,
+      settle 600ms ease calc(var(--start) + 2 * var(--step-gap) + 1100ms) forwards;
+  }
+
+  .loop[data-reveal="shown"] .returnLabel {
+    animation-delay: calc(var(--start) + 2 * var(--step-gap) + 500ms);
+  }
+}
+
+/* --- keyframes ------------------------------------------------------ */
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes nodeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes drawX {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes drawY {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes drawPath {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes settle {
+  to {
+    opacity: 0.4;
+  }
+}
+
+@keyframes ping {
+  from {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+
+/* --- reduced motion: resting state, colour feedback only ----------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .loop *,
+  .loop *::before,
+  .loop *::after,
+  .track::before,
+  .track::after {
+    animation: none !important;
+    transition-duration: 1ms !important;
+  }
+
+  .step:hover .node {
+    transform: none;
+  }
+
+  .step:hover .titleArrow {
+    transform: translate(0, -50%);
+  }
+}

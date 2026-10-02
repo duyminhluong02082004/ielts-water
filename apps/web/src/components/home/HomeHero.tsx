@@ -1,63 +1,98 @@
-import Link from "next/link";
-import styles from "../../styles/site.module.css";
+"use client";
 
-// Left = product value ("what IELTS Water helps you do"), right =
-// brand manifesto ("what IELTS Water stands for") — two different
-// jobs, deliberately not mixed. The right side previously still had
-// the old Reading/Kākāpō feature-demo fragments left over from an
-// earlier pass; it now contains only the three approved brand
-// slogans, nothing product-literal. Still the same angled/layered
-// composition, still fully static (gradient + backdrop-blur + shadow
-// are finish, not motion).
+import Link from "next/link";
+import type { PointerEvent } from "react";
+import hero from "./HomeHero.module.css";
+
+// Pointer position over the visual, as -1…1 from its centre plus the raw
+// pixels for the highlight — written straight onto the element as CSS
+// variables, so following the mouse never re-renders anything.
+function followPointer(event: PointerEvent<HTMLDivElement>) {
+  if (event.pointerType !== "mouse") return;
+  const visual = event.currentTarget;
+  const rect = visual.getBoundingClientRect();
+  const x = event.clientX - rect.left;
+  const y = event.clientY - rect.top;
+  visual.style.setProperty("--mx", `${x}px`);
+  visual.style.setProperty("--my", `${y}px`);
+  visual.style.setProperty("--px", ((x / rect.width) * 2 - 1).toFixed(3));
+  visual.style.setProperty("--py", ((y / rect.height) * 2 - 1).toFixed(3));
+}
+
+function resetPointer(event: PointerEvent<HTMLDivElement>) {
+  event.currentTarget.style.setProperty("--px", "0");
+  event.currentTarget.style.setProperty("--py", "0");
+}
+
+// Left = product value ("what IELTS Water helps you do"), right = brand
+// manifesto ("what IELTS Water stands for") — two different jobs,
+// deliberately not mixed. The right side is only the three brand slogans,
+// nothing product-literal: layered cards that drift slowly on their own and
+// lean towards the pointer.
 export function HomeHero() {
   return (
-    <section className={styles.hero}>
-      <div>
-        <h2 className={styles.heroTitle}>
-          Học từ chính <span>câu mình làm sai.</span>
+    <section className={hero.hero}>
+      <div className={hero.copy}>
+        <h2 className={`${hero.title} ${hero.enter}`}>
+          Học từ chính <span className={hero.accent}>câu mình làm sai.</span>
         </h2>
 
-        <p className={styles.heroCopy}>
+        <p className={`${hero.lead} ${hero.enter}`}>
           IELTS Water giúp bạn luyện đề theo đúng format thật, hiểu vì sao
           mình sai, và học lại đúng phần còn yếu — không chỉ chấm đúng/sai.
         </p>
 
-        <div className={styles.heroActions}>
-          <Link href="/reading" className={styles.primaryBtn}>
-            Làm thử Reading →
+        <div className={`${hero.actions} ${hero.enter}`}>
+          <Link href="/reading" className={hero.cta}>
+            Làm thử Reading
+            <span className={hero.ctaArrow} aria-hidden="true">
+              →
+            </span>
           </Link>
 
-          <span className={styles.secondaryChip}>
-            <span aria-hidden="true">📱</span> App di động
-            <span className={styles.secondaryChipTag}>Sắp ra mắt</span>
+          {/* Deliberately not shaped like a button — informational only,
+              so it can't be mistaken for a live control. */}
+          <span className={hero.chip}>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="6" y="2" width="12" height="20" rx="2.5" />
+              <path d="M11 18h2" />
+            </svg>
+            App di động
+            <span className={hero.chipTag}>Sắp ra mắt</span>
           </span>
         </div>
       </div>
 
-      <div className={styles.previewStack}>
-        <div className={`${styles.previewFragment} ${styles.previewFragmentPrimary}`}>
-          <p className={styles.sloganKicker}>IELTS WATER</p>
-          <p className={styles.sloganPrimary}>
-            Bứt phá giới hạn,
-            <br />
-            linh hoạt như nước.
-          </p>
+      <div className={`${hero.visual} ${hero.enterVisual}`} onPointerMove={followPointer} onPointerLeave={resetPointer}>
+        <div className={`${hero.layer} ${hero.layerPrimary}`}>
+          <div className={`${hero.card} ${hero.cardPrimary}`}>
+            <p className={hero.kicker}>IELTS WATER</p>
+            <p className={hero.sloganPrimary}>
+              Bứt phá giới hạn,
+              <br />
+              linh hoạt như nước.
+            </p>
+          </div>
         </div>
 
-        <div className={`${styles.previewFragment} ${styles.previewFragmentSecondary}`}>
-          <p className={styles.sloganSecondary}>
-            Bạn không cần template.
-            <br />
-            Bạn cần kỹ năng.
-          </p>
+        <div className={`${hero.layer} ${hero.layerSecondary}`}>
+          <div className={`${hero.card} ${hero.cardSecondary}`}>
+            <p className={hero.sloganSecondary}>
+              Bạn không cần template.
+              <br />
+              Bạn cần kỹ năng.
+            </p>
+          </div>
         </div>
 
-        <div className={`${styles.previewFragment} ${styles.previewFragmentAccent}`}>
-          <p className={styles.sloganAccent}>
-            KỸ NĂNG
-            <br />
-            <span>&gt; HỌC TỦ</span>
-          </p>
+        <div className={`${hero.layer} ${hero.layerAccent}`}>
+          <div className={`${hero.card} ${hero.cardAccent}`}>
+            <p className={hero.sloganAccent}>
+              KỸ NĂNG
+              <br />
+              <span>&gt; HỌC TỦ</span>
+            </p>
+          </div>
         </div>
       </div>
     </section>

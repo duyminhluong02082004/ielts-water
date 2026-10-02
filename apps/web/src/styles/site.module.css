@@ -14,19 +14,19 @@
   z-index: 1;
 }
 
+/* Hero → streak → learning loop read as one section: one very light cyan
+   surface with a soft glow behind the hero visual, fading to white under
+   the loop — no seam between the two bands. */
 .bandHero {
-  background: linear-gradient(
-    180deg,
-    var(--surface-muted) 0%,
-    var(--color-brand-soft) 55%,
-    var(--surface) 100%
-  );
-  padding-bottom: var(--space-2xl);
+  background:
+    radial-gradient(ellipse 45% 60% at 74% 28%, rgba(34, 211, 238, 0.13), transparent 70%),
+    var(--color-brand-soft);
+  padding-bottom: 16px;
 }
 
 .bandPillars {
-  background: var(--surface);
-  padding: var(--space-2xl) 0;
+  background: linear-gradient(180deg, var(--color-brand-soft) 0%, var(--surface) 70%);
+  padding: 24px 0 56px;
 }
 
 .bandSkills {
@@ -263,246 +263,6 @@
 }
 
 /* ------------------------------------------------------------------
-   Hero
-   ------------------------------------------------------------------ */
-
-.hero {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 56px;
-  align-items: center;
-  padding: 72px 0 36px;
-}
-
-.heroTitle {
-  max-width: 620px;
-  font-size: clamp(42px, 4.6vw, 68px);
-  line-height: 1.08;
-  letter-spacing: -0.03em;
-  font-weight: var(--font-weight-heavy);
-  color: var(--color-text);
-}
-
-.heroTitle span {
-  color: var(--color-brand-strong);
-}
-
-.heroCopy {
-  margin-top: var(--space-lg);
-  max-width: 520px;
-  color: var(--color-text-muted);
-  font-size: 17px;
-  line-height: 1.7;
-}
-
-.heroActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-md);
-  margin-top: var(--space-xl);
-}
-
-.primaryBtn {
-  border-radius: var(--radius-md);
-  padding: 15px 24px;
-  font-size: 16px;
-  font-weight: var(--font-weight-heavy);
-  text-decoration: none;
-  background: var(--color-brand);
-  color: white;
-  box-shadow: var(--shadow-brand);
-}
-
-.primaryBtn:hover {
-  background: var(--color-brand-strong);
-}
-
-/* Deliberately not shaped like a button — a plain informational chip
-   for the future mobile app, so it can't be mistaken for a live
-   control. Becomes a real secondary CTA later just by swapping this
-   markup for a Link once the app exists. */
-.secondaryChip {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  border-radius: var(--radius-md);
-  padding: 13px 20px;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--color-text-faint);
-  border: 1px dashed var(--color-border);
-  background: var(--surface-muted);
-}
-
-.secondaryChipTag {
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  border: 1px solid var(--color-border);
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  color: var(--color-text-faint);
-}
-
-/* ------------------------------------------------------------------
-   Product preview stack — three fragments cascading with static
-   offset + rotation only (no motion). A brand manifesto card, a
-   glass/luminous "product" card, and one small vocabulary touch -
-   not three literal feature-demo boxes.
-   ------------------------------------------------------------------ */
-
-.previewStack {
-  padding: 44px 6px 4px 0;
-}
-
-.previewFragment {
-  position: relative;
-  background: var(--surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
-  padding: var(--space-lg);
-}
-
-/* Three pure brand-manifesto cards — no product/feature content
-   (see HomeHero.tsx). Top-left/largest = primary slogan (the
-   dominant statement); overlapping medium card = the support line;
-   small bottom-right card = the accent signature. All three stay in
-   the water palette (gradient / glass / dark-ink-with-cyan) so the
-   set reads as one system, not three unrelated treatments. */
-
-.previewFragmentPrimary {
-  width: 94%;
-  z-index: 1;
-  transform: rotate(-1.5deg);
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  background: linear-gradient(135deg, #0e7490 0%, #0891b2 50%, #22d3ee 100%);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  box-shadow:
-    0 0 0 1px rgba(34, 211, 238, 0.28),
-    0 30px 70px rgba(8, 145, 178, 0.38);
-}
-
-.sloganKicker {
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.22em;
-  color: rgba(255, 255, 255, 0.75);
-}
-
-.sloganPrimary {
-  margin-top: 8px;
-  font-size: 26px;
-  font-weight: var(--font-weight-heavy);
-  line-height: 1.3;
-  color: white;
-}
-
-/* Glass finish for the support line: translucent + blurred, so the
-   primary card's gradient behind it shows through at the overlap on
-   purpose - backdrop-filter is finish, not motion. */
-.previewFragmentSecondary {
-  width: 66%;
-  margin-top: -16px;
-  margin-left: 26%;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  background: rgba(255, 255, 255, 0.8);
-  backdrop-filter: blur(18px);
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  box-shadow:
-    0 0 0 1px rgba(45, 212, 191, 0.16),
-    0 0 36px rgba(34, 211, 238, 0.12),
-    0 24px 60px rgba(8, 145, 178, 0.18);
-}
-
-.sloganSecondary {
-  font-size: 16px;
-  font-weight: var(--font-weight-heavy);
-  line-height: 1.4;
-  color: var(--color-text);
-}
-
-/* Dark-ink + bright cyan for contrast against the other two cards -
-   the "punchy signature" treatment, smallest and frontmost. */
-.previewFragmentAccent {
-  width: 42%;
-  margin-top: -16px;
-  margin-left: auto;
-  margin-right: 3%;
-  transform: rotate(3deg);
-  z-index: 3;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  background: linear-gradient(150deg, #0b3b42 0%, #0e2b33 100%);
-  border: 1px solid rgba(34, 211, 238, 0.4);
-  box-shadow:
-    0 0 0 1px rgba(34, 211, 238, 0.25),
-    0 18px 40px rgba(2, 20, 24, 0.35);
-}
-
-.sloganAccent {
-  font-size: 15px;
-  font-weight: var(--font-weight-heavy);
-  letter-spacing: 0.02em;
-  line-height: 1.4;
-  color: #67e8f9;
-}
-
-.sloganAccent span {
-  color: white;
-}
-
-/* ------------------------------------------------------------------
-   Value proposition — three learner pillars, not a feature list.
-   ------------------------------------------------------------------ */
-
-.pillars {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--space-xl);
-}
-
-.pillar {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-}
-
-.pillarIndex {
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-md);
-  background: var(--color-brand-soft);
-  color: var(--color-brand-strong);
-  display: grid;
-  place-items: center;
-  font-weight: var(--font-weight-heavy);
-  font-size: 16px;
-  margin-bottom: var(--space-md);
-}
-
-.pillarTitle {
-  font-size: 20px;
-  font-weight: var(--font-weight-heavy);
-  color: var(--color-text);
-}
-
-.pillarDetail {
-  margin-top: var(--space-xs);
-  color: var(--color-text-muted);
-  font-size: 14.5px;
-  line-height: 1.65;
-}
-
-/* ------------------------------------------------------------------
    Section chrome shared by Skills / Learning Tools / Journey
    ------------------------------------------------------------------ */
 
@@ -558,19 +318,6 @@
    ------------------------------------------------------------------ */
 
 @media (max-width: 1024px) {
-  .hero {
-    grid-template-columns: 1fr;
-  }
-
-  .previewStack {
-    margin-top: var(--space-xl);
-  }
-
-  .pillars {
-    grid-template-columns: 1fr;
-    gap: var(--space-lg);
-  }
-
   .skillsGrid {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -578,36 +325,6 @@
 }
 
 @media (max-width: 760px) {
-  .hero {
-    padding: 32px 0 24px;
-  }
-
-  .heroTitle {
-    font-size: 38px;
-  }
-
-  .heroCopy {
-    font-size: 16px;
-  }
-
-  .previewFragmentPrimary,
-  .previewFragmentSecondary,
-  .previewFragmentAccent {
-    width: 100%;
-    margin-left: 0;
-    margin-right: 0;
-    margin-top: 0;
-    transform: none;
-  }
-
-  .previewFragmentPrimary {
-    margin-bottom: var(--space-md);
-  }
-
-  .previewFragmentSecondary {
-    margin-bottom: var(--space-md);
-  }
-
   .skillsGrid {
     grid-template-columns: 1fr;
   }
@@ -639,8 +356,7 @@
 .continueStripCta:focus-visible,
 .continueRailCta:focus-visible,
 .continueRailDismiss:focus-visible,
-.sectionNavBtn:focus-visible,
-.primaryBtn:focus-visible {
+.sectionNavBtn:focus-visible {
   outline: 2px solid var(--color-brand);
   outline-offset: 2px;
 }
