@@ -3,6 +3,7 @@ import { Be_Vietnam_Pro, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { AccountProvider } from "../components/auth/AccountProvider";
 import { AiTutorWidget } from "../components/tutor/AiTutorWidget";
+import { PagePreloader } from "../components/layout/PagePreloader";
 
 const beVietnamPro = Be_Vietnam_Pro({
   variable: "--font-be-vietnam-pro",
@@ -35,6 +36,8 @@ export default function RootLayout({
           the header and every page agree about who is signed in and only
           one /auth/me request is made per page load. */}
       <body className="min-h-full flex flex-col">
+        {/* The water preloader: on first load and on every page change. */}
+        <PagePreloader />
         <AccountProvider>
           {children}
           {/* AI-04: the IELTS AI Tutor mascot, on every page except timed work. */}
