@@ -3,7 +3,7 @@
 
    data-state (set by PagePreloader.tsx, never by React re-renders):
      boot        first load: an opaque very-light-cyan cover
-     navigating  a page change: a translucent, blurred veil over the page
+     navigating  a page change: the same opaque cover, faded in quickly
      leaving     fading out
      hidden      gone; never blocks a click
    Without JavaScript the boot cover fades by itself after 4 s.
@@ -17,7 +17,6 @@
   place-items: center;
   background: #f2fbfd;
   opacity: 1;
-  transition: opacity 360ms ease;
 }
 
 .preloader[data-state="boot"] {
@@ -25,15 +24,16 @@
   animation: fallbackHide 1ms linear 4s forwards;
 }
 
+/* Fully opaque, like the first load — the old page never shows through. */
 .preloader[data-state="navigating"] {
-  background: rgba(242, 251, 253, 0.78);
-  backdrop-filter: blur(6px);
-  animation: veilIn 160ms ease both;
+  animation: veilIn 140ms ease both;
 }
 
+/* An animation, not a transition: leaving "navigating" drops its fade-in
+   animation, and a transition would not run from that animated value. */
 .preloader[data-state="leaving"] {
-  opacity: 0;
   pointer-events: none;
+  animation: veilOut 360ms ease forwards;
 }
 
 .preloader[data-state="hidden"] {
@@ -165,6 +165,12 @@
   }
 }
 
+@keyframes veilOut {
+  to {
+    opacity: 0;
+  }
+}
+
 @keyframes fallbackHide {
   to {
     opacity: 0;
@@ -182,6 +188,10 @@
 
   .preloader[data-state="navigating"] {
     animation: none;
+  }
+
+  .preloader[data-state="leaving"] {
+    animation-duration: 1ms;
   }
 
   .barFill {
