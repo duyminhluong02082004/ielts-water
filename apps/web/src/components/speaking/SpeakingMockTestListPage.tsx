@@ -18,7 +18,16 @@ type LoadState =
   | { kind: "error" }
   | { kind: "ready"; tests: SpeakingMockTestSummary[]; titles: Record<string, string> };
 
-export function SpeakingMockTestListPage() {
+/** spk-mock-01 → spk-live-01: the same test taken with the AI examiner (AI-05). */
+function liveLessonIdFor(slug: string): string {
+  return slug.replace(/^spk-mock-/, "spk-live-");
+}
+
+/**
+ * The full mock tests. With `examiner`, the same list opens each test in the
+ * AI examiner room instead (AI-05) — same tests, spoken as a conversation.
+ */
+export function SpeakingMockTestListPage({ examiner = false }: { examiner?: boolean }) {
   const { state: account } = useAccount();
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [inProgress, setInProgress] = useState<Set<string>>(new Set());
@@ -61,13 +70,35 @@ export function SpeakingMockTestListPage() {
           ← IELTS Speaking
         </Link>
         <div className="mt-4">
-          <SpeakingPageHeader
-            eyebrow="IELTS Water Speaking · Full Speaking Test"
-            title="Thi thử Speaking đầy đủ."
-            description="Mỗi đề gồm Part 1 (hai chủ đề quen thuộc), Part 2 (cue card, 1 phút chuẩn bị, nói 1–2 phút) và Part 3 (thảo luận). Bài làm được lưu sau từng câu, nên bạn có thể tiếp tục nếu lỡ thoát ra."
-            actions={<SpeakingNavLinks />}
-          />
+          {examiner ? (
+            <SpeakingPageHeader
+              eyebrow="IELTS Water Speaking · Giám khảo AI"
+              title="Thi Speaking với giám khảo AI."
+              description="Giám khảo Owl hỏi bằng giọng nói, lắng nghe bạn trả lời và hỏi thêm dựa trên chính câu bạn vừa nói — như một buổi thi thật. Sau bài thi, bạn nghe lại, xem phát âm từng từ và nhận nhận xét theo tiêu chí IELTS."
+              actions={<SpeakingNavLinks />}
+            />
+          ) : (
+            <SpeakingPageHeader
+              eyebrow="IELTS Water Speaking · Full Speaking Test"
+              title="Thi thử Speaking đầy đủ."
+              description="Mỗi đề gồm Part 1 (hai chủ đề quen thuộc), Part 2 (cue card, 1 phút chuẩn bị, nói 1–2 phút) và Part 3 (thảo luận). Bài làm được lưu sau từng câu, nên bạn có thể tiếp tục nếu lỡ thoát ra."
+              actions={<SpeakingNavLinks />}
+            />
+          )}
         </div>
+
+        {!examiner ? (
+          <Link
+            href="/speaking/examiner"
+            className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-cyan-200 bg-cyan-50 p-5 hover:border-cyan-400"
+          >
+            <span>
+              <span className="block text-xs font-black uppercase tracking-[0.2em] text-cyan-700">Mới · Giám khảo AI</span>
+              <span className="mt-1 block text-lg font-black text-slate-950">Thi bằng giọng nói với giám khảo — được hỏi vặn như thi thật</span>
+            </span>
+            <span className="rounded-2xl bg-cyan-600 px-4 py-2.5 text-sm font-black text-white">Vào phòng thi →</span>
+          </Link>
+        ) : null}
 
         {state.kind === "loading" ? <p className="text-sm text-slate-500">Đang tải…</p> : null}
         {state.kind === "error" ? <p className="text-sm text-rose-700">Không thể tải danh sách đề. Hãy thử lại.</p> : null}
@@ -82,7 +113,7 @@ export function SpeakingMockTestListPage() {
                     {DIFFICULTY_LABELS[test.difficulty] ?? test.difficulty}
                   </span>
                   <span className="text-slate-500">Band {test.estimatedBand}</span>
-                  {inProgress.has(test.slug) ? (
+                  {inProgress.has(examiner ? liveLessonIdFor(test.slug) : test.slug) ? (
                     <span className="rounded-full bg-cyan-50 px-3 py-1 font-bold text-cyan-800">Đang làm dở</span>
                   ) : null}
                 </div>
@@ -102,10 +133,14 @@ export function SpeakingMockTestListPage() {
                   </div>
                 </dl>
                 <Link
-                  href={`/speaking/mock-test/${test.slug}`}
+                  href={examiner ? `/speaking/examiner/${test.slug}` : `/speaking/mock-test/${test.slug}`}
                   className="mt-5 inline-flex self-start rounded-2xl bg-cyan-600 px-5 py-3 text-sm font-black text-white hover:bg-cyan-700"
                 >
-                  {inProgress.has(test.slug) ? "Tiếp tục bài thi →" : "Làm bài thi →"}
+                  {inProgress.has(examiner ? liveLessonIdFor(test.slug) : test.slug)
+                    ? "Tiếp tục bài thi →"
+                    : examiner
+                      ? "Thi với giám khảo →"
+                      : "Làm bài thi →"}
                 </Link>
               </article>
             ))}

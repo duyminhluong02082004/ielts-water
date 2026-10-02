@@ -71,7 +71,7 @@ function History() {
       }
       const titles: Record<string, string> = {
         ...(topics.ok ? Object.fromEntries(topics.data.map((topic) => [topic.slug, topic.title])) : {}),
-        ...(mockTests.ok ? Object.fromEntries(mockTests.data.map((test) => [test.slug, test.title])) : {}),
+        ...(mockTests.ok ? Object.fromEntries(mockTests.data.flatMap((test) => [[test.slug, test.title], [test.slug.replace(/^spk-mock-/, "spk-live-"), test.title]])) : {}),
       };
       setState({ kind: "ready", items: attempts.items, nextCursor: attempts.nextCursor, titles });
     });

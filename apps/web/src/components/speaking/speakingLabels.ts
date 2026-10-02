@@ -121,8 +121,18 @@ export function getSpeakingFailureMessage(failure: SpeakingFailure): string {
   }
 }
 
+/** AI-05: a mock test taken with the AI examiner (spk-live-01 is spk-mock-01). */
+export function isExaminerLesson(lessonId: string): boolean {
+  return lessonId.startsWith("spk-live-");
+}
+
+/** The mock test a lesson id is built from: spk-live-01 → spk-mock-01; anything else unchanged. */
+export function mockSlugForLesson(lessonId: string): string {
+  return isExaminerLesson(lessonId) ? lessonId.replace(/^spk-live-/, "spk-mock-") : lessonId;
+}
+
 export function getPartFromLessonId(lessonId: string): 1 | 2 | 3 | "mock" {
-  if (lessonId.startsWith("spk-mock-")) return "mock";
+  if (lessonId.startsWith("spk-mock-") || isExaminerLesson(lessonId)) return "mock";
   if (lessonId.startsWith("spk-p2-")) return 2;
   if (lessonId.startsWith("spk-p3-")) return 3;
   return 1;
@@ -130,6 +140,7 @@ export function getPartFromLessonId(lessonId: string): 1 | 2 | 3 | "mock" {
 
 export function getLessonKindLabel(lessonId: string): string {
   const part = getPartFromLessonId(lessonId);
+  if (isExaminerLesson(lessonId)) return "Giám khảo AI";
   return part === "mock" ? "Full Speaking Test" : PART_LABELS[part];
 }
 

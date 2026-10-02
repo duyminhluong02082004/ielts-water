@@ -100,6 +100,20 @@ export function SpeakingListPage() {
           </Link>
         </div>
 
+        <Link
+          href="/speaking/examiner"
+          className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-cyan-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-cyan-400 hover:shadow-lg"
+        >
+          <span>
+            <span className="block text-xs font-black uppercase tracking-[0.2em] text-cyan-700">Mới · Giám khảo AI</span>
+            <span className="mt-1 block text-lg font-black text-slate-950">Thi Speaking bằng giọng nói với giám khảo AI</span>
+            <span className="mt-1 block text-sm leading-6 text-slate-600">
+              Giám khảo hỏi, bạn trả lời — và được hỏi thêm dựa trên chính câu bạn vừa nói, như thi thật.
+            </span>
+          </span>
+          <span className="rounded-2xl bg-cyan-600 px-4 py-2.5 text-sm font-black text-white">Vào phòng thi →</span>
+        </Link>
+
         <div className="mb-8 flex flex-wrap items-end gap-3">
           <FilterSelect
             label="Part"
