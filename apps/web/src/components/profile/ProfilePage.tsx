@@ -82,9 +82,14 @@ function Profile({ account }: { account: Account }) {
           <h2 id="profile-stats" className="text-lg font-black text-slate-950">
             Thành tích học
           </h2>
-          <Link href="/progress" className="text-sm font-bold text-cyan-700 hover:underline">
-            Xem tiến độ chi tiết →
-          </Link>
+          <span className="flex flex-wrap gap-x-4 gap-y-1">
+            <Link href="/progress/insights" className="text-sm font-bold text-cyan-700 hover:underline">
+              Phân tích lỗi sai →
+            </Link>
+            <Link href="/progress" className="text-sm font-bold text-cyan-700 hover:underline">
+              Xem tiến độ chi tiết →
+            </Link>
+          </span>
         </div>
         <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Stat label="Chuỗi hiện tại" value={streak ? `${streak.currentStreak} ngày` : "—"} accent />

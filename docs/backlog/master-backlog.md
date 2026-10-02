@@ -249,7 +249,7 @@ CI has been green on `main` since `233a756`.
 |---|---|---|---|---|---|---|---|
 | PROG-01 | Learning Event Taxonomy & Instrumentation | P1 | Ready | None | FE + BE | Web+API | Turn the named-but-uncoded event list in `CLAUDE.md`/`AGENTS.md` into real instrumentation. |
 | PROG-02 | Progress MVP (modest) | P2 | Blocked (PROG-01, RD-01, VOC-04, WRT-07) | PROG-01, RD-01, VOC-04, WRT-07 | FE + BE | Web+API | Recent attempts, basic accuracy, vocabulary activity, Writing submission count — deliberately small, built only on real data. |
-| PROG-03 | Weakness Detection & Recommendation Engine | P3 | Later | PROG-02 | BE + AI | API | Explicitly future — no fake analytics. |
+| PROG-03 | Weakness Detection & Recommendation Engine | P3 | In Review - @itsmire | PROG-02 | BE + FE | Web+API | Explicitly future — no fake analytics. **Built without AI, from stored work only** (`/progress/insights`, `apps/api/src/progress/insights.rules.ts`): accuracy per Reading/Listening question type (judged only from 5 answers up), True/False/Not Given confusion pairs, Writing criterion averages and recurring language issues across essays (from the AI assessments' grounded corrections), Speaking criterion averages and words mispronounced more than once (Azure word results), and at most three recommendations, each stated with the counts behind it. |
 
 ### I. AI Services
 
