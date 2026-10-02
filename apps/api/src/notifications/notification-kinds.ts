@@ -1,0 +1,88 @@
+/**
+ * NOTIF-02 — every kind of notification, and the one place its words are
+ * written. NOTIF-01 §3: a notification renders from one definition in every
+ * channel, so the sender stores facts (the payload) and this file turns them
+ * into what the learner reads. Each kind traces to something that happened
+ * (NOTIF-01 §5) — none is generated from an absence.
+ */
+
+export type NotificationKind =
+  | "writing.assessed"
+  | "speaking.assessed"
+  | "listening.explained"
+  | "reading.explained"
+  | "security.password-changed"
+  | "security.new-sign-in"
+  | "vocabulary.due";
+
+export type NotificationIcon = "writing" | "speaking" | "listening" | "reading" | "security" | "vocabulary";
+
+export type RenderedNotification = { title: string; body: string; href: string | null; icon: NotificationIcon };
+
+type Payload = Record<string, unknown>;
+
+const text = (payload: Payload, key: string, fallback = ""): string => (typeof payload[key] === "string" ? (payload[key] as string) : fallback);
+const num = (payload: Payload, key: string): number | null => (typeof payload[key] === "number" && Number.isFinite(payload[key]) ? (payload[key] as number) : null);
+const seg = (value: string) => encodeURIComponent(value);
+
+export function renderNotification(kind: string, payload: Payload): RenderedNotification {
+  switch (kind as NotificationKind) {
+    case "writing.assessed": {
+      const band = num(payload, "band");
+      return {
+        icon: "writing",
+        title: "Bài Writing đã chấm xong",
+        body: `${text(payload, "taskTitle", "Bài viết của bạn")}${band !== null ? ` — Band ước tính ${band.toFixed(1)}` : ""}`,
+        href: `/writing/${seg(text(payload, "taskSlug"))}/submissions/${seg(text(payload, "attemptId"))}`,
+      };
+    }
+    case "speaking.assessed":
+      return {
+        icon: "speaking",
+        title: "Nhận xét Speaking đã sẵn sàng",
+        body: text(payload, "title", "Phiên luyện Speaking của bạn"),
+        href: `/speaking/sessions/${seg(text(payload, "attemptId"))}`,
+      };
+    case "listening.explained":
+    case "reading.explained": {
+      const count = num(payload, "count") ?? 1;
+      const listening = kind === "listening.explained";
+      return {
+        icon: listening ? "listening" : "reading",
+        title: "Giải thích AI đã sẵn sàng",
+        body: `${count} câu trong bài ${text(payload, "title", listening ? "Listening" : "Reading")}`,
+        href: listening
+          ? `/listening/${seg(text(payload, "testSlug"))}/attempts/${seg(text(payload, "attemptId"))}`
+          : `/reading/${seg(text(payload, "lessonSlug"))}/attempts/${seg(text(payload, "clientRef"))}`,
+      };
+    }
+    case "security.password-changed":
+      return {
+        icon: "security",
+        title: "Mật khẩu của bạn vừa được đổi",
+        body: "Nếu không phải bạn, hãy đặt lại mật khẩu ngay.",
+        href: "/account",
+      };
+    case "security.new-sign-in":
+      return {
+        icon: "security",
+        title: "Đăng nhập mới vào tài khoản",
+        body: `${text(payload, "device", "Một thiết bị mới")}. Nếu không phải bạn, hãy đổi mật khẩu.`,
+        href: "/account",
+      };
+    case "vocabulary.due": {
+      const count = num(payload, "count") ?? 0;
+      return {
+        icon: "vocabulary",
+        title: `Có ${count} từ vựng đến hạn ôn`,
+        body: "Ôn vài phút hôm nay để nhớ lâu hơn.",
+        href: "/vocabulary",
+      };
+    }
+    default:
+      return { icon: "security", title: "Thông báo", body: "", href: null };
+  }
+}
+
+/** The reminder kinds a learner can turn on (NOTIF-01 §4: off until asked for). */
+export const OPT_IN_KINDS = ["vocabulary.due"] as const;

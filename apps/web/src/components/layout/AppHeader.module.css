@@ -162,25 +162,6 @@
   margin-left: auto;
 }
 
-.iconButton {
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  border: 1px solid var(--hdr-border);
-  border-radius: 10px;
-  background: var(--surface);
-  color: var(--hdr-muted);
-  cursor: default;
-  transition: background-color var(--hdr-ease), color var(--hdr-ease), border-color var(--hdr-ease);
-}
-
-.iconButton:hover {
-  background: var(--hdr-hover);
-  border-color: var(--color-brand-soft-border);
-  color: var(--hdr-primary);
-}
-
 .accountDesktop {
   display: flex;
 }
@@ -493,7 +474,6 @@
 
 .brand:focus-visible,
 .navLink:focus-visible,
-.iconButton:focus-visible,
 .userButton:focus-visible,
 .menuToggle:focus-visible,
 .signInLink:focus-visible,

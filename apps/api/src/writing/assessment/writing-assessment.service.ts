@@ -12,6 +12,7 @@ import { AiService } from "../../ai/ai.service";
 import { contentVersion } from "../../common/content/content-version";
 import type { InputJsonValue } from "../../generated/prisma/internal/prismaNamespace";
 import { PrismaService } from "../../prisma/prisma.service";
+import { NotificationsService } from "../../notifications/notifications.service";
 import { countWords } from "../word-count";
 import {
   MIN_WORDS_TO_ASSESS,
@@ -55,6 +56,7 @@ export class WritingAssessmentService implements OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ai: AiService,
+    private readonly notifications: NotificationsService,
   ) {
     this.queue = new AiJobQueue(
       {
@@ -153,7 +155,7 @@ export class WritingAssessmentService implements OnModuleDestroy {
       where: { id },
       select: { attemptId: true, userId: true, contentVersion: true },
     });
-    const { essay, context } = await this.loadAttempt(row.userId, row.attemptId);
+    const { essay, context, slug } = await this.loadAttempt(row.userId, row.attemptId);
     if (contentVersion(promptAffectingContent(context)) !== row.contentVersion) {
       await this.prisma.writingAssessment.update({
         where: { id },
@@ -189,6 +191,13 @@ export class WritingAssessmentService implements OnModuleDestroy {
         errorMessage: null,
         completedAt: new Date(),
       },
+    });
+    // NOTIF-02: the learner asked for this — tell them it is ready.
+    await this.notifications.notify({
+      userId: row.userId,
+      category: "REQUESTED",
+      kind: "writing.assessed",
+      payload: { attemptId: row.attemptId, taskSlug: slug, taskTitle: context.title, band: validated.bands.estimated },
     });
   }
 

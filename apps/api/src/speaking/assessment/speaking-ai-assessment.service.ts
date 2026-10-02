@@ -11,6 +11,7 @@ import { AiJobQueue } from "../../ai/ai-job-queue";
 import { AiService } from "../../ai/ai.service";
 import type { InputJsonValue } from "../../generated/prisma/internal/prismaNamespace";
 import { PrismaService } from "../../prisma/prisma.service";
+import { NotificationsService } from "../../notifications/notifications.service";
 import {
   MIN_SPOKEN_WORDS,
   SPEAKING_AI_PROMPT_VERSION,
@@ -55,6 +56,7 @@ export class SpeakingAiAssessmentService implements OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ai: AiService,
+    private readonly notifications: NotificationsService,
   ) {
     this.queue = new AiJobQueue(
       {
@@ -167,6 +169,24 @@ export class SpeakingAiAssessmentService implements OnModuleDestroy {
         completedAt: new Date(),
       },
     });
+    await this.notifications.notify({
+      userId: row.userId,
+      category: "REQUESTED",
+      kind: "speaking.assessed",
+      payload: { attemptId: row.attemptId, title: await this.sessionTitle(row.attemptId) },
+    });
+  }
+
+  /** "Hometown" / "Mock test 1" — the session's content title, for the notification. */
+  private async sessionTitle(attemptId: string): Promise<string | null> {
+    const attempt = await this.prisma.attempt.findUnique({ where: { id: attemptId }, select: { lessonId: true } });
+    if (!attempt) return null;
+    const slug = attempt.lessonId.replace(/^spk-live-/, "spk-mock-");
+    const [topic, mock] = await Promise.all([
+      this.prisma.speakingTopic.findUnique({ where: { slug }, select: { title: true } }),
+      this.prisma.speakingMockTest.findUnique({ where: { slug }, select: { title: true } }),
+    ]);
+    return topic?.title ?? mock?.title ?? null;
   }
 
   private async recordFailure(id: string, failure: { code: string; message: string; retry: boolean }): Promise<void> {
