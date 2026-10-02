@@ -3,6 +3,8 @@ import { AuthenticatedUserGuard, CurrentUser, type AuthenticatedUser } from "../
 import { ZodBodyPipe } from "../common/validation/zod-body.pipe";
 import type { Page } from "../common/http/pagination";
 import { ProgressService } from "./progress.service";
+import { InsightsService } from "./insights.service";
+import type { MistakeProfile } from "./insights.rules";
 import {
   ProgressActivityQuerySchema,
   ProgressHistoryQuerySchema,
@@ -24,7 +26,10 @@ import {
 @Controller("progress")
 @UseGuards(AuthenticatedUserGuard)
 export class ProgressController {
-  constructor(private readonly progress: ProgressService) {}
+  constructor(
+    private readonly progress: ProgressService,
+    private readonly insights: InsightsService,
+  ) {}
 
   @Get()
   getOverview(@CurrentUser() user: AuthenticatedUser): Promise<ProgressOverviewResource> {
@@ -46,6 +51,16 @@ export class ProgressController {
     @Query(new ZodBodyPipe(ProgressStreakQuerySchema)) query: ProgressStreakQuery,
   ): Promise<ProgressStreakResource> {
     return this.progress.getStreak(user.id, query);
+  }
+
+  /**
+   * PROG-03 — the learner's mistake profile: weak question types, answer
+   * confusions, recurring writing errors, mispronounced words, and what to
+   * practise next. Computed from their own submitted work, no AI.
+   */
+  @Get("insights")
+  getInsights(@CurrentUser() user: AuthenticatedUser): Promise<MistakeProfile> {
+    return this.insights.getMistakeProfile(user.id);
   }
 
   // Also serves "recent activity": the first page with a small limit.

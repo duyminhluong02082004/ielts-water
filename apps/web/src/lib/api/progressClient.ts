@@ -164,3 +164,40 @@ export function getProgressHistory(input: {
   if (input.limit) params.set("limit", String(input.limit));
   return getJson(`/progress/history?${params.toString()}`);
 }
+
+// --- PROG-03: the mistake profile ----------------------------------------------
+
+export type TypeAccuracy = { type: string; answered: number; correct: number; accuracy: number; judged: boolean; weak: boolean };
+export type WritingCriterionKey = "task" | "coherence" | "lexical" | "grammar";
+export type SpeakingCriterionKey = "fluency" | "lexical" | "grammar";
+
+export type MistakeRecommendation =
+  | { kind: "question-type"; skill: "READING" | "LISTENING"; type: string; accuracy: number; answered: number }
+  | { kind: "confusion"; expected: string; chosen: string; count: number }
+  | { kind: "writing-issue"; issue: string; count: number; essays: number }
+  | { kind: "writing-criterion"; criterion: WritingCriterionKey; band: number }
+  | { kind: "pronunciation"; words: string[] };
+
+export type MistakeProfile = {
+  reading: { answered: number; accuracy: number | null; byType: TypeAccuracy[]; confusions: { expected: string; chosen: string; count: number }[] };
+  listening: { answered: number; accuracy: number | null; byType: TypeAccuracy[] };
+  writing: {
+    essays: number;
+    averages: Record<WritingCriterionKey, number | null>;
+    weakest: WritingCriterionKey | null;
+    correctionTypes: { type: string; count: number }[];
+    recurringIssues: { issue: string; type: string; count: number; essays: number; example: { original: string; correction: string } }[];
+  };
+  speaking: {
+    sessions: number;
+    averages: Record<SpeakingCriterionKey, number | null>;
+    weakest: SpeakingCriterionKey | null;
+    wordsScored: number;
+    mispronounced: { word: string; count: number }[];
+  };
+  recommendations: MistakeRecommendation[];
+};
+
+export function getMistakeProfile(): Promise<ProgressResult<MistakeProfile>> {
+  return getJson<MistakeProfile>("/progress/insights");
+}

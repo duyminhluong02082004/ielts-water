@@ -42,6 +42,12 @@ export function ProgressPage() {
           <p className="mt-4 max-w-2xl text-lg leading-8 text-slate-600">
             Theo dõi những gì bạn đã luyện, kỹ năng nào đang tiến bộ và các bài bạn vừa làm.
           </p>
+          <Link
+            href="/progress/insights"
+            className="mt-5 inline-flex items-center gap-2 rounded-2xl bg-cyan-600 px-4 py-2.5 text-sm font-black text-white shadow-sm hover:bg-cyan-700"
+          >
+            Phân tích lỗi sai — bạn hay sai ở đâu? →
+          </Link>
 
           <div className="mt-8">
             {account.status === "loading" ? <PageSkeleton /> : null}
