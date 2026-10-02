@@ -36,8 +36,19 @@ type AnswerOutcome =
   | { kind: "none" }
   | { kind: "denied" };
 
-// How long a silence ends an answer, once the learner has spoken.
-const SILENCE_STOP_MS: Record<1 | 2 | 3, number> = { 1: 2_600, 2: 5_000, 3: 3_200 };
+// How long a silence ends an answer, once the learner has said something.
+// Generous on purpose: people stop to think mid-answer, and being cut off
+// is far worse than waiting a few seconds more.
+const SILENCE_STOP_MS: Record<1 | 2 | 3, number> = { 1: 5_000, 2: 7_000, 3: 5_500 };
+const AUTO_STOP_KEY = "iw.examiner.autoStop";
+
+function readAutoStop(): boolean {
+  try {
+    return window.localStorage.getItem(AUTO_STOP_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
 const FOLLOW_UP_SUFFIX = "~follow-up";
 
 const PART_LABEL: Record<1 | 2 | 3, string> = { 1: "Part 1 · Giới thiệu", 2: "Part 2 · Cue Card", 3: "Part 3 · Thảo luận" };
@@ -79,12 +90,17 @@ export function ExaminerRoom({ script }: { script: ExaminerScript }) {
   const retryRef = useRef<((retry: boolean) => void) | null>(null);
   const [maxMs, setMaxMs] = useState(60_000);
   const [silenceMs, setSilenceMs] = useState(SILENCE_STOP_MS[1]);
+  // Whether a silence ends the answer by itself (a per-viewer preference).
+  const [autoStop, setAutoStop] = useState(readAutoStop);
+  // Seconds left before an auto-stop, while the learner is silent.
+  const [silenceLeft, setSilenceLeft] = useState<number | null>(null);
 
   const live = useLiveTranscript(setLiveText);
   const recorder = useAudioRecorder({
     maxDurationMs: maxMs,
-    silenceStopMs: silenceMs,
+    silenceStopMs: autoStop ? silenceMs : undefined,
     onLevel: (level) => levelRef.current?.style.setProperty("--level", level.toFixed(3)),
+    onSilence: (remainingMs) => setSilenceLeft(remainingMs === null ? null : Math.max(1, Math.ceil(remainingMs / 1000))),
     onRecorded: (recording) => {
       const transcript = live.stop();
       answerRef.current?.({ kind: "recorded", recording, transcript });
@@ -129,6 +145,7 @@ export function ExaminerRoom({ script }: { script: ExaminerScript }) {
         };
         setPhase({ kind: "listening", maxSeconds, prompt });
         setLiveText("");
+        setSilenceLeft(null);
         playTurnTone();
         // The recorder reads the new limits on its next start.
         setTimeout(() => {
@@ -358,7 +375,7 @@ export function ExaminerRoom({ script }: { script: ExaminerScript }) {
           <h2 className={styles.lobbyTitle}>Giám khảo Owl đã sẵn sàng</h2>
           <ul className={styles.rules}>
             <li>Giám khảo hỏi bằng giọng nói — bạn trả lời bằng giọng nói, như thi thật.</li>
-            <li>Nghe tiếng “bíp” là đến lượt bạn. Nói xong cứ dừng lại, hệ thống tự nhận biết — hoặc bấm “Tôi nói xong”.</li>
+            <li>Nghe tiếng “bíp” là đến lượt bạn. Bạn cứ thoải mái dừng lại suy nghĩ; chỉ khi im lặng vài giây hệ thống mới tự dừng ghi (và báo trước) — hoặc bấm “Tôi nói xong”.</li>
             <li>Giám khảo sẽ hỏi thêm dựa trên chính câu bạn vừa nói.</li>
             <li>Part 2 có 1 phút chuẩn bị và tối đa 2 phút nói. Toàn bài khoảng 12–15 phút.</li>
             <li>Dùng tai nghe để micro không thu lại giọng giám khảo.</li>
@@ -456,6 +473,11 @@ export function ExaminerRoom({ script }: { script: ExaminerScript }) {
             {formatSeconds(recorder.elapsedMs / 1000)} / {formatSeconds(phase.maxSeconds)}
           </p>
         ) : null}
+        {phase.kind === "listening" && silenceLeft !== null ? (
+          <p className={styles.silenceWarning} role="status">
+            Bạn vẫn đang trả lời? Cứ nói tiếp — tự dừng sau {silenceLeft} giây.
+          </p>
+        ) : null}
         {captions && phase.kind === "listening" && liveText ? <p className={styles.liveText}>{liveText}</p> : null}
         {notice ? <p className={styles.warning}>{notice}</p> : null}
         {recorder.status === "denied" ? <p className={styles.warning}>Bạn đã chặn micro. Hãy cho phép micro trong cài đặt trình duyệt rồi tải lại trang.</p> : null}
@@ -507,6 +529,24 @@ export function ExaminerRoom({ script }: { script: ExaminerScript }) {
           </>
         ) : null}
         <span className={styles.spacer} />
+        <button
+          type="button"
+          className={styles.ghost}
+          aria-pressed={autoStop}
+          title="Khi bật, im lặng vài giây sẽ tự kết thúc câu trả lời"
+          onClick={() =>
+            setAutoStop((value) => {
+              try {
+                window.localStorage.setItem(AUTO_STOP_KEY, value ? "off" : "on");
+              } catch {
+                // A preference only; the room works without storage.
+              }
+              return !value;
+            })
+          }
+        >
+          Tự dừng khi im lặng: {autoStop ? "Bật" : "Tắt"}
+        </button>
         <button type="button" className={styles.ghost} onClick={() => setCaptions((value) => !value)} aria-pressed={captions}>
           {captions ? "Ẩn phụ đề" : "Hiện phụ đề"}
         </button>

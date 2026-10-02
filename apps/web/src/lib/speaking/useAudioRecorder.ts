@@ -33,6 +33,13 @@ export type Recording = {
 
 export const MIN_RECORDING_MS = 1_000;
 
+/** Silence detection ignores the start of a take, where the turn tone plays. */
+const SPEECH_DETECTION_DELAY_MS = 700;
+/** How much speech must be heard before a silence may end the take. */
+const MIN_SPEECH_BEFORE_AUTOSTOP_MS = 1_000;
+/** How long before an auto-stop the caller is told it is coming. */
+const SILENCE_WARNING_MS = 3_000;
+
 // Most-preferred first. Chrome/Edge/Firefox record Opus in WebM or Ogg;
 // Safari only records MP4/AAC. The server accepts exactly these three.
 const PREFERRED_MIME_TYPES = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"];
@@ -66,6 +73,7 @@ export function useAudioRecorder({
   onRecorded,
   silenceStopMs,
   onLevel,
+  onSilence,
 }: {
   maxDurationMs: number;
   // Called from the recorder's own stop event with the finished take — how a
@@ -77,13 +85,18 @@ export function useAudioRecorder({
   // Microphone level, 0–1, once per animation frame while recording. A
   // callback rather than state so a level meter never re-renders the page.
   onLevel?: (level: number) => void;
+  // While an auto-stop is counting down after a silence: the milliseconds
+  // left, or null once the learner speaks again (or nothing is pending).
+  onSilence?: (remainingMs: number | null) => void;
 }) {
   const onRecordedRef = useRef(onRecorded);
   const onLevelRef = useRef(onLevel);
+  const onSilenceRef = useRef(onSilence);
   useEffect(() => {
     onRecordedRef.current = onRecorded;
     onLevelRef.current = onLevel;
-  }, [onRecorded, onLevel]);
+    onSilenceRef.current = onSilence;
+  }, [onRecorded, onLevel, onSilence]);
 
   // Support is a browser capability, unknowable during server render: the
   // server snapshot says "supported" so the markup matches, and the client
@@ -138,27 +151,53 @@ export function useAudioRecorder({
     const samples = new Float32Array(analyser.fftSize);
 
     let noiseFloor = 0.01;
-    let heardSpeech = false;
+    // Speech must add up to a full second before a silence can end the take:
+    // a cough, a tap on the desk or the turn tone is not an answer.
+    let voicedMs = 0;
     let lastVoiceAt = Date.now();
+    let lastFrameAt = Date.now();
+    let warned = false;
+    // The turn tone plays as the take starts; the microphone hears it.
+    const listenFrom = Date.now() + SPEECH_DETECTION_DELAY_MS;
 
     const tick = () => {
       analyser.getFloatTimeDomainData(samples);
       let sum = 0;
       for (const sample of samples) sum += sample * sample;
       const rms = Math.sqrt(sum / samples.length);
-      noiseFloor = Math.min(Math.max(noiseFloor * 1.002, 0.004), rms > 0 ? Math.max(rms, 0.004) : noiseFloor);
-      const threshold = Math.max(0.018, noiseFloor * 3);
       const now = Date.now();
-      if (rms > threshold) {
-        heardSpeech = true;
-        lastVoiceAt = now;
-      }
+      const frameMs = Math.min(100, now - lastFrameAt);
+      lastFrameAt = now;
       onLevelRef.current?.(Math.min(1, rms * 8));
 
-      const spokenLongEnough = now - startedAtRef.current > MIN_RECORDING_MS * 2;
-      if (stopAfterSilenceMs && heardSpeech && spokenLongEnough && now - lastVoiceAt > stopAfterSilenceMs && recorder.state === "recording") {
-        recorder.stop();
-        return;
+      if (now >= listenFrom) {
+        noiseFloor = Math.min(Math.max(noiseFloor * 1.002, 0.004), rms > 0 ? Math.max(rms, 0.004) : noiseFloor);
+        const threshold = Math.max(0.018, noiseFloor * 3);
+        if (rms > threshold) {
+          voicedMs += frameMs;
+          lastVoiceAt = now;
+          if (warned) {
+            warned = false;
+            onSilenceRef.current?.(null);
+          }
+        }
+      } else {
+        lastVoiceAt = now;
+      }
+
+      const silentMs = now - lastVoiceAt;
+      if (stopAfterSilenceMs && voicedMs >= MIN_SPEECH_BEFORE_AUTOSTOP_MS && recorder.state === "recording") {
+        if (silentMs > stopAfterSilenceMs) {
+          onSilenceRef.current?.(null);
+          recorder.stop();
+          return;
+        }
+        // Warn for the last stretch, so a learner who is only thinking can carry on.
+        const remaining = stopAfterSilenceMs - silentMs;
+        if (remaining <= SILENCE_WARNING_MS) {
+          warned = true;
+          onSilenceRef.current?.(remaining);
+        }
       }
       if (meterRef.current) meterRef.current.frame = requestAnimationFrame(tick);
     };
