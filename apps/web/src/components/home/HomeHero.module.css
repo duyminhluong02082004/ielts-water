@@ -24,8 +24,9 @@
 .title {
   max-width: 600px;
   font-size: clamp(42px, 4.8vw, 70px);
-  line-height: 1;
-  letter-spacing: -0.035em;
+  /* Room for Vietnamese stacked marks (ì, ừ, ắ) between lines. */
+  line-height: 1.18;
+  letter-spacing: -0.02em;
   font-weight: 800;
   color: var(--color-text);
 }
