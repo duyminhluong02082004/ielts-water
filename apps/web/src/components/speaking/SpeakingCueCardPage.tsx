@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { ProductShell } from "../layout/ProductShell";
 import { useAccount } from "../auth/AccountProvider";
+import { TargetWordsPanel } from "../vocabulary/in-use/TargetWordsPanel";
 import type { SpeakingTopic } from "../../lib/api/speakingClient";
 import type { Recording } from "../../lib/speaking/useAudioRecorder";
 import { useAnswerRecorder } from "../../lib/speaking/useAnswerRecorder";
@@ -101,6 +102,8 @@ function CueCardPractice({ topic }: { topic: SpeakingTopic }) {
   return (
     <div className="space-y-6">
       <SpeakingCueCard question={question} />
+      {/* VOC-11: words to try while planning the talk. */}
+      <TargetWordsPanel context="speaking" />
 
       <div className="grid gap-4 sm:grid-cols-2">
         <SpeakingTimer

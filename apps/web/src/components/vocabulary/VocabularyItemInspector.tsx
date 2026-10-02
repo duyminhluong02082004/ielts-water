@@ -54,6 +54,8 @@ const SOURCE_KIND_LABELS: Record<UnifiedVocabularyItem["sourceKind"], string> = 
   teacher: "Từ điển bài đọc (Teacher)",
   manual: "Từ tự bôi đen lưu (Manual)",
   quick_translate: "Dịch nhanh (Quick Translate)",
+  mistake: "Từ trong câu làm sai",
+  account: "Lưu từ thiết bị khác",
 };
 
 // VOC-10 Phase 2B: the right rail's one-selected state. Deliberately

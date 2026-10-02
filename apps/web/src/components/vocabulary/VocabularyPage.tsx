@@ -50,6 +50,8 @@ import { groupVocabularyByLesson } from "../../lib/vocabulary/lessonVocabularyGr
 import { canStartVocabQuiz } from "../../lib/reading-study/vocabQuizBuilder";
 import { VocabQuizModal } from "../reading-study/VocabQuizModal";
 import { VocabularyReviewQueueModal } from "./VocabularyReviewQueueModal";
+import { VOCABULARY_SYNCED_EVENT } from "../../lib/vocabulary/sync/vocabularySync";
+import { MistakeWordsSection } from "./in-use/MistakeWordsSection";
 
 // VOC-10 Phase 2A: how many due terms the right rail's preview names —
 // a glance list, not the review session itself (that's
@@ -201,6 +203,8 @@ export function VocabularyPage() {
     setActiveScope({ kind: "system", view: "all" });
   }
 
+  const savedTerms = useMemo(() => new Set(items.map((item) => item.normalizedTerm)), [items]);
+
   const [isQuizOpen, setIsQuizOpen] = useState(false);
   const [isReviewQueueOpen, setIsReviewQueueOpen] = useState(false);
 
@@ -217,6 +221,12 @@ export function VocabularyPage() {
       reloadItems();
     }, 0);
     return () => clearTimeout(timer);
+  }, [reloadItems]);
+
+  // VOC-04: words brought down from the account, or changed elsewhere.
+  useEffect(() => {
+    window.addEventListener(VOCABULARY_SYNCED_EVENT, reloadItems);
+    return () => window.removeEventListener(VOCABULARY_SYNCED_EVENT, reloadItems);
   }, [reloadItems]);
 
   // VOC-10 Phase 3B: a cache-busting counter, not itself the data — every
@@ -730,6 +740,9 @@ export function VocabularyPage() {
             onStartLessonReview={() => setIsReviewQueueOpen(true)}
           />
         )}
+
+        {/* VOC-11: words behind the learner's own wrong answers. */}
+        {isLoaded && !isLessonContext && <MistakeWordsSection savedTerms={savedTerms} />}
 
         {/* Content list or Empty states */}
         {!isLoaded ? (

@@ -14,6 +14,7 @@ import {
 } from "../../lib/api/speakingClient";
 import { RecordingPlayer } from "./RecordingPlayer";
 import { PronunciationTranscript } from "./PronunciationTranscript";
+import { UsedWordsPanel } from "../vocabulary/in-use/UsedWordsPanel";
 import { SampleAnswer } from "./SampleAnswer";
 import { SelfReviewForm } from "./SelfReviewForm";
 import { SpeakingCueCard } from "./SpeakingCueCard";
@@ -216,6 +217,9 @@ function Review({ attemptId }: { attemptId: string }) {
           đánh giá ở cuối trang.
         </p>
       )}
+
+      {/* VOC-11: saved words used in the spoken answers. */}
+      {session.attempt.status === "SUBMITTED" ? <UsedWordsPanel attemptId={session.attempt.id} context="speaking" /> : null}
 
       <ol className="space-y-5">
         {items.map(({ part, question, followUp }, index) => {

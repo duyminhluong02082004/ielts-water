@@ -4,6 +4,7 @@ import "./globals.css";
 import { AccountProvider } from "../components/auth/AccountProvider";
 import { AiTutorWidget } from "../components/tutor/AiTutorWidget";
 import { PagePreloader } from "../components/layout/PagePreloader";
+import { VocabularySync } from "../components/vocabulary/VocabularySync";
 
 const beVietnamPro = Be_Vietnam_Pro({
   variable: "--font-be-vietnam-pro",
@@ -40,6 +41,8 @@ export default function RootLayout({
         <PagePreloader />
         <AccountProvider>
           {children}
+          {/* VOC-04: saved words follow the account across devices. */}
+          <VocabularySync />
           {/* AI-04: the IELTS AI Tutor mascot, on every page except timed work. */}
           <AiTutorWidget />
         </AccountProvider>

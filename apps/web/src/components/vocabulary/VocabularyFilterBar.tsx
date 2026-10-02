@@ -117,6 +117,8 @@ export function VocabularyFilterBar({
             <option value="teacher">Từ điển bài đọc (Teacher)</option>
             <option value="manual">Từ tự bôi đen lưu (Manual)</option>
             <option value="quick_translate">Dịch nhanh (Quick Translate)</option>
+            <option value="mistake">Từ trong câu làm sai</option>
+            <option value="account">Lưu từ thiết bị khác</option>
           </select>
         </div>
 

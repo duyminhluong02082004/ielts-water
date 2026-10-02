@@ -230,6 +230,16 @@ export class VocabularyService {
       });
     }
 
+    // VOC-11: using a word in an essay or a spoken answer counts once per attempt.
+    if (request.mode === "PRODUCTION" && request.contextRef) {
+      const counted = await this.prisma.vocabularyReviewLog.count({
+        where: { savedItemId: id, mode: "PRODUCTION", contextRef: request.contextRef },
+      });
+      if (counted > 0) {
+        throw new ConflictException({ code: "ALREADY_COUNTED", message: "This use of the word has already been counted." });
+      }
+    }
+
     await this.prisma.$transaction([
       this.prisma.vocabularyReviewLog.create({
         data: {
@@ -238,6 +248,7 @@ export class VocabularyService {
           result: request.result,
           reviewedAt: new Date(request.reviewedAt),
           responseTimeMs: request.responseTimeMs,
+          contextRef: request.contextRef ?? null,
         },
       }),
       this.prisma.savedVocabularyItem.update({

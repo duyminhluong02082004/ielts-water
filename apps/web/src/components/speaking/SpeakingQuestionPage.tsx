@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { ProductShell } from "../layout/ProductShell";
 import { useAccount } from "../auth/AccountProvider";
+import { TargetWordsPanel } from "../vocabulary/in-use/TargetWordsPanel";
 import type { SpeakingTopic } from "../../lib/api/speakingClient";
 import type { Recording } from "../../lib/speaking/useAudioRecorder";
 import { useAnswerRecorder } from "../../lib/speaking/useAnswerRecorder";
@@ -139,6 +140,9 @@ function Practice({ topic, part }: { topic: SpeakingTopic; part: 1 | 3 }) {
       </article>
 
       <SpeakingRecorder answer={answer} saved={saved} />
+
+      {/* VOC-11: words to try in the answers. */}
+      <TargetWordsPanel context="speaking" />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SecondaryButton onClick={() => goTo(index - 1)} disabled={busy || index === 0}>
