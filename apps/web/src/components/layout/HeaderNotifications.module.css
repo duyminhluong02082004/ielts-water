@@ -1,0 +1,299 @@
+/* ------------------------------------------------------------------
+   NOTIF-02 — the header bell and its panel. Uses the header's own tokens
+   (--hdr-*, set on the header root), so it matches the account menu.
+
+   While something is unread, the bell rings in short bursts: about 0.8 s
+   of swinging, then stillness, every 4 s — until it is opened. Reduced
+   motion keeps the badge and drops the swing.
+   ------------------------------------------------------------------ */
+
+.root {
+  position: relative;
+}
+
+.bell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--hdr-border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--hdr-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--hdr-ease),
+    color var(--hdr-ease),
+    border-color var(--hdr-ease);
+}
+
+.bell:hover,
+.bellOpen {
+  background: var(--hdr-hover);
+  border-color: var(--color-brand-soft-border);
+  color: var(--hdr-primary);
+}
+
+.bell:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+.bellIcon {
+  display: grid;
+  /* Swing from the hanger, like a bell. */
+  transform-origin: 50% 12%;
+}
+
+.ringing {
+  color: var(--hdr-primary);
+  border-color: var(--color-brand-soft-border);
+}
+
+.ringing .bellIcon {
+  animation: ring 4s ease-in-out infinite;
+}
+
+.badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  border: 2px solid var(--surface);
+  background: #e11d48;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  animation: badgeIn 260ms cubic-bezier(0.34, 1.5, 0.64, 1) both;
+}
+
+/* --- panel ------------------------------------------------------------ */
+
+.panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  width: 360px;
+  max-height: min(480px, calc(100vh - 96px));
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--hdr-border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.1), 0 2px 6px rgba(8, 145, 178, 0.06);
+  animation: panelIn 160ms ease-out both;
+}
+
+.panelHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--hdr-border);
+}
+
+.panelTitle {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--hdr-text);
+}
+
+.settingsLink {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--hdr-primary-ink);
+  text-decoration: none;
+}
+
+.settingsLink:hover {
+  text-decoration: underline;
+}
+
+.state {
+  padding: 18px 14px;
+  font-size: 14px;
+  color: var(--hdr-muted);
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 26px 22px 28px;
+  text-align: center;
+}
+
+.emptyIcon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  background: var(--hdr-hover);
+  color: var(--hdr-primary);
+}
+
+.emptyTitle {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--hdr-text);
+}
+
+.emptyText {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--hdr-muted);
+}
+
+.list {
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 10px;
+  color: inherit;
+  text-decoration: none;
+  transition: background-color var(--hdr-ease);
+}
+
+a.item:hover,
+a.item:focus-visible {
+  background: var(--hdr-hover);
+  outline: none;
+}
+
+.itemFresh {
+  background: color-mix(in srgb, var(--hdr-hover) 70%, var(--surface));
+}
+
+.itemIcon {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--hdr-hover);
+  color: var(--hdr-primary-ink);
+}
+
+.itemIconSecurity {
+  background: #fff1f2;
+  color: #be123c;
+}
+
+.itemText {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: 12px;
+}
+
+.itemTitle {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--hdr-text);
+}
+
+.itemBody {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--hdr-muted);
+}
+
+.itemTime {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--hdr-faint);
+}
+
+.newDot {
+  position: absolute;
+  top: 14px;
+  right: 10px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--hdr-primary);
+}
+
+/* --- keyframes ---------------------------------------------------------- */
+
+/* One burst of swinging, damped, then still for the rest of the 4 s. */
+@keyframes ring {
+  0%,
+  22%,
+  100% {
+    transform: rotate(0deg);
+  }
+  3% {
+    transform: rotate(16deg);
+  }
+  6% {
+    transform: rotate(-14deg);
+  }
+  9% {
+    transform: rotate(11deg);
+  }
+  12% {
+    transform: rotate(-8deg);
+  }
+  15% {
+    transform: rotate(5deg);
+  }
+  18% {
+    transform: rotate(-2deg);
+  }
+}
+
+@keyframes badgeIn {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+
+@keyframes panelIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (max-width: 640px) {
+  .panel {
+    position: fixed;
+    top: 64px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ringing .bellIcon,
+  .badge,
+  .panel {
+    animation: none;
+  }
+}

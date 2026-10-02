@@ -1,6 +1,6 @@
 # NOTIF-01 — Shared Notification Architecture
 
-**Status:** Decided. Definition only — nothing is built, and §7 says why that is the right shape for this task
+**Status:** Decided, and built in-app by `NOTIF-02` (2 October 2026) — see §9 for what was built and where it departs from the sketch
 **Date:** 22 September 2026
 **Scope:** One notification system for the whole product: what counts as a notification, who may send one, how a learner controls them, and which channel comes first
 **Backlog task:** `NOTIF-01` (P2) — unblocks `VOC-05`, `ACC-10`, `NOTIF-02`
@@ -106,3 +106,29 @@ What this record unblocks is the **agreement**: `VOC-05`, `ACC-10` and `NOTIF-02
 | `docs/product/wrt-04-submit-review-history.md` §2.1 | "A tally is a score with the numbers filed off" — the same shape of reasoning |
 | `docs/architecture/be-02-core-data-model.md` §2.1, §2.8 | Opaque payloads; the cascade §6 reuses |
 | `docs/architecture/acc-01-identity-and-sessions.md` | The security events §2 makes unconditional |
+
+---
+
+## 9. Built: NOTIF-02 (in-app)
+
+The first features to need notifications built the system against this record.
+
+**What sends what.** Every kind traces to an event (§5):
+
+| Kind | Category | Sent when |
+|---|---|---|
+| `writing.assessed` | Requested | An AI Writing assessment the learner asked for completes |
+| `speaking.assessed` | Requested | An AI Speaking assessment the learner asked for completes |
+| `listening.explained`, `reading.explained` | Requested | An AI explanation completes **slowly** — retried, or more than 30 s after it was asked for. A quick one is seen on the review page the learner is already on, so it is not repeated as a notification. Grouped per attempt ("3 câu…") |
+| `security.password-changed` | Security | The password is changed, or reset with an emailed code |
+| `security.new-sign-in` | Security | A sign-in from a browser + OS this account has not used before |
+| `vocabulary.due` | Requested | Words are due, the learner turned the reminder on, and it is at or after their chosen local hour — at most once a local day |
+
+**Where it departs from §4 and §6, and why.**
+
+- **Preferences are per kind, not per category.** `Requested` holds both results the learner asked for (an essay assessment) and reminders they opt into (due words). §4's own rule — "Requested is off until requested" — only fits the reminder: an assessment *is* the request. So the only preference row today is `vocabulary.due`, off by default; results of requests always arrive, and security notices never read a preference (§6).
+- **Channel, frequency and snooze are not built.** In-app is the only channel (§3), and one reminder a day at a chosen hour is the whole of `vocabulary.due`'s need. The columns will come with the first feature that needs them.
+- **`KnownDevice`** is new. Sessions are deleted on sign-out, so they cannot remember which browsers are familiar; without this table every sign-in after a sign-out would look "new". The first browser on record (a new account, or one that predates the feature) is remembered silently.
+- **Grouping.** `Notification.groupKey`: an unread notification with the same key is updated and re-dated instead of repeated.
+
+**The bell.** Signed-in only. While anything is unread it rings in short bursts every 4 s until it is opened; opening marks everything read. Reduced motion keeps the badge and drops the swing. The unread count is polled once a minute while the tab is visible, on focus, and after each page change.

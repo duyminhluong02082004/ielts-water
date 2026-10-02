@@ -1,6 +1,7 @@
 import { ConflictException, ForbiddenException, Inject, Injectable, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { PrismaService } from "../prisma/prisma.service";
+import { NotificationsService } from "../notifications/notifications.service";
 import { MessagingService } from "../messaging/messaging.service";
 import { STORAGE_SERVICE, storageNotConfigured, type StorageService } from "../storage/storage.service";
 import type { Env } from "../config/env.schema";
@@ -92,6 +93,7 @@ export class AuthService {
     private readonly messaging: MessagingService,
     private readonly config: ConfigService<Env, true>,
     @Inject(STORAGE_SERVICE) private readonly storage: StorageService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /**
@@ -382,6 +384,8 @@ export class AuthService {
       this.prisma.session.deleteMany({ where: { userId } }),
     ]);
 
+    // NOTIF-02: a security notice, never optional (NOTIF-01 §2).
+    await this.notifications.notify({ userId, category: "SECURITY", kind: "security.password-changed", payload: { via: "settings" } });
     return this.issueSession(userId, userAgent);
   }
 
@@ -446,6 +450,7 @@ export class AuthService {
       }),
       this.prisma.session.deleteMany({ where: { userId: user.id } }),
     ]);
+    await this.notifications.notify({ userId: user.id, category: "SECURITY", kind: "security.password-changed", payload: { via: "reset" } });
   }
 
   /**
@@ -676,6 +681,8 @@ export class AuthService {
         userAgent: userAgent ? userAgent.slice(0, 400) : null,
       },
     });
+    // NOTIF-02: "a new sign-in" when this browser is new to the account.
+    await this.notifications.recordSignIn(userId, userAgent);
 
     return token;
   }

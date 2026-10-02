@@ -157,6 +157,9 @@ model User {
   answerExplanations      AnswerExplanation[]
   writingAssessments      WritingAssessment[]
   tutorConversations      TutorConversation[]
+  notifications           Notification[]
+  notificationPreferences NotificationPreference[]
+  knownDevices            KnownDevice[]
 }
 
 /// ACC-01 — a logged-in session, server-side and revocable.
@@ -1109,6 +1112,9 @@ model AnswerExplanation {
   // free AI quota. Cleared if that account is deleted; the explanation stays.
   requestedById String? @db.Uuid
   requestedBy   User?   @relation(fields: [requestedById], references: [id], onDelete: SetNull)
+  // NOTIF-02: the requester's own attempt (Listening attempt id / Reading
+  // clientRef), so "your explanation is ready" can link back to it.
+  requestedForRef String?
 
   startedAt   DateTime? @db.Timestamptz(3)
   completedAt DateTime? @db.Timestamptz(3)
@@ -1214,4 +1220,74 @@ model TutorMessage {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 
   @@index([conversationId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// NOTIF-02 — in-app notifications, built to the NOTIF-01 record: a
+// notification is about something the learner asked for or something that
+// happened to their account, never about an absence.
+
+enum NotificationCategory {
+  SECURITY
+  REQUESTED
+  PRODUCT
+}
+
+model Notification {
+  id     String @id @default(uuid(7)) @db.Uuid
+  userId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  category NotificationCategory
+  // Owned by the sending feature, e.g. "writing.assessed".
+  kind     String
+  // Shaped by the sender; only the notification renderer reads it.
+  payload  Json
+  // Unread notifications with the same key are updated, not repeated
+  // ("3 explanations are ready" rather than three rows).
+  groupKey String?
+
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @db.Timestamptz(3)
+  readAt    DateTime? @db.Timestamptz(3)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, readAt])
+}
+
+// Opt-in settings for REQUESTED notifications the learner turns on
+// (vocabulary review reminders). Security notifications never read one.
+model NotificationPreference {
+  id     String @id @default(uuid(7)) @db.Uuid
+  userId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  kind          String
+  enabled       Boolean @default(false)
+  // Local hour (0-23) in `timeZone` the reminder may arrive from.
+  preferredHour Int     @default(8)
+  timeZone      String  @default("Asia/Ho_Chi_Minh")
+  // Local date (YYYY-MM-DD) of the last reminder: at most one a day.
+  lastSentOn    String?
+
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([userId, kind])
+  @@index([kind, enabled])
+}
+
+// Browsers a learner has signed in from (browser + OS, not the raw user
+// agent), so "new sign-in" means a genuinely new one. Sessions are deleted on
+// sign-out, so they cannot remember this themselves.
+model KnownDevice {
+  id     String @id @default(uuid(7)) @db.Uuid
+  userId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  deviceKey   String
+  label       String
+  firstSeenAt DateTime @default(now()) @db.Timestamptz(3)
+  lastSeenAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([userId, deviceKey])
 }

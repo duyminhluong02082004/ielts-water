@@ -7,6 +7,7 @@ import { resendEmailVerification, updateAccount } from "../../lib/api/authClient
 import { useAccount } from "./AccountProvider";
 import { ChangePassword } from "./ChangePassword";
 import { LeaveAccount } from "./LeaveAccount";
+import { NotificationSettings } from "./NotificationSettings";
 import { SessionList } from "./SessionList";
 
 /**
@@ -184,6 +185,8 @@ export function AccountPage() {
       </div>
 
       <ChangePassword />
+
+      <NotificationSettings />
 
       <SessionList />
 

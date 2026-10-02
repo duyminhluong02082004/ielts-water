@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import styles from "./AppHeader.module.css";
 import { HeaderAccount } from "../auth/HeaderAccount";
 import { HeaderIcon, destinationIconName } from "./HeaderIcons";
+import { HeaderNotifications } from "./HeaderNotifications";
 import { skillDestinations, learningToolDestinations, type Destination } from "../home/destinations.constants";
 
 // Same config the Homepage sections and footer read from. A live
@@ -76,11 +77,8 @@ export function AppHeader() {
         </nav>
 
         <div className={styles.actions}>
-          {/* NOTIF-01 has not happened: the bell is a visible, honest
-              placeholder — no handler, labelled as coming soon. */}
-          <button type="button" className={styles.iconButton} aria-disabled="true" aria-label="Thông báo (sắp ra mắt)" title="Thông báo — sắp ra mắt">
-            <HeaderIcon name="bell" size={18} />
-          </button>
+          {/* NOTIF-02: the learner's notifications (signed-in only). */}
+          <HeaderNotifications />
           <div className={styles.accountDesktop}>
             <HeaderAccount variant="menu" />
           </div>

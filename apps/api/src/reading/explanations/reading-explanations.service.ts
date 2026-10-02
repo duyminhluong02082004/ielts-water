@@ -13,6 +13,7 @@ import { AiService } from "../../ai/ai.service";
 import { contentVersion } from "../../common/content/content-version";
 import type { InputJsonValue } from "../../generated/prisma/internal/prismaNamespace";
 import { PrismaService } from "../../prisma/prisma.service";
+import { NotificationsService } from "../../notifications/notifications.service";
 import { findReadingLesson, isReadingAnswerCorrect, normalizeReadingAnswer, passageFor, type ReadingLesson } from "../reading-content";
 import {
   READING_EXPLANATION_PROMPT_VERSION,
@@ -48,6 +49,7 @@ export class ReadingExplanationsService implements OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ai: AiService,
+    private readonly notifications: NotificationsService,
   ) {
     this.queue = new AiJobQueue(
       { claim: (id) => this.claim(id), run: (id) => this.run(id), recordFailure: (id, failure) => this.recordFailure(id, failure) },
@@ -133,7 +135,7 @@ export class ReadingExplanationsService implements OnModuleDestroy {
     if (!row) {
       await this.assertUnderDailyLimit(userId);
       try {
-        row = await this.prisma.answerExplanation.create({ data: { ...identity, requestedById: userId }, select: { id: true, status: true, result: true } });
+        row = await this.prisma.answerExplanation.create({ data: { ...identity, requestedById: userId, requestedForRef: clientRef }, select: { id: true, status: true, result: true } });
       } catch {
         row = await this.prisma.answerExplanation.findUniqueOrThrow({ where: key, select: { id: true, status: true, result: true } });
       }
@@ -141,7 +143,7 @@ export class ReadingExplanationsService implements OnModuleDestroy {
       await this.assertUnderDailyLimit(userId);
       const reset = await this.prisma.answerExplanation.updateMany({
         where: { id: row.id, status: "FAILED" },
-        data: { status: "PENDING", attempts: 0, errorCode: null, errorMessage: null, requestedById: userId },
+        data: { status: "PENDING", attempts: 0, errorCode: null, errorMessage: null, requestedById: userId, requestedForRef: clientRef },
       });
       if (reset.count) row = { ...row, status: "PENDING" };
     }
@@ -164,7 +166,16 @@ export class ReadingExplanationsService implements OnModuleDestroy {
   private async run(id: string): Promise<void> {
     const row = await this.prisma.answerExplanation.findUniqueOrThrow({
       where: { id },
-      select: { contentSlug: true, questionNumber: true, answerKey: true, contentVersion: true },
+      select: {
+        contentSlug: true,
+        questionNumber: true,
+        answerKey: true,
+        contentVersion: true,
+        requestedById: true,
+        requestedForRef: true,
+        attempts: true,
+        createdAt: true,
+      },
     });
     const lesson = findReadingLesson(row.contentSlug);
     const context = lesson ? this.contextFor(lesson, row.questionNumber) : null;
@@ -193,6 +204,25 @@ export class ReadingExplanationsService implements OnModuleDestroy {
         errorMessage: null,
         completedAt: new Date(),
       },
+    });
+    if (validated.kind === "COMPLETED") await this.notifyIfSlow(row);
+  }
+
+  /**
+   * NOTIF-02: an explanation that arrives in seconds is seen on the review
+   * page the learner is already looking at. Only a slow one — retried, or
+   * past half a minute — is worth a notification, grouped per attempt.
+   */
+  private async notifyIfSlow(row: { contentSlug: string; requestedById: string | null; requestedForRef: string | null; attempts: number; createdAt: Date }): Promise<void> {
+    if (!row.requestedById || !row.requestedForRef) return;
+    if (row.attempts <= 1 && Date.now() - row.createdAt.getTime() < 30_000) return;
+    await this.notifications.notify({
+      userId: row.requestedById,
+      category: "REQUESTED",
+      kind: "reading.explained",
+      payload: { clientRef: row.requestedForRef, lessonSlug: row.contentSlug, title: findReadingLesson(row.contentSlug)?.title ?? null, count: 1 },
+      groupKey: `reading.explained:${row.requestedForRef}`,
+      merge: (previous) => ({ ...previous, count: (typeof previous.count === "number" ? previous.count : 1) + 1 }),
     });
   }
 
