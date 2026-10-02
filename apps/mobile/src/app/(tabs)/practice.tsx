@@ -1,0 +1,50 @@
+import * as Linking from "expo-linking";
+import { StyleSheet, Text, View } from "react-native";
+import { Icon } from "../../components/Icon";
+import { Button, Card, Eyebrow, Notice, Screen } from "../../components/ui";
+import { WEB_BASE_URL } from "../../lib/api";
+import { SKILLS } from "../../lib/skills";
+import { colors, radius, space, type } from "../../lib/theme";
+
+/**
+ * The four skills. Each lesson flow is being brought to the app one skill at
+ * a time (MOB-04 onwards); until a skill lands here, its card says so plainly
+ * and opens the same lessons on the website — same account, same progress.
+ */
+export default function PracticeScreen() {
+  return (
+    <Screen>
+      <View style={{ gap: 4, paddingTop: space.sm }}>
+        <Eyebrow>Luyện tập</Eyebrow>
+        <Text style={type.title}>Chọn kỹ năng</Text>
+      </View>
+      <Notice>Bài luyện trên app đang được đưa vào lần lượt từng kỹ năng. Trong lúc chờ, mở trên web — cùng tài khoản, tiến độ được tính chung.</Notice>
+      {SKILLS.map((skill) => (
+        <Card key={skill.id}>
+          <View style={styles.row}>
+            <View style={[styles.icon, { backgroundColor: skill.tint }]}>
+              <Icon name={skill.icon} color={colors.navy} size={24} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={type.heading}>{skill.label}</Text>
+              <Text style={styles.soon}>Sắp có trên app</Text>
+            </View>
+          </View>
+          <Text style={type.body}>{skill.description}</Text>
+          <Button
+            label="Mở trên web"
+            variant="secondary"
+            icon={<Icon name="external" size={18} color={colors.brandStrong} />}
+            onPress={() => void Linking.openURL(`${WEB_BASE_URL}${skill.webPath}`)}
+          />
+        </Card>
+      ))}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  icon: { width: 46, height: 46, borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
+  soon: { fontSize: 12, fontWeight: "700", color: colors.textFaint },
+});
