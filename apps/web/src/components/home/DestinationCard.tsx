@@ -1,57 +1,76 @@
+"use client";
+
 import Link from "next/link";
-import styles from "../../styles/site.module.css";
+import type { PointerEvent } from "react";
+import styles from "./DestinationCard.module.css";
+import { DestinationIcon } from "./DestinationIcons";
 import type { Destination } from "./destinations.constants";
 
 type DestinationCardProps = {
   destination: Destination;
+  /** Skills are the main cards; Learning Tools are quieter supporting cards. */
+  variant?: "skill" | "tool";
 };
 
-const themeClassMap = {
-  aqua: styles.themeAqua,
-  lavender: styles.themeLavender,
-  peach: styles.themePeach,
-  rose: styles.themeRose,
-};
+// The soft highlight follows the cursor through two CSS variables, written
+// straight onto the card — no React state, so moving the mouse never
+// re-renders anything.
+function followPointer(event: PointerEvent<HTMLElement>) {
+  if (event.pointerType !== "mouse") return;
+  const card = event.currentTarget;
+  const rect = card.getBoundingClientRect();
+  card.style.setProperty("--mx", `${event.clientX - rect.left}px`);
+  card.style.setProperty("--my", `${event.clientY - rect.top}px`);
+}
 
-// Two genuinely different states, not one card with a disabled prop:
-// a live destination is a real link with a real CTA; a Coming Soon
-// destination is a plain, non-interactive block with no href, no
-// button, no cursor:pointer, no hover affordance. Both states share
-// the exact same content shape (icon, label, description, status
-// row) and the same card size — Reading is differentiated by its
-// badge, border, and being a real link, never by a bigger footprint.
-export function DestinationCard({ destination }: DestinationCardProps) {
+// Two genuinely different states, not one card with a disabled prop: a live
+// destination is a real link with a real CTA; a Coming Soon destination is a
+// plain, non-interactive block — no href, no button, no hover response. Both
+// share the same content shape (icon, label, description, status) and size.
+export function DestinationCard({ destination, variant = "skill" }: DestinationCardProps) {
   const isLive = destination.status === "available" && destination.href;
-  const themeClass = destination.theme ? themeClassMap[destination.theme] : "";
+  const variantClass = variant === "tool" ? styles.tool : styles.skill;
 
   if (isLive) {
     return (
       <Link
         id={destination.id}
         href={destination.href!}
-        className={`${styles.destinationCard} ${styles.destinationLive} ${themeClass}`}
+        className={`${styles.card} ${styles.live} ${variantClass}`}
+        data-destination={destination.id}
+        onPointerMove={followPointer}
       >
-        <span className={styles.destinationIcon}>{destination.icon}</span>
-        <span className={styles.destinationLabel}>{destination.label}</span>
-        <p className={styles.destinationDescription}>{destination.description}</p>
-        <span className={styles.availableBadge}>
-          Đang có sẵn <span className={styles.availableBadgeAction}>Mở {destination.label} →</span>
+        <span className={styles.iconBox}>
+          <DestinationIcon id={destination.id} fallback={destination.icon} />
+        </span>
+        <span className={styles.label}>{destination.label}</span>
+        <p className={styles.description}>{destination.description}</p>
+        <span className={styles.footer}>
+          <span className={styles.badge}>
+            <span className={styles.badgeDot} aria-hidden="true" />
+            Đang có sẵn
+          </span>
+          <span className={styles.cta}>
+            Mở {destination.label}
+            <span className={styles.ctaArrow} aria-hidden="true">
+              →
+            </span>
+          </span>
         </span>
       </Link>
     );
   }
 
   return (
-    <div
-      id={destination.id}
-      className={`${styles.destinationCard} ${styles.destinationComingSoon} ${themeClass}`}
-    >
-      <span className={styles.destinationIcon} aria-hidden="true">
-        {destination.icon}
+    <div id={destination.id} className={`${styles.card} ${styles.comingSoon} ${variantClass}`} data-destination={destination.id}>
+      <span className={styles.iconBox} aria-hidden="true">
+        <DestinationIcon id={destination.id} fallback={destination.icon} />
       </span>
-      <span className={styles.destinationLabel}>{destination.label}</span>
-      <p className={styles.destinationDescription}>{destination.description}</p>
-      <span className={styles.comingSoonBadge}>Sắp ra mắt</span>
+      <span className={styles.label}>{destination.label}</span>
+      <p className={styles.description}>{destination.description}</p>
+      <span className={styles.footer}>
+        <span className={styles.comingSoonBadge}>Sắp ra mắt</span>
+      </span>
     </div>
   );
 }

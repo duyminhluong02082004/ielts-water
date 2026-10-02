@@ -11,12 +11,10 @@ export type Destination = {
   href?: string;
   description: string;
   icon: string;
-  // Per-skill pastel identity (Skills grid only — Learning Tools stay
-  // neutral, they're not IELTS skills). Applies to both live and
-  // Coming Soon states, since the point is identity, not a "this one
-  // works" signal — that distinction is carried by the badge/CTA
-  // instead. Optional because it's meaningless outside the skills
-  // list.
+  // Per-skill pastel identity. The Homepage cards no longer use it —
+  // they share one teal/cyan palette (DestinationCard.module.css) — but
+  // it stays as content data. Optional because it's meaningless
+  // outside the skills list.
   theme?: DestinationTheme;
 };
 

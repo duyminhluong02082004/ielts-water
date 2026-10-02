@@ -529,11 +529,9 @@
 }
 
 /* ------------------------------------------------------------------
-   Destination cards (Skills + Learning Tools) — one component, two
-   visual states, one size. See DestinationCard.tsx. Reading is
-   differentiated by status/border/CTA, never by a bigger footprint —
-   the grid already looks like what it'll be once all four skills are
-   live, not like "one big card plus three small ones."
+   Destination grids (Skills + Learning Tools). The cards themselves,
+   their hover and entrance motion live in components/home/
+   DestinationCard.module.css and HomeDestinations.module.css.
    ------------------------------------------------------------------ */
 
 .skillsGrid {
@@ -553,165 +551,6 @@
   grid-template-columns: repeat(2, 1fr);
   gap: var(--space-md);
   max-width: 640px;
-}
-
-.destinationCard {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  height: 100%;
-  border-radius: var(--radius-lg);
-  padding: var(--space-lg);
-  text-decoration: none;
-  color: inherit;
-  /* Header Coming Soon items anchor-scroll straight to a card's id —
-     without this, the sticky header would cover the top of the card
-     the moment the browser finishes scrolling to it. */
-  scroll-margin-top: 96px;
-}
-
-.destinationLive {
-  background: var(--surface);
-  border: 1.5px solid var(--color-brand-soft-border);
-  box-shadow: var(--shadow-sm);
-  transition: 0.18s ease;
-}
-
-.destinationLive:hover {
-  transform: translateY(-4px);
-  box-shadow: var(--shadow-lg);
-}
-
-.destinationComingSoon {
-  background: var(--surface);
-  border: 1px dashed var(--color-border);
-  cursor: default;
-}
-
-.destinationIcon {
-  width: 52px;
-  height: 52px;
-  display: grid;
-  place-items: center;
-  border-radius: var(--radius-md);
-  font-size: 26px;
-  background: var(--color-brand-soft);
-  margin-bottom: var(--space-md);
-}
-
-.destinationLabel {
-  font-size: 18px;
-  font-weight: var(--font-weight-heavy);
-  color: var(--color-text);
-}
-
-.destinationComingSoon .destinationLabel {
-  color: var(--color-text-muted);
-}
-
-.destinationDescription {
-  margin-top: var(--space-xs);
-  font-size: 13.5px;
-  line-height: 1.6;
-  color: var(--color-text-muted);
-  flex: 1;
-}
-
-.destinationComingSoon .destinationDescription {
-  color: var(--color-text-faint);
-}
-
-/* Reading's status row — replaces the old size/highlights-based
-   differentiation. A live card gets a teal "available" pill plus its
-   own open action; still the same content shape as the Coming Soon
-   badge below it, just live instead of quiet. */
-.availableBadge {
-  align-self: flex-start;
-  margin-top: var(--space-md);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 6px 5px 10px;
-  border-radius: var(--radius-pill);
-  background: var(--color-brand-soft);
-  color: var(--color-brand-ink);
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-}
-
-.availableBadgeAction {
-  padding: 4px 10px;
-  border-radius: var(--radius-pill);
-  background: var(--color-brand);
-  color: white;
-  font-size: 11px;
-  letter-spacing: 0.01em;
-  text-transform: none;
-}
-
-.destinationLive:hover .availableBadgeAction {
-  background: var(--color-brand-strong);
-}
-
-.comingSoonBadge {
-  align-self: flex-start;
-  margin-top: var(--space-md);
-  padding: 4px 10px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-muted);
-  border: 1px solid var(--color-border);
-  color: var(--color-text-faint);
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-/* ------------------------------------------------------------------
-   Per-skill pastel identity — icon + subtle card tint + border only;
-   text stays the same neutral ink/muted tokens everywhere for
-   readability. Applies to both live and Coming Soon states, since
-   the point is identity, not an availability signal (that's the
-   badge's job). Harmonious as one system: same tint/shade formula
-   across all four, just a different hue.
-   ------------------------------------------------------------------ */
-
-.themeAqua .destinationIcon {
-  background: #cffafe;
-  color: #0e7490;
-}
-
-.themeAqua.destinationComingSoon {
-  border-color: #a5f3fc;
-}
-
-.themeLavender .destinationIcon {
-  background: #ede9fe;
-  color: #6d28d9;
-}
-
-.themeLavender.destinationComingSoon {
-  border-color: #ddd6fe;
-}
-
-.themePeach .destinationIcon {
-  background: #ffedd5;
-  color: #c2410c;
-}
-
-.themePeach.destinationComingSoon {
-  border-color: #fed7aa;
-}
-
-.themeRose .destinationIcon {
-  background: #fce7f3;
-  color: #be185d;
-}
-
-.themeRose.destinationComingSoon {
-  border-color: #fbcfe8;
 }
 
 /* ------------------------------------------------------------------
@@ -914,8 +753,7 @@
 .continueRailCta:focus-visible,
 .continueRailDismiss:focus-visible,
 .sectionNavBtn:focus-visible,
-.primaryBtn:focus-visible,
-.destinationLive:focus-visible {
+.primaryBtn:focus-visible {
   outline: 2px solid var(--color-brand);
   outline-offset: 2px;
 }
