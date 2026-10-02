@@ -25,8 +25,6 @@ const STEP_ICONS: ReactNode[] = [
 ];
 
 export type LearningLoopStep = {
-  /** A short stage name shown above the title, e.g. "Luyện". */
-  label?: string;
   title: string;
   detail: string;
 };
@@ -34,25 +32,13 @@ export type LearningLoopStep = {
 /**
  * Luyện → Hiểu → Học lại, drawn as a loop: three nodes on one axis joined
  * by a line that draws itself on first view, and a return path from the
- * last step back to the first. Used by the Hero's three steps and by
- * "Một vòng học khép kín"; only the words differ.
+ * last step back to the first.
  */
-export function LearningLoop({
-  steps,
-  returnLabel,
-  pace = "relaxed",
-  className = "",
-}: {
-  steps: LearningLoopStep[];
-  returnLabel: string;
-  /** "brisk" runs the entrance faster — for a loop near the top of the page. */
-  pace?: "relaxed" | "brisk";
-  className?: string;
-}) {
+export function LearningLoop({ steps, returnLabel, className = "" }: { steps: LearningLoopStep[]; returnLabel: string; className?: string }) {
   const ref = useRevealOnce<HTMLDivElement>();
 
   return (
-    <div ref={ref} className={`${loop.loop} ${pace === "brisk" ? loop.brisk : ""} ${className}`}>
+    <div ref={ref} className={`${loop.loop} ${className}`}>
       <ol className={loop.track}>
         {steps.map((step, index) => (
           <li key={step.title} className={loop.step} style={{ "--i": index } as CSSProperties}>
@@ -79,7 +65,6 @@ export function LearningLoop({
               ) : null}
             </span>
             <span className={loop.text}>
-              {step.label ? <span className={loop.stepLabel}>{step.label}</span> : null}
               <span className={loop.title}>
                 <span className="sr-only">Bước {index + 1}: </span>
                 {step.title}

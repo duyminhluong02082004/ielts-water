@@ -1,6 +1,6 @@
 /* ------------------------------------------------------------------
-   The learning loop — Luyện → Hiểu → Học lại → back to Luyện. Shared by
-   the Hero's three steps and "Một vòng học khép kín" (LearningLoop.tsx).
+   The learning loop — Luyện → Hiểu → Học lại → back to Luyện, for
+   "Một vòng học khép kín" (LearningLoop.tsx).
 
    First view (once, via useRevealOnce on .loop): node 01 appears, the
    line draws to 02, node 02 appears, the line draws to 03, node 03
@@ -25,12 +25,6 @@
   isolation: isolate;
 }
 
-/* A quicker pass, for a loop near the top of the page. */
-.brisk {
-  --step-gap: 520ms;
-  --seg: 420ms;
-  --start: 250ms;
-}
 
 /* A faint, still light behind the timeline. */
 .loop::before {
@@ -151,14 +145,6 @@
   align-items: center;
   gap: 8px;
   max-width: 260px;
-}
-
-.stepLabel {
-  font-size: 11.5px;
-  font-weight: 800;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--color-brand-strong);
 }
 
 .title {
