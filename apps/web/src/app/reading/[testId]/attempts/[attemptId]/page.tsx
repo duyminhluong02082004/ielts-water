@@ -1,6 +1,7 @@
 "use client";
 
 import { ReadingAiExplanation, useReadingAiExplanations } from "../../../../../components/reading-exam/ReadingAiExplanation";
+import { ParaphraseMapCard, useParaphraseMaps } from "../../../../../components/reading-exam/ParaphraseMap";
 import {
   useEffect,
   useMemo,
@@ -185,6 +186,7 @@ export default function AttemptReviewPage() {
   // RD-01 / AI: explanations of this attempt's wrong answers (read only;
   // generated per question when the learner asks).
   const aiExplanations = useReadingAiExplanations(attempt);
+  const paraphraseMaps = useParaphraseMaps(testId || null);
   const [submittedAttempts, setSubmittedAttempts] = useState<LearningAttempt[]>(
     [],
   );
@@ -1770,15 +1772,34 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
             onStudyParagraph={handleStudyParagraph}
             renderReviewExtra={(question) => {
               const explanation = aiExplanations.items[question.id];
-              if (!aiExplanations.aiAvailable || !explanation) return null;
+              const showExplanation = aiExplanations.aiAvailable && explanation;
+              // RD-23: shown for every question, right or wrong, once a map exists
+              // (or can be asked for).
+              const mapState = paraphraseMaps.items[question.id];
+              const showMap = mapState?.status === "completed" || (paraphraseMaps.aiAvailable && paraphraseMaps.signedIn);
+              if (!showExplanation && !showMap) return null;
               return (
-                <ReadingAiExplanation
-                  explanation={explanation}
-                  requesting={Boolean(aiExplanations.requesting[question.id])}
-                  failure={aiExplanations.failures[question.id] ?? null}
-                  onRequest={() => void aiExplanations.request(question.id)}
-                  onShowInPassage={(quote) => handleToggleEvidence(quote, question.id)}
-                />
+                <>
+                  {showMap ? (
+                    <ParaphraseMapCard
+                      state={mapState}
+                      signedIn={paraphraseMaps.signedIn}
+                      asking={Boolean(paraphraseMaps.asking[question.id])}
+                      failure={paraphraseMaps.failures[question.id]}
+                      onRequest={() => void paraphraseMaps.request(question.id)}
+                      onShowInPassage={(phrase) => handleToggleEvidence(phrase, question.id)}
+                    />
+                  ) : null}
+                  {showExplanation ? (
+                    <ReadingAiExplanation
+                      explanation={explanation}
+                      requesting={Boolean(aiExplanations.requesting[question.id])}
+                      failure={aiExplanations.failures[question.id] ?? null}
+                      onRequest={() => void aiExplanations.request(question.id)}
+                      onShowInPassage={(quote) => handleToggleEvidence(quote, question.id)}
+                    />
+                  ) : null}
+                </>
               );
             }}
           />

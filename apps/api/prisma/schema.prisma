@@ -167,6 +167,7 @@ model User {
   answerExplanations      AnswerExplanation[]
   writingAssessments      WritingAssessment[]
   writingSentenceUpgrades WritingSentenceUpgrade[]
+  readingParaphraseMaps   ReadingParaphraseMap[]
   tutorConversations      TutorConversation[]
   notifications           Notification[]
   notificationPreferences NotificationPreference[]
@@ -1363,4 +1364,35 @@ model KnownDevice {
   lastSeenAt  DateTime @default(now()) @db.Timestamptz(3)
 
   @@unique([userId, deviceKey])
+}
+
+// RD-23 — how one Reading question rephrases its passage: question phrases
+// paired with the passage phrases they paraphrase (or contradict), made by AI
+// once per question and content version, and shared by every learner.
+model ReadingParaphraseMap {
+  id             String @id @default(uuid(7)) @db.Uuid
+  contentSlug    String
+  questionId     Int
+  // CNT-02 hash of the question, its key and its passage; and of the prompt contract.
+  contentVersion String
+  promptVersion  String
+
+  status    AiResultStatus @default(PENDING)
+  // Validated pairs, each quoting the question and the passage. Null until COMPLETED.
+  result    Json?
+  errorCode String?
+  provider  String?
+  model     String?
+
+  // Who asked first — for the per-learner daily limit. Cleared with the account; the map stays.
+  requestedById String? @db.Uuid
+  requestedBy   User?   @relation(fields: [requestedById], references: [id], onDelete: SetNull)
+
+  startedAt   DateTime? @db.Timestamptz(3)
+  completedAt DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@unique([contentSlug, questionId, contentVersion, promptVersion])
+  @@index([requestedById, createdAt])
 }
