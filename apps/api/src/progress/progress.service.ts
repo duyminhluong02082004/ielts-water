@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { readingLessons } from "../reading/reading-content";
 import { decodeCursor, resolveLimit, toPage, type Page } from "../common/http/pagination";
+import { liveLessonIdFor, mockSlugForLesson } from "../speaking/speaking.schema";
 import { countWords } from "../writing/word-count";
 import {
   buildBuckets,
@@ -132,7 +133,8 @@ export class ProgressService {
     // --- Speaking --------------------------------------------------------
     const speaking = ofSkill("SPEAKING");
     const doneTopics = new Set(speaking.filter((entry) => entry.lesson.kind === "PART").map((entry) => entry.row.lessonId));
-    const doneMocks = new Set(speaking.filter((entry) => entry.lesson.kind === "MOCK_TEST").map((entry) => entry.row.lessonId));
+    // One test done twice (as a mock and with the AI examiner) is one test done.
+    const doneMocks = new Set(speaking.filter((entry) => entry.lesson.kind === "MOCK_TEST").map((entry) => mockSlugForLesson(entry.row.lessonId)));
     const byPart = (part: number) => ({
       completed: [...doneTopics].filter((slug) => catalog.speakingTopics.get(slug)?.part === part).length,
       total: [...catalog.speakingTopics.values()].filter((topic) => topic.part === part).length,
@@ -444,7 +446,10 @@ export class ProgressService {
     for (const [slug, list] of byTopic) targets.set(`SPEAKING|${slug}`, { skill: "SPEAKING", questions: list });
     for (const mock of mocks) {
       const slugs = [...mock.part1TopicSlugs, mock.part2TopicSlug, mock.part3TopicSlug];
-      targets.set(`SPEAKING|${mock.slug}`, { skill: "SPEAKING", questions: slugs.flatMap((slug) => byTopic.get(slug) ?? []) });
+      const questions = slugs.flatMap((slug) => byTopic.get(slug) ?? []);
+      targets.set(`SPEAKING|${mock.slug}`, { skill: "SPEAKING", questions });
+      // With the AI examiner: the same scripted questions; follow-ups are extra.
+      targets.set(`SPEAKING|${liveLessonIdFor(mock.slug)}`, { skill: "SPEAKING", questions });
     }
     return targets;
   }

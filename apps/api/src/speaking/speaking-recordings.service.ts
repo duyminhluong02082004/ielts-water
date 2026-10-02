@@ -18,6 +18,7 @@ import {
   MAX_RECORDING_BYTES,
   PLAYBACK_URL_TTL_SECONDS,
   RECORDING_MIME_EXTENSIONS,
+  SPEAKING_LESSON_PREFIX,
   type SpeakingRecordingResource,
   type SpeakingSessionResource,
   type UploadRecordingFields,
@@ -82,7 +83,13 @@ export class SpeakingRecordingsService {
     }
 
     const allowedKeys = await this.speaking.questionKeysForLesson(attempt.lessonId);
-    if (!allowedKeys.has(fields.questionKey)) {
+    // AI-05: an AI examiner session also answers the follow-ups the examiner
+    // actually asked in this session — and only those.
+    const isAskedFollowUp =
+      !allowedKeys.has(fields.questionKey) &&
+      attempt.lessonId.startsWith(SPEAKING_LESSON_PREFIX.live) &&
+      (await this.prisma.speakingExaminerTurn.count({ where: { attemptId: attempt.id, key: fields.questionKey } })) > 0;
+    if (!allowedKeys.has(fields.questionKey) && !isAskedFollowUp) {
       throw new BadRequestException({
         code: "QUESTION_NOT_IN_LESSON",
         message: "The question does not belong to this session's lesson.",
@@ -191,9 +198,14 @@ export class SpeakingRecordingsService {
     });
     if (!attempt) throw attemptNotFound();
 
-    const [recordings, selfReview] = await Promise.all([
+    const [recordings, selfReview, examinerTurns] = await Promise.all([
       Promise.all(attempt.speakingRecordings.map((row) => this.toResource(row))),
       this.assessment.getSelfReview(userId, attempt.id),
+      this.prisma.speakingExaminerTurn.findMany({
+        where: { attemptId: attempt.id },
+        orderBy: { createdAt: "asc" },
+        select: { key: true, parentKey: true, part: true, questionText: true },
+      }),
     ]);
 
     return {
@@ -209,6 +221,7 @@ export class SpeakingRecordingsService {
       },
       recordings,
       selfReview,
+      examinerTurns,
     };
   }
 

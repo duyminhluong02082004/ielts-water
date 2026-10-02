@@ -232,7 +232,7 @@ CI has been green on `main` since `233a756`.
 
 | ID | Task | Priority | Status | Dependencies | Surface | Likely Repo | Scope & Definition of Done |
 |---|---|---|---|---|---|---|---|
-| SPK-01 | Speaking Product Model Definition | P3 | Later | None | Product / Docs | TBD | Booking-based model only. Not an AI examiner, not an in-house WebRTC platform. |
+| SPK-01 | Speaking Product Model Definition | P3 | Later | None | Product / Docs | TBD | Booking-based model only. Not an AI examiner, not an in-house WebRTC platform. **Amended 2026-10-02:** the product owner asked for an AI examiner *practice* mode, built as `AI-05`; booking-based teacher sessions remain the model for real speaking sessions, and there is still no WebRTC platform. |
 | SPK-03 | Booking Core Flow | P3 | Later | SPK-01, TCH-03, ACC-01, BE-03 | FE + BE | Web+API | Timezone-aware booking against `TCH-03` availability; booking status field (booked/completed/cancelled/no-show); external meeting URL attached at booking time. |
 | SPK-04 | Booking Lifecycle — Reschedule & Cancellation | P3 | Later | SPK-03 | FE + BE | Web+API | |
 | SPK-05 | Speaking Rubric & Teacher Feedback Capture | P3 | Later | SPK-03 | FE + BE | Web+API | Teacher-facing capture of IELTS Speaking rubric feedback after a session, visible to the learner. Single coherent end-to-end Speaking feedback deliverable. |
@@ -260,6 +260,7 @@ CI has been green on `main` since `233a756`.
 | AI-01 | AI Service Boundary & Contract Definition | P2 | Later (condition: gated on a concrete Writing AI use case existing — not currently triggered, not a task dependency) | None | Architecture | Cross-repo | Define the boundary conceptually before any implementation, and only once a real need exists. |
 | AI-02 | Model/Provider Abstraction, Timeout/Fallback/Logging | P3 | Later | AI-01 | AI | AI | |
 | AI-03 | Writing AI Feedback Experiment | P3 | Later | AI-01, AI-02 | AI | AI | Experimental only — see Section 9. |
+| AI-05 | AI Speaking Examiner (voice conversation) | P2 | In Review - @itsmire | AI-01, AI-02, SPK-01 (amended) | FE + BE | Web+API | A Speaking mock test run as a spoken conversation, requested by the product owner on 2026-10-02. The examiner (the owl) speaks every line with Azure neural TTS on the free F0 resource (cached per line in storage; browser speech as a fallback). The learner answers by voice: the microphone stops by itself after a silence. At fixed points the examiner asks one follow-up built on what the learner just said — Gemini, low-latency, at most 4 per test, rejected unless anchored in the answer, with a scripted fallback after 9 s. Answers are ordinary Speaking recordings on an Attempt with `lessonId` `spk-live-*`, so pronunciation, AI assessment, review, history, progress and streak work unchanged. New table `SpeakingExaminerTurn` (additive). |
 
 ### J. Mobile & Cross-device
 

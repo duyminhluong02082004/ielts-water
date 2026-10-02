@@ -15,10 +15,14 @@ export function useAnswerRecorder({
   maxDurationMs,
   save,
   autoSave = false,
+  silenceStopMs,
+  onLevel,
 }: {
   maxDurationMs: number;
   save: (recording: Recording) => Promise<SpeakingFailure | null>;
   autoSave?: boolean;
+  silenceStopMs?: number;
+  onLevel?: (level: number) => void;
 }) {
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [saveFailure, setSaveFailure] = useState<SpeakingFailure | null>(null);
@@ -46,7 +50,7 @@ export function useAnswerRecorder({
     [autoSave, persist],
   );
 
-  const recorder = useAudioRecorder({ maxDurationMs, onRecorded });
+  const recorder = useAudioRecorder({ maxDurationMs, onRecorded, silenceStopMs, onLevel });
 
   const start = useCallback(async () => {
     setSaveState("idle");

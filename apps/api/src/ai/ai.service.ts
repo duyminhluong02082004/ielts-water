@@ -11,6 +11,8 @@ export type AiTask<T> = {
   schema: z.ZodType<T>;
   maxOutputTokens?: number;
   temperature?: number;
+  /** See AiRequest.lowLatency. */
+  lowLatency?: boolean;
 };
 
 export type AiResult<T> = {
@@ -71,6 +73,7 @@ export class AiService {
       jsonSchema: this.jsonSchemaFor(task.schema),
       maxOutputTokens: task.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
       temperature: task.temperature ?? DEFAULT_TEMPERATURE,
+      lowLatency: task.lowLatency,
     });
 
     let parsed: unknown;

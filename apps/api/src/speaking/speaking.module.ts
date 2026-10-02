@@ -14,10 +14,13 @@ import { SpeakingAiAssessmentService } from "./assessment/speaking-ai-assessment
 import { PronunciationJobsService } from "./pronunciation/pronunciation-jobs.service";
 import { PronunciationService } from "./pronunciation/pronunciation.service";
 import { pronunciationAssessmentProvider } from "./pronunciation/pronunciation.providers";
+import { ExaminerController } from "./examiner/examiner.controller";
+import { ExaminerService } from "./examiner/examiner.service";
+import { ExaminerVoiceService } from "./examiner/examiner-voice.service";
 
 @Module({
   imports: [AiModule, AuthModule, PrismaModule, StorageModule],
-  controllers: [SpeakingController, SpeakingRecordingsController, SpeakingAiAssessmentController],
+  controllers: [SpeakingController, SpeakingRecordingsController, SpeakingAiAssessmentController, ExaminerController],
   providers: [
     SpeakingService,
     SpeakingRecordingsService,
@@ -27,6 +30,8 @@ import { pronunciationAssessmentProvider } from "./pronunciation/pronunciation.p
     pronunciationAssessmentProvider,
     PronunciationJobsService,
     PronunciationService,
+    ExaminerService,
+    ExaminerVoiceService,
   ],
   exports: [PronunciationJobsService],
 })

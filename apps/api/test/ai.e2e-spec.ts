@@ -77,6 +77,16 @@ describe("Gemini provider", () => {
     expect(result).toMatchObject({ text: '{"ok":true}', inputTokens: 12, outputTokens: 5 });
   });
 
+  it("turns thinking off only for low-latency requests", async () => {
+    const fetchMock = vi.fn(async () => json(200, answer("{}")));
+    const provider = new GeminiProvider(config, fetchMock as unknown as typeof fetch);
+    await provider.generate(request);
+    await provider.generate({ ...request, lowLatency: true });
+    const configs = fetchMock.mock.calls.map((call) => JSON.parse((call as unknown as [string, RequestInit])[1].body as string).generationConfig);
+    expect(configs[0].thinkingConfig).toBeUndefined();
+    expect(configs[1].thinkingConfig).toEqual({ thinkingBudget: 0 });
+  });
+
   it("skips thought parts from thinking models", async () => {
     const fetchMock = vi.fn(async () =>
       json(200, { candidates: [{ content: { parts: [{ text: "thinking…", thought: true }, { text: "{}" }] }, finishReason: "STOP" }] }),

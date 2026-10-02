@@ -12,7 +12,7 @@ const HIDDEN_ROUTES = [
   /^\/reading\/[^/]+\/exam(\/|$)/,
   /^\/listening\/[^/]+\/(exam|mock-test)(\/|$)/,
   /^\/writing\/(?!history$|progress$)[^/]+\/?$/,
-  /^\/speaking\/(part-[123]|mock-test)\/[^/]+/,
+  /^\/speaking\/(part-[123]|mock-test|examiner)\/[^/]+/,
 ];
 
 export function isTutorHidden(pathname: string): boolean {

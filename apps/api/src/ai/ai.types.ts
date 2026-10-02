@@ -16,6 +16,11 @@ export type AiRequest = {
   jsonSchema: Record<string, unknown>;
   maxOutputTokens: number;
   temperature: number;
+  /**
+   * Answer straight away, without the model's extended reasoning — for short
+   * replies a learner is waiting on live (the AI examiner's follow-ups).
+   */
+  lowLatency?: boolean;
 };
 
 export type AiRawResponse = {

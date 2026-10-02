@@ -326,6 +326,7 @@ model Attempt {
   responses           AttemptResponse[]
   speakingRecordings  SpeakingRecording[]
   speakingAssessments SpeakingAssessment[]
+  examinerTurns       SpeakingExaminerTurn[]
   writingAssessments  WritingAssessment[]
 
   // One learner cannot hold two rows under the same client reference. Null is
@@ -921,6 +922,30 @@ model SpeakingRecording {
   // One answer per question per session: recording again replaces it.
   @@unique([attemptId, questionKey])
   @@index([userId, createdAt(sort: Desc)])
+}
+
+// AI-05 — a follow-up question the AI examiner asked in a live examiner
+// session (lessonId spk-live-*), generated from what the learner had just
+// said. Its `key` ("<parentKey>~follow-up") is what the answer's
+// SpeakingRecording.questionKey points at, so a follow-up is recorded,
+// transcribed and assessed exactly like a scripted question.
+model SpeakingExaminerTurn {
+  id        String  @id @default(uuid(7)) @db.Uuid
+  attemptId String  @db.Uuid
+  attempt   Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  key          String
+  // The scripted SpeakingQuestion.key it follows up on.
+  parentKey    String
+  part         Int
+  questionText String
+  // "AI" when generated from the learner's answer; "SCRIPTED" when it fell
+  // back to the content's own follow-ups (AI unavailable or too little speech).
+  source       String
+  model        String?
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([attemptId, key])
 }
 
 // Built for the four IELTS Speaking criteria, filled in today by the learner's

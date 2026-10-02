@@ -113,6 +113,8 @@ export type SpeakingSession = {
   };
   recordings: SpeakingRecording[];
   selfReview: SelfReview | null;
+  /** AI-05: follow-ups the AI examiner asked; empty for other sessions. */
+  examinerTurns: { key: string; parentKey: string; part: number; questionText: string }[];
 };
 
 export type SpeakingProgress = {
@@ -334,4 +336,60 @@ export function retryPronunciation(recordingId: string): Promise<SpeakingResult<
   return request<PronunciationAssessment>(`/speaking/recordings/${encodeURIComponent(recordingId)}/pronunciation/retry`, {
     method: "POST",
   });
+}
+
+// --- AI-05: the AI examiner -------------------------------------------------
+
+export type ExaminerLine =
+  | { id: string; part: 0 | 1 | 2 | 3; kind: "say"; text: string }
+  | {
+      id: string;
+      part: 1 | 2 | 3;
+      kind: "ask";
+      text: string;
+      questionKey: string;
+      preparationSeconds: number | null;
+      maxAnswerSeconds: number;
+      followUp: "ai" | "scripted" | null;
+    };
+
+export type ExaminerScript = {
+  test: { slug: string; title: string; difficulty: string; estimatedBand: string };
+  lessonId: string;
+  lines: ExaminerLine[];
+  /** Short acknowledgements said while a follow-up is being prepared. */
+  fillers: ExaminerLine[];
+  cueCard: { questionKey: string; questionText: string; points: string[]; closing: string | null } | null;
+  voiceAvailable: boolean;
+};
+
+export type ExaminerTurn = {
+  key: string;
+  parentKey: string;
+  part: number;
+  questionText: string;
+  source: "AI" | "SCRIPTED";
+  maxAnswerSeconds: number;
+};
+
+export function getExaminerScript(slug: string): Promise<SpeakingResult<ExaminerScript>> {
+  return request<ExaminerScript>(`/speaking/examiner/${encodeURIComponent(slug)}/script`);
+}
+
+export function askExaminerFollowUp(attemptId: string, body: { questionKey: string; transcript?: string }): Promise<SpeakingResult<ExaminerTurn>> {
+  return request<ExaminerTurn>(`/speaking/examiner/attempts/${encodeURIComponent(attemptId)}/follow-ups`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+/** The examiner's voice for a scripted line (mp3; 503 when the voice is unavailable). */
+export function examinerLineSpeechUrl(slug: string, lineId: string): string {
+  return `${getApiBaseUrl()}/api/v1/speaking/examiner/${encodeURIComponent(slug)}/lines/${encodeURIComponent(lineId)}/speech`;
+}
+
+/** The examiner's voice for one of this session's follow-ups. */
+export function examinerTurnSpeechUrl(attemptId: string, key: string): string {
+  return `${getApiBaseUrl()}/api/v1/speaking/examiner/attempts/${encodeURIComponent(attemptId)}/turns/${encodeURIComponent(key)}/speech`;
 }
