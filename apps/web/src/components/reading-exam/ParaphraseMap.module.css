@@ -1,0 +1,231 @@
+/* RD-23 — how a Reading question rephrases its passage, inside its review box. */
+
+.panel,
+.ask {
+  margin-top: 14px;
+  padding: 16px;
+  border: 1px solid #c7d2fe;
+  border-radius: 16px;
+  background: linear-gradient(160deg, #f5f7ff 0%, #ffffff 55%);
+}
+
+.panel {
+  container-type: inline-size;
+}
+
+.ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.kicker {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #4338ca;
+}
+
+.askText {
+  margin: 4px 0 0;
+  max-width: 34rem;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #475569;
+}
+
+.askButton {
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: #4338ca;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #ffffff;
+  transition: background-color 150ms ease;
+}
+
+.askButton:hover:not(:disabled) {
+  background: #3730a3;
+}
+
+.askButton:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.error {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+  color: #b91c1c;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.where {
+  flex-shrink: 0;
+  white-space: nowrap;
+  border-radius: 999px;
+  background: #eef2ff;
+  padding: 2px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #3730a3;
+}
+
+.columns {
+  display: none;
+}
+
+.pairs {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+  border-radius: 12px;
+  border: 1px solid #e0e7ff;
+  background: #ffffff;
+  padding: 10px 12px;
+}
+
+.sideLabel {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #94a3b8;
+}
+
+.questionSide,
+.passageSide {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.passageButton {
+  text-align: left;
+  font: inherit;
+  color: #0e7490;
+  text-decoration: underline dotted;
+  text-underline-offset: 4px;
+}
+
+.passageButton:hover {
+  text-decoration-style: solid;
+}
+
+.missing {
+  font-weight: 600;
+  color: #94a3b8;
+}
+
+.link {
+  display: flex;
+  align-items: center;
+}
+
+.relation {
+  border-radius: 999px;
+  background: #f1f5f9;
+  padding: 2px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #475569;
+}
+
+.pair[data-relation="same_meaning"] .relation,
+.pair[data-relation="synonym"] .relation {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.pair[data-relation="opposite"] .relation {
+  background: #fff1f2;
+  color: #be123c;
+}
+
+.pair[data-relation="broader_narrower"] .relation {
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.pair[data-relation="not_stated"] .relation {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #64748b;
+}
+
+.takeaway {
+  margin: 12px 0 0;
+  border-radius: 12px;
+  background: #eef2ff;
+  padding: 10px 12px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.55;
+  color: #312e81;
+}
+
+/* Wide enough: question | link | passage side by side, the note below.
+   Measured on the card itself — the question column is often narrow. */
+@container (min-width: 560px) {
+  .columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 12px;
+    margin-top: 10px;
+    padding: 0 12px;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #94a3b8;
+  }
+
+  .pair {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 12px;
+  }
+
+  .sideLabel {
+    display: none;
+  }
+
+  .link {
+    justify-content: center;
+  }
+
+  .note {
+    grid-column: 1 / -1;
+  }
+}
