@@ -104,6 +104,7 @@ describe.skipIf(!DATABASE_URL)("in-app notifications (NOTIF-02, real database)",
 
   afterAll(async () => {
     await prisma?.user.deleteMany({ where: { email: { in: [learner.email, other.email] } } });
+    await prisma?.vocabularyItem.deleteMany({ where: { normalizedTerm: "notif-test-term" } });
     await app?.close();
     process.env.DATABASE_URL = original.DATABASE_URL;
     if (original.AUTH_EMAIL_VERIFICATION === undefined) delete process.env.AUTH_EMAIL_VERIFICATION;
@@ -159,11 +160,15 @@ describe.skipIf(!DATABASE_URL)("in-app notifications (NOTIF-02, real database)",
     expect((await http().get("/api/v1/notifications/preferences").set("Cookie", cookie).expect(200)).body).toEqual({
       vocabularyDue: { enabled: false, preferredHour: 8, timeZone: "Asia/Ho_Chi_Minh" },
     });
-    // Nothing is sent while it is off, words or not.
-    const vocabularyItem = await prisma.vocabularyItem.findFirst({ select: { id: true } });
-    if (vocabularyItem) {
-      await prisma.savedVocabularyItem.create({ data: { userId, vocabularyItemId: vocabularyItem.id } }).catch(() => undefined);
-    }
+    // One word saved and never reviewed — due now. Nothing is sent while the
+    // reminder is off, words or not.
+    const vocabularyItem = await prisma.vocabularyItem.upsert({
+      where: { normalizedTerm: "notif-test-term" },
+      create: { term: "notif-test-term", normalizedTerm: "notif-test-term" },
+      update: {},
+      select: { id: true },
+    });
+    await prisma.savedVocabularyItem.create({ data: { userId, vocabularyItemId: vocabularyItem.id, clientItemId: `notif-${stamp}` } });
     const morning = new Date("2026-10-02T02:00:00Z"); // 09:00 in Ho Chi Minh City
     expect(await service.sendVocabularyReminders(morning)).toBe(0);
 
@@ -174,7 +179,6 @@ describe.skipIf(!DATABASE_URL)("in-app notifications (NOTIF-02, real database)",
       .expect(200);
     await http().put("/api/v1/notifications/preferences").set("Cookie", cookie).send({ vocabularyDue: { enabled: true, preferredHour: 8, timeZone: "Mars/Base" } }).expect(400);
 
-    if (!vocabularyItem) return; // no vocabulary seeded in this database
     expect(await service.sendVocabularyReminders(new Date("2026-10-01T23:30:00Z"))).toBe(0); // 06:30 local: too early
     expect(await service.sendVocabularyReminders(morning)).toBe(1);
     expect(await service.sendVocabularyReminders(morning)).toBe(0); // already today
