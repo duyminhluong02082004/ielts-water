@@ -227,10 +227,18 @@ export class SpeakingAiAssessmentService implements OnModuleDestroy {
     if (!attempt) throw new NotFoundException({ code: "ATTEMPT_NOT_FOUND", message: "Attempt not found." });
 
     const keys = attempt.speakingRecordings.map((recording) => recording.questionKey);
-    const questions = await this.prisma.speakingQuestion.findMany({
-      where: { key: { in: keys } },
-      select: { key: true, part: true, questionText: true, cueCardPoints: true },
-    });
+    const [scripted, followUps] = await Promise.all([
+      this.prisma.speakingQuestion.findMany({
+        where: { key: { in: keys } },
+        select: { key: true, part: true, questionText: true, cueCardPoints: true },
+      }),
+      // AI-05: answers to the AI examiner's follow-ups are assessed too.
+      this.prisma.speakingExaminerTurn.findMany({
+        where: { attemptId, key: { in: keys } },
+        select: { key: true, part: true, questionText: true },
+      }),
+    ]);
+    const questions = [...scripted, ...followUps.map((turn) => ({ ...turn, cueCardPoints: [] as string[] }))];
 
     return attempt.speakingRecordings.map((recording) => {
       const pronunciation = recording.pronunciation;

@@ -3,6 +3,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { decodeCursor, resolveLimit, toPage, type Page } from "../common/http/pagination";
 import {
   SPEAKING_LESSON_PREFIX,
+  mockSlugForLesson,
   type ListSpeakingTopicsQuery,
   type SpeakingMockTestResource,
   type SpeakingMockTestSummaryResource,
@@ -111,8 +112,8 @@ export class SpeakingService {
   async questionKeysForLesson(lessonId: string): Promise<Set<string>> {
     let topicSlugs: string[];
 
-    if (lessonId.startsWith(SPEAKING_LESSON_PREFIX.mock)) {
-      const test = await this.prisma.speakingMockTest.findUnique({ where: { slug: lessonId } });
+    if (lessonId.startsWith(SPEAKING_LESSON_PREFIX.mock) || lessonId.startsWith(SPEAKING_LESSON_PREFIX.live)) {
+      const test = await this.prisma.speakingMockTest.findUnique({ where: { slug: mockSlugForLesson(lessonId) } });
       if (!test) return new Set();
       topicSlugs = [...test.part1TopicSlugs, test.part2TopicSlug, test.part3TopicSlug];
     } else {
@@ -136,7 +137,13 @@ export class SpeakingService {
       prefixCount(SPEAKING_LESSON_PREFIX.part1),
       prefixCount(SPEAKING_LESSON_PREFIX.part2),
       prefixCount(SPEAKING_LESSON_PREFIX.part3),
-      prefixCount(SPEAKING_LESSON_PREFIX.mock),
+      // A test taken with the AI examiner is a full mock test too.
+      this.prisma.attempt.count({
+        where: {
+          ...where,
+          OR: [{ lessonId: { startsWith: SPEAKING_LESSON_PREFIX.mock } }, { lessonId: { startsWith: SPEAKING_LESSON_PREFIX.live } }],
+        },
+      }),
       this.prisma.attempt.aggregate({ where, _avg: { timeSpentSeconds: true } }),
       // Only recordings that belong to a finished session count — an
       // abandoned or still-open session's audio is not practice done yet.

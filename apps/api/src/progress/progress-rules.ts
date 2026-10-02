@@ -6,6 +6,8 @@
  * trusting a string pattern alone.
  */
 
+import { mockSlugForLesson } from "../speaking/speaking.schema";
+
 export type ProgressSkill = "READING" | "LISTENING" | "WRITING" | "SPEAKING";
 
 export type Catalog = {
@@ -52,7 +54,8 @@ export function resolveLesson(skill: ProgressSkill, lessonId: string, catalog: C
     case "SPEAKING": {
       const topic = catalog.speakingTopics.get(lessonId);
       if (topic) return { skill, kind: "PART", title: topic.title, part: topic.part };
-      const mock = catalog.speakingMockTests.get(lessonId);
+      // spk-live-* is a mock test taken with the AI examiner (AI-05).
+      const mock = catalog.speakingMockTests.get(mockSlugForLesson(lessonId));
       return mock ? { skill, kind: "MOCK_TEST", title: mock.title } : null;
     }
     case "READING": {

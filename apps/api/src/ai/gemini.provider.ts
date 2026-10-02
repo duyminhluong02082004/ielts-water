@@ -62,6 +62,8 @@ export class GeminiProvider implements AiProvider {
         responseJsonSchema: request.jsonSchema,
         temperature: request.temperature,
         maxOutputTokens: request.maxOutputTokens,
+        // No thinking pass: a short reply in about two seconds instead of many.
+        ...(request.lowLatency ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
       },
     };
 

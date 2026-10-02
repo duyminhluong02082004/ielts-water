@@ -25,7 +25,21 @@ export const SPEAKING_LESSON_PREFIX = {
   part2: "spk-p2-",
   part3: "spk-p3-",
   mock: "spk-mock-",
+  // AI-05: a mock test taken with the AI examiner — spk-live-01 is spk-mock-01.
+  live: "spk-live-",
 } as const;
+
+/** spk-mock-01 → spk-live-01: the lesson id of that test taken with the AI examiner. */
+export function liveLessonIdFor(mockSlug: string): string {
+  return SPEAKING_LESSON_PREFIX.live + mockSlug.slice(SPEAKING_LESSON_PREFIX.mock.length);
+}
+
+/** The mock test a lesson id is built from: spk-live-01 → spk-mock-01; anything else unchanged. */
+export function mockSlugForLesson(lessonId: string): string {
+  return lessonId.startsWith(SPEAKING_LESSON_PREFIX.live)
+    ? SPEAKING_LESSON_PREFIX.mock + lessonId.slice(SPEAKING_LESSON_PREFIX.live.length)
+    : lessonId;
+}
 
 // --- recordings -------------------------------------------------------------
 
@@ -208,6 +222,9 @@ export type SpeakingSessionResource = {
   };
   recordings: SpeakingRecordingResource[];
   selfReview: SelfReviewResource | null;
+  // AI-05: follow-ups the AI examiner asked (empty for every other session),
+  // so the review can show what each follow-up answer was answering.
+  examinerTurns: { key: string; parentKey: string; part: number; questionText: string }[];
 };
 
 export type SpeakingProgressResource = {
