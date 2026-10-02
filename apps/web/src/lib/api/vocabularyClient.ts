@@ -106,8 +106,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<VocabularyR
       headers: init?.body ? { "Content-Type": "application/json" } : undefined,
     });
     if (!response.ok) {
-      const body = (await response.json().catch(() => null)) as { code?: string } | null;
-      return { ok: false, status: response.status, code: body?.code };
+      // Errors arrive as { error: { code, message } } (PLAT-02 §4.2).
+      const body = (await response.json().catch(() => null)) as { error?: { code?: string } } | null;
+      return { ok: false, status: response.status, code: body?.error?.code };
     }
     if (response.status === 204) return { ok: true, data: undefined as T };
     return { ok: true, data: (await response.json()) as T };

@@ -166,6 +166,7 @@ model User {
   speakingAssessments     SpeakingAssessment[]
   answerExplanations      AnswerExplanation[]
   writingAssessments      WritingAssessment[]
+  writingSentenceUpgrades WritingSentenceUpgrade[]
   tutorConversations      TutorConversation[]
   notifications           Notification[]
   notificationPreferences NotificationPreference[]
@@ -327,11 +328,12 @@ model Attempt {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
-  responses           AttemptResponse[]
-  speakingRecordings  SpeakingRecording[]
-  speakingAssessments SpeakingAssessment[]
-  examinerTurns       SpeakingExaminerTurn[]
-  writingAssessments  WritingAssessment[]
+  responses               AttemptResponse[]
+  speakingRecordings      SpeakingRecording[]
+  speakingAssessments     SpeakingAssessment[]
+  examinerTurns           SpeakingExaminerTurn[]
+  writingAssessments      WritingAssessment[]
+  writingSentenceUpgrades WritingSentenceUpgrade[]
 
   // One learner cannot hold two rows under the same client reference. Null is
   // exempt — Postgres treats NULLs as distinct in a unique index — so an
@@ -484,12 +486,12 @@ enum ListeningContentStatus {
 }
 
 model ListeningTest {
-  id     String @id @default(uuid(7)) @db.Uuid
+  id   String @id @default(uuid(7)) @db.Uuid
   // The authored reference this content is addressed by everywhere else —
   // Attempt.lessonId, VocabularyProvenance.contentRef.lessonId. A reference,
   // never a key (PLAT-02 §3.2), same rule every other lessonId already
   // follows.
-  slug   String @unique
+  slug String @unique
 
   title           String
   description     String?
@@ -601,12 +603,12 @@ model ListeningVocabularyEntry {
   testId String        @db.Uuid
   test   ListeningTest @relation(fields: [testId], references: [id], onDelete: Cascade)
 
-  slug  String
-  term  String
-  ipa   String?
-  meaning String
-  example String?
-  audioUrl String?
+  slug             String
+  term             String
+  ipa              String?
+  meaning          String
+  example          String?
+  audioUrl         String?
   // Where in the section's audio this word is heard — same spirit as a
   // transcript segment's startTime, one-directional (word -> moment), not a
   // relation to a specific segment row.
@@ -960,11 +962,11 @@ model SpeakingExaminerTurn {
 // band — the band columns stay NULL until an automated assessor exists, and no
 // code path converts one into the other.
 model SpeakingAssessment {
-  id        String  @id @default(uuid(7)) @db.Uuid
-  userId    String  @db.Uuid
-  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  attemptId String  @db.Uuid
-  attempt   Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  id          String  @id @default(uuid(7)) @db.Uuid
+  userId      String  @db.Uuid
+  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  attemptId   String  @db.Uuid
+  attempt     Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
   // Null: the assessment covers the whole session (a self-review). Set: it is
   // about one answer (the shape a future per-answer assessor would write).
   recordingId String? @db.Uuid
@@ -988,14 +990,14 @@ model SpeakingAssessment {
   // AI-05 — lifecycle of an assessor: AI row (null on SELF rows). aiKey is
   // "<attemptId>:<promptVersion>", unique, so one AI assessment exists per
   // session and prompt contract even under concurrent requests.
-  status        AiResultStatus?
-  aiKey         String?         @unique
-  attempts      Int             @default(0)
-  provider      String?
-  errorCode     String?
-  errorMessage  String?
-  startedAt     DateTime?       @db.Timestamptz(3)
-  completedAt   DateTime?       @db.Timestamptz(3)
+  status       AiResultStatus?
+  aiKey        String?         @unique
+  attempts     Int             @default(0)
+  provider     String?
+  errorCode    String?
+  errorMessage String?
+  startedAt    DateTime?       @db.Timestamptz(3)
+  completedAt  DateTime?       @db.Timestamptz(3)
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
@@ -1117,7 +1119,7 @@ enum AiResultStatus {
 model AnswerExplanation {
   id String @id @default(uuid(7)) @db.Uuid
 
-  skill Skill
+  skill          Skill
   // Content reference (PLAT-02), not a foreign key: the test slug and the
   // authored 1-40 question number, as stored on AttemptResponse.
   contentSlug    String
@@ -1148,8 +1150,8 @@ model AnswerExplanation {
 
   // Who first asked — used for the per-learner daily limit that protects the
   // free AI quota. Cleared if that account is deleted; the explanation stays.
-  requestedById String? @db.Uuid
-  requestedBy   User?   @relation(fields: [requestedById], references: [id], onDelete: SetNull)
+  requestedById   String? @db.Uuid
+  requestedBy     User?   @relation(fields: [requestedById], references: [id], onDelete: SetNull)
   // NOTIF-02: the requester's own attempt (Listening attempt id / Reading
   // clientRef), so "your explanation is ready" can link back to it.
   requestedForRef String?
@@ -1193,11 +1195,11 @@ model WritingAssessment {
   model    String?
 
   // Task Achievement (Task 1) or Task Response (Task 2).
-  taskBand        Float?
-  coherenceBand   Float?
-  lexicalBand     Float?
-  grammarBand     Float?
-  estimatedBand   Float?
+  taskBand      Float?
+  coherenceBand Float?
+  lexicalBand   Float?
+  grammarBand   Float?
+  estimatedBand Float?
 
   // Validated feedback: per-criterion notes and corrections quoted from the essay.
   result Json?
@@ -1213,6 +1215,39 @@ model WritingAssessment {
   @@unique([attemptId, promptVersion])
   @@index([userId, createdAt])
   @@index([status])
+}
+
+// WRT-10 — one sentence of a learner's submitted essay, rewritten by AI at two
+// higher bands, keeping the learner's meaning. Made only on request, once per
+// sentence (and prompt contract); afterwards it is read.
+model WritingSentenceUpgrade {
+  id        String  @id @default(uuid(7)) @db.Uuid
+  attemptId String  @db.Uuid
+  attempt   Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  userId    String  @db.Uuid
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Position in the backend's own sentence split of the essay, and a hash of
+  // the sentence itself — an essay cannot change after submission, so both stay valid.
+  sentenceIndex Int
+  sentenceHash  String
+  promptVersion String
+  targetBands   Float[]
+
+  // Made in the background: a rewrite can take longer than one HTTP request may wait.
+  status    AiResultStatus @default(PENDING)
+  // Validated rewrites: each with the changes that quote the original sentence. Null until COMPLETED.
+  result    Json?
+  errorCode String?
+  provider  String?
+  model     String?
+
+  startedAt   DateTime? @db.Timestamptz(3)
+  completedAt DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@unique([attemptId, sentenceIndex, promptVersion])
+  @@index([userId, createdAt])
 }
 
 // AI-04 — the IELTS AI Tutor chat behind the site mascot. Conversations are
@@ -1244,13 +1279,13 @@ model TutorMessage {
   conversationId String            @db.Uuid
   conversation   TutorConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
-  role    TutorMessageRole
-  content String
+  role         TutorMessageRole
+  content      String
   // Which part of the site the learner was on (READING/LISTENING/WRITING/
   // SPEAKING), so the tutor can tailor its answer. Null elsewhere.
   skillContext Skill?
   // Follow-up questions the tutor suggested (assistant messages only).
-  suggestions String[]
+  suggestions  String[]
 
   provider String?
   model    String?
