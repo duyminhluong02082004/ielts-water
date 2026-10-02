@@ -23,6 +23,7 @@ import { formatTimer } from "../../lib/reading-exam/timerUtils";
 import { WritingChart } from "./WritingChart";
 import { EssayParagraphWithCorrections, WritingAiAssessment } from "./WritingAiAssessment";
 import { UsedWordsPanel } from "../vocabulary/in-use/UsedWordsPanel";
+import { SentenceUpgradeSection } from "./SentenceUpgradeSection";
 import {
   getWritingAssessment,
   requestWritingAssessment,
@@ -329,6 +330,11 @@ export function WritingReviewPage({ prompt, submissionId }: WritingReviewPagePro
 
         {/* VOC-11: saved words used in this essay. */}
         {isBackendSourced ? <UsedWordsPanel attemptId={submissionId} context="writing" /> : null}
+
+        {/* WRT-10: one sentence at a time, rewritten at two higher bands. */}
+        {isBackendSourced ? (
+          <SentenceUpgradeSection attemptId={submissionId} corrections={assessment?.result?.languageCorrections ?? []} />
+        ) : null}
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           {/* --- the essay, and the prompt it answers ------------------- */}
