@@ -144,6 +144,12 @@ model User {
   // has. See the ACC-08 record §2.
   deactivatedAt DateTime? @db.Timestamptz(3)
 
+  // ACC-11 — the profile picture: a storage key (never a URL; it is served
+  // by GET /auth/avatar after the session check) and when it last changed,
+  // which versions the URL so a browser never shows a stale picture.
+  avatarKey       String?
+  avatarUpdatedAt DateTime? @db.Timestamptz(3)
+
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 

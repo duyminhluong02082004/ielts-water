@@ -61,14 +61,14 @@ export function renderNotification(kind: string, payload: Payload): RenderedNoti
         icon: "security",
         title: "Mật khẩu của bạn vừa được đổi",
         body: "Nếu không phải bạn, hãy đặt lại mật khẩu ngay.",
-        href: "/account",
+        href: "/settings#security",
       };
     case "security.new-sign-in":
       return {
         icon: "security",
         title: "Đăng nhập mới vào tài khoản",
         body: `${text(payload, "device", "Một thiết bị mới")}. Nếu không phải bạn, hãy đổi mật khẩu.`,
-        href: "/account",
+        href: "/settings#sessions",
       };
     case "vocabulary.due": {
       const count = num(payload, "count") ?? 0;

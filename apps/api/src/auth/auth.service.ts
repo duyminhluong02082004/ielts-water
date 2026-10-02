@@ -1,4 +1,14 @@
-import { ConflictException, ForbiddenException, Inject, Injectable, UnauthorizedException } from "@nestjs/common";
+import { randomUUID } from "node:crypto";
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  PayloadTooLargeException,
+  UnauthorizedException,
+  UnsupportedMediaTypeException,
+} from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { PrismaService } from "../prisma/prisma.service";
 import { NotificationsService } from "../notifications/notifications.service";
@@ -12,6 +22,7 @@ import {
   verifyPassword,
 } from "./password";
 import { isEmailVerificationRequired } from "../messaging/smtp.env";
+import { MAX_AVATAR_BYTES, detectAvatarType, mimeForAvatarKey } from "./avatar";
 import { OTP_LIFETIME_MS, OTP_MAX_ATTEMPTS, OTP_RESEND_COOLDOWN_MS, createOtp, hashOtp, normalizeOtp, otpMatches } from "./otp";
 import {
   SESSION_ABSOLUTE_LIFETIME_MS,
@@ -45,6 +56,8 @@ export type AccountView = {
   role: AuthenticatedUser["role"];
   emailVerified: boolean;
   createdAt: string;
+  /** ACC-11: the picture's own-session URL, versioned; null when there is none. */
+  avatarUrl: string | null;
 };
 
 /**
@@ -619,12 +632,57 @@ export class AuthService {
       where: { userId },
       select: { storageKey: true },
     });
-    if (recordings.length > 0) {
+    // ACC-11: the profile picture lives in storage too, and goes the same way.
+    const owner = await this.prisma.user.findUnique({ where: { id: userId }, select: { avatarKey: true } });
+    const storedKeys = [...recordings.map((recording) => recording.storageKey), ...(owner?.avatarKey ? [owner.avatarKey] : [])];
+    if (storedKeys.length > 0) {
       if (!this.storage.isConfigured) throw storageNotConfigured();
-      for (const recording of recordings) await this.storage.delete(recording.storageKey);
+      for (const key of storedKeys) await this.storage.delete(key);
     }
 
     await this.prisma.user.delete({ where: { id: userId } });
+  }
+
+  /**
+   * ACC-11 — set the profile picture. The new picture is stored before the
+   * old one is removed, so a failed upload never leaves the learner with none.
+   */
+  async setAvatar(userId: string, file: { buffer: Buffer; size: number } | undefined): Promise<AccountView> {
+    if (!this.storage.isConfigured) throw storageNotConfigured();
+    if (!file || file.size === 0) {
+      throw new BadRequestException({ code: "AVATAR_REQUIRED", message: "Choose a picture to upload." });
+    }
+    if (file.size > MAX_AVATAR_BYTES) {
+      throw new PayloadTooLargeException({ code: "AVATAR_TOO_LARGE", message: "The picture is larger than 1 MB." });
+    }
+    const type = detectAvatarType(file.buffer);
+    if (!type) {
+      throw new UnsupportedMediaTypeException({ code: "AVATAR_UNSUPPORTED", message: "Use a PNG, JPEG or WebP picture." });
+    }
+
+    const previous = await this.prisma.user.findUnique({ where: { id: userId }, select: { avatarKey: true } });
+    const key = `avatars/${userId}/${randomUUID()}.${type.extension}`;
+    await this.storage.put(key, file.buffer, type.mime);
+    const user = await this.prisma.user.update({ where: { id: userId }, data: { avatarKey: key, avatarUpdatedAt: new Date() } });
+    if (previous?.avatarKey) await this.storage.delete(previous.avatarKey).catch(() => undefined);
+    return toAccountView(user);
+  }
+
+  async removeAvatar(userId: string): Promise<AccountView> {
+    const previous = await this.prisma.user.findUnique({ where: { id: userId }, select: { avatarKey: true } });
+    if (previous?.avatarKey) {
+      if (!this.storage.isConfigured) throw storageNotConfigured();
+      await this.storage.delete(previous.avatarKey);
+    }
+    const user = await this.prisma.user.update({ where: { id: userId }, data: { avatarKey: null, avatarUpdatedAt: new Date() } });
+    return toAccountView(user);
+  }
+
+  /** The caller's own picture, or null when there is none. */
+  async readAvatar(userId: string): Promise<{ body: Buffer; contentType: string } | null> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { avatarKey: true } });
+    if (!user?.avatarKey || !this.storage.isConfigured) return null;
+    return { body: await this.storage.get(user.avatarKey), contentType: mimeForAvatarKey(user.avatarKey) };
   }
 
   async getAccount(userId: string): Promise<AccountView | null> {
@@ -734,6 +792,8 @@ function toAccountView(user: {
   emailVerified: boolean;
   createdAt: Date;
   deactivatedAt?: Date | null;
+  avatarKey?: string | null;
+  avatarUpdatedAt?: Date | null;
 }): AccountView {
   return {
     id: user.id,
@@ -741,6 +801,7 @@ function toAccountView(user: {
     displayName: user.displayName,
     role: user.role,
     emailVerified: user.emailVerified,
+    avatarUrl: user.avatarKey ? `/api/v1/auth/avatar?v=${(user.avatarUpdatedAt ?? user.createdAt).getTime()}` : null,
     createdAt: user.createdAt.toISOString(),
   };
 }

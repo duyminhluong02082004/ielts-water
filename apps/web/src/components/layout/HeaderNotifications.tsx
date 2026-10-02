@@ -140,7 +140,7 @@ export function HeaderNotifications() {
         <section className={styles.panel} role="dialog" aria-label="Thông báo">
           <header className={styles.panelHead}>
             <p className={styles.panelTitle}>Thông báo</p>
-            <Link href="/account#notifications" className={styles.settingsLink} onClick={() => setOpen(false)}>
+            <Link href="/settings#notifications" className={styles.settingsLink} onClick={() => setOpen(false)}>
               Cài đặt
             </Link>
           </header>

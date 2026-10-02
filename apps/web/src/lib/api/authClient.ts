@@ -22,6 +22,8 @@ export type Account = {
   role: "LEARNER" | "TEACHER" | "ADMIN";
   emailVerified: boolean;
   createdAt: string;
+  /** ACC-11: "/api/v1/auth/avatar?v=…" (own session only), or null. */
+  avatarUrl: string | null;
 };
 
 export type AuthFailure =
@@ -152,6 +154,41 @@ export async function updateAccount(input: {
   if (response.ok) return { ok: true, account: (await response.json()) as Account };
 
   return { ok: false, failure: await toFailure(response) };
+}
+
+/** The browser URL of an account's profile picture, or null. */
+export function avatarSrc(account: Pick<Account, "avatarUrl">): string | null {
+  return account.avatarUrl ? `${getApiBaseUrl()}${account.avatarUrl}` : null;
+}
+
+export type AvatarResult = { ok: true; account: Account } | { ok: false; reason: "network" | "too_large" | "unsupported" | "storage" | "unexpected" };
+
+/** ACC-11 — upload a (browser-cropped) profile picture. */
+export async function uploadAvatar(picture: Blob): Promise<AvatarResult> {
+  const form = new FormData();
+  form.set("avatar", picture, "avatar");
+  let response: Response;
+  try {
+    response = await fetch(`${getApiBaseUrl()}/api/v1/auth/avatar`, { method: "POST", credentials: "include", body: form });
+  } catch {
+    return { ok: false, reason: "network" };
+  }
+  if (response.ok) return { ok: true, account: (await response.json()) as Account };
+  if (response.status === 413) return { ok: false, reason: "too_large" };
+  if (response.status === 415) return { ok: false, reason: "unsupported" };
+  if (response.status === 503) return { ok: false, reason: "storage" };
+  return { ok: false, reason: "unexpected" };
+}
+
+export async function removeAvatar(): Promise<AvatarResult> {
+  let response: Response;
+  try {
+    response = await fetch(`${getApiBaseUrl()}/api/v1/auth/avatar`, { method: "DELETE", credentials: "include" });
+  } catch {
+    return { ok: false, reason: "network" };
+  }
+  if (response.ok) return { ok: true, account: (await response.json()) as Account };
+  return { ok: false, reason: response.status === 503 ? "storage" : "unexpected" };
 }
 
 /**

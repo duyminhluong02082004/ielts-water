@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
+import { avatarSrc } from "../../lib/api/authClient";
 import { useAccount } from "./AccountProvider";
 import { HeaderIcon } from "../layout/HeaderIcons";
 import styles from "../layout/AppHeader.module.css";
@@ -74,6 +75,7 @@ export function HeaderAccount({ variant = "menu", onNavigate }: { variant?: "men
   const { account } = state;
   const name = account.displayName?.trim() || account.email.split("@")[0];
   const initial = (name.trim()[0] ?? "?").toUpperCase();
+  const picture = avatarSrc(account);
 
   async function onSignOut() {
     if (signingOut) return;
@@ -94,13 +96,13 @@ export function HeaderAccount({ variant = "menu", onNavigate }: { variant?: "men
 
   const items = (
     <>
-      <Link href="/account" role={variant === "menu" ? "menuitem" : undefined} className={styles.menuItem} onClick={close}>
+      <Link href="/profile" role={variant === "menu" ? "menuitem" : undefined} className={styles.menuItem} onClick={close}>
         <HeaderIcon name="user" size={16} /> Hồ sơ
       </Link>
       <Link href="/progress" role={variant === "menu" ? "menuitem" : undefined} className={styles.menuItem} onClick={close}>
         <HeaderIcon name="progress" size={16} /> Tiến độ học tập
       </Link>
-      <Link href="/account#account-settings" role={variant === "menu" ? "menuitem" : undefined} className={styles.menuItem} onClick={close}>
+      <Link href="/settings" role={variant === "menu" ? "menuitem" : undefined} className={styles.menuItem} onClick={close}>
         <HeaderIcon name="settings" size={16} /> Cài đặt
       </Link>
       <span className={styles.menuDivider} aria-hidden="true" />
@@ -121,7 +123,12 @@ export function HeaderAccount({ variant = "menu", onNavigate }: { variant?: "men
       <div className={styles.sheetUser}>
         <div className={styles.sheetUserHead}>
           <span className={styles.avatar} aria-hidden="true">
-            {initial}
+            {picture ? (
+              // eslint-disable-next-line @next/next/no-img-element -- a private, session-checked image; next/image would fetch it without the cookie.
+              <img src={picture} alt="" className={styles.avatarImg} />
+            ) : (
+              initial
+            )}
           </span>
           <span className={styles.userText}>
             <span className={styles.userName}>{name}</span>
@@ -146,7 +153,12 @@ export function HeaderAccount({ variant = "menu", onNavigate }: { variant?: "men
         title={account.email}
       >
         <span className={styles.avatar} aria-hidden="true">
-          {initial}
+          {picture ? (
+              // eslint-disable-next-line @next/next/no-img-element -- a private, session-checked image; next/image would fetch it without the cookie.
+              <img src={picture} alt="" className={styles.avatarImg} />
+            ) : (
+              initial
+            )}
         </span>
         <span className={styles.userLabel}>{name}</span>
         <HeaderIcon name="chevronDown" size={16} className={`${styles.chevron} ${open ? styles.chevronOpen : ""}`} />

@@ -15,8 +15,7 @@ export default function Page() {
         title="Điều khoản sử dụng"
         intro="Sản phẩm này là gì, nó không làm gì, và bạn chịu trách nhiệm gì."
         sections={TERMS_SECTIONS}
-        otherHref="/privacy"
-        otherLabel="Chính sách quyền riêng tư →"
+        current="terms"
       />
     </ProductShell>
   );
