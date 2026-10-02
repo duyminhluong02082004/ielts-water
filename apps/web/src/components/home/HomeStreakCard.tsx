@@ -83,7 +83,14 @@ export function HomeStreakCard() {
       aria-label="Chuỗi ngày học"
     >
       <div className={`${styles.flame} ${currentStreak > 0 ? styles.flameLit : styles.flameIdle}`} aria-hidden>
-        <span className={styles.flameIcon}>🔥</span>
+        {/* Lucide's flame, filled — the line style of the header icons. */}
+        <svg className={styles.flameIcon} viewBox="0 0 24 24" width="30" height="30" strokeLinecap="round" strokeLinejoin="round">
+          <path
+            className={styles.flameOuter}
+            d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"
+          />
+          <path className={styles.flameCore} d="M12 21a3 3 0 0 1-3-3c0-1.4 1-2.4 1.8-3.4.4.9 1 1.5 1.9 1.9C13.6 17 15 17.6 15 18a3 3 0 0 1-3 3z" />
+        </svg>
       </div>
 
       <div className={styles.main}>

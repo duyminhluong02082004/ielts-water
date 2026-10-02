@@ -1,0 +1,407 @@
+/* ------------------------------------------------------------------
+   Homepage Hero. Left: the product promise and the one primary action.
+   Right: the three brand-slogan cards, layered.
+
+   Each card has three independent motions that never fight over one
+   property:
+     .layer  → transform: pointer parallax (depth per card) + hover lift
+     .card   → translate: a slow idle drift (4.6–5.6 s, a few pixels)
+     .card   → rotate:    its resting angle
+   Only transform/translate/rotate/opacity/box-shadow animate. Reduced
+   motion drops the entrance, the drift and the parallax.
+   ------------------------------------------------------------------ */
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 56px;
+  align-items: center;
+  padding: 64px 0 36px;
+}
+
+/* --- copy ------------------------------------------------------------ */
+
+.title {
+  max-width: 600px;
+  font-size: clamp(42px, 4.8vw, 70px);
+  line-height: 1;
+  letter-spacing: -0.035em;
+  font-weight: 800;
+  color: var(--color-text);
+}
+
+.accent {
+  color: var(--color-brand-strong);
+}
+
+.lead {
+  margin-top: 22px;
+  max-width: 500px;
+  font-size: 17px;
+  line-height: 1.65;
+  color: var(--color-text-muted);
+}
+
+.actions {
+  margin-top: 30px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 15px 24px;
+  border-radius: 14px;
+  background: var(--color-brand);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 800;
+  text-decoration: none;
+  box-shadow: 0 12px 28px -10px rgba(8, 145, 178, 0.55);
+  transition:
+    transform 180ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    background-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.ctaArrow {
+  display: inline-block;
+  transition: transform 180ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.cta:hover {
+  transform: translateY(-1px);
+  background: var(--color-brand-strong);
+  box-shadow: 0 16px 32px -10px rgba(8, 145, 178, 0.6);
+}
+
+.cta:hover .ctaArrow {
+  transform: translateX(4px);
+}
+
+.cta:active {
+  transform: translateY(0);
+  box-shadow: 0 8px 18px -10px rgba(8, 145, 178, 0.55);
+}
+
+.cta:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 3px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  border-radius: 14px;
+  border: 1px dashed var(--color-border);
+  background: rgba(255, 255, 255, 0.6);
+  color: var(--color-text-faint);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.chipTag {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: var(--surface);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+/* --- visual ---------------------------------------------------------- */
+
+.visual {
+  --px: 0;
+  --py: 0;
+  --mx: 50%;
+  --my: 40%;
+  position: relative;
+  isolation: isolate;
+  padding: 36px 6px 8px 0;
+}
+
+/* A soft light that follows the pointer across the cards. */
+.visual::before {
+  content: "";
+  position: absolute;
+  inset: -20px;
+  z-index: -1;
+  border-radius: 40px;
+  background: radial-gradient(circle 260px at var(--mx) var(--my), rgba(34, 211, 238, 0.16), transparent 70%);
+  opacity: 0;
+  transition: opacity 300ms ease;
+  pointer-events: none;
+}
+
+.visual:hover::before {
+  opacity: 1;
+}
+
+.layer {
+  --depth: 4;
+  --lift: 0px;
+  position: relative;
+  transform: translate3d(calc(var(--px) * var(--depth) * 1px), calc(var(--py) * var(--depth) * 1px + var(--lift)), 0);
+  transition: transform 420ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.layerPrimary {
+  --depth: 4; /* the background card moves least */
+  width: 94%;
+  z-index: 1;
+}
+
+.layerSecondary {
+  --depth: 9;
+  width: 66%;
+  margin-top: -16px;
+  margin-left: 26%;
+  z-index: 2;
+}
+
+.layerAccent {
+  --depth: 14; /* the foreground card moves most */
+  width: 42%;
+  margin-top: -16px;
+  margin-left: auto;
+  margin-right: 3%;
+  z-index: 3;
+}
+
+.visual:hover .layerAccent {
+  --lift: -4px;
+}
+
+.visual:hover .layerSecondary {
+  --lift: -2px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  border-radius: var(--radius-lg);
+  padding: var(--space-lg);
+  transition: box-shadow 320ms ease;
+  animation: driftY 5.2s ease-in-out infinite alternate;
+}
+
+/* Brand manifesto — the dominant statement, in the water gradient. */
+.cardPrimary {
+  rotate: -1.5deg;
+  background: linear-gradient(135deg, #0e7490 0%, #0891b2 50%, #22d3ee 100%);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow:
+    0 0 0 1px rgba(34, 211, 238, 0.28),
+    0 30px 70px -10px rgba(8, 145, 178, 0.38);
+}
+
+/* Glass — the primary's gradient shows through at the overlap. */
+.cardSecondary {
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow:
+    0 0 0 1px rgba(45, 212, 191, 0.16),
+    0 24px 60px -12px rgba(8, 145, 178, 0.22);
+  animation-name: driftYReverse;
+  animation-duration: 5.6s;
+}
+
+/* Dark ink + bright cyan — the small, punchy signature, frontmost. */
+.cardAccent {
+  rotate: 3deg;
+  background: linear-gradient(150deg, #0b3b42 0%, #0e2b33 100%);
+  border: 1px solid rgba(34, 211, 238, 0.4);
+  box-shadow:
+    0 0 0 1px rgba(34, 211, 238, 0.25),
+    0 18px 40px -8px rgba(2, 20, 24, 0.35);
+  animation-name: driftX;
+  animation-duration: 4.6s;
+}
+
+.visual:hover .cardAccent {
+  box-shadow:
+    0 0 0 1px rgba(34, 211, 238, 0.35),
+    0 26px 48px -8px rgba(2, 20, 24, 0.42);
+}
+
+.visual:hover .cardSecondary {
+  box-shadow:
+    0 0 0 1px rgba(45, 212, 191, 0.22),
+    0 30px 64px -12px rgba(8, 145, 178, 0.28);
+}
+
+.kicker {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.sloganPrimary {
+  margin-top: 8px;
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: #fff;
+}
+
+.sloganSecondary {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.4;
+  color: var(--color-text);
+}
+
+.sloganAccent {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1.4;
+  color: #67e8f9;
+}
+
+.sloganAccent span {
+  color: #fff;
+}
+
+/* --- entrance (page load, once) -------------------------------------- */
+
+.enter {
+  animation: enterUp 620ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+
+.copy > .enter:nth-child(1) {
+  --rise: 20px;
+}
+
+.copy > .enter:nth-child(2) {
+  --rise: 16px;
+  animation-delay: 90ms;
+}
+
+.copy > .enter:nth-child(3) {
+  --rise: 12px;
+  animation-delay: 180ms;
+}
+
+.enterVisual {
+  animation: enterScale 760ms cubic-bezier(0.2, 0.7, 0.2, 1) 120ms backwards;
+}
+
+/* --- keyframes ------------------------------------------------------- */
+
+@keyframes enterUp {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise, 16px));
+  }
+}
+
+@keyframes enterScale {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes driftY {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: 0 -6px;
+  }
+}
+
+@keyframes driftYReverse {
+  from {
+    translate: 0 -2px;
+  }
+  to {
+    translate: 0 5px;
+  }
+}
+
+@keyframes driftX {
+  from {
+    translate: -3px 0;
+  }
+  to {
+    translate: 4px 0;
+  }
+}
+
+/* --- responsive ------------------------------------------------------ */
+
+@media (max-width: 1024px) {
+  .hero {
+    gap: 32px;
+  }
+
+  .sloganPrimary {
+    font-size: 22px;
+  }
+}
+
+@media (max-width: 760px) {
+  .hero {
+    grid-template-columns: 1fr;
+    padding: 32px 0 24px;
+  }
+
+  .title {
+    font-size: 40px;
+  }
+
+  .lead {
+    font-size: 16px;
+  }
+
+  .visual {
+    padding: 8px 0 0;
+  }
+
+  .layerPrimary {
+    width: 100%;
+  }
+
+  .layerSecondary {
+    width: 78%;
+    margin-left: 18%;
+  }
+
+  .layerAccent {
+    width: 56%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .enter,
+  .enterVisual,
+  .card {
+    animation: none;
+  }
+
+  .layer {
+    transform: none;
+    transition: none;
+  }
+
+  .cta,
+  .cta:hover,
+  .cta:active,
+  .cta:hover .ctaArrow {
+    transform: none;
+  }
+}

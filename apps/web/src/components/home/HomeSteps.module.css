@@ -1,0 +1,463 @@
+/* ------------------------------------------------------------------
+   The Hero's three steps, as tiny product demos: a T/F/NG answer marked
+   wrong → the evidence lighting up with the paraphrase that decides it →
+   the hard word saved to the Vocab Pack.
+
+   The resting style of every demo element IS its end state (✗, ✓, the
+   highlight, "Đã lưu", 13). Animations only travel from the start state
+   to it, with `backwards` fill, and wait paused until the row is revealed
+   (useRevealOnce). So without JS or with reduced motion the finished
+   demo is simply shown. Hovering a card remounts its demo to replay it.
+   ------------------------------------------------------------------ */
+
+.steps {
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.card {
+  /* When this card's demo starts, after the row appears. */
+  --d: calc(350ms + var(--i, 0) * 260ms);
+  display: flex;
+  flex-direction: column;
+  padding: 16px 16px 20px;
+  border-radius: 22px;
+  border: 1px solid var(--color-brand-soft-border);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), var(--shadow-sm);
+  transition:
+    transform 240ms var(--ease-out),
+    box-shadow 240ms ease,
+    border-color 240ms ease;
+}
+
+.card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(8, 145, 178, 0.45);
+  box-shadow: 0 2px 4px rgba(15, 23, 42, 0.04), 0 20px 38px -16px rgba(8, 145, 178, 0.32);
+}
+
+/* --- text under the demo ------------------------------------------ */
+
+.label {
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--color-brand-strong);
+}
+
+.number {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--color-brand);
+  color: #fff;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+.title {
+  margin-top: 8px;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--color-text);
+  transition: color 220ms ease;
+}
+
+.card:hover .title {
+  color: var(--color-brand-strong);
+}
+
+.detail {
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--color-text-muted);
+}
+
+/* --- the demo frame ------------------------------------------------ */
+
+.demoFrame {
+  height: 100%;
+}
+
+.demo {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 150px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid #d6f0fb;
+  background: #f5fcfe;
+  font-size: 12.5px;
+  color: var(--color-text);
+}
+
+.demoHead {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-faint);
+}
+
+.timer {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-brand-strong);
+}
+
+/* 1 · Practice: a choice is made, marked wrong; the right one shows. */
+
+.statement {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.option {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--surface);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--color-text-muted);
+}
+
+.optionWrong {
+  border-color: #fda4af;
+  background: #fff1f2;
+  color: #be123c;
+  animation: pickThenWrong 1600ms ease var(--d) backwards;
+}
+
+.optionRight {
+  border-color: #6ee7b7;
+  background: #ecfdf5;
+  color: #047857;
+  animation: revealRight 1900ms ease var(--d) backwards;
+}
+
+.mark {
+  display: inline-block;
+}
+
+.result {
+  margin-top: auto;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  animation: fadeUp 380ms var(--ease-out) calc(var(--d) + 1900ms) backwards;
+}
+
+.result strong {
+  color: var(--color-text);
+}
+
+.optionWrong .mark {
+  animation: popIn 300ms cubic-bezier(0.34, 1.4, 0.64, 1) calc(var(--d) + 1000ms) backwards;
+}
+
+.optionRight .mark {
+  animation: popIn 300ms cubic-bezier(0.34, 1.4, 0.64, 1) calc(var(--d) + 1600ms) backwards;
+}
+
+/* 2 · Understand: the evidence lights up, then the paraphrase decides it. */
+
+.passage {
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
+
+/* One line, so the highlight is one bar that sweeps across it. */
+.evidence {
+  position: relative;
+  z-index: 0;
+  display: inline-block;
+  white-space: nowrap;
+  font-weight: 800;
+  color: var(--color-brand-ink);
+}
+
+.evidence::before {
+  content: "";
+  position: absolute;
+  inset: -1px -3px;
+  z-index: -1;
+  border-radius: 4px;
+  background: rgba(34, 211, 238, 0.28);
+  transform-origin: left center;
+  animation: sweep 650ms var(--ease-out) calc(var(--d) + 300ms) backwards;
+}
+
+.paraphrase {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  animation: fadeUp 420ms var(--ease-out) calc(var(--d) + 1050ms) backwards;
+}
+
+.phrase {
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--color-border);
+  font-weight: 700;
+}
+
+.notEqual {
+  font-weight: 900;
+  color: #be123c;
+}
+
+.verdict {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--color-brand);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 800;
+  animation: popIn 320ms cubic-bezier(0.34, 1.4, 0.64, 1) calc(var(--d) + 1500ms) backwards;
+}
+
+/* 3 · Review: the hard word is saved; the pack grows by one. */
+
+/* "13" in place, with "12" leaving above it. */
+.count {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  color: var(--color-brand-strong);
+}
+
+.countOld,
+.countNew {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+}
+
+.countOld {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  animation: countOut 1500ms ease var(--d) backwards;
+}
+
+.countNew {
+  animation: countIn 1500ms ease var(--d) backwards;
+}
+
+.word {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--color-border);
+}
+
+.word em {
+  font-style: normal;
+  color: var(--color-text-faint);
+}
+
+.wordNew {
+  border-color: var(--color-brand-soft-border);
+  background: var(--color-brand-soft);
+  animation: settleNew 1400ms ease var(--d) backwards;
+}
+
+.saved {
+  font-weight: 900;
+  color: #047857;
+}
+
+.saveButton {
+  display: inline-grid;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.saveAdd,
+.saveDone {
+  grid-area: 1 / 1;
+  padding: 3px 9px;
+  border-radius: 999px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.saveAdd {
+  background: var(--color-brand);
+  color: #fff;
+  opacity: 0;
+  animation: showThenHide 1300ms ease var(--d) backwards;
+}
+
+.saveDone {
+  background: #ecfdf5;
+  color: #047857;
+  animation: hideThenShow 1400ms ease var(--d) backwards;
+}
+
+/* --- entrance + waiting -------------------------------------------- */
+
+.steps[data-reveal="armed"] .card {
+  opacity: 0;
+}
+
+.steps[data-reveal="shown"] .card {
+  animation: fadeUp 560ms var(--ease-out) calc(var(--i, 0) * 120ms) backwards;
+}
+
+/* Until the row is revealed, every demo waits on its first frame. */
+.steps[data-reveal="armed"] .demo,
+.steps[data-reveal="armed"] .demo *,
+.steps[data-reveal="armed"] .demo *::before {
+  animation-play-state: paused;
+}
+
+/* --- keyframes ------------------------------------------------------ */
+
+@keyframes pickThenWrong {
+  0%,
+  25% {
+    border-color: var(--color-border);
+    background: var(--surface);
+    color: var(--color-text-muted);
+  }
+  40%,
+  62% {
+    border-color: var(--color-text);
+    background: #eef2f7;
+    color: var(--color-text);
+  }
+}
+
+@keyframes revealRight {
+  0%,
+  78% {
+    border-color: var(--color-border);
+    background: var(--surface);
+    color: var(--color-text-muted);
+  }
+}
+
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}
+
+@keyframes sweep {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+@keyframes countOut {
+  0%,
+  60% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-80%);
+  }
+}
+
+@keyframes countIn {
+  0%,
+  62% {
+    opacity: 0;
+    transform: translateY(80%);
+  }
+}
+
+@keyframes settleNew {
+  0%,
+  55% {
+    border-color: var(--color-border);
+    background: var(--surface);
+  }
+}
+
+@keyframes showThenHide {
+  0%,
+  55% {
+    opacity: 1;
+  }
+  75%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes hideThenShow {
+  0%,
+  60% {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+
+/* --- responsive / reduced motion ----------------------------------- */
+
+@media (max-width: 900px) {
+  .steps {
+    grid-template-columns: 1fr;
+    max-width: 520px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .card *,
+  .card *::before {
+    animation: none !important;
+    transition-duration: 1ms !important;
+  }
+
+  .card:hover {
+    transform: none;
+  }
+}
