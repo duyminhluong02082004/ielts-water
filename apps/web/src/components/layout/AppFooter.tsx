@@ -60,6 +60,9 @@ export function AppFooter() {
             <Link href="/terms" className={styles.legalLink}>
               Điều khoản sử dụng
             </Link>
+            <Link href="/ai-policy" className={styles.legalLink}>
+              Chính sách AI
+            </Link>
           </nav>
         </div>
       </div>

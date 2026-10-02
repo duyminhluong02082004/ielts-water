@@ -1,15 +1,7 @@
-import type { Metadata } from "next";
-import { AccountPage } from "../../components/auth/AccountPage";
-import { ProductShell } from "../../components/layout/ProductShell";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = {
-  title: "Tài khoản | IELTS Water",
-};
-
+// ACC-11: the old account page split into /profile (who you are) and
+// /settings (how the account behaves). Old links and bookmarks land here.
 export default function Page() {
-  return (
-    <ProductShell>
-      <AccountPage />
-    </ProductShell>
-  );
+  redirect("/settings");
 }

@@ -1,8 +1,14 @@
 import Link from "next/link";
 import { LEGAL_LAST_UPDATED, type LegalSection } from "../../data/legal/legalContent";
 
+const POLICIES = [
+  { id: "privacy", href: "/privacy", label: "Chính sách quyền riêng tư" },
+  { id: "terms", href: "/terms", label: "Điều khoản sử dụng" },
+  { id: "ai", href: "/ai-policy", label: "Chính sách sử dụng AI" },
+] as const;
+
 /**
- * DOC-06 — one layout for both legal pages.
+ * DOC-06 — one layout for every legal page (privacy, terms, AI policy).
  *
  * A server component: there is nothing interactive here, so there is no
  * reason to ship it as client JavaScript. Two near-identical page components
@@ -12,14 +18,13 @@ export function LegalPage({
   title,
   intro,
   sections,
-  otherHref,
-  otherLabel,
+  current,
 }: {
   title: string;
   intro: string;
   sections: LegalSection[];
-  otherHref: string;
-  otherLabel: string;
+  /** Which policy this is; the others are linked at the end. */
+  current: (typeof POLICIES)[number]["id"];
 }) {
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-12">
@@ -56,8 +61,13 @@ export function LegalPage({
       </div>
 
       <div className="mt-12 flex flex-wrap gap-4 border-t border-slate-200 pt-6 text-sm">
-        <Link href={otherHref} className="font-medium text-cyan-700 hover:underline">
-          {otherLabel}
+        {POLICIES.filter((policy) => policy.id !== current).map((policy) => (
+          <Link key={policy.id} href={policy.href} className="font-medium text-cyan-700 hover:underline">
+            {policy.label} →
+          </Link>
+        ))}
+        <Link href="/settings#policies" className="text-slate-500 hover:text-slate-900">
+          Cài đặt
         </Link>
         <Link href="/" className="text-slate-500 hover:text-slate-900">
           Về trang chủ

@@ -1,14 +1,18 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Patch,
   Post,
   Req,
   Res,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ConfigService } from "@nestjs/config";
 import type { Request, Response } from "express";
 import type { Env } from "../config/env.schema";
@@ -40,6 +44,7 @@ import {
   type UpdateAccountRequest,
 } from "./auth.schema";
 import { clearSessionCookie, readSessionCookie, setSessionCookie } from "./session";
+import { MAX_AVATAR_BYTES } from "./avatar";
 
 /**
  * /api/v1/auth — ACC-01.
@@ -140,6 +145,41 @@ export class AuthController {
     @Body(new ZodBodyPipe(UpdateAccountRequestSchema)) body: UpdateAccountRequest,
   ): Promise<AccountView> {
     return this.auth.updateAccount(user.id, body);
+  }
+
+  /**
+   * ACC-11 — the profile picture. Multipart field "avatar"; the multer limit
+   * stops an oversize body while it streams in, and the service checks the
+   * file's real type from its bytes.
+   */
+  @Post("avatar")
+  @HttpCode(200)
+  @UseGuards(AuthenticatedUserGuard)
+  @UseInterceptors(FileInterceptor("avatar", { limits: { fileSize: MAX_AVATAR_BYTES, files: 1, fields: 0 } }))
+  uploadAvatar(@CurrentUser() user: AuthenticatedUser, @UploadedFile() file: Express.Multer.File | undefined): Promise<AccountView> {
+    return this.auth.setAvatar(user.id, file);
+  }
+
+  @Delete("avatar")
+  @UseGuards(AuthenticatedUserGuard)
+  removeAvatar(@CurrentUser() user: AuthenticatedUser): Promise<AccountView> {
+    return this.auth.removeAvatar(user.id);
+  }
+
+  /**
+   * The caller's own picture. Its URL carries a version (`?v=`), so it may be
+   * cached for long; a new picture is a new URL.
+   */
+  @Get("avatar")
+  @UseGuards(AuthenticatedUserGuard)
+  async avatar(@CurrentUser() user: AuthenticatedUser, @Res() response: Response): Promise<void> {
+    const avatar = await this.auth.readAvatar(user.id);
+    if (!avatar) {
+      response.status(404).json({ error: { code: "AVATAR_NOT_FOUND", message: "No profile picture." } });
+      return;
+    }
+    response.set({ "Content-Type": avatar.contentType, "Cache-Control": "private, max-age=31536000, immutable", "Content-Length": String(avatar.body.length) });
+    response.end(avatar.body);
   }
 
   /**
