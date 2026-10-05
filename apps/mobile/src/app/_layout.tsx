@@ -12,6 +12,9 @@ export default function RootLayout() {
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.tint } }}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="(auth)" />
+          {/* MOB-04: Reading on the app. */}
+          <Stack.Screen name="reading/index" options={{ headerShown: true, title: "Reading", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
+          <Stack.Screen name="reading/[slug]" options={{ headerShown: true, title: "Reading", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           <Stack.Screen
             name="tutor"
             options={{ presentation: "modal", headerShown: true, title: "IELTS AI Tutor", headerTintColor: colors.text }}
