@@ -79,9 +79,16 @@ function exactSlice(text: string, phrase: string): string {
   return start >= 0 ? text.slice(start, start + phrase.length) : phrase.trim();
 }
 
-function findParagraph(reference: string, passage: ReadingParagraph[]): ReadingParagraph | null {
+/**
+ * The paragraph a map names: by id, by label ("A", "3"), or by the short form
+ * of a prefixed id ("p3" for "expertise-p3") when exactly one paragraph has it.
+ */
+export function findParagraph(reference: string, passage: ReadingParagraph[]): ReadingParagraph | null {
   const ref = reference.trim().replace(/^(paragraph|đoạn)\s+/i, "");
-  return passage.find((paragraph) => paragraph.id === ref) ?? passage.find((paragraph) => paragraph.label.toLowerCase() === ref.toLowerCase()) ?? null;
+  const exact = passage.find((paragraph) => paragraph.id === ref) ?? passage.find((paragraph) => paragraph.label.toLowerCase() === ref.toLowerCase());
+  if (exact) return exact;
+  const suffixed = passage.filter((paragraph) => paragraph.id.endsWith(`-${ref}`));
+  return suffixed.length === 1 ? suffixed[0] : null;
 }
 
 /**
