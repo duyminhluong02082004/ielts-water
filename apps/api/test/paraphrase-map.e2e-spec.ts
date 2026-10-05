@@ -3,6 +3,7 @@ import { AiError } from "../src/ai/ai.types";
 import { teacherEvidenceParagraph, type ReadingQuestionContext } from "../src/reading/explanations/reading-explanation.rules";
 import {
   buildParaphraseMapPrompt,
+  findParagraph,
   questionSide,
   validateParaphraseMap,
   type ParaphraseMapOutput,
@@ -55,6 +56,16 @@ describe("paraphrase map rules (RD-23)", () => {
     const other = context.passage.find((paragraph) => paragraph.id !== evidence.id)!;
     expect(() => validateParaphraseMap(output({ paragraph: other.id }), context)).toThrowError(/teacher marked/);
     expect(() => validateParaphraseMap(output({ pairs: [{ question: "penguins", passage: "x", relation: "synonym", note: "Sai." }] }), context)).toThrowError(AiError);
+  });
+
+  it("finds a paragraph named by the short form of a prefixed id, only when unambiguous (RD-24)", () => {
+    const passage = [
+      { id: "expertise-p2", label: "2", passageNumber: 1, text: "" },
+      { id: "expertise-p3", label: "3", passageNumber: 1, text: "" },
+    ];
+    expect(findParagraph("p3", passage)?.id).toBe("expertise-p3");
+    expect(findParagraph("Paragraph 2", passage)?.id).toBe("expertise-p2");
+    expect(findParagraph("p3", [...passage, { id: "other-p3", label: "9", passageNumber: 2, text: "" }])).toBeNull();
   });
 
   it("does not let 'opposite' explain an answer that is not FALSE/NO", () => {
@@ -130,6 +141,20 @@ describe.skipIf(!DATABASE_URL)("paraphrase maps (RD-23, real database)", () => {
     expect(again.status).toBe("completed");
     expect(again.map?.pairs[0].passage).toBe("flightless");
     expect(calls).toBe(1);
+  });
+
+  it("pre-makes a map without a learner, and skips one that exists (RD-24)", async () => {
+    // A question of a throwaway content version would need fake content; use Q1 again,
+    // cleaning the fake row first so this test makes it itself.
+    await prisma.readingParaphraseMap.deleteMany({ where: { contentSlug: "kakapo-demo", questionId: 1, provider: "fake" } });
+    if (await prisma.readingParaphraseMap.count({ where: { contentSlug: "kakapo-demo", questionId: 1 } })) {
+      expect(await service.pregenerate("kakapo-demo", 1)).toBe("existing");
+      return;
+    }
+    expect(await service.pregenerate("kakapo-demo", 1)).toBe("made");
+    const row = await prisma.readingParaphraseMap.findFirstOrThrow({ where: { contentSlug: "kakapo-demo", questionId: 1 }, select: { requestedById: true, status: true } });
+    expect(row).toEqual({ requestedById: null, status: "COMPLETED" });
+    expect(await service.pregenerate("kakapo-demo", 1)).toBe("existing");
   });
 
   it("refuses a lesson or question that does not exist", async () => {

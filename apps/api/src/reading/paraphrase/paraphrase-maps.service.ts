@@ -60,37 +60,63 @@ export class ParaphraseMapsService {
   /** The map for one question: the stored one if made, otherwise starts making it. */
   async request(userId: string, slug: string, questionId: number): Promise<ParaphraseMapState> {
     if (!this.ai.isConfigured) throw new ServiceUnavailableException({ code: "AI_NOT_CONFIGURED", message: "AI is not available." });
+    const started = await this.start(slug, questionId, userId);
+    if (started.kind === "existing") return started.state;
+    void this.run(started.id, started.context);
+    return { questionId, status: "processing", map: null };
+  }
+
+  /**
+   * RD-24 — makes one question's map now, waiting for it, for the batch
+   * script that prepares every lesson ahead of learners. Skips a question
+   * whose map already exists or is being made; no learner's daily limit applies.
+   */
+  async pregenerate(slug: string, questionId: number): Promise<"existing" | "made" | "failed"> {
+    if (!this.ai.isConfigured) throw new Error("No AI provider is configured");
+    const started = await this.start(slug, questionId, null);
+    if (started.kind === "existing") return "existing";
+    await this.run(started.id, started.context);
+    const row = await this.prisma.readingParaphraseMap.findUniqueOrThrow({ where: { id: started.id }, select: { status: true } });
+    return row.status === "COMPLETED" ? "made" : "failed";
+  }
+
+  /** Claims the right to make a question's map: a new row, or a failed/lost one restarted. */
+  private async start(
+    slug: string,
+    questionId: number,
+    requestedById: string | null,
+  ): Promise<{ kind: "existing"; state: ParaphraseMapState } | { kind: "started"; id: string; context: ReadingQuestionContext }> {
     const context = this.context(slug, questionId);
     const version = versionOf(context);
     const key = {
       contentSlug_questionId_contentVersion_promptVersion: { contentSlug: slug, questionId, contentVersion: version, promptVersion: PARAPHRASE_MAP_PROMPT_VERSION },
     };
     const existing = await this.prisma.readingParaphraseMap.findUnique({ where: key, select: ROW_SELECT });
-    if (existing && (existing.status === "COMPLETED" || isInFlight(existing))) return toState(existing);
+    if (existing && (existing.status === "COMPLETED" || isInFlight(existing))) return { kind: "existing", state: toState(existing) };
 
-    await this.assertUnderDailyLimit(userId);
-    const started = { status: "PROCESSING" as const, errorCode: null, requestedById: userId, startedAt: new Date(), completedAt: null };
-    let row: Row;
+    if (requestedById) await this.assertUnderDailyLimit(requestedById);
+    const started = { status: "PROCESSING" as const, errorCode: null, requestedById, startedAt: new Date(), completedAt: null };
     if (existing) {
       const claimed = await this.prisma.readingParaphraseMap.updateMany({
         where: { id: existing.id, status: existing.status as "FAILED" | "PENDING" | "PROCESSING", startedAt: existing.startedAt },
         data: started,
       });
-      row = await this.prisma.readingParaphraseMap.findUniqueOrThrow({ where: { id: existing.id }, select: ROW_SELECT });
-      if (!claimed.count) return toState(row);
-    } else {
-      try {
-        row = await this.prisma.readingParaphraseMap.create({
-          data: { contentSlug: slug, questionId, contentVersion: version, promptVersion: PARAPHRASE_MAP_PROMPT_VERSION, ...started },
-          select: ROW_SELECT,
-        });
-      } catch {
-        // Someone else asked for the same question at the same moment.
-        return toState(await this.prisma.readingParaphraseMap.findUniqueOrThrow({ where: key, select: ROW_SELECT }));
+      if (!claimed.count) {
+        const row = await this.prisma.readingParaphraseMap.findUniqueOrThrow({ where: { id: existing.id }, select: ROW_SELECT });
+        return { kind: "existing", state: toState(row) };
       }
+      return { kind: "started", id: existing.id, context };
     }
-    void this.run(row.id, context);
-    return { questionId, status: "processing", map: null };
+    try {
+      const row = await this.prisma.readingParaphraseMap.create({
+        data: { contentSlug: slug, questionId, contentVersion: version, promptVersion: PARAPHRASE_MAP_PROMPT_VERSION, ...started },
+        select: { id: true },
+      });
+      return { kind: "started", id: row.id, context };
+    } catch {
+      // Someone else asked for the same question at the same moment.
+      return { kind: "existing", state: toState(await this.prisma.readingParaphraseMap.findUniqueOrThrow({ where: key, select: ROW_SELECT })) };
+    }
   }
 
   private async run(id: string, context: ReadingQuestionContext): Promise<void> {
