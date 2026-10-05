@@ -8,7 +8,7 @@ import { SKILLS, type SkillId } from "../../lib/skills";
 import { colors, radius, space, type } from "../../lib/theme";
 
 /** Skills whose lessons run on the app itself (MOB-04 onwards). */
-const ON_APP: Partial<Record<SkillId, Href>> = { READING: "/reading", LISTENING: "/listening" };
+const ON_APP: Partial<Record<SkillId, Href>> = { READING: "/reading", LISTENING: "/listening", WRITING: "/writing" };
 
 /**
  * The four skills. Each lesson flow is being brought to the app one skill at
@@ -22,7 +22,7 @@ export default function PracticeScreen() {
         <Eyebrow>Luyện tập</Eyebrow>
         <Text style={type.title}>Chọn kỹ năng</Text>
       </View>
-      <Notice>Reading và Listening đã luyện được ngay trên app. Writing và Speaking đang được đưa vào — trong lúc chờ, mở trên web: cùng tài khoản, tiến độ được tính chung.</Notice>
+      <Notice>Reading, Listening và Writing đã luyện được ngay trên app. Speaking đang được đưa vào — trong lúc chờ, mở trên web: cùng tài khoản, tiến độ được tính chung.</Notice>
       {SKILLS.map((skill) => {
         const onApp = ON_APP[skill.id];
         return (
