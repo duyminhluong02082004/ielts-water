@@ -7,7 +7,7 @@ import { Owl } from "../../components/Owl";
 import { Card, Eyebrow } from "../../components/ui";
 import { displayNameOf, useAccount } from "../../lib/account";
 import { api, timeZone } from "../../lib/api";
-import { SKILLS, formatStudyTime } from "../../lib/skills";
+import { ON_APP, SKILL_HINT, SKILLS, formatStudyTime } from "../../lib/skills";
 import { colors, radius, space, type } from "../../lib/theme";
 
 type Streak = {
@@ -106,13 +106,18 @@ export default function HomeScreen() {
           {SKILLS.map((skill) => (
             <Pressable
               key={skill.id}
-              onPress={() => router.push("/practice")}
+              onPress={() => router.push(ON_APP[skill.id] ?? "/practice")}
               style={({ pressed }) => [styles.skill, { backgroundColor: skill.tint }, pressed && { opacity: 0.85 }]}
               accessibilityRole="button"
               accessibilityLabel={`Luyện ${skill.label}`}
             >
               <Icon name={skill.icon} color={colors.navy} size={24} />
-              <Text style={styles.skillLabel}>{skill.label}</Text>
+              <View style={{ gap: 2 }}>
+                <Text style={styles.skillLabel}>{skill.label}</Text>
+                <Text style={styles.skillHint} numberOfLines={2}>
+                  {SKILL_HINT[skill.id]}
+                </Text>
+              </View>
             </Pressable>
           ))}
         </View>
@@ -148,5 +153,6 @@ const styles = StyleSheet.create({
   grid: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   skill: { flexBasis: "47%", flexGrow: 1, borderRadius: radius.lg, padding: space.md, gap: 8, minHeight: 92, justifyContent: "space-between" },
   skillLabel: { fontSize: 16, fontWeight: "800", color: colors.navy },
+  skillHint: { fontSize: 12, lineHeight: 16, color: colors.textMuted },
   tutorCard: { flexDirection: "row", alignItems: "center", gap: space.md },
 });

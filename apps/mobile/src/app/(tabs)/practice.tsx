@@ -1,14 +1,11 @@
 import * as Linking from "expo-linking";
-import { router, type Href } from "expo-router";
+import { router } from "expo-router";
 import { StyleSheet, Text, View } from "react-native";
 import { Icon } from "../../components/Icon";
 import { Button, Card, Eyebrow, Notice, Screen } from "../../components/ui";
 import { WEB_BASE_URL } from "../../lib/api";
-import { SKILLS, type SkillId } from "../../lib/skills";
+import { ON_APP, SKILLS } from "../../lib/skills";
 import { colors, radius, space, type } from "../../lib/theme";
-
-/** Skills whose lessons run on the app itself (MOB-04 onwards). */
-const ON_APP: Partial<Record<SkillId, Href>> = { READING: "/reading", LISTENING: "/listening", WRITING: "/writing" };
 
 /**
  * The four skills. Each lesson flow is being brought to the app one skill at
