@@ -19,7 +19,7 @@ export default function PracticeScreen() {
         <Eyebrow>Luyện tập</Eyebrow>
         <Text style={type.title}>Chọn kỹ năng</Text>
       </View>
-      <Notice>Reading, Listening và Writing đã luyện được ngay trên app. Speaking đang được đưa vào — trong lúc chờ, mở trên web: cùng tài khoản, tiến độ được tính chung.</Notice>
+      <Notice>Cả 4 kỹ năng đều luyện được ngay trên app — cùng tài khoản và tiến độ với website.</Notice>
       {SKILLS.map((skill) => {
         const onApp = ON_APP[skill.id];
         return (
