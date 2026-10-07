@@ -1,3 +1,4 @@
+import { File } from "expo-file-system";
 import { Platform } from "react-native";
 import { API_BASE_URL, api, type ApiResult } from "./api";
 
@@ -142,8 +143,10 @@ export async function uploadRecording(input: {
     const blob = await (await fetch(input.uri)).blob();
     form.append("file", blob, `answer.${blob.type.includes("webm") ? "webm" : blob.type.includes("ogg") ? "ogg" : "m4a"}`);
   } else {
-    // React Native's FormData reads a local file from { uri, name, type }.
-    form.append("file", { uri: input.uri, name: "answer.m4a", type: "audio/mp4" } as unknown as Blob);
+    // The app's fetch is expo/fetch, which does not read React Native's { uri } parts: it takes
+    // a part with a name, a type and its bytes. The recorder writes AAC in an .m4a (audio/mp4).
+    const file = new File(input.uri);
+    form.append("file", { name: "answer.m4a", type: "audio/mp4", bytes: () => file.bytes() } as unknown as Blob);
   }
 
   try {
