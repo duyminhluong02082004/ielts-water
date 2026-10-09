@@ -1,5 +1,6 @@
 import { File } from "expo-file-system";
 import { Platform } from "react-native";
+import { multipartBody, newBoundary } from "./multipart";
 import { API_BASE_URL, api, type ApiResult } from "./api";
 
 /**
@@ -171,7 +172,7 @@ export async function uploadRecording(input: {
       // expo/fetch, whose FormData handling does not read React Native's { uri } file parts.
       // The recorder writes AAC in an .m4a, which the API accepts as audio/mp4.
       const audio = await new File(input.uri).bytes();
-      const boundary = `----ieltswater${Date.now().toString(16)}${Math.random().toString(16).slice(2)}`;
+      const boundary = newBoundary();
       request = {
         body: multipartBody(boundary, fields, { name: "file", filename: "answer.m4a", type: "audio/mp4", bytes: audio }) as unknown as BodyInit,
         headers: { "Content-Type": `multipart/form-data; boundary=${boundary}` },
@@ -188,28 +189,6 @@ export async function uploadRecording(input: {
     console.warn(`[speaking] upload failed: ${detail}`);
     return { ok: false, failure: { kind: "network", detail } };
   }
-}
-
-/** A multipart/form-data body: text fields, then one file part. */
-function multipartBody(
-  boundary: string,
-  fields: Record<string, string>,
-  file: { name: string; filename: string; type: string; bytes: Uint8Array },
-): Uint8Array {
-  const encoder = new TextEncoder();
-  const head =
-    Object.entries(fields)
-      .map(([name, value]) => `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`)
-      .join("") +
-    `--${boundary}\r\nContent-Disposition: form-data; name="${file.name}"; filename="${file.filename}"\r\nContent-Type: ${file.type}\r\n\r\n`;
-  const parts = [encoder.encode(head), file.bytes, encoder.encode(`\r\n--${boundary}--\r\n`)];
-  const body = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
-  let offset = 0;
-  for (const part of parts) {
-    body.set(part, offset);
-    offset += part.length;
-  }
-  return body;
 }
 
 export function recordingErrorMessage(result: Extract<ApiResult<unknown>, { ok: false }>): string {
