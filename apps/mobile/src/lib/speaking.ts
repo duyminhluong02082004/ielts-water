@@ -133,35 +133,70 @@ export async function uploadRecording(input: {
   startedAt: string;
   completedAt: string;
 }): Promise<ApiResult<SpeakingRecording>> {
-  const form = new FormData();
-  form.append("attemptId", input.attemptId);
-  form.append("questionKey", input.questionKey);
-  form.append("durationMs", String(Math.round(input.durationMs)));
-  form.append("startedAt", input.startedAt);
-  form.append("completedAt", input.completedAt);
-  if (Platform.OS === "web") {
-    const blob = await (await fetch(input.uri)).blob();
-    form.append("file", blob, `answer.${blob.type.includes("webm") ? "webm" : blob.type.includes("ogg") ? "ogg" : "m4a"}`);
-  } else {
-    // The app's fetch is expo/fetch, which does not read React Native's { uri } parts: it takes
-    // a part with a name, a type and its bytes. The recorder writes AAC in an .m4a (audio/mp4).
-    const file = new File(input.uri);
-    form.append("file", { name: "answer.m4a", type: "audio/mp4", bytes: () => file.bytes() } as unknown as Blob);
-  }
-
+  const fields: Record<string, string> = {
+    attemptId: input.attemptId,
+    questionKey: input.questionKey,
+    durationMs: String(Math.round(input.durationMs)),
+    startedAt: input.startedAt,
+    completedAt: input.completedAt,
+  };
   try {
-    const response = await fetch(`${API_BASE_URL}/api/v1/speaking/recordings`, { method: "POST", body: form, credentials: "include" });
+    let request: { body: BodyInit; headers?: Record<string, string> };
+    if (Platform.OS === "web") {
+      const blob = await (await fetch(input.uri)).blob();
+      const form = new FormData();
+      for (const [name, value] of Object.entries(fields)) form.append(name, value);
+      form.append("file", blob, `answer.${blob.type.includes("webm") ? "webm" : blob.type.includes("ogg") ? "ogg" : "m4a"}`);
+      request = { body: form };
+    } else {
+      // On a phone the multipart body is built here, byte for byte: the app's fetch is
+      // expo/fetch, whose FormData handling does not read React Native's { uri } file parts.
+      // The recorder writes AAC in an .m4a, which the API accepts as audio/mp4.
+      const audio = await new File(input.uri).bytes();
+      const boundary = `----ieltswater${Date.now().toString(16)}${Math.random().toString(16).slice(2)}`;
+      request = {
+        body: multipartBody(boundary, fields, { name: "file", filename: "answer.m4a", type: "audio/mp4", bytes: audio }) as unknown as BodyInit,
+        headers: { "Content-Type": `multipart/form-data; boundary=${boundary}` },
+      };
+    }
+    const response = await fetch(`${API_BASE_URL}/api/v1/speaking/recordings`, { method: "POST", credentials: "include", ...request });
     if (response.ok) return { ok: true, data: (await response.json()) as SpeakingRecording, status: response.status };
     const body = (await response.json().catch(() => null)) as { error?: { code?: string } } | null;
+    console.warn(`[speaking] upload refused: HTTP ${response.status} ${body?.error?.code ?? ""}`);
     return { ok: false, failure: { kind: "http", status: response.status, code: body?.error?.code ?? null } };
-  } catch {
-    return { ok: false, failure: { kind: "network" } };
+  } catch (error) {
+    const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+    // Shows in the Expo dev server's log, so a failure on a real device can be read.
+    console.warn(`[speaking] upload failed: ${detail}`);
+    return { ok: false, failure: { kind: "network", detail } };
   }
+}
+
+/** A multipart/form-data body: text fields, then one file part. */
+function multipartBody(
+  boundary: string,
+  fields: Record<string, string>,
+  file: { name: string; filename: string; type: string; bytes: Uint8Array },
+): Uint8Array {
+  const encoder = new TextEncoder();
+  const head =
+    Object.entries(fields)
+      .map(([name, value]) => `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`)
+      .join("") +
+    `--${boundary}\r\nContent-Disposition: form-data; name="${file.name}"; filename="${file.filename}"\r\nContent-Type: ${file.type}\r\n\r\n`;
+  const parts = [encoder.encode(head), file.bytes, encoder.encode(`\r\n--${boundary}--\r\n`)];
+  const body = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+  let offset = 0;
+  for (const part of parts) {
+    body.set(part, offset);
+    offset += part.length;
+  }
+  return body;
 }
 
 export function recordingErrorMessage(result: Extract<ApiResult<unknown>, { ok: false }>): string {
   const failure = result.failure;
-  if (failure.kind === "network") return "Không gửi được bản ghi. Kiểm tra mạng rồi thử lưu lại.";
+  if (failure.kind === "network") return `Không gửi được bản ghi. Kiểm tra mạng rồi thử lưu lại.${failure.detail ? `\n(${failure.detail})` : ""}`;
   if (failure.code === "STORAGE_NOT_CONFIGURED" || failure.status === 503) return "Hệ thống lưu ghi âm chưa sẵn sàng.";
   if (failure.status === 413) return "Bản ghi quá dài.";
   return "Chưa lưu được bản ghi. Hãy thử lại.";
