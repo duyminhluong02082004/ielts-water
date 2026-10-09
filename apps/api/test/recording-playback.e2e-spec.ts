@@ -20,7 +20,9 @@ describe("recording playback links through the API (MOB-07)", () => {
     const expiresAt = Math.floor(Date.now() / 1000) + 600;
     const sig = signPlayback(ID, expiresAt);
     expect(verifyPlayback(ID, String(expiresAt + 3600), sig)).toBe(false);
-    expect(verifyPlayback(ID, String(expiresAt), `${sig.slice(0, -1)}A`)).toBe(false);
+    // Always a different last character (replacing it with a fixed one is a no-op 1 time in 64).
+    const tampered = `${sig.slice(0, -1)}${sig.endsWith("A") ? "B" : "A"}`;
+    expect(verifyPlayback(ID, String(expiresAt), tampered)).toBe(false);
     expect(verifyPlayback(ID, String(expiresAt), undefined)).toBe(false);
     expect(verifyPlayback(ID, "soon", sig)).toBe(false);
   });
