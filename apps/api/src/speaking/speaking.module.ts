@@ -15,12 +15,13 @@ import { PronunciationJobsService } from "./pronunciation/pronunciation-jobs.ser
 import { PronunciationService } from "./pronunciation/pronunciation.service";
 import { pronunciationAssessmentProvider } from "./pronunciation/pronunciation.providers";
 import { ExaminerController } from "./examiner/examiner.controller";
+import { RecordingPlaybackController } from "./playback/recording-playback.controller";
 import { ExaminerService } from "./examiner/examiner.service";
 import { ExaminerVoiceService } from "./examiner/examiner-voice.service";
 
 @Module({
   imports: [AiModule, AuthModule, PrismaModule, StorageModule],
-  controllers: [SpeakingController, SpeakingRecordingsController, SpeakingAiAssessmentController, ExaminerController],
+  controllers: [SpeakingController, SpeakingRecordingsController, SpeakingAiAssessmentController, ExaminerController, RecordingPlaybackController],
   providers: [
     SpeakingService,
     SpeakingRecordingsService,

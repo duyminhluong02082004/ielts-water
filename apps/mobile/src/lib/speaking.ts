@@ -64,7 +64,16 @@ export type Pronunciation = {
   accuracyScore: number | null;
   fluencyScore: number | null;
   prosodyScore: number | null;
-  words: { word: string; display: string; status: "correct" | "needs_improvement" | "incorrect"; feedback: string }[];
+  words: {
+    word: string;
+    display: string;
+    status: "correct" | "needs_improvement" | "incorrect";
+    pronunciationScore: number | null;
+    feedback: string;
+    /** Seconds into the recording. */
+    startTime: number;
+    endTime: number;
+  }[];
 };
 
 export type SpeakingCriterion = { band: number; strengths: string[]; weaknesses: string[]; improvements: string[] };
@@ -87,6 +96,15 @@ export type SpeakingAiAssessment = {
     summary: string;
   } | null;
 };
+
+/**
+ * A recording's playback link: the API returns it relative to itself
+ * ("/api/v1/speaking/recordings/:id/audio?…") so that it works on any host;
+ * the phone needs the API's address in front.
+ */
+export function playbackUri(url: string): string {
+  return url.startsWith("/") ? `${API_BASE_URL}${url}` : url;
+}
 
 export const listTopics = (part: number) => api<{ items: SpeakingTopicSummary[]; nextCursor: string | null }>(`/speaking/topics?part=${part}&limit=50`);
 

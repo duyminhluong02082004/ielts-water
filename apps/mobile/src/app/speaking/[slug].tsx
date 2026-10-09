@@ -3,10 +3,12 @@ import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AnswerRecorder } from "../../components/AnswerRecorder";
+import { PronunciationFeedback } from "../../components/PronunciationFeedback";
 import { Button, Card, Loading, Notice } from "../../components/ui";
 import {
   getTopic,
   MAX_SECONDS,
+  playbackUri,
   recordingErrorMessage,
   sampleLines,
   startSpeakingAttempt,
@@ -169,9 +171,17 @@ export default function SpeakingPracticeScreen() {
         </Card>
 
         <Card>
-          <AnswerRecorder key={question.key} maxSeconds={MAX_SECONDS[topic.part] ?? 120} savedUrl={saved?.playbackUrl ?? null} onSave={save} />
+          <AnswerRecorder key={question.key} maxSeconds={MAX_SECONDS[topic.part] ?? 120} savedUrl={saved ? playbackUri(saved.playbackUrl) : null} onSave={save} />
           {saved ? <Text style={styles.saved}>✓ Đã lưu câu trả lời cho câu này</Text> : null}
         </Card>
+
+        {/* Pronunciation of the saved answer, as soon as it is ready. */}
+        {saved ? (
+          <Card>
+            <Text style={type.heading}>Phát âm của bạn</Text>
+            <PronunciationFeedback key={saved.id} recordingId={saved.id} playbackUrl={saved.playbackUrl} />
+          </Card>
+        ) : null}
 
         {sample.length ? (
           <Card>

@@ -9,6 +9,7 @@ import {
   UnsupportedMediaTypeException,
 } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
+import { playbackPath } from "./playback/recording-playback";
 import { uuidv7 } from "../common/ids/uuidv7";
 import { STORAGE_SERVICE, storageNotConfigured, type StorageService } from "../storage/storage.service";
 import { SpeakingService } from "./speaking.service";
@@ -245,7 +246,13 @@ export class SpeakingRecordingsService {
   }
 
   private async toResource(row: RecordingRow): Promise<SpeakingRecordingResource> {
-    const playbackUrl = await this.storage.getSignedReadUrl(row.storageKey, PLAYBACK_URL_TTL_SECONDS);
+    // Through the API by default (recording-playback.ts): the storage service's own signed URL
+    // names a host only the API's machine may reach. RECORDING_PLAYBACK=storage uses it anyway,
+    // for a deployment whose storage is public (e.g. R2 behind a CDN).
+    const playbackUrl =
+      process.env.RECORDING_PLAYBACK === "storage"
+        ? await this.storage.getSignedReadUrl(row.storageKey, PLAYBACK_URL_TTL_SECONDS)
+        : playbackPath(row.id, PLAYBACK_URL_TTL_SECONDS);
     return {
       id: row.id,
       attemptId: row.attemptId,

@@ -3,12 +3,14 @@ import { useCallback, useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Playback } from "../../../components/AnswerRecorder";
+import { PronunciationFeedback } from "../../../components/PronunciationFeedback";
 import { Button, Card, Loading, Notice } from "../../../components/ui";
 import {
   getAiAssessment,
   getPronunciation,
   getSession,
   getTopic,
+  playbackUri,
   requestAiAssessment,
   type Pronunciation,
   type SpeakingAiAssessment,
@@ -161,36 +163,13 @@ export default function SpeakingSessionScreen() {
 
         {questions.map((question, index) => {
           const recording = byKey.get(question.key);
-          const scores = recording ? pronunciation[recording.id] : undefined;
           const feedback = result?.answers.find((answer) => answer.questionKey === question.key);
           return (
             <Card key={question.key}>
               <Text style={type.eyebrow}>Câu {index + 1}</Text>
               <Text style={styles.question}>{question.questionText}</Text>
-              {recording ? <Playback uri={recording.playbackUrl} label="Nghe câu trả lời" /> : null}
-              {scores?.status === "completed" ? (
-                <View style={{ gap: 6 }}>
-                  <View style={styles.scores}>
-                    <Score label="Tổng" value={scores.overallScore} />
-                    <Score label="Chính xác" value={scores.accuracyScore} />
-                    <Score label="Trôi chảy" value={scores.fluencyScore} />
-                    <Score label="Ngữ điệu" value={scores.prosodyScore} />
-                  </View>
-                  {scores.transcript ? <Text style={styles.transcript}>“{scores.transcript}”</Text> : null}
-                  {scores.words.filter((word) => word.status !== "correct").length ? (
-                    <Text style={type.small}>
-                      Từ cần luyện:{" "}
-                      {scores.words
-                        .filter((word) => word.status !== "correct")
-                        .slice(0, 8)
-                        .map((word) => word.display)
-                        .join(", ")}
-                    </Text>
-                  ) : null}
-                </View>
-              ) : scores && (scores.status === "pending" || scores.status === "processing") ? (
-                <Text style={type.small}>Đang chép lời và chấm phát âm…</Text>
-              ) : null}
+              {recording ? <Playback uri={playbackUri(recording.playbackUrl)} label="Nghe câu trả lời" /> : null}
+              {recording ? <PronunciationFeedback recordingId={recording.id} playbackUrl={recording.playbackUrl} /> : null}
               {feedback ? (
                 <View style={styles.feedback}>
                   <Text style={type.body}>{feedback.comment}</Text>
@@ -205,14 +184,6 @@ export default function SpeakingSessionScreen() {
   );
 }
 
-function Score({ label, value }: { label: string; value: number | null }) {
-  return (
-    <View style={styles.score}>
-      <Text style={styles.scoreValue}>{value === null ? "–" : Math.round(value)}</Text>
-      <Text style={styles.scoreLabel}>{label}</Text>
-    </View>
-  );
-}
 
 function Criterion({ name, criterion }: { name: string; criterion: SpeakingCriterion }) {
   return (
@@ -236,11 +207,6 @@ const styles = StyleSheet.create({
   content: { padding: space.md, gap: space.md, paddingBottom: space.xl * 2 },
   label: { fontSize: 12, fontWeight: "800", letterSpacing: 1.2, color: colors.brandStrong, textTransform: "uppercase" },
   question: { fontSize: 17, lineHeight: 24, fontWeight: "800", color: colors.text },
-  scores: { flexDirection: "row", gap: 8 },
-  score: { flex: 1, alignItems: "center", paddingVertical: 8, borderRadius: radius.md, backgroundColor: colors.surfaceMuted },
-  scoreValue: { fontSize: 20, fontWeight: "900", color: colors.text },
-  scoreLabel: { fontSize: 11, fontWeight: "700", color: colors.textFaint },
-  transcript: { fontSize: 15, lineHeight: 22, fontStyle: "italic", color: colors.text },
   feedback: { gap: 4, borderLeftWidth: 3, borderLeftColor: colors.brandSoftBorder, paddingLeft: space.sm },
   better: { fontSize: 14, lineHeight: 20, color: colors.success },
   criterion: { flexDirection: "row", alignItems: "center", gap: space.sm },
