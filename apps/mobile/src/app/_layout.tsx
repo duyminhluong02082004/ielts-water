@@ -22,6 +22,10 @@ export default function RootLayout() {
           <Stack.Screen name="writing/index" options={{ headerShown: true, title: "Writing", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           <Stack.Screen name="writing/[slug]" options={{ headerShown: true, title: "Writing", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           <Stack.Screen name="writing/review/[attemptId]" options={{ headerShown: true, title: "Xem lại bài viết", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
+          {/* MOB-07: Speaking on the app. */}
+          <Stack.Screen name="speaking/index" options={{ headerShown: true, title: "Speaking", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
+          <Stack.Screen name="speaking/[slug]" options={{ headerShown: true, title: "Speaking", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
+          <Stack.Screen name="speaking/session/[attemptId]" options={{ headerShown: true, title: "Xem lại phần nói", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           <Stack.Screen
             name="tutor"
             options={{ presentation: "modal", headerShown: true, title: "IELTS AI Tutor", headerTintColor: colors.text }}

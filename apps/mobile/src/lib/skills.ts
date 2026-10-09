@@ -12,14 +12,14 @@ export const SKILLS: { id: SkillId; label: string; icon: IconName; description: 
 ];
 
 /** Skills whose lessons run on the app itself (MOB-04 onwards); the rest open the website. */
-export const ON_APP: Partial<Record<SkillId, Href>> = { READING: "/reading", LISTENING: "/listening", WRITING: "/writing" };
+export const ON_APP: Partial<Record<SkillId, Href>> = { READING: "/reading", LISTENING: "/listening", WRITING: "/writing", SPEAKING: "/speaking" };
 
 /** One line under each skill on Home. */
 export const SKILL_HINT: Record<SkillId, string> = {
   READING: "Bài đọc, đáp án kèm bằng chứng",
   LISTENING: "Nghe từng section, xem lời thoại",
   WRITING: "Viết bài, AI chấm 4 tiêu chí",
-  SPEAKING: "Mở trên web · sắp có trên app",
+  SPEAKING: "Ghi âm câu trả lời, chấm phát âm",
 };
 
 export function formatStudyTime(seconds: number): string {

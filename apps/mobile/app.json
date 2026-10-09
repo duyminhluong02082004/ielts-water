@@ -26,7 +26,13 @@
     },
     "plugins": [
       "expo-router",
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "IELTS Water dùng micro để ghi âm câu trả lời Speaking của bạn."
+        }
+      ]
     ],
     "scheme": "ieltswater",
     "experiments": {

@@ -29,7 +29,7 @@ export const API_BASE_URL = resolveBaseUrl();
 export const WEB_BASE_URL = (process.env.EXPO_PUBLIC_WEB_URL || API_BASE_URL.replace(/:3001$/, ":3000")).replace(/\/+$/, "");
 
 export type ApiFailure =
-  | { kind: "network" }
+  | { kind: "network"; detail?: string }
   | { kind: "http"; status: number; code: string | null; fields?: Record<string, string>; details?: Record<string, unknown> };
 
 export type ApiResult<T> = { ok: true; data: T; status: number } | { ok: false; failure: ApiFailure };
