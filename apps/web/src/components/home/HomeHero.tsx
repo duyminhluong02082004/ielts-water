@@ -4,6 +4,22 @@ import Link from "next/link";
 import type { PointerEvent } from "react";
 import hero from "./HomeHero.module.css";
 
+/**
+ * MOB-09 — where the Android app (an APK from EAS Build) can be downloaded,
+ * set at build time once a build is published against a public API. Unset,
+ * the hero says the app is coming.
+ */
+const ANDROID_APK_URL = process.env.NEXT_PUBLIC_ANDROID_APK_URL?.trim() || null;
+
+function PhoneIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="6" y="2" width="12" height="20" rx="2.5" />
+      <path d="M11 18h2" />
+    </svg>
+  );
+}
+
 // Pointer position over the visual, as -1…1 from its centre plus the raw
 // pixels for the highlight — written straight onto the element as CSS
 // variables, so following the mouse never re-renders anything.
@@ -50,16 +66,22 @@ export function HomeHero() {
             </span>
           </Link>
 
-          {/* Deliberately not shaped like a button — informational only,
-              so it can't be mistaken for a live control. */}
-          <span className={hero.chip}>
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <rect x="6" y="2" width="12" height="20" rx="2.5" />
-              <path d="M11 18h2" />
-            </svg>
-            App di động
-            <span className={hero.chipTag}>Sắp ra mắt</span>
-          </span>
+          {ANDROID_APK_URL ? (
+            // MOB-09: once an Android build is published, the chip becomes its download.
+            <a href={ANDROID_APK_URL} className={hero.appLink} download>
+              <PhoneIcon />
+              Tải app Android
+              <span className={hero.chipTag}>iPhone sắp có</span>
+            </a>
+          ) : (
+            // Deliberately not shaped like a button — informational only,
+            // so it can't be mistaken for a live control.
+            <span className={hero.chip}>
+              <PhoneIcon />
+              App di động
+              <span className={hero.chipTag}>Sắp ra mắt</span>
+            </span>
+          )}
         </div>
       </div>
 

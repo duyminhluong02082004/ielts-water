@@ -107,6 +107,26 @@
   font-weight: 700;
 }
 
+.appLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--color-border);
+  background: var(--surface);
+  color: var(--color-text);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: border-color 150ms ease, transform 150ms ease;
+}
+
+.appLink:hover {
+  border-color: var(--color-brand);
+  transform: translateY(-1px);
+}
+
 .chipTag {
   padding: 2px 8px;
   border-radius: var(--radius-pill);
