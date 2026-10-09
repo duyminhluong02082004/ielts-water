@@ -1,13 +1,27 @@
 import { Stack } from "expo-router";
+import * as SplashScreen from "expo-splash-screen";
+import { useEffect } from "react";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { AccountProvider } from "../lib/account";
+import { AccountProvider, useAccount } from "../lib/account";
 import { colors } from "../lib/theme";
+
+// The launch screen (the "W" mark) stays up until the app knows who is signed in.
+void SplashScreen.preventAutoHideAsync().catch(() => undefined);
+
+function HideSplashWhenReady() {
+  const { state } = useAccount();
+  useEffect(() => {
+    if (state.status !== "loading") void SplashScreen.hideAsync().catch(() => undefined);
+  }, [state.status]);
+  return null;
+}
 
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AccountProvider>
+        <HideSplashWhenReady />
         <StatusBar style="dark" />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.tint } }}>
           <Stack.Screen name="(tabs)" />
@@ -29,6 +43,7 @@ export default function RootLayout() {
           {/* MOB-08: the word book's word and review screens (the book itself is a tab). */}
           <Stack.Screen name="words/[id]" options={{ headerShown: true, title: "Từ vựng", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           <Stack.Screen name="words/review" options={{ headerShown: true, title: "Ôn từ vựng", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
+          <Stack.Screen name="notifications" options={{ headerShown: true, title: "Thông báo", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           <Stack.Screen
             name="tutor"
             options={{ presentation: "modal", headerShown: true, title: "IELTS AI Tutor", headerTintColor: colors.text }}

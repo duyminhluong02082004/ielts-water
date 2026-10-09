@@ -1,8 +1,9 @@
 import { Redirect, Tabs } from "expo-router";
 import { View } from "react-native";
 import { Icon, type IconName } from "../../components/Icon";
+import { BrandLoading } from "../../components/BrandMark";
 import { TutorFab } from "../../components/TutorFab";
-import { Button, Loading, Notice, Screen } from "../../components/ui";
+import { Button, Notice, Screen } from "../../components/ui";
 import { useAccount } from "../../lib/account";
 import { API_BASE_URL } from "../../lib/api";
 import { colors } from "../../lib/theme";
@@ -18,13 +19,7 @@ const TABS: { name: string; title: string; icon: IconName }[] = [
 export default function TabsLayout() {
   const { state, refresh } = useAccount();
 
-  if (state.status === "loading") {
-    return (
-      <Screen>
-        <Loading label="Đang mở IELTS Water…" />
-      </Screen>
-    );
-  }
+  if (state.status === "loading") return <BrandLoading />;
   if (state.status === "offline") {
     return (
       <Screen>

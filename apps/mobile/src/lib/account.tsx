@@ -14,6 +14,8 @@ export type Account = {
   role: "LEARNER" | "TEACHER" | "ADMIN";
   emailVerified: boolean;
   createdAt: string;
+  /** ACC-11: "/api/v1/auth/avatar?v=…" (own session only), or null. */
+  avatarUrl: string | null;
 };
 
 export type AccountState = { status: "loading" } | { status: "signed-out" } | { status: "signed-in"; account: Account } | { status: "offline" };

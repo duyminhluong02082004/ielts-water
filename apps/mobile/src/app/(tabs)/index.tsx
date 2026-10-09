@@ -3,6 +3,7 @@ import { useCallback, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Icon } from "../../components/Icon";
+import { NotificationBell } from "../../components/NotificationBell";
 import { Owl } from "../../components/Owl";
 import { Card, Eyebrow } from "../../components/ui";
 import { displayNameOf, useAccount } from "../../lib/account";
@@ -55,7 +56,10 @@ export default function HomeScreen() {
             <Text style={type.title}>Chào {name} 👋</Text>
             <Text style={type.body}>Học từ chính câu mình làm sai.</Text>
           </View>
-          <Owl size={64} pose="happy" />
+          <View style={{ alignItems: "center", gap: space.xs }}>
+            <NotificationBell />
+            <Owl size={56} pose="happy" />
+          </View>
         </View>
 
         <Card style={{ gap: space.sm }}>

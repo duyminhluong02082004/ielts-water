@@ -12,7 +12,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#ECFEFF",
+        "backgroundColor": "#0891B2",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -31,6 +31,21 @@
         "expo-audio",
         {
           "microphonePermission": "IELTS Water dùng micro để ghi âm câu trả lời Speaking của bạn."
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160,
+          "resizeMode": "contain",
+          "backgroundColor": "#F5FDFF"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "IELTS Water dùng ảnh bạn chọn làm ảnh đại diện."
         }
       ]
     ],
