@@ -26,6 +26,9 @@ export default function RootLayout() {
           <Stack.Screen name="speaking/index" options={{ headerShown: true, title: "Speaking", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           <Stack.Screen name="speaking/[slug]" options={{ headerShown: true, title: "Speaking", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           <Stack.Screen name="speaking/session/[attemptId]" options={{ headerShown: true, title: "Xem lại phần nói", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
+          {/* MOB-08: the word book's word and review screens (the book itself is a tab). */}
+          <Stack.Screen name="words/[id]" options={{ headerShown: true, title: "Từ vựng", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
+          <Stack.Screen name="words/review" options={{ headerShown: true, title: "Ôn từ vựng", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           <Stack.Screen
             name="tutor"
             options={{ presentation: "modal", headerShown: true, title: "IELTS AI Tutor", headerTintColor: colors.text }}
