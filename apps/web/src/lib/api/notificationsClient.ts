@@ -6,7 +6,7 @@ import { getApiBaseUrl } from "./apiConfig";
  * this client only carries them.
  */
 
-export type NotificationIcon = "writing" | "speaking" | "listening" | "reading" | "security" | "vocabulary";
+export type NotificationIcon = "writing" | "speaking" | "listening" | "reading" | "security" | "vocabulary" | "community";
 
 export type AppNotification = {
   id: string;

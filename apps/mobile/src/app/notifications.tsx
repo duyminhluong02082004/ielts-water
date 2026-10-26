@@ -16,6 +16,7 @@ const ICON: Record<AppNotification["icon"], IconName> = {
   reading: "reading",
   vocabulary: "vocabulary",
   security: "shield",
+  community: "community",
 };
 
 /**

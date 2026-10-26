@@ -376,6 +376,21 @@ CI has been green on `main` since `233a756`.
 
 ---
 
+### S. Community, Arena & Tutors
+
+*Planned in `docs/architecture/soc-00-ecosystem-audit-and-plan.md`. No bots, no fake activity, no simulated payments or identity checks.*
+
+| ID | Task | Priority | Status | Dependencies | Surface | Likely Repo | Scope & Definition of Done |
+|---|---|---|---|---|---|---|---|
+| SOC-00 | Social, Arena & Tutor Ecosystem: Audit and Plan | P1 | In Review - @itsmire | None | Architecture | Docs | Audit of what exists (auth, roles, notifications, storage, progress) and what each module reuses; the phase plan (SOC, LDR, ARN, TUT, PAY, hardening); the decisions only the product owner can make (payment provider, eKYC provider and consent, commission and refunds, hosting). |
+| SOC-01 | Community Foundation: Posts, Comments, Votes, Reports & Moderation | P1 | In Review - @itsmire | SOC-00, ACC-09, NOTIF-02 | FE + BE | Web+API | **Foundation**: `AuditLog` (append-only; who, what, target, reason), the `MODERATOR` role, per-person write limits counted in the database. **Community** at `/community`: posts by type (status, question, blog, study journal, resource, exam experience; achievements are reserved for verified results in SOC-02), public or only-me, 12 structured IELTS tags, sort by new / top (week, month, all) / active, search, keyset paging. One vote per person per post or comment, recomputed by the server; no voting on your own. Comments with one level of replies; a comment notifies the post's author and a reply the comment's author (grouped). Saved posts, blocks (hide their posts and comments; they cannot comment on yours), public profiles at `/community/users/:id` (name, picture, join date, posts; never an email or role). **Moderation**: reports (once per person per target, a daily cap, reporters never shown to moderators), the queue at `/admin/moderation` grouped by target, hide / restore / dismiss with a required reason, written to the audit log. Account suspension stays with ADM-02. Tested against a real database (one vote per person, author-only edits, private posts, blocks, reports, moderator-only queue, audit). |
+| SOC-02 | Study Journal from Attempts, Verified Achievements | P2 | Ready (SOC-01) | SOC-01, PROG-01 | FE + BE | Web+API | Journal entries drafted from real attempts; achievement posts created only from verified results. |
+| SOC-03 | Community on the Mobile App | P2 | Ready (SOC-01) | SOC-01, MOB-10 | FE | Mobile | Feed, post, comments, reports on the app. |
+| LDR-01 | Global Leaderboard (Elo) | P2 | Ready (SOC-00) | SOC-00 | FE + BE | Web+API | Elo engine computed on the server only, rating history, one global board, an XP ledger with anti-farming rules. |
+| ARN-01 | IELTS Arena: Question Bank, Matchmaking, Realtime Duels | P2 | Blocked (LDR-01, DEP-01) | LDR-01, DEP-01 | FE + BE | Web+API | WebSocket match engine with answers held on the server; real players only. |
+| TUT-01 | Verified Tutor Applications (eKYC) | P2 | Blocked (product owner: eKYC provider and consent) | SOC-00, ADM-01 | FE + BE | Web+API | Identity data kept in restricted records, never in general tables or the frontend; development adapter refuses production. |
+| PAY-01 | Orders, Payments & Commission Ledger | P2 | Blocked (product owner: payment provider, commission and refund policy) | TUT-01 | BE | API | Provider adapter with idempotent webhooks, integer VND, the commission rate stored per order, append-only ledger. |
+
 ## 7. Dependency Overview
 
 Some dependencies below are hard technical blockers; a few (noted inline) are product-sequencing preferences rather than strict technical requirements — those are called out explicitly rather than silently treated the same as a hard block.

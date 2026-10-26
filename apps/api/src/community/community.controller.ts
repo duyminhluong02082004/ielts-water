@@ -1,0 +1,203 @@
+import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query, Res, UseGuards } from "@nestjs/common";
+import type { Response } from "express";
+import { z } from "zod";
+import { AuthenticatedUserGuard, CurrentUser, OptionalUserGuard, Viewer, type AuthenticatedUser } from "../auth/current-user";
+import { AuthService } from "../auth/auth.service";
+import { Roles } from "../auth/roles.decorator";
+import { ZodBodyPipe } from "../common/validation/zod-body.pipe";
+import { PrismaService } from "../prisma/prisma.service";
+import {
+  CreateCommentSchema,
+  CreatePostSchema,
+  CreateReportSchema,
+  ListPostsQuerySchema,
+  ListReportsQuerySchema,
+  ModerationActionSchema,
+  UpdateCommentSchema,
+  UpdatePostSchema,
+  VoteSchema,
+  type CreateComment,
+  type CreatePost,
+  type CreateReport,
+  type ListPostsQuery,
+  type ModerationAction,
+  type UpdatePost,
+} from "./community.schema";
+import { CommunityService, toAuthor } from "./community.service";
+import { ModerationService } from "./moderation.service";
+
+type Vote = { value: -1 | 0 | 1 };
+const BookmarkSchema = z.object({ saved: z.boolean() }).strict();
+const BlockSchema = z.object({ blocked: z.boolean() }).strict();
+
+/**
+ * /api/v1/community — reading is public; writing, voting, saving and
+ * reporting need an account. Every write is scoped to the resolved user:
+ * no route takes an author id, a score or a moderation status from a client.
+ */
+@Controller("community")
+export class CommunityController {
+  constructor(
+    private readonly community: CommunityService,
+    private readonly moderation: ModerationService,
+  ) {}
+
+  @Get("tags")
+  tags() {
+    return this.community.listTags();
+  }
+
+  @Get("posts")
+  @UseGuards(OptionalUserGuard)
+  list(@Viewer() viewer: AuthenticatedUser | null, @Query(new ZodBodyPipe(ListPostsQuerySchema)) query: ListPostsQuery) {
+    return this.community.list(viewer, query);
+  }
+
+  @Get("posts/:id")
+  @UseGuards(OptionalUserGuard)
+  get(@Viewer() viewer: AuthenticatedUser | null, @Param("id", new ParseUUIDPipe()) id: string) {
+    return this.community.get(viewer, id);
+  }
+
+  @Post("posts")
+  @HttpCode(201)
+  @UseGuards(AuthenticatedUserGuard)
+  create(@CurrentUser() user: AuthenticatedUser, @Body(new ZodBodyPipe(CreatePostSchema)) body: CreatePost) {
+    return this.community.create(user, body);
+  }
+
+  @Patch("posts/:id")
+  @UseGuards(AuthenticatedUserGuard)
+  update(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Body(new ZodBodyPipe(UpdatePostSchema)) body: UpdatePost) {
+    return this.community.update(user, id, body);
+  }
+
+  @Delete("posts/:id")
+  @HttpCode(204)
+  @UseGuards(AuthenticatedUserGuard)
+  remove(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string) {
+    return this.community.remove(user, id);
+  }
+
+  @Put("posts/:id/vote")
+  @UseGuards(AuthenticatedUserGuard)
+  votePost(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Body(new ZodBodyPipe(VoteSchema)) body: Vote) {
+    return this.community.votePost(user, id, body.value);
+  }
+
+  @Put("posts/:id/bookmark")
+  @UseGuards(AuthenticatedUserGuard)
+  bookmark(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Body(new ZodBodyPipe(BookmarkSchema)) body: { saved: boolean }) {
+    return this.community.bookmark(user, id, body.saved);
+  }
+
+  @Get("posts/:id/comments")
+  @UseGuards(OptionalUserGuard)
+  comments(@Viewer() viewer: AuthenticatedUser | null, @Param("id", new ParseUUIDPipe()) id: string) {
+    return this.community.listComments(viewer, id);
+  }
+
+  @Post("posts/:id/comments")
+  @HttpCode(201)
+  @UseGuards(AuthenticatedUserGuard)
+  comment(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Body(new ZodBodyPipe(CreateCommentSchema)) body: CreateComment) {
+    return this.community.createComment(user, id, body);
+  }
+
+  @Patch("comments/:id")
+  @UseGuards(AuthenticatedUserGuard)
+  updateComment(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Body(new ZodBodyPipe(UpdateCommentSchema)) body: { body: string }) {
+    return this.community.updateComment(user, id, body.body);
+  }
+
+  @Delete("comments/:id")
+  @HttpCode(204)
+  @UseGuards(AuthenticatedUserGuard)
+  removeComment(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string) {
+    return this.community.removeComment(user, id);
+  }
+
+  @Put("comments/:id/vote")
+  @UseGuards(AuthenticatedUserGuard)
+  voteComment(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Body(new ZodBodyPipe(VoteSchema)) body: Vote) {
+    return this.community.voteComment(user, id, body.value);
+  }
+
+  @Post("reports")
+  @HttpCode(201)
+  @UseGuards(AuthenticatedUserGuard)
+  report(@CurrentUser() user: AuthenticatedUser, @Body(new ZodBodyPipe(CreateReportSchema)) body: CreateReport) {
+    return this.moderation.report(user, body);
+  }
+
+  @Get("blocks")
+  @UseGuards(AuthenticatedUserGuard)
+  blocks(@CurrentUser() user: AuthenticatedUser) {
+    return this.community.listBlocked(user);
+  }
+
+  @Put("blocks/:userId")
+  @UseGuards(AuthenticatedUserGuard)
+  block(@CurrentUser() user: AuthenticatedUser, @Param("userId", new ParseUUIDPipe()) userId: string, @Body(new ZodBodyPipe(BlockSchema)) body: { blocked: boolean }) {
+    return this.community.block(user, userId, body.blocked);
+  }
+}
+
+/** /api/v1/moderation — the moderators' queue. Roles are checked by the global RolesGuard. */
+@Controller("moderation")
+@UseGuards(AuthenticatedUserGuard)
+@Roles("ADMIN", "MODERATOR")
+export class ModerationController {
+  constructor(private readonly moderation: ModerationService) {}
+
+  @Get("reports")
+  queue(@Query(new ZodBodyPipe(ListReportsQuerySchema)) query: { status: "PENDING" | "REVIEWING" | "RESOLVED" | "DISMISSED"; limit: number }) {
+    return this.moderation.queue(query.status, query.limit);
+  }
+
+  @Post("actions")
+  @HttpCode(201)
+  act(@CurrentUser() user: AuthenticatedUser, @Body(new ZodBodyPipe(ModerationActionSchema)) body: ModerationAction) {
+    return this.moderation.act(user, body);
+  }
+
+  @Get("history/:targetType/:targetId")
+  history(@Param("targetType") targetType: string, @Param("targetId", new ParseUUIDPipe()) targetId: string) {
+    const type = z.enum(["POST", "COMMENT", "USER"]).safeParse(targetType);
+    if (!type.success) throw new NotFoundException({ code: "NOT_FOUND", message: "Unknown target type." });
+    return this.moderation.history(type.data, targetId);
+  }
+}
+
+/**
+ * /api/v1/users/:id — what anyone may see about a learner: a display name,
+ * a picture, when they joined and their public posts. Never an email, a
+ * role or anything from the account.
+ */
+@Controller("users")
+export class PublicProfileController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auth: AuthService,
+  ) {}
+
+  @Get(":id")
+  async profile(@Param("id", new ParseUUIDPipe()) id: string) {
+    const user = await this.prisma.user.findUnique({ where: { id }, select: { id: true, displayName: true, avatarKey: true, avatarUpdatedAt: true, createdAt: true } });
+    if (!user) throw new NotFoundException({ code: "USER_NOT_FOUND", message: "No such user." });
+    const posts = await this.prisma.post.count({ where: { authorId: id, deletedAt: null, visibility: "PUBLIC", moderationStatus: "VISIBLE" } });
+    return { ...toAuthor(user), joinedAt: user.createdAt.toISOString(), posts };
+  }
+
+  @Get(":id/avatar")
+  async avatar(@Param("id", new ParseUUIDPipe()) id: string, @Res() response: Response): Promise<void> {
+    const avatar = await this.auth.readAvatar(id);
+    if (!avatar) {
+      response.status(404).json({ error: { code: "NO_AVATAR", message: "This user has no picture." } });
+      return;
+    }
+    // The URL carries ?v=<updated-at>, so a changed picture is a new URL.
+    response.set({ "Content-Type": avatar.contentType, "Cache-Control": "public, max-age=86400", "Content-Length": String(avatar.body.length), "X-Content-Type-Options": "nosniff" });
+    response.end(avatar.body);
+  }
+}

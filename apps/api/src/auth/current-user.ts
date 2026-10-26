@@ -126,3 +126,27 @@ export const CurrentUser = createParamDecorator(
     return user;
   },
 );
+
+/**
+ * SOC-01 — for public pages that read differently to a signed-in viewer (the
+ * community feed shows "your vote", hides people you blocked): resolves the
+ * caller like AuthenticatedUserGuard but lets an anonymous request through.
+ */
+@Injectable()
+export class OptionalUserGuard implements CanActivate {
+  constructor(
+    @Inject(AUTHENTICATED_USER_PROVIDER)
+    private readonly provider: AuthenticatedUserProvider,
+  ) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    await resolveAuthenticatedUser(context.switchToHttp().getRequest<RequestWithUser>(), this.provider);
+    return true;
+  }
+}
+
+/** The signed-in viewer, or null — for routes behind OptionalUserGuard. */
+export const Viewer = createParamDecorator((_data: unknown, context: ExecutionContext): AuthenticatedUser | null => {
+  const request = context.switchToHttp().getRequest<RequestWithUser>();
+  return request[REQUEST_USER_KEY] ?? null;
+});

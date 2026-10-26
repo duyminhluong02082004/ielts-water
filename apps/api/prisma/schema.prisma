@@ -38,6 +38,8 @@ enum UserRole {
   LEARNER
   TEACHER
   ADMIN
+  // SOC-01: reviews community reports. Granted by an admin, never self-assigned.
+  MODERATOR
 }
 
 enum Skill {
@@ -168,6 +170,17 @@ model User {
   writingAssessments      WritingAssessment[]
   writingSentenceUpgrades WritingSentenceUpgrade[]
   readingParaphraseMaps   ReadingParaphraseMap[]
+  // SOC-01: community.
+  posts                   Post[]
+  comments                Comment[]
+  postVotes               PostVote[]
+  commentVotes            CommentVote[]
+  bookmarks               Bookmark[]
+  reportsMade             Report[]                 @relation("ReportsMade")
+  reportsResolved         Report[]                 @relation("ReportsResolved")
+  blocking                UserBlock[]              @relation("Blocking")
+  blockedBy               UserBlock[]              @relation("BlockedBy")
+  auditActions            AuditLog[]
   tutorConversations      TutorConversation[]
   notifications           Notification[]
   notificationPreferences NotificationPreference[]
@@ -1395,4 +1408,220 @@ model ReadingParaphraseMap {
 
   @@unique([contentSlug, questionId, contentVersion, promptVersion])
   @@index([requestedById, createdAt])
+}
+
+// ---- SOC-01: audit trail, community -------------------------------------
+
+// Who did what to what, and why: for moderation, tutor review and finance.
+// Append-only: rows are never updated. The actor becomes null if their
+// account is deleted, so the record of the action survives.
+model AuditLog {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  actorId    String?  @db.Uuid
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action     String
+  targetType String
+  targetId   String
+  reason     String?
+  metadata   Json?
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([targetType, targetId])
+  @@index([actorId, createdAt])
+}
+
+enum PostType {
+  STATUS
+  BLOG
+  JOURNAL
+  QUESTION
+  RESOURCE
+  EXPERIENCE
+  ACHIEVEMENT
+}
+
+enum PostVisibility {
+  PUBLIC
+  PRIVATE
+}
+
+// Set only by moderators: an author cannot unhide their own post.
+enum ModerationStatus {
+  VISIBLE
+  HIDDEN
+}
+
+// Structured topics (Listening, Writing, Band Score Journey...), managed by admins.
+model CommunityTag {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  slug        String    @unique
+  label       String
+  description String?
+  active      Boolean   @default(true)
+  order       Int       @default(0)
+  posts       PostTag[]
+}
+
+model Post {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  authorId         String           @db.Uuid
+  author           User             @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  type             PostType
+  title            String?
+  body             String
+  visibility       PostVisibility   @default(PUBLIC)
+  moderationStatus ModerationStatus @default(VISIBLE)
+  // Kept in step with PostVote inside the same transaction as each vote.
+  score            Int              @default(0)
+  upvotes          Int              @default(0)
+  downvotes        Int              @default(0)
+  commentCount     Int              @default(0)
+  // Data the system attached (a verified result), never typed by the author.
+  attachment       Json?
+  lastActivityAt   DateTime         @default(now()) @db.Timestamptz(3)
+  editedAt         DateTime?        @db.Timestamptz(3)
+  // Deleted by its author: gone from every feed.
+  deletedAt        DateTime?        @db.Timestamptz(3)
+  createdAt        DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime         @updatedAt @db.Timestamptz(3)
+
+  tags      PostTag[]
+  comments  Comment[]
+  votes     PostVote[]
+  bookmarks Bookmark[]
+
+  @@index([createdAt])
+  @@index([score])
+  @@index([lastActivityAt])
+  @@index([authorId, createdAt])
+}
+
+model PostTag {
+  postId String       @db.Uuid
+  post   Post         @relation(fields: [postId], references: [id], onDelete: Cascade)
+  tagId  String       @db.Uuid
+  tag    CommunityTag @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([postId, tagId])
+  @@index([tagId])
+}
+
+model Comment {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  postId           String           @db.Uuid
+  post             Post             @relation(fields: [postId], references: [id], onDelete: Cascade)
+  authorId         String           @db.Uuid
+  author           User             @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  // One level of replies: a reply's parent is always a top-level comment.
+  parentId         String?          @db.Uuid
+  parent           Comment?         @relation("Replies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies          Comment[]        @relation("Replies")
+  body             String
+  score            Int              @default(0)
+  upvotes          Int              @default(0)
+  downvotes        Int              @default(0)
+  moderationStatus ModerationStatus @default(VISIBLE)
+  editedAt         DateTime?        @db.Timestamptz(3)
+  deletedAt        DateTime?        @db.Timestamptz(3)
+  createdAt        DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime         @updatedAt @db.Timestamptz(3)
+
+  votes CommentVote[]
+
+  @@index([postId, createdAt])
+  @@index([authorId, createdAt])
+}
+
+// One row per person per post: voting again changes it, never adds a second.
+model PostVote {
+  postId    String   @db.Uuid
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  value     Int
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@id([postId, userId])
+  @@index([userId])
+}
+
+model CommentVote {
+  commentId String   @db.Uuid
+  comment   Comment  @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  value     Int
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@id([commentId, userId])
+  @@index([userId])
+}
+
+model Bookmark {
+  postId    String   @db.Uuid
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([postId, userId])
+  @@index([userId, createdAt])
+}
+
+enum ReportTargetType {
+  POST
+  COMMENT
+  USER
+}
+
+enum ReportReason {
+  SPAM
+  HARASSMENT
+  MISINFORMATION
+  INAPPROPRIATE
+  COPYRIGHT
+  OTHER
+}
+
+enum ReportStatus {
+  PENDING
+  REVIEWING
+  RESOLVED
+  DISMISSED
+}
+
+model Report {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  reporterId   String           @db.Uuid
+  reporter     User             @relation("ReportsMade", fields: [reporterId], references: [id], onDelete: Cascade)
+  targetType   ReportTargetType
+  targetId     String           @db.Uuid
+  reason       ReportReason
+  details      String?
+  status       ReportStatus     @default(PENDING)
+  resolvedById String?          @db.Uuid
+  resolvedBy   User?            @relation("ReportsResolved", fields: [resolvedById], references: [id], onDelete: SetNull)
+  resolution   String?
+  createdAt    DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime         @updatedAt @db.Timestamptz(3)
+
+  // One report per person per target: reporting again does not pile up.
+  @@unique([reporterId, targetType, targetId])
+  @@index([status, createdAt])
+  @@index([targetType, targetId])
+}
+
+// The blocker no longer sees the blocked person's posts and comments, and the
+// blocked person cannot reply to the blocker.
+model UserBlock {
+  blockerId String   @db.Uuid
+  blocker   User     @relation("Blocking", fields: [blockerId], references: [id], onDelete: Cascade)
+  blockedId String   @db.Uuid
+  blocked   User     @relation("BlockedBy", fields: [blockedId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
 }

@@ -55,7 +55,8 @@ describe("Core data model (e2e, no database)", () => {
   });
 
   it("keeps the enum values apps/web/src/types/learning.types.ts already uses", () => {
-    expect(Object.values(UserRole)).toEqual(["LEARNER", "TEACHER", "ADMIN"]);
+    // SOC-01 added MODERATOR (community moderation); the first three are unchanged.
+    expect(Object.values(UserRole)).toEqual(["LEARNER", "TEACHER", "ADMIN", "MODERATOR"]);
     expect(Object.values(Skill)).toEqual(["READING", "LISTENING", "WRITING", "SPEAKING"]);
     expect(Object.values(LearningMode)).toEqual(["EXAM", "PRACTICE", "REVIEW", "STUDY"]);
     expect(Object.values(AttemptStatus)).toEqual(["IN_PROGRESS", "SUBMITTED", "ABANDONED"]);
