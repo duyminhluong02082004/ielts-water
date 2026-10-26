@@ -1,6 +1,6 @@
 import Link from "next/link";
 import styles from "./AppFooter.module.css";
-import { skillDestinations, learningToolDestinations } from "../home/destinations.constants";
+import { skillDestinations, learningToolDestinations, communityDestinations } from "../home/destinations.constants";
 
 // Same destination config as the header/Homepage — a live destination
 // renders as a real link, a Coming Soon one as plain informational text.
@@ -46,6 +46,13 @@ export function AppFooter() {
           <nav className={styles.column} aria-label="Công cụ học tập">
             <p className={styles.heading}>Công cụ học tập</p>
             {learningToolDestinations.map((destination) => (
+              <FooterDestination key={destination.id} destination={destination} />
+            ))}
+          </nav>
+
+          <nav className={styles.column} aria-label="Cộng đồng">
+            <p className={styles.heading}>Cộng đồng</p>
+            {communityDestinations.map((destination) => (
               <FooterDestination key={destination.id} destination={destination} />
             ))}
           </nav>
