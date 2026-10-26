@@ -24,6 +24,7 @@ const ICON: Record<NotificationIcon, HeaderIconName> = {
   reading: "reading",
   vocabulary: "vocabulary",
   security: "shield",
+  community: "community",
 };
 
 type ListState = { kind: "idle" } | { kind: "loading" } | { kind: "error" } | { kind: "ready"; items: AppNotification[] };

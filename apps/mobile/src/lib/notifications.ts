@@ -11,7 +11,7 @@ export type AppNotification = {
   id: string;
   category: "SECURITY" | "REQUESTED" | "PRODUCT";
   kind: string;
-  icon: "writing" | "speaking" | "listening" | "reading" | "security" | "vocabulary";
+  icon: "writing" | "speaking" | "listening" | "reading" | "security" | "vocabulary" | "community";
   title: string;
   body: string;
   href: string | null;

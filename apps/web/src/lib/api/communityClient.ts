@@ -1,0 +1,165 @@
+import { getApiBaseUrl } from "./apiConfig";
+
+/**
+ * Browser client for /api/v1/community and /api/v1/moderation (SOC-01).
+ * Reading is public; everything else needs the session cookie. Scores and
+ * counts always come back from the server — the client never computes them.
+ */
+
+export type PostType = "STATUS" | "BLOG" | "JOURNAL" | "QUESTION" | "RESOURCE" | "EXPERIENCE" | "ACHIEVEMENT";
+export type WritablePostType = Exclude<PostType, "ACHIEVEMENT">;
+export type Vote = -1 | 0 | 1;
+export type FeedSort = "new" | "top" | "active";
+export type ReportReason = "SPAM" | "HARASSMENT" | "MISINFORMATION" | "INAPPROPRIATE" | "COPYRIGHT" | "OTHER";
+export type ReportTarget = "POST" | "COMMENT" | "USER";
+
+export type Author = { id: string; displayName: string; avatarUrl: string | null };
+export type Tag = { slug: string; label: string; description?: string | null };
+
+export type Post = {
+  id: string;
+  type: PostType;
+  title: string | null;
+  body: string;
+  truncated: boolean;
+  visibility: "PUBLIC" | "PRIVATE";
+  moderationStatus: "VISIBLE" | "HIDDEN";
+  author: Author;
+  tags: Tag[];
+  score: number;
+  upvotes: number;
+  downvotes: number;
+  commentCount: number;
+  createdAt: string;
+  editedAt: string | null;
+  viewer: { vote: Vote; bookmarked: boolean; isAuthor: boolean; canModerate: boolean };
+};
+
+export type Comment = {
+  id: string;
+  parentId: string | null;
+  body: string;
+  removed: boolean;
+  author: Author | null;
+  score: number;
+  createdAt: string;
+  editedAt: string | null;
+  viewer: { vote: Vote; isAuthor: boolean };
+  replies: Comment[];
+};
+
+export type QueueItem = {
+  targetType: ReportTarget;
+  targetId: string;
+  target: { title: string | null; body: string; author: { id: string; displayName: string } | null; moderationStatus: string | null; postId: string | null } | null;
+  reports: { id: string; reason: ReportReason; details: string | null; createdAt: string }[];
+  firstReportedAt: string;
+};
+
+export type PublicProfile = Author & { joinedAt: string; posts: number };
+
+export type Result<T> = { ok: true; data: T } | { ok: false; status: number | null; code?: string; message?: string };
+
+async function request<T>(path: string, init?: RequestInit): Promise<Result<T>> {
+  try {
+    const response = await fetch(`${getApiBaseUrl()}/api/v1${path}`, {
+      ...init,
+      credentials: "include",
+      headers: init?.body ? { "Content-Type": "application/json" } : undefined,
+    });
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null;
+      return { ok: false, status: response.status, code: body?.error?.code, message: body?.error?.message };
+    }
+    if (response.status === 204) return { ok: true, data: undefined as T };
+    return { ok: true, data: (await response.json()) as T };
+  } catch {
+    return { ok: false, status: null };
+  }
+}
+
+const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
+
+/** Builds an avatar URL that works through the same-origin proxy. */
+export function avatarSrc(author: Author | null): string | null {
+  return author?.avatarUrl ? `${getApiBaseUrl()}${author.avatarUrl}` : null;
+}
+
+export function listTags(): Promise<Result<Tag[]>> {
+  return request("/community/tags");
+}
+
+export type FeedQuery = { sort?: FeedSort; period?: "week" | "month" | "all"; tag?: string; type?: PostType; q?: string; author?: string; saved?: boolean; cursor?: string };
+
+export function listPosts(query: FeedQuery): Promise<Result<{ items: Post[]; nextCursor: string | null }>> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value === undefined || value === "" || value === false) continue;
+    params.set(key, String(value));
+  }
+  return request(`/community/posts?${params.toString()}`);
+}
+
+export function getPost(id: string): Promise<Result<Post>> {
+  return request(`/community/posts/${encodeURIComponent(id)}`);
+}
+
+export function createPost(input: { type: WritablePostType; title?: string; body: string; tags: string[]; visibility: "PUBLIC" | "PRIVATE" }): Promise<Result<Post>> {
+  return request("/community/posts", json("POST", input));
+}
+
+export function updatePost(id: string, input: { title?: string | null; body?: string; tags?: string[]; visibility?: "PUBLIC" | "PRIVATE" }): Promise<Result<Post>> {
+  return request(`/community/posts/${encodeURIComponent(id)}`, json("PATCH", input));
+}
+
+export function deletePost(id: string): Promise<Result<void>> {
+  return request(`/community/posts/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export function votePost(id: string, value: Vote): Promise<Result<{ score: number; upvotes: number; downvotes: number; vote: Vote }>> {
+  return request(`/community/posts/${encodeURIComponent(id)}/vote`, json("PUT", { value }));
+}
+
+export function bookmarkPost(id: string, saved: boolean): Promise<Result<{ bookmarked: boolean }>> {
+  return request(`/community/posts/${encodeURIComponent(id)}/bookmark`, json("PUT", { saved }));
+}
+
+export function listComments(postId: string): Promise<Result<Comment[]>> {
+  return request(`/community/posts/${encodeURIComponent(postId)}/comments`);
+}
+
+export function createComment(postId: string, body: string, parentId?: string): Promise<Result<Comment>> {
+  return request(`/community/posts/${encodeURIComponent(postId)}/comments`, json("POST", parentId ? { body, parentId } : { body }));
+}
+
+export function deleteComment(id: string): Promise<Result<void>> {
+  return request(`/community/comments/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export function voteComment(id: string, value: Vote): Promise<Result<{ score: number; vote: Vote }>> {
+  return request(`/community/comments/${encodeURIComponent(id)}/vote`, json("PUT", { value }));
+}
+
+export function reportContent(input: { targetType: ReportTarget; targetId: string; reason: ReportReason; details?: string }): Promise<Result<{ id: string }>> {
+  return request("/community/reports", json("POST", input));
+}
+
+export function setBlocked(userId: string, blocked: boolean): Promise<Result<{ blocked: boolean }>> {
+  return request(`/community/blocks/${encodeURIComponent(userId)}`, json("PUT", { blocked }));
+}
+
+export function getPublicProfile(userId: string): Promise<Result<PublicProfile>> {
+  return request(`/users/${encodeURIComponent(userId)}`);
+}
+
+export function moderationQueue(status: "PENDING" | "RESOLVED" | "DISMISSED" = "PENDING"): Promise<Result<QueueItem[]>> {
+  return request(`/moderation/reports?status=${status}`);
+}
+
+export function moderate(input: { targetType: ReportTarget; targetId: string; action: "HIDE" | "RESTORE" | "DISMISS"; reason: string }): Promise<Result<{ closedReports: number }>> {
+  return request("/moderation/actions", json("POST", input));
+}
+
+export function listBlocked(): Promise<Result<Author[]>> {
+  return request("/community/blocks");
+}

@@ -11,7 +11,7 @@ export type Account = {
   id: string;
   email: string;
   displayName: string | null;
-  role: "LEARNER" | "TEACHER" | "ADMIN";
+  role: "LEARNER" | "TEACHER" | "MODERATOR" | "ADMIN";
   emailVerified: boolean;
   createdAt: string;
   /** ACC-11: "/api/v1/auth/avatar?v=…" (own session only), or null. */

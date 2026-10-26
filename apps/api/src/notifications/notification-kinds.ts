@@ -13,9 +13,11 @@ export type NotificationKind =
   | "reading.explained"
   | "security.password-changed"
   | "security.new-sign-in"
-  | "vocabulary.due";
+  | "vocabulary.due"
+  | "community.comment"
+  | "community.reply";
 
-export type NotificationIcon = "writing" | "speaking" | "listening" | "reading" | "security" | "vocabulary";
+export type NotificationIcon = "writing" | "speaking" | "listening" | "reading" | "security" | "vocabulary" | "community";
 
 export type RenderedNotification = { title: string; body: string; href: string | null; icon: NotificationIcon };
 
@@ -79,6 +81,23 @@ export function renderNotification(kind: string, payload: Payload): RenderedNoti
         href: "/vocabulary",
       };
     }
+    case "community.comment": {
+      // Grouped per post: one notification that grows while it is unread.
+      const count = num(payload, "count") ?? 1;
+      return {
+        icon: "community",
+        title: count > 1 ? `${count} bình luận mới trong bài của bạn` : `${text(payload, "actorName", "Ai đó")} đã bình luận bài của bạn`,
+        body: text(payload, "postTitle", "Bài viết của bạn"),
+        href: `/community/posts/${seg(text(payload, "postId"))}`,
+      };
+    }
+    case "community.reply":
+      return {
+        icon: "community",
+        title: `${text(payload, "actorName", "Ai đó")} đã trả lời bình luận của bạn`,
+        body: text(payload, "excerpt"),
+        href: `/community/posts/${seg(text(payload, "postId"))}`,
+      };
     default:
       return { icon: "security", title: "Thông báo", body: "", href: null };
   }

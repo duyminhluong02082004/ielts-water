@@ -10,7 +10,7 @@ import styles from "./DestinationCard.module.css";
  * card's own label names the destination.
  */
 
-type IconId = "reading" | "listening" | "writing" | "speaking" | "vocabulary" | "progress";
+type IconId = "reading" | "listening" | "writing" | "speaking" | "vocabulary" | "progress" | "community";
 
 const ICONS: Record<IconId, ReactNode> = {
   reading: (
@@ -44,6 +44,14 @@ const ICONS: Record<IconId, ReactNode> = {
     <text x="12" y="16.5" textAnchor="middle" fontSize="11" fontWeight="800" fill="currentColor" stroke="none" letterSpacing="-0.4">
       abc
     </text>
+  ),
+  community: (
+    <>
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+    </>
   ),
   progress: (
     <>

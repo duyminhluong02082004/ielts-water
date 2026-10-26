@@ -14,6 +14,7 @@ export type HeaderIconName =
   | "speaking"
   | "vocabulary"
   | "progress"
+  | "community"
   | "bell"
   | "shield"
   | "chevronDown"
@@ -36,6 +37,8 @@ const PATHS: Record<HeaderIconName, string[]> = {
   vocabulary: ["m5 8 6 6", "m4 14 6-6 2-3", "M2 5h12", "M7 2h1", "m22 22-5-10-5 10", "M14 18h6"],
   // chart-line
   progress: ["M3 3v16a2 2 0 0 0 2 2h16", "m19 9-5 5-4-4-3 3"],
+  // users
+  community: ["M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2", "M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z", "M22 21v-2a4 4 0 0 0-3-3.87", "M16 3.13a4 4 0 0 1 0 7.75"],
   // shield (security notifications)
   shield: ["M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"],
   bell: ["M10.3 21a1.94 1.94 0 0 0 3.4 0", "M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33"],
@@ -74,5 +77,5 @@ export function HeaderIcon({ name, size = 18, ...rest }: { name: HeaderIconName;
 
 /** Header icon for a destination id from destinations.constants.ts (its emoji icon is for the Homepage cards). */
 export function destinationIconName(id: string): HeaderIconName | null {
-  return id in PATHS && ["reading", "listening", "writing", "speaking", "vocabulary", "progress"].includes(id) ? (id as HeaderIconName) : null;
+  return id in PATHS && ["reading", "listening", "writing", "speaking", "vocabulary", "progress", "community"].includes(id) ? (id as HeaderIconName) : null;
 }

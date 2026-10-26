@@ -84,6 +84,14 @@ export const learningToolDestinations: Destination[] = [
     icon: "🔤",
   },
   {
+    id: "community",
+    label: "Cộng đồng",
+    status: "available",
+    href: "/community",
+    description: "Hỏi đáp, chia sẻ kinh nghiệm và nhật ký học cùng những người cùng mục tiêu.",
+    icon: "💬",
+  },
+  {
     id: "progress",
     label: "Tiến độ",
     status: "available",
