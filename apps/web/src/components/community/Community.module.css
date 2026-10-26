@@ -559,3 +559,92 @@
   background: transparent;
   color: var(--color-text-faint);
 }
+
+/* ---- SOC-02: what the server vouches for ---- */
+
+.verified {
+  margin-top: 0.75rem;
+  display: flex;
+  gap: 0.8rem;
+  border-radius: 1rem;
+  border: 1px solid #a7f3d0;
+  background: #f0fdf4;
+  padding: 0.75rem 0.9rem;
+}
+
+.verifiedIcon {
+  font-size: 1.8rem;
+  line-height: 1;
+}
+
+.verifiedTitle {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #065f46;
+}
+
+.verifiedBadge {
+  margin-top: 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #047857;
+}
+
+.journalList {
+  margin-top: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.85rem;
+  color: #334155;
+}
+
+.journalList li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.2rem 0.8rem;
+}
+
+.journalList strong {
+  font-weight: 700;
+  color: #065f46;
+}
+
+.progressTrack {
+  margin-top: 0.45rem;
+  height: 0.4rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e2e8f0;
+}
+
+.progressFill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--color-brand);
+}
+
+.achievementGrid {
+  display: grid;
+  gap: 0.75rem;
+}
+
+@media (min-width: 640px) {
+  .achievementGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.achievement {
+  display: flex;
+  gap: 0.8rem;
+}
+
+.locked {
+  opacity: 0.7;
+}
+
+.locked .verifiedIcon {
+  filter: grayscale(1);
+}

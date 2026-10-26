@@ -6,7 +6,14 @@ import { AuthService } from "../auth/auth.service";
 import { Roles } from "../auth/roles.decorator";
 import { ZodBodyPipe } from "../common/validation/zod-body.pipe";
 import { PrismaService } from "../prisma/prisma.service";
+import { AchievementsService } from "./achievements.service";
 import {
+  AchievementsQuerySchema,
+  CreateJournalSchema,
+  JournalSummaryQuerySchema,
+  ShareAchievementSchema,
+  type CreateJournal,
+  type ShareAchievement,
   CreateCommentSchema,
   CreatePostSchema,
   CreateReportSchema,
@@ -40,6 +47,7 @@ export class CommunityController {
   constructor(
     private readonly community: CommunityService,
     private readonly moderation: ModerationService,
+    private readonly achievements: AchievementsService,
   ) {}
 
   @Get("tags")
@@ -128,6 +136,34 @@ export class CommunityController {
   @UseGuards(AuthenticatedUserGuard)
   report(@CurrentUser() user: AuthenticatedUser, @Body(new ZodBodyPipe(CreateReportSchema)) body: CreateReport) {
     return this.moderation.report(user, body);
+  }
+
+  /** SOC-02 — the signed-in learner's achievements, recomputed from their data. */
+  @Get("achievements")
+  @UseGuards(AuthenticatedUserGuard)
+  listAchievements(@CurrentUser() user: AuthenticatedUser, @Query(new ZodBodyPipe(AchievementsQuerySchema)) query: { tz: string }) {
+    return this.achievements.list(user.id, query.tz);
+  }
+
+  @Post("achievements/:key/share")
+  @HttpCode(201)
+  @UseGuards(AuthenticatedUserGuard)
+  shareAchievement(@CurrentUser() user: AuthenticatedUser, @Param("key") key: string, @Body(new ZodBodyPipe(ShareAchievementSchema)) body: ShareAchievement) {
+    return this.achievements.share(user, key, { body: body.body, visibility: body.visibility, timeZone: body.tz });
+  }
+
+  /** SOC-02 — a day's submitted work and a first draft of the entry. */
+  @Get("journal/summary")
+  @UseGuards(AuthenticatedUserGuard)
+  journalSummary(@CurrentUser() user: AuthenticatedUser, @Query(new ZodBodyPipe(JournalSummaryQuerySchema)) query: { date: string; tz: string }) {
+    return this.achievements.journalSummary(user.id, query.date, query.tz);
+  }
+
+  @Post("journal")
+  @HttpCode(201)
+  @UseGuards(AuthenticatedUserGuard)
+  postJournal(@CurrentUser() user: AuthenticatedUser, @Body(new ZodBodyPipe(CreateJournalSchema)) body: CreateJournal) {
+    return this.achievements.postJournal(user, { date: body.date, timeZone: body.tz, body: body.body, tags: body.tags, visibility: body.visibility });
   }
 
   @Get("blocks")

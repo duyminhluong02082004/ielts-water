@@ -218,6 +218,9 @@ export function CommunityFeedPage() {
                         Bài của tôi
                       </Link>
                     ) : null}
+                    <Link href="/community/achievements" className={styles.chip}>
+                      🏆 Thành tích
+                    </Link>
                   </div>
                 </div>
               ) : null}

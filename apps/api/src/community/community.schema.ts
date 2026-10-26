@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isValidTimeZone } from "../progress/progress-rules";
 
 /**
  * SOC-01 — wire schemas for the community. Strict, like every other request
@@ -105,3 +106,32 @@ export const ModerationActionSchema = z
   })
   .strict();
 export type ModerationAction = z.infer<typeof ModerationActionSchema>;
+
+// ---- SOC-02 -----------------------------------------------------------------
+
+const TimeZone = z.string().trim().min(1).max(64).refine(isValidTimeZone, { message: "Unknown time zone" }).default("UTC");
+const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "expected YYYY-MM-DD");
+
+export const AchievementsQuerySchema = z.object({ tz: TimeZone }).strict();
+
+export const ShareAchievementSchema = z
+  .object({
+    body: z.string().trim().max(BODY_MAX).optional(),
+    visibility: z.enum(["PUBLIC", "PRIVATE"]).default("PUBLIC"),
+    tz: TimeZone,
+  })
+  .strict();
+export type ShareAchievement = z.infer<typeof ShareAchievementSchema>;
+
+export const JournalSummaryQuerySchema = z.object({ date: Day, tz: TimeZone }).strict();
+
+export const CreateJournalSchema = z
+  .object({
+    date: Day,
+    tz: TimeZone,
+    body: Body,
+    tags: TagSlugs.default([]),
+    visibility: z.enum(["PUBLIC", "PRIVATE"]).default("PUBLIC"),
+  })
+  .strict();
+export type CreateJournal = z.infer<typeof CreateJournalSchema>;

@@ -15,6 +15,7 @@ import {
   type Vote,
 } from "../../lib/api/communityClient";
 import { POST_TYPE_LABELS, REPORT_REASON_LABELS } from "./communityLabels";
+import { VerifiedAttachment } from "./VerifiedAttachment";
 import styles from "./Community.module.css";
 
 export function AuthorAvatar({ author, large = false }: { author: Author | null; large?: boolean }) {
@@ -130,6 +131,7 @@ export function PostCard({ post, signedIn, full = false, children }: { post: Pos
           )
         ) : null}
         <p className={styles.body}>{post.body}</p>
+        <VerifiedAttachment attachment={post.attachment} />
         {!full && post.truncated ? (
           <Link href={href} className={styles.readMore}>
             Đọc tiếp →
