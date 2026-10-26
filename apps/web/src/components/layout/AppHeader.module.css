@@ -493,33 +493,46 @@
 
 /* ---- responsive ---- */
 
-/* Tablet: tighter spacing, avatar without the name. */
-@media (max-width: 1180px) {
-  .bar {
-    gap: 16px;
-  }
+/* Nine destinations since Community and Arena: the bar is capped at 1280px,
+   so the tighter spacing applies at every desktop width. */
+.bar {
+  gap: 16px;
+}
 
-  .nav {
-    gap: 0;
-  }
+.nav {
+  gap: 0;
+}
 
-  .navLink {
-    padding: 0 9px;
-    gap: 6px;
-  }
+.navLink {
+  padding: 0 9px;
+  gap: 6px;
+}
 
-  .navLink::after {
-    left: 9px;
-    right: 9px;
-  }
+.navLink::after {
+  left: 9px;
+  right: 9px;
+}
 
+/* Avatar without the name until there is room for both. */
+@media (max-width: 1340px) {
   .userLabel {
     display: none;
   }
 }
 
+/* Narrow desktop: labels without icons, so all nine still fit. */
+@media (max-width: 1200px) {
+  .nav .navIcon {
+    display: none;
+  }
+
+  .nav .navLink {
+    padding: 0 8px;
+  }
+}
+
 /* Mobile: brand + menu; everything else lives in the sheet. */
-@media (max-width: 900px) {
+@media (max-width: 1000px) {
   .bar {
     height: 60px;
     padding: 0 16px;

@@ -92,6 +92,14 @@ export const learningToolDestinations: Destination[] = [
     icon: "💬",
   },
   {
+    id: "arena",
+    label: "Arena",
+    status: "available",
+    href: "/arena",
+    description: "Đấu từ vựng 1v1 trực tiếp và leo bảng xếp hạng Elo.",
+    icon: "⚔️",
+  },
+  {
     id: "progress",
     label: "Tiến độ",
     status: "available",
