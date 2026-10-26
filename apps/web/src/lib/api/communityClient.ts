@@ -32,6 +32,7 @@ export type Post = {
   commentCount: number;
   createdAt: string;
   editedAt: string | null;
+  attachment: PostAttachment | null;
   viewer: { vote: Vote; bookmarked: boolean; isAuthor: boolean; canModerate: boolean };
 };
 
@@ -162,4 +163,69 @@ export function moderate(input: { targetType: ReportTarget; targetId: string; ac
 
 export function listBlocked(): Promise<Result<Author[]>> {
   return request("/community/blocks");
+}
+
+// ---- SOC-02 ------------------------------------------------------------------
+
+export type JournalItem = {
+  skill: "READING" | "LISTENING" | "WRITING" | "SPEAKING";
+  title: string | null;
+  kind: string | null;
+  section: number | null;
+  task: number | null;
+  part: number | null;
+  score: number | null;
+  maxScore: number | null;
+  accuracy: number | null;
+  bandEstimate: number | null;
+  wordCount: number | null;
+  speakingSeconds: number | null;
+  timeSpentSeconds: number | null;
+};
+
+export type JournalSummary = { date: string; timeZone: string; activities: number; studySeconds: number; items: JournalItem[] };
+
+/** Set by the server only: a shared achievement, or a journal entry's day summary. */
+export type PostAttachment =
+  | { kind: "achievement"; key: string; icon: string; title: string; description: string; target: number; verifiedAt: string }
+  | ({ kind: "journal" } & JournalSummary);
+
+export type Achievement = {
+  key: string;
+  title: string;
+  description: string;
+  icon: string;
+  earned: boolean;
+  progress: { value: number; target: number };
+  attemptId: string | null;
+  sharedPostId: string | null;
+};
+
+export function viewerTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  } catch {
+    return "UTC";
+  }
+}
+
+export function listAchievements(): Promise<Result<Achievement[]>> {
+  return request(`/community/achievements?tz=${encodeURIComponent(viewerTimeZone())}`);
+}
+
+export function shareAchievement(key: string, input: { body?: string; visibility: "PUBLIC" | "PRIVATE" }): Promise<Result<Post>> {
+  return request(`/community/achievements/${encodeURIComponent(key)}/share`, json("POST", { ...input, tz: viewerTimeZone() }));
+}
+
+export function getJournalSummary(date: string): Promise<Result<JournalSummary & { draft: string }>> {
+  return request(`/community/journal/summary?date=${date}&tz=${encodeURIComponent(viewerTimeZone())}`);
+}
+
+export function postJournal(input: { date: string; body: string; tags: string[]; visibility: "PUBLIC" | "PRIVATE" }): Promise<Result<Post>> {
+  return request("/community/journal", json("POST", { ...input, tz: viewerTimeZone() }));
+}
+
+/** YYYY-MM-DD in the viewer's own zone, `daysAgo` days back. */
+export function localDay(daysAgo = 0): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: viewerTimeZone(), year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() - daysAgo * 86_400_000));
 }

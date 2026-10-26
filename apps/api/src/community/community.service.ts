@@ -138,6 +138,15 @@ export class CommunityService {
   }
 
   async create(user: AuthenticatedUser, input: CreatePost): Promise<PostView> {
+    return this.insert(user, { ...input, attachment: null });
+  }
+
+  /**
+   * Every post goes in here, including the ones SOC-02 builds on the server
+   * (a journal entry's day summary, a shared achievement): the attachment is
+   * only ever set by server code, never taken from a request body.
+   */
+  async insert(user: AuthenticatedUser, input: Omit<CreatePost, "type"> & { type: CreatePost["type"] | "ACHIEVEMENT"; attachment: Prisma.InputJsonValue | null }): Promise<PostView> {
     const [recent, daily] = await Promise.all([
       this.prisma.post.count({ where: { authorId: user.id, createdAt: { gte: new Date(Date.now() - TEN_MINUTES_MS) } } }),
       this.prisma.post.count({ where: { authorId: user.id, createdAt: { gte: new Date(Date.now() - DAY_MS) } } }),
@@ -153,6 +162,7 @@ export class CommunityService {
         title: input.title ?? null,
         body: normaliseBody(input.body),
         visibility: input.visibility,
+        ...(input.attachment !== null ? { attachment: input.attachment } : {}),
         tags: { create: tagIds.map((tagId) => ({ tagId })) },
       },
       include: postInclude,
@@ -163,6 +173,8 @@ export class CommunityService {
   async update(user: AuthenticatedUser, id: string, input: UpdatePost): Promise<PostView> {
     const post = await this.ownedPost(user, id);
     if (post.type === "BLOG" && input.title === null) throw new UnprocessableEntityException({ code: "TITLE_REQUIRED", message: "A blog post needs a title." });
+    // An achievement's title names what was verified; only the learner's words are theirs to change.
+    if (post.type === "ACHIEVEMENT" && input.title !== undefined) throw new UnprocessableEntityException({ code: "VERIFIED_TITLE", message: "An achievement's title cannot be changed." });
     const tagIds = input.tags ? await this.tagIds(input.tags) : null;
     const row = await this.prisma.post.update({
       where: { id },
