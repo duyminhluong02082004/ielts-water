@@ -5,6 +5,7 @@ import { ZodBodyPipe } from "../common/validation/zod-body.pipe";
 import { toAuthor } from "../community/community.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { START_RATING, type ArenaQuestion } from "./arena.rules";
+import { ArenaService } from "./arena.service";
 
 const LeaderboardQuerySchema = z.object({ page: z.coerce.number().int().min(1).max(1000).default(1) }).strict();
 const PAGE_SIZE = 50;
@@ -16,7 +17,16 @@ const authorSelect = { id: true, displayName: true, avatarKey: true, avatarUpdat
  */
 @Controller("arena")
 export class ArenaController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly arena: ArenaService,
+  ) {}
+
+  /** Public: how many people are looking for a match right now, and how many are playing. Counts only, no names. */
+  @Get("live")
+  live() {
+    return this.arena.liveCounts();
+  }
 
   /** Public: everyone who has played a rated game, by rating. */
   @Get("leaderboard")

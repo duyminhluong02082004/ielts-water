@@ -130,3 +130,25 @@ export function connectArena(): Socket {
 export function avatarSrc(player: { avatarUrl: string | null } | null): string | null {
   return player?.avatarUrl ? `${getApiBaseUrl()}${player.avatarUrl}` : null;
 }
+
+export function getLive(): Promise<Result<{ waiting: Record<ArenaMode, number>; playing: number }>> {
+  return get("/arena/live");
+}
+
+/**
+ * Display tiers over the Elo number — a name and a colour are easier to care
+ * about than 1240. Presentation only: the rating itself is the server's.
+ */
+export type Tier = { key: string; name: string; min: number; next: number | null; color: string; glow: string };
+
+export const TIERS: Tier[] = [
+  { key: "bronze", name: "Đồng", min: 0, next: 1100, color: "#b45309", glow: "rgba(217, 119, 6, 0.35)" },
+  { key: "silver", name: "Bạc", min: 1100, next: 1300, color: "#64748b", glow: "rgba(148, 163, 184, 0.45)" },
+  { key: "gold", name: "Vàng", min: 1300, next: 1500, color: "#ca8a04", glow: "rgba(234, 179, 8, 0.45)" },
+  { key: "platinum", name: "Bạch kim", min: 1500, next: 1700, color: "#0891b2", glow: "rgba(6, 182, 212, 0.45)" },
+  { key: "diamond", name: "Kim cương", min: 1700, next: null, color: "#7c3aed", glow: "rgba(139, 92, 246, 0.5)" },
+];
+
+export function tierFor(rating: number): Tier {
+  return [...TIERS].reverse().find((tier) => rating >= tier.min) ?? TIERS[0];
+}

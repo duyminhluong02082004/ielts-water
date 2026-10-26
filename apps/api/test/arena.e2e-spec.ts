@@ -146,6 +146,9 @@ describe.skipIf(!DATABASE_URL)("arena match (ARN-01, real database)", () => {
     const a = await connect(cookies.a);
     const b = await connect(cookies.b);
     expect(await emit(a, "queue:join", { mode: "VOCAB_DUEL" })).toMatchObject({ ok: true, status: "queued" });
+    // The lobby counts people waiting, by mode, without naming anyone.
+    const live = await request(app.getHttpServer()).get("/api/v1/arena/live").expect(200);
+    expect(live.body).toEqual({ waiting: { VOCAB_DUEL: 1, GAP_FILL: 0 }, playing: 0 });
     expect(await emit(a, "queue:join", { mode: "NOT_A_MODE" })).toMatchObject({ ok: false, code: "VALIDATION_FAILED" });
     await emit(a, "queue:join", { mode: "VOCAB_DUEL" });
 

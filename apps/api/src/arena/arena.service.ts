@@ -123,6 +123,13 @@ export class ArenaService implements OnModuleInit, OnModuleDestroy {
     return this.queue.filter((entry) => entry.mode === mode).length;
   }
 
+  /** What the lobby shows: people waiting per mode, and people in a live ranked match. */
+  liveCounts(): { waiting: Record<ArenaMode, number>; playing: number } {
+    let playing = 0;
+    for (const match of this.matches.values()) if (match.players.length > 1 && match.phase !== "finished") playing += match.players.length;
+    return { waiting: { VOCAB_DUEL: this.queueSize("VOCAB_DUEL"), GAP_FILL: this.queueSize("GAP_FILL") }, playing };
+  }
+
   /** Practice: the same questions alone, for when nobody is waiting. Never rated. */
   async practice(userId: string, mode: ArenaMode): Promise<string> {
     if (this.activeMatchOf.get(userId)) throw new ArenaError("IN_MATCH", "You are already in a match.");

@@ -5,9 +5,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Socket } from "socket.io-client";
 import { ProductShell } from "../layout/ProductShell";
 import { useAccount } from "../auth/AccountProvider";
+import { ArenaHero, HowItWorks, ModeTiles, SearchingPanel } from "./ArenaLobby";
 import {
   avatarSrc,
   connectArena,
+  getLive,
   getMyArena,
   MODE_LABELS,
   type Ack,
@@ -26,9 +28,18 @@ type View =
   | { kind: "lobby" }
   | { kind: "searching"; mode: ArenaMode; since: number }
   | { kind: "match"; match: MatchSnapshot }
-  | { kind: "result"; end: MatchEnd; players: MatchSnapshot["players"]; me: string };
+  | {
+      kind: "result";
+      end: MatchEnd;
+      players: MatchSnapshot["players"];
+      me: string;
+    };
 
-const RESULT_TEXT: Record<MatchResult, string> = { WIN: "Chiến thắng!", LOSS: "Thua rồi", DRAW: "Hoà" };
+const RESULT_TEXT: Record<MatchResult, string> = {
+  WIN: "Chiến thắng!",
+  LOSS: "Thua rồi",
+  DRAW: "Hoà",
+};
 
 export function PlayerAvatar({ player, size = 40 }: { player: { displayName: string; avatarUrl: string | null }; size?: number }) {
   const src = avatarSrc(player);
@@ -61,6 +72,10 @@ export function ArenaPage() {
   const [away, setAway] = useState<string | null>(null);
   const [now, setNow] = useState(0);
   const [me, setMe] = useState<MyArena | null>(null);
+  const [live, setLive] = useState<{
+    waiting: Record<ArenaMode, number>;
+    playing: number;
+  } | null>(null);
 
   const refreshMe = useCallback(() => {
     void getMyArena().then((result) => {
@@ -97,7 +112,18 @@ export function ArenaPage() {
       setMyChoice(null);
       setReveal(null);
       setAnsweredBy(new Set());
-      setView((current) => (current.kind === "match" ? { kind: "match", match: { ...current.match, phase: "question", phaseEndsAt: payload.closesAt } } : current));
+      setView((current) =>
+        current.kind === "match"
+          ? {
+              kind: "match",
+              match: {
+                ...current.match,
+                phase: "question",
+                phaseEndsAt: payload.closesAt,
+              },
+            }
+          : current,
+      );
     });
     socket.on("match:answered", (payload: { index: number; userId: string }) => setAnsweredBy((current) => new Set(current).add(payload.userId)));
     socket.on("match:reveal", (payload: Reveal) => {
@@ -106,7 +132,14 @@ export function ArenaPage() {
         current.kind === "match"
           ? {
               kind: "match",
-              match: { ...current.match, phase: "reveal", players: current.match.players.map((player) => ({ ...player, score: payload.players.find((entry) => entry.id === player.id)?.score ?? player.score })) },
+              match: {
+                ...current.match,
+                phase: "reveal",
+                players: current.match.players.map((player) => ({
+                  ...player,
+                  score: payload.players.find((entry) => entry.id === player.id)?.score ?? player.score,
+                })),
+              },
             }
           : current,
       );
@@ -114,7 +147,16 @@ export function ArenaPage() {
     socket.on("match:opponent-away", (payload: { userId: string }) => setAway(payload.userId));
     socket.on("match:opponent-back", () => setAway(null));
     socket.on("match:end", (payload: MatchEnd) => {
-      setView((current) => (current.kind === "match" ? { kind: "result", end: payload, players: current.match.players, me: current.match.me } : current));
+      setView((current) =>
+        current.kind === "match"
+          ? {
+              kind: "result",
+              end: payload,
+              players: current.match.players,
+              me: current.match.me,
+            }
+          : current,
+      );
       setQuestion(null);
       refreshMe();
     });
@@ -130,6 +172,22 @@ export function ArenaPage() {
       socketRef.current = null;
     };
   }, [signedIn, refreshMe]);
+
+  const inLobby = view.kind === "lobby" || view.kind === "searching";
+  useEffect(() => {
+    if (!inLobby) return;
+    let cancelled = false;
+    const load = () =>
+      void getLive().then((result) => {
+        if (!cancelled && result.ok) setLive(result.data);
+      });
+    load();
+    const timer = setInterval(load, 10_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [inLobby]);
 
   const send = async (event: string, payload?: unknown): Promise<Ack> => {
     const socket = socketRef.current;
@@ -163,7 +221,11 @@ export function ArenaPage() {
   const choose = async (choice: number) => {
     if (view.kind !== "match" || !question || myChoice !== null || reveal) return;
     setMyChoice(choice);
-    const ack = await send("match:answer", { matchId: view.match.matchId, index: question.index, choice });
+    const ack = await send("match:answer", {
+      matchId: view.match.matchId,
+      index: question.index,
+      choice,
+    });
     if (!ack.ok || ack.accepted === false) setMyChoice(-1);
   };
 
@@ -184,61 +246,48 @@ export function ArenaPage() {
             <ResultView end={view.end} players={view.players} me={view.me} onAgain={() => setView({ kind: "lobby" })} />
           ) : (
             <>
-              <p className={styles.eyebrow}>IELTS Arena</p>
-              <h1 className={styles.h1}>Đấu từ vựng 1v1</h1>
-              <p className={styles.lead}>Đấu trực tiếp với người học khác. Trả lời đúng và nhanh để ghi điểm; kết quả trận xếp hạng thay đổi điểm Elo của bạn trên bảng xếp hạng chung.</p>
-
               {account.status === "signed-out" ? (
-                <div className={`${styles.card} ${styles.row} mt-6`}>
-                  <span className={styles.hint}>Đăng nhập để vào Arena.</span>
-                  <Link href="/login" className={styles.primary}>
-                    Đăng nhập
-                  </Link>
-                </div>
+                <section className={styles.signedOut}>
+                  <p className={styles.eyebrow}>⚔️ IELTS Arena</p>
+                  <h1 className={styles.h1}>Đấu từ vựng 1v1</h1>
+                  <p className={styles.lead}>10 câu · 15 giây mỗi câu · đúng và nhanh hơn đối thủ để thắng, rồi leo bảng xếp hạng Elo.</p>
+                  <div className={styles.actions}>
+                    <Link href="/login" className={styles.primary}>
+                      Đăng nhập để vào trận
+                    </Link>
+                    <Link href="/leaderboard" className={styles.secondary}>
+                      Xem bảng xếp hạng
+                    </Link>
+                  </div>
+                </section>
               ) : null}
-              {error ? <p className={`${styles.error} mt-4`}>{error}</p> : null}
+              {error ? <p className={`${styles.error} mb-4`}>{error}</p> : null}
 
-              {signedIn ? (
+              {signedIn && account.status === "signed-in" ? (
                 <>
-                  <RatingCard me={me} />
                   {view.kind === "searching" ? (
-                    <div className={`${styles.card} ${styles.searching} mt-4`}>
-                      <div className={styles.pulse} aria-hidden="true" />
-                      <p className={styles.modeTitle} style={{ marginTop: 0 }}>
-                        Đang tìm đối thủ · {MODE_LABELS[view.mode].title}
-                      </p>
-                      <p className={styles.hint}>Đã chờ {Math.max(0, Math.floor((now - view.since) / 1000))} giây. Chưa có ai? Bạn có thể luyện tập một mình trong lúc chờ.</p>
-                      <div className={styles.actions} style={{ justifyContent: "center" }}>
-                        <button type="button" className={styles.secondary} onClick={cancelSearch}>
-                          Huỷ tìm
-                        </button>
-                        <button type="button" className={styles.primary} onClick={() => practice(view.mode)}>
-                          Luyện tập một mình
-                        </button>
-                      </div>
-                    </div>
+                    <SearchingPanel
+                      mode={view.mode}
+                      seconds={Math.max(0, Math.floor((now - view.since) / 1000))}
+                      name={account.account.displayName || "Bạn"}
+                      avatarUrl={account.account.avatarUrl}
+                      onCancel={cancelSearch}
+                      onPractice={() => practice(view.mode)}
+                    />
                   ) : (
-                    <div className={styles.grid}>
-                      {(Object.keys(MODE_LABELS) as ArenaMode[]).map((mode) => (
-                        <div key={mode} className={styles.card}>
-                          <span className={styles.modeIcon} aria-hidden="true">
-                            {MODE_LABELS[mode].icon}
-                          </span>
-                          <p className={styles.modeTitle}>{MODE_LABELS[mode].title}</p>
-                          <p className={styles.hint}>{MODE_LABELS[mode].description}</p>
-                          <div className={styles.actions}>
-                            <button type="button" className={styles.primary} disabled={!connected} onClick={() => findOpponent(mode)}>
-                              Tìm đối thủ
-                            </button>
-                            <button type="button" className={styles.secondary} disabled={!connected} onClick={() => practice(mode)}>
-                              Luyện tập
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                    <>
+                      <ArenaHero
+                        me={me}
+                        name={account.account.displayName || "Bạn"}
+                        avatarUrl={account.account.avatarUrl}
+                        live={live}
+                        connected={connected}
+                        onPlay={() => findOpponent("VOCAB_DUEL")}
+                      />
+                      <ModeTiles connected={connected} live={live} onRanked={findOpponent} onPractice={practice} />
+                      <HowItWorks />
+                    </>
                   )}
-                  {!connected && !error ? <p className={`${styles.hint} mt-3`}>Đang kết nối Arena…</p> : null}
                   <RecentMatches me={me} />
                 </>
               ) : null}
@@ -247,32 +296,6 @@ export function ArenaPage() {
         </div>
       </div>
     </ProductShell>
-  );
-}
-
-function RatingCard({ me }: { me: MyArena | null }) {
-  return (
-    <div className={`${styles.card} ${styles.ratingCard} mt-6`}>
-      <div className={styles.stat}>
-        <span className={styles.statLabel}>Elo của bạn{me?.provisional ? " (tạm tính)" : ""}</span>
-        <span className={styles.ratingValue}>{me?.rating ?? "—"}</span>
-      </div>
-      <div className={styles.stat}>
-        <span className={styles.statValue}>{me?.rank ? `#${me.rank}` : "—"}</span>
-        <span className={styles.statLabel}>Hạng</span>
-      </div>
-      <div className={styles.stat}>
-        <span className={styles.statValue}>{me ? `${me.wins}/${me.losses}/${me.draws}` : "—"}</span>
-        <span className={styles.statLabel}>Thắng/Thua/Hoà</span>
-      </div>
-      <div className={styles.stat}>
-        <span className={styles.statValue}>{me?.peakRating ?? "—"}</span>
-        <span className={styles.statLabel}>Cao nhất</span>
-      </div>
-      <Link href="/leaderboard" className={styles.link} style={{ marginLeft: "auto" }}>
-        Bảng xếp hạng →
-      </Link>
-    </div>
   );
 }
 
@@ -290,7 +313,13 @@ function RecentMatches({ me }: { me: MyArena | null }) {
       <div className={`${styles.recent} mt-3`}>
         {me.recent.map((match) => (
           <div key={match.matchId} className={styles.recentRow}>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: "0.5rem" }}>
+            <span
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "0.5rem",
+              }}
+            >
               <ResultBadge result={match.result} />
               {match.opponent ? `vs ${match.opponent.displayName}` : "Luyện tập"} · {match.score} điểm
               {match.delta !== null ? <strong style={{ color: match.delta >= 0 ? "#047857" : "#be123c" }}>{match.delta >= 0 ? `+${match.delta}` : match.delta}</strong> : null}
@@ -342,15 +371,40 @@ function MatchView({
 
   return (
     <div className={styles.card}>
-      <div className={styles.scoreboard}>
-        <PlayerBox player={mine} answered={answeredBy.has(mine.id)} />
-        <span className={styles.versus}>VS</span>
-        {theirs ? <PlayerBox player={theirs} answered={answeredBy.has(theirs.id)} right /> : <span className={styles.hint} style={{ textAlign: "right" }}>Luyện tập một mình</span>}
-      </div>
+      {match.phase === "countdown" || !question ? null : (
+        <div className={styles.scoreboard}>
+          <PlayerBox player={mine} answered={answeredBy.has(mine.id)} />
+          <span className={styles.versus}>VS</span>
+          {theirs ? (
+            <PlayerBox player={theirs} answered={answeredBy.has(theirs.id)} right />
+          ) : (
+            <span className={styles.hint} style={{ textAlign: "right" }}>
+              Luyện tập một mình
+            </span>
+          )}
+        </div>
+      )}
       {away && away !== match.me ? <p className={`${styles.notice} mt-3`}>Đối thủ mất kết nối. Nếu không quay lại trong 20 giây, bạn thắng.</p> : null}
 
       {match.phase === "countdown" || !question ? (
-        <p className={styles.countdown}>{Math.max(1, Math.ceil((match.phaseEndsAt - now) / 1000))}</p>
+        <div className={styles.versusSplash}>
+          <div className={`${styles.versusSide} ${styles.versusLeft}`}>
+            <PlayerAvatar player={mine} size={72} />
+            <span className={styles.versusName}>{mine.displayName}</span>
+            <span className={styles.versusElo}>Elo {mine.rating}</span>
+          </div>
+          <div className={styles.versusCenter}>
+            <span className={styles.versusWord}>VS</span>
+            <span key={Math.ceil((match.phaseEndsAt - now) / 1000)} className={styles.versusCount}>
+              {Math.max(1, Math.ceil((match.phaseEndsAt - now) / 1000))}
+            </span>
+          </div>
+          <div className={`${styles.versusSide} ${styles.versusRight}`}>
+            {theirs ? <PlayerAvatar player={theirs} size={72} /> : <span className={styles.versusSolo}>🎯</span>}
+            <span className={styles.versusName}>{theirs ? theirs.displayName : "Luyện tập"}</span>
+            <span className={styles.versusElo}>{theirs ? `Elo ${theirs.rating}` : "Không tính Elo"}</span>
+          </div>
+        </div>
       ) : (
         <>
           <div className={styles.row} style={{ marginTop: "1rem" }}>
@@ -361,7 +415,13 @@ function MatchView({
             <span className={styles.hint}>{reveal ? "Đáp án" : `${Math.ceil(remaining / 1000)} giây`}</span>
           </div>
           <div className={styles.timerTrack} aria-hidden="true">
-            <div className={`${styles.timerFill} ${remaining < 5000 ? styles.timerLow : ""}`} style={{ width: `${reveal ? 0 : share}%`, transition: reveal ? "none" : undefined }} />
+            <div
+              className={`${styles.timerFill} ${remaining < 5000 ? styles.timerLow : ""}`}
+              style={{
+                width: `${reveal ? 0 : share}%`,
+                transition: reveal ? "none" : undefined,
+              }}
+            />
           </div>
           <p className={styles.prompt}>{question.prompt}</p>
           <div className={styles.options}>
@@ -375,7 +435,9 @@ function MatchView({
         </>
       )}
       <div className={styles.row} style={{ marginTop: "1.25rem" }}>
-        <span className={styles.hint}>{match.rated ? "Trận xếp hạng: kết quả thay đổi Elo." : match.players.length > 1 ? "Trận giao hữu: hai bạn đã đấu đủ số trận xếp hạng hôm nay." : "Luyện tập không tính Elo."}</span>
+        <span className={styles.hint}>
+          {match.rated ? "Trận xếp hạng: kết quả thay đổi Elo." : match.players.length > 1 ? "Trận giao hữu: hai bạn đã đấu đủ số trận xếp hạng hôm nay." : "Luyện tập không tính Elo."}
+        </span>
         <button type="button" className={styles.secondary} onClick={onLeave}>
           Rời trận
         </button>
@@ -429,7 +491,13 @@ function ResultView({ end, players, me, onAgain }: { end: MatchEnd; players: Mat
         ) : null}
       </p>
       {delta !== null ? (
-        <p className={styles.delta} style={{ marginTop: "0.6rem", color: delta >= 0 ? "#047857" : "#be123c" }}>
+        <p
+          className={styles.delta}
+          style={{
+            marginTop: "0.6rem",
+            color: delta >= 0 ? "#047857" : "#be123c",
+          }}
+        >
           Elo {mine?.ratingBefore} → {mine?.ratingAfter} ({delta >= 0 ? `+${delta}` : delta})
         </p>
       ) : (
