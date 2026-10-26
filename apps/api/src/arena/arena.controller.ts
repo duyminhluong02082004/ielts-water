@@ -72,6 +72,7 @@ export class ArenaController {
       select: {
         score: true,
         correct: true,
+        correctMs: true,
         result: true,
         ratingBefore: true,
         ratingAfter: true,
@@ -82,7 +83,7 @@ export class ArenaController {
             rated: true,
             endedAt: true,
             endReason: true,
-            participants: { where: { userId: { not: user.id } }, select: { score: true, user: { select: authorSelect } } },
+            participants: { where: { userId: { not: user.id } }, select: { score: true, correct: true, correctMs: true, user: { select: authorSelect } } },
           },
         },
       },
@@ -104,9 +105,12 @@ export class ArenaController {
         endReason: entry.match.endReason,
         score: entry.score,
         correct: entry.correct,
+        correctMs: entry.correctMs,
         result: entry.result,
         delta: entry.ratingBefore !== null && entry.ratingAfter !== null ? entry.ratingAfter - entry.ratingBefore : null,
-        opponent: entry.match.participants[0] ? { ...toAuthor(entry.match.participants[0].user), score: entry.match.participants[0].score } : null,
+        opponent: entry.match.participants[0]
+          ? { ...toAuthor(entry.match.participants[0].user), score: entry.match.participants[0].score, correct: entry.match.participants[0].correct, correctMs: entry.match.participants[0].correctMs }
+          : null,
       })),
     };
   }
@@ -128,7 +132,7 @@ export class ArenaController {
         endedAt: true,
         endReason: true,
         questions: true,
-        participants: { select: { userId: true, score: true, correct: true, result: true, ratingBefore: true, ratingAfter: true, user: { select: authorSelect } } },
+        participants: { select: { userId: true, score: true, correct: true, correctMs: true, result: true, ratingBefore: true, ratingAfter: true, user: { select: authorSelect } } },
         answers: { where: { userId: user.id }, select: { index: true, choice: true, correct: true, points: true } },
       },
     });
@@ -149,6 +153,7 @@ export class ArenaController {
         isMe: entry.userId === user.id,
         score: entry.score,
         correct: entry.correct,
+        correctMs: entry.correctMs,
         result: entry.result,
         delta: entry.ratingBefore !== null && entry.ratingAfter !== null ? entry.ratingAfter - entry.ratingBefore : null,
       })),

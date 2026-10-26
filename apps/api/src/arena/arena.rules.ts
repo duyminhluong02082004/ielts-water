@@ -18,6 +18,8 @@ export const ARENA = {
   disconnectForfeitMs: 20_000,
   /** Ranked games between the same two players that count toward rating each day. */
   ratedPairPerDay: 3,
+  /** How often the server looks through the queue for pairs. */
+  matchTickMs: 2_000,
 } as const;
 
 // ---- Elo ------------------------------------------------------------------------
@@ -49,14 +51,81 @@ export function updateRatings(a: EloPlayer, b: EloPlayer, scoreA: 0 | 0.5 | 1): 
 
 // ---- scoring ----------------------------------------------------------------------
 
-/** 100 for a right answer, plus up to 50 for answering quickly. A wrong or late answer scores 0. */
+/**
+ * 100 for a right answer, plus up to 9 for answering quickly; a wrong or late
+ * answer scores 0. The bonus stays under 10 so that over 10 questions it can
+ * never outweigh one more right answer: the score orders players the same
+ * way decideResult does.
+ */
+export const SPEED_BONUS_MAX = 9;
+
 export function pointsFor(correct: boolean, ms: number, roundMs: number = ARENA.roundMs): number {
   if (!correct || ms < 0 || ms > roundMs) return 0;
-  return 100 + Math.round((50 * (roundMs - ms)) / roundMs);
+  return 100 + Math.round((SPEED_BONUS_MAX * (roundMs - ms)) / roundMs);
 }
 
-export function resultOf(mine: number, theirs: number): "WIN" | "LOSS" | "DRAW" {
-  return mine > theirs ? "WIN" : mine < theirs ? "LOSS" : "DRAW";
+/** What decides a match, per player: right answers, and the time spent on them. */
+export type Tally = { correct: number; correctMs: number };
+
+/**
+ * The winner is (1) whoever has more right answers; (2) with as many, whoever
+ * spent less time on their right answers, measured by the server in
+ * milliseconds, so the one who answered sooner wins; (3) a draw only when both
+ * are equal to the millisecond. Time on wrong answers does not count, so
+ * guessing fast earns nothing.
+ */
+export function decideResult(mine: Tally, theirs: Tally): "WIN" | "LOSS" | "DRAW" {
+  if (mine.correct !== theirs.correct) return mine.correct > theirs.correct ? "WIN" : "LOSS";
+  if (mine.correctMs !== theirs.correctMs) return mine.correctMs < theirs.correctMs ? "WIN" : "LOSS";
+  return "DRAW";
+}
+
+// ---- matchmaking --------------------------------------------------------------
+
+/**
+ * How far apart two ratings may be for a pairing, by how long someone has
+ * waited: within 100 at once, 50 wider every 5 s, anyone after a minute.
+ * Close games first, but nobody waits forever.
+ */
+export function ratingWindow(waitedMs: number): number {
+  if (waitedMs >= 60_000) return Number.POSITIVE_INFINITY;
+  return 100 + 50 * Math.floor(waitedMs / 5_000);
+}
+
+export type Seeker = { userId: string; mode: "VOCAB_DUEL" | "GAP_FILL"; rating: number; since: number };
+
+/**
+ * Pairs from a queue. The longest-waiting person goes first and is matched to
+ * the closest rating within the wider of the two windows (a long wait helps
+ * both sides); equal gaps go to whoever has waited longer. Nobody is used
+ * twice, nobody meets themselves, and `blocked(a, b)` keeps apart people who
+ * blocked each other.
+ */
+export function pairQueue(queue: Seeker[], now: number, blocked: (a: string, b: string) => boolean): [Seeker, Seeker][] {
+  const pairs: [Seeker, Seeker][] = [];
+  const taken = new Set<string>();
+  const byWait = [...queue].sort((a, b) => a.since - b.since);
+  for (const seeker of byWait) {
+    if (taken.has(seeker.userId)) continue;
+    let best: Seeker | null = null;
+    let bestGap = Number.POSITIVE_INFINITY;
+    for (const other of byWait) {
+      if (other.userId === seeker.userId || taken.has(other.userId) || other.mode !== seeker.mode || blocked(seeker.userId, other.userId)) continue;
+      const gap = Math.abs(other.rating - seeker.rating);
+      if (gap > Math.max(ratingWindow(now - seeker.since), ratingWindow(now - other.since))) continue;
+      // byWait is oldest first, so a strict "<" keeps the longer wait on a tie.
+      if (gap < bestGap) {
+        best = other;
+        bestGap = gap;
+      }
+    }
+    if (best) {
+      taken.add(seeker.userId);
+      taken.add(best.userId);
+      pairs.push([seeker, best]);
+    }
+  }
+  return pairs;
 }
 
 // ---- questions ----------------------------------------------------------------------

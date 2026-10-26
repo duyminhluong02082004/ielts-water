@@ -5,9 +5,10 @@ import { toAuthor } from "../community/community.service";
 import {
   ARENA,
   buildQuestions,
+  decideResult,
+  pairQueue,
   pointsFor,
   publicQuestion,
-  resultOf,
   START_RATING,
   updateRatings,
   type ArenaMode,
@@ -36,12 +37,15 @@ type Runtime = {
   openedAt: number;
   scores: Map<string, number>;
   correct: Map<string, number>;
+  /** Milliseconds spent on right answers: the tie-break between equal scores. */
+  correctMs: Map<string, number>;
   answered: Map<string, { choice: number; correct: boolean; points: number }>;
   timer: ReturnType<typeof setTimeout> | null;
   forfeitTimers: Map<string, ReturnType<typeof setTimeout>>;
 };
 
-type Waiting = { userId: string; mode: ArenaMode; rating: number; since: number };
+/** Someone in the queue, with the people they must not meet (blocked either way). */
+type Waiting = { userId: string; mode: ArenaMode; rating: number; since: number; avoid: Set<string> };
 
 export class ArenaError extends Error {
   constructor(
@@ -69,6 +73,14 @@ export class ArenaService implements OnModuleInit, OnModuleDestroy {
   private readonly queue: Waiting[] = [];
   private readonly matches = new Map<string, Runtime>();
   private readonly activeMatchOf = new Map<string, string>();
+  /**
+   * People whose request is being handled or whose match is being created.
+   * Together with the queue and activeMatchOf this keeps every person in
+   * exactly one place: a second click, a second tab or a pairing that is
+   * still being written cannot put them in the queue twice or in two matches.
+   */
+  private readonly busy = new Set<string>();
+  private matchTimer: ReturnType<typeof setInterval> | null = null;
   private pool: { entries: VocabEntry[]; at: number } | null = null;
 
   constructor(private readonly prisma: PrismaService) {}
@@ -82,9 +94,13 @@ export class ArenaService implements OnModuleInit, OnModuleDestroy {
     await this.prisma.arenaMatch
       .updateMany({ where: { status: "ACTIVE" }, data: { status: "ABANDONED", endedAt: new Date(), endReason: "server-restart" } })
       .catch((error: unknown) => this.log.warn(`Could not close stale matches: ${String(error)}`));
+    // People waiting are paired as their rating windows widen, not only when someone new arrives.
+    this.matchTimer = setInterval(() => void this.matchmake(), ARENA.matchTickMs);
+    this.matchTimer.unref?.();
   }
 
   onModuleDestroy() {
+    if (this.matchTimer) clearInterval(this.matchTimer);
     for (const match of this.matches.values()) {
       if (match.timer) clearTimeout(match.timer);
       for (const timer of match.forfeitTimers.values()) clearTimeout(timer);
@@ -94,22 +110,59 @@ export class ArenaService implements OnModuleInit, OnModuleDestroy {
   // ---- queue -------------------------------------------------------------------
 
   async joinQueue(userId: string, mode: ArenaMode): Promise<{ status: "queued" | "matched"; matchId?: string }> {
-    const current = this.activeMatchOf.get(userId);
-    if (current) throw new ArenaError("IN_MATCH", "You are already in a match.");
-    this.leaveQueue(userId);
+    if (this.activeMatchOf.has(userId)) throw new ArenaError("IN_MATCH", "You are already in a match.");
+    if (this.busy.has(userId)) throw new ArenaError("BUSY", "Your previous request is still being handled.");
+    // Asking again for the same mode keeps your place (and how long you have waited).
+    const waiting = this.queue.find((entry) => entry.userId === userId);
+    if (waiting && waiting.mode === mode) return { status: "queued" };
 
-    const rating = await this.ratingOf(userId);
-    const blocked = await this.blockedEitherWay(userId);
-    // The closest rating among people waiting for the same mode.
-    const candidates = this.queue.filter((entry) => entry.mode === mode && entry.userId !== userId && !blocked.has(entry.userId));
-    if (candidates.length === 0) {
-      this.queue.push({ userId, mode, rating, since: Date.now() });
-      return { status: "queued" };
+    this.busy.add(userId);
+    try {
+      const [rating, avoid] = await Promise.all([this.ratingOf(userId), this.blockedEitherWay(userId)]);
+      this.leaveQueue(userId);
+      this.queue.push({ userId, mode, rating, since: Date.now(), avoid });
+    } finally {
+      this.busy.delete(userId);
     }
-    const opponent = candidates.reduce((best, entry) => (Math.abs(entry.rating - rating) < Math.abs(best.rating - rating) ? entry : best));
-    this.leaveQueue(opponent.userId);
-    const matchId = await this.start([opponent.userId, userId], mode, true);
-    return { status: "matched", matchId };
+
+    const started = this.matchmake().get(userId);
+    if (!started) return { status: "queued" };
+    const matchId = await started;
+    return matchId ? { status: "matched", matchId } : { status: "queued" };
+  }
+
+  /**
+   * Pairs whoever can be paired now (pairQueue: longest wait first, closest
+   * rating within a window that widens with the wait). Runs on every join and
+   * on a timer. The pair leaves the queue and is marked busy in the same
+   * synchronous step, so nobody can be picked twice; the returned promises
+   * resolve to the new match id (or null if it could not be created).
+   */
+  private matchmake(): Map<string, Promise<string | null>> {
+    const started = new Map<string, Promise<string | null>>();
+    const byId = new Map(this.queue.map((entry) => [entry.userId, entry]));
+    const pairs = pairQueue(this.queue, Date.now(), (a, b) => Boolean(byId.get(a)?.avoid.has(b) || byId.get(b)?.avoid.has(a)));
+    for (const [first, second] of pairs) {
+      this.leaveQueue(first.userId);
+      this.leaveQueue(second.userId);
+      this.busy.add(first.userId);
+      this.busy.add(second.userId);
+      const creating = this.start([first.userId, second.userId], first.mode, true)
+        .then((id) => id as string | null)
+        .catch((error: unknown) => {
+          const message = error instanceof ArenaError ? error.message : "The match could not be started.";
+          for (const userId of [first.userId, second.userId]) this.emitter?.toUser(userId, "arena:error", { code: "MATCH_FAILED", message });
+          this.log.error(`Could not start a match: ${String(error)}`);
+          return null;
+        })
+        .finally(() => {
+          this.busy.delete(first.userId);
+          this.busy.delete(second.userId);
+        });
+      started.set(first.userId, creating);
+      started.set(second.userId, creating);
+    }
+    return started;
   }
 
   leaveQueue(userId: string): boolean {
@@ -132,9 +185,15 @@ export class ArenaService implements OnModuleInit, OnModuleDestroy {
 
   /** Practice: the same questions alone, for when nobody is waiting. Never rated. */
   async practice(userId: string, mode: ArenaMode): Promise<string> {
-    if (this.activeMatchOf.get(userId)) throw new ArenaError("IN_MATCH", "You are already in a match.");
+    if (this.activeMatchOf.has(userId)) throw new ArenaError("IN_MATCH", "You are already in a match.");
+    if (this.busy.has(userId)) throw new ArenaError("BUSY", "Your previous request is still being handled.");
     this.leaveQueue(userId);
-    return this.start([userId], mode, false);
+    this.busy.add(userId);
+    try {
+      return await this.start([userId], mode, false);
+    } finally {
+      this.busy.delete(userId);
+    }
   }
 
   // ---- match lifecycle ------------------------------------------------------------
@@ -175,6 +234,7 @@ export class ArenaService implements OnModuleInit, OnModuleDestroy {
       openedAt: 0,
       scores: new Map(userIds.map((id) => [id, 0])),
       correct: new Map(userIds.map((id) => [id, 0])),
+      correctMs: new Map(userIds.map((id) => [id, 0])),
       answered: new Map(),
       timer: null,
       forfeitTimers: new Map(),
@@ -213,7 +273,10 @@ export class ArenaService implements OnModuleInit, OnModuleDestroy {
     const points = pointsFor(correct, ms);
     match.answered.set(userId, { choice, correct, points });
     match.scores.set(userId, (match.scores.get(userId) ?? 0) + points);
-    if (correct) match.correct.set(userId, (match.correct.get(userId) ?? 0) + 1);
+    if (correct) {
+      match.correct.set(userId, (match.correct.get(userId) ?? 0) + 1);
+      match.correctMs.set(userId, (match.correctMs.get(userId) ?? 0) + ms);
+    }
     await this.prisma.arenaAnswer.create({ data: { matchId, userId, index, choice, correct, ms, points } });
 
     this.emitter?.toMatch(matchId, "match:answered", { index, userId });
@@ -255,9 +318,9 @@ export class ArenaService implements OnModuleInit, OnModuleDestroy {
     const [first, second] = match.players;
     const results = new Map<string, "WIN" | "LOSS" | "DRAW">();
     if (second) {
-      const a = match.scores.get(first.id) ?? 0;
-      const b = match.scores.get(second.id) ?? 0;
-      const firstResult = forfeitedBy ? (forfeitedBy === first.id ? "LOSS" : "WIN") : resultOf(a, b);
+      const tally = (id: string) => ({ correct: match.correct.get(id) ?? 0, correctMs: match.correctMs.get(id) ?? 0 });
+      // More right answers wins; with as many, less time on them wins (decideResult).
+      const firstResult = forfeitedBy ? (forfeitedBy === first.id ? "LOSS" : "WIN") : decideResult(tally(first.id), tally(second.id));
       results.set(first.id, firstResult);
       results.set(second.id, firstResult === "WIN" ? "LOSS" : firstResult === "LOSS" ? "WIN" : "DRAW");
     }
@@ -295,6 +358,7 @@ export class ArenaService implements OnModuleInit, OnModuleDestroy {
             data: {
               score: match.scores.get(player.id) ?? 0,
               correct: match.correct.get(player.id) ?? 0,
+        correctMs: match.correctMs.get(player.id) ?? 0,
               result: results.get(player.id) ?? null,
               ratingBefore: ratings.get(player.id)?.before ?? null,
               ratingAfter: ratings.get(player.id)?.after ?? null,
@@ -316,6 +380,7 @@ export class ArenaService implements OnModuleInit, OnModuleDestroy {
         id: player.id,
         score: match.scores.get(player.id) ?? 0,
         correct: match.correct.get(player.id) ?? 0,
+        correctMs: match.correctMs.get(player.id) ?? 0,
         result: results.get(player.id) ?? null,
         ratingBefore: ratings.get(player.id)?.before ?? null,
         ratingAfter: ratings.get(player.id)?.after ?? null,

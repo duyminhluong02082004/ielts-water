@@ -41,7 +41,7 @@ export type MatchEnd = {
   reason: "complete" | "forfeit";
   forfeitedBy: string | null;
   total: number;
-  players: { id: string; score: number; correct: number; result: MatchResult | null; ratingBefore: number | null; ratingAfter: number | null }[];
+  players: { id: string; score: number; correct: number; correctMs: number; result: MatchResult | null; ratingBefore: number | null; ratingAfter: number | null }[];
 };
 
 export type Ack = { ok: true; [key: string]: unknown } | { ok: false; code: string; message: string };

@@ -1685,6 +1685,8 @@ model ArenaParticipant {
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   score        Int          @default(0)
   correct      Int          @default(0)
+  // Milliseconds spent on right answers: with equal right answers, less time wins.
+  correctMs    Int          @default(0)
   result       ArenaResult?
   ratingBefore Int?
   ratingAfter  Int?

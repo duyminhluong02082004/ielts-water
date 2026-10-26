@@ -156,8 +156,8 @@ export function ModeTiles({
 
 export function HowItWorks() {
   const steps = [
-    { icon: "🎯", title: "Ghép đối thủ", text: "Hệ thống tìm người có Elo gần bạn nhất." },
-    { icon: "⏱️", title: "10 câu, 15 giây", text: "Đúng được 100 điểm, càng nhanh càng được thưởng thêm." },
+    { icon: "🎯", title: "Ghép đối thủ", text: "Người có Elo gần bạn nhất; chờ càng lâu, phạm vi càng rộng." },
+    { icon: "⏱️", title: "10 câu, 15 giây", text: "Ai đúng nhiều câu hơn thắng. Bằng nhau thì ai trả lời các câu đúng nhanh hơn thắng." },
     { icon: "📈", title: "Lên hạng", text: "Thắng trận xếp hạng để tăng Elo, xem lại từng câu sau trận." },
   ];
   return (

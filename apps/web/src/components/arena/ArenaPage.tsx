@@ -467,6 +467,35 @@ function PlayerBox({ player, answered, right = false }: { player: Player & { sco
   );
 }
 
+const seconds = (ms: number) => `${(ms / 1000).toLocaleString("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} giây`;
+
+type Tally = MatchEnd["players"][number];
+
+/** Says why the match went the way it did: right answers first, then time on them. */
+function decisionLine(mine: Tally, theirs: Tally, theirName: string): string {
+  if (mine.correct !== theirs.correct) return `Thắng thua tính theo số câu đúng trước: ${mine.correct} so với ${theirs.correct}.`;
+  if (mine.correctMs === theirs.correctMs) return `Cùng ${mine.correct} câu đúng và cùng thời gian đến từng mili-giây — hoà.`;
+  const gap = seconds(Math.abs(mine.correctMs - theirs.correctMs));
+  return mine.correctMs < theirs.correctMs ? `Cùng ${mine.correct} câu đúng — bạn trả lời nhanh hơn ${gap}.` : `Cùng ${mine.correct} câu đúng — ${theirName} trả lời nhanh hơn ${gap}.`;
+}
+
+function TallyColumn({ label, correct, correctMs, total, score, winner }: { label: string; correct: number; correctMs: number; total: number; score: number; winner: boolean }) {
+  return (
+    <div className={`${styles.tallyColumn} ${winner ? styles.tallyWinner : ""}`}>
+      <span className={styles.tallyName}>
+        {winner ? "👑 " : ""}
+        {label}
+      </span>
+      <span className={styles.tallyCorrect}>
+        {correct}/{total}
+        <small> câu đúng</small>
+      </span>
+      <span className={styles.tallyTime}>⏱ {seconds(correctMs)} cho các câu đúng</span>
+      <span className={styles.tallyScore}>{score} điểm</span>
+    </div>
+  );
+}
+
 function ResultView({ end, players, me, onAgain }: { end: MatchEnd; players: MatchSnapshot["players"]; me: string; onAgain: () => void }) {
   const mine = end.players.find((player) => player.id === me);
   const opponent = end.players.find((player) => player.id !== me);
@@ -481,15 +510,13 @@ function ResultView({ end, players, me, onAgain }: { end: MatchEnd; players: Mat
         {result ? RESULT_TEXT[result] : "Hoàn thành luyện tập"}
       </p>
       {end.reason === "forfeit" ? <p className={styles.hint}>{end.forfeitedBy === me ? "Bạn đã rời trận." : "Đối thủ đã rời trận."}</p> : null}
-      <p className={`${styles.lead} mx-auto`}>
-        Bạn: <strong>{mine?.score ?? 0}</strong> điểm ({mine?.correct ?? 0}/{end.total} câu đúng)
+      <div className={styles.tally}>
+        <TallyColumn label="Bạn" correct={mine?.correct ?? 0} correctMs={mine?.correctMs ?? 0} total={end.total} score={mine?.score ?? 0} winner={result === "WIN"} />
         {opponent && opponentInfo ? (
-          <>
-            {" "}
-            · {opponentInfo.displayName}: <strong>{opponent.score}</strong> điểm ({opponent.correct}/{end.total})
-          </>
+          <TallyColumn label={opponentInfo.displayName} correct={opponent.correct} correctMs={opponent.correctMs} total={end.total} score={opponent.score} winner={opponent.result === "WIN"} />
         ) : null}
-      </p>
+      </div>
+      {mine && opponent && end.reason === "complete" ? <p className={styles.hint}>{decisionLine(mine, opponent, opponentInfo?.displayName ?? "Đối thủ")}</p> : null}
       {delta !== null ? (
         <p
           className={styles.delta}
