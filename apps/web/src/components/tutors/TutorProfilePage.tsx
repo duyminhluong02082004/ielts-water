@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ProductShell } from "../layout/ProductShell";
 import { formatVnd, getTutor, SKILL_LABELS, type TutorCard } from "../../lib/api/tutorsClient";
+import { BookingPanel } from "./BookingPanel";
 import { TutorAvatar, TutorBadges } from "./TutorParts";
 import styles from "./Tutors.module.css";
 
@@ -57,11 +58,15 @@ export function TutorProfilePage({ id }: { id: string }) {
                       <span className={styles.hint}>/giờ</span>
                     </p>
                   ) : null}
-                  <button type="button" className={styles.primary} disabled title="Đặt lịch học sẽ có trong bản cập nhật tới">
-                    📅 Đặt lịch — sắp có
-                  </button>
+                  <a href="#book" className={styles.primary}>
+                    📅 Đặt lịch học
+                  </a>
                 </div>
               </section>
+
+              <div id="book">
+                <BookingPanel profileId={state.tutor.id} tutorUserId={state.tutor.tutor.id} />
+              </div>
 
               <section className={styles.profileBody}>
                 <p className={styles.sectionLabel}>Giới thiệu</p>

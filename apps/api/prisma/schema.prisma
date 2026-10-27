@@ -184,6 +184,9 @@ model User {
   // TUT-01
   tutorProfile            TutorProfile?            @relation("TutorProfile")
   tutorReviews            TutorProfile[]           @relation("TutorReviewer")
+  // TUT-02 / PAY-01
+  bookings                Booking[]                @relation("LearnerBookings")
+  orders                  Order[]                  @relation("LearnerOrders")
   // ARN-01 / LDR-01
   playerRating            PlayerRating?
   ratingHistory           RatingHistory[]
@@ -1701,6 +1704,13 @@ model TutorProfile {
 
   documents TutorDocument[]
 
+  // TUT-02: when the tutor teaches, in their own time zone.
+  timeZone     String              @default("Asia/Ho_Chi_Minh")
+  availability TutorAvailability[]
+  bookings     Booking[]
+  orders       Order[]
+  ledger       LedgerEntry[]
+
   @@index([status])
 }
 
@@ -1828,4 +1838,148 @@ model RatingHistory {
   createdAt DateTime    @default(now()) @db.Timestamptz(3)
 
   @@index([userId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// TUT-02 / PAY-01 — booking a tutor, paying for it, and where the money went.
+//
+// Money is integer VND. The commission rate is copied onto each order when it
+// is placed, so a later change of rate never rewrites a past sale. Ledger
+// rows are append-only: a refund is new rows that reverse, never an edit.
+// Financial rows outlive the people in them: deleting an account removes its
+// bookings but leaves orders and ledger rows (unlinked) for accounting.
+// ---------------------------------------------------------------------------
+
+/// A weekly slot the tutor teaches, in the profile's time zone.
+model TutorAvailability {
+  id              String       @id @default(uuid(7)) @db.Uuid
+  profileId       String       @db.Uuid
+  profile         TutorProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  // 0 = Monday ... 6 = Sunday.
+  weekday         Int
+  // Minutes after local midnight.
+  startMinute     Int
+  durationMinutes Int          @default(60)
+
+  @@unique([profileId, weekday, startMinute])
+}
+
+enum BookingStatus {
+  PENDING_PAYMENT
+  CONFIRMED
+  CANCELLED
+  EXPIRED
+  COMPLETED
+}
+
+model Booking {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  tutorProfileId String        @db.Uuid
+  tutorProfile   TutorProfile  @relation(fields: [tutorProfileId], references: [id], onDelete: Cascade)
+  learnerId      String        @db.Uuid
+  learner        User          @relation("LearnerBookings", fields: [learnerId], references: [id], onDelete: Cascade)
+  startsAt       DateTime      @db.Timestamptz(3)
+  endsAt         DateTime      @db.Timestamptz(3)
+  status         BookingStatus @default(PENDING_PAYMENT)
+  // What the learner wants to work on.
+  note           String?
+  cancelledAt    DateTime?     @db.Timestamptz(3)
+  cancelledById  String?       @db.Uuid
+  cancelReason   String?
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @db.Timestamptz(3)
+
+  order Order?
+
+  // One live booking per slot: a partial unique index in the migration
+  // (status PENDING_PAYMENT or CONFIRMED) enforces it.
+  @@index([tutorProfileId, startsAt])
+  @@index([learnerId, startsAt])
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  REFUNDED
+  EXPIRED
+  CANCELLED
+}
+
+model Order {
+  id                String        @id @default(uuid(7)) @db.Uuid
+  bookingId         String?       @unique @db.Uuid
+  booking           Booking?      @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  learnerId         String?       @db.Uuid
+  learner           User?         @relation("LearnerOrders", fields: [learnerId], references: [id], onDelete: SetNull)
+  tutorProfileId    String?       @db.Uuid
+  tutorProfile      TutorProfile? @relation(fields: [tutorProfileId], references: [id], onDelete: SetNull)
+  amountVnd         Int
+  // Basis points (2000 = 20%), fixed when the order is placed.
+  commissionBps     Int
+  commissionVnd     Int
+  tutorEarningVnd   Int
+  status            OrderStatus   @default(PENDING)
+  provider          String
+  providerReference String?       @unique
+  // A payment simulation (development): never counted as real money.
+  testMode          Boolean       @default(false)
+  expiresAt         DateTime      @db.Timestamptz(3)
+  paidAt            DateTime?     @db.Timestamptz(3)
+  refundedAt        DateTime?     @db.Timestamptz(3)
+  createdAt         DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime      @updatedAt @db.Timestamptz(3)
+
+  events PaymentEvent[]
+  ledger LedgerEntry[]
+
+  @@index([status, expiresAt])
+}
+
+/// Every notification from a payment provider, kept once: a repeated
+/// webhook (same provider and event id) is recognised and ignored.
+model PaymentEvent {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  provider   String
+  eventId    String
+  orderId    String?  @db.Uuid
+  order      Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  type       String
+  payload    Json
+  receivedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([provider, eventId])
+}
+
+enum LedgerAccount {
+  LEARNER
+  PLATFORM
+  TUTOR
+}
+
+enum LedgerEntryType {
+  CHARGE
+  COMMISSION
+  TUTOR_EARNING
+  REFUND
+  COMMISSION_REVERSAL
+  EARNING_REVERSAL
+}
+
+/// Append-only. Signed integer VND; the rows of one order always sum to zero
+/// across accounts (what the learner pays is what the platform and the tutor
+/// receive).
+model LedgerEntry {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  orderId        String          @db.Uuid
+  order          Order           @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  account        LedgerAccount
+  type           LedgerEntryType
+  amountVnd      Int
+  tutorProfileId String?         @db.Uuid
+  tutorProfile   TutorProfile?   @relation(fields: [tutorProfileId], references: [id], onDelete: SetNull)
+  testMode       Boolean         @default(false)
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+
+  @@index([tutorProfileId, createdAt])
+  @@index([orderId])
 }
