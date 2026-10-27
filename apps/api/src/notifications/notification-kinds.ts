@@ -19,7 +19,9 @@ export type NotificationKind =
   | "tutor.reviewed"
   | "booking.confirmed"
   | "booking.cancelled"
-  | "payment.refunded";
+  | "payment.refunded"
+  | "dispute.opened"
+  | "dispute.resolved";
 
 export type NotificationIcon = "writing" | "speaking" | "listening" | "reading" | "security" | "vocabulary" | "community";
 
@@ -133,6 +135,18 @@ export function renderNotification(kind: string, payload: Payload): RenderedNoti
         body: `${lessonTime(text(payload, "startsAt"))}${payload.refunded === true ? " · đã hoàn tiền" : ""}`,
         href: text(payload, "by") === "LEARNER" ? "/tutors/dashboard" : "/bookings",
       };
+    case "dispute.opened":
+      return { icon: "community", title: "Học viên báo cáo sự cố với một buổi học", body: `${lessonTime(text(payload, "startsAt"))} · khoản thu của buổi này được giữ lại tới khi xử lý xong`, href: "/tutors/dashboard" };
+    case "dispute.resolved": {
+      const refunded = text(payload, "decision") === "REFUND";
+      const tutor = text(payload, "role") === "TUTOR";
+      return {
+        icon: "community",
+        title: refunded ? (tutor ? "Khiếu nại được chấp nhận: học viên được hoàn tiền" : "Khiếu nại được chấp nhận: bạn đã được hoàn tiền") : "Khiếu nại đã được xem xét",
+        body: text(payload, "note"),
+        href: tutor ? "/tutors/dashboard" : "/bookings",
+      };
+    }
     case "payment.refunded":
       return { icon: "community", title: "Bạn đã được hoàn tiền", body: "Khoản thanh toán đến sau khi hết thời gian giữ chỗ nên đã được hoàn lại.", href: "/bookings" };
     default:

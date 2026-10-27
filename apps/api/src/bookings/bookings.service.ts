@@ -3,7 +3,7 @@ import type { AuthenticatedUser } from "../auth/current-user";
 import { toAuthor } from "../community/community.service";
 import { NotificationsService } from "../notifications/notifications.service";
 import { MockPaymentProvider, PaymentsUnavailableError } from "../payments/payment-provider";
-import { paymentSettings, refundOnCancel, splitAmount, type CancelledBy, type PaymentSettings } from "../payments/payments.rules";
+import { canOpenDispute, paymentSettings, refundOnCancel, releaseAt, splitAmount, type CancelledBy, type PaymentSettings } from "../payments/payments.rules";
 import { PaymentsService } from "../payments/payments.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { overlapping, upcomingSlots, type WeeklySlot } from "./slots.rules";
@@ -182,8 +182,10 @@ export class BookingsService {
     endsAt: Date;
     note: string | null;
     cancelReason: string | null;
-    order: { status: string; amountVnd: number; tutorEarningVnd: number; testMode: boolean; expiresAt: Date; providerReference: string | null } | null;
+    order: { status: string; amountVnd: number; tutorEarningVnd: number; testMode: boolean; expiresAt: Date; providerReference: string | null; releasedAt: Date | null } | null;
+    dispute?: { status: string; reason: string; resolution: string | null } | null;
   }) {
+    const now = new Date();
     return {
       id: row.id,
       status: row.status,
@@ -192,8 +194,18 @@ export class BookingsService {
       note: row.note,
       cancelReason: row.cancelReason,
       order: row.order
-        ? { status: row.order.status, amountVnd: row.order.amountVnd, tutorEarningVnd: row.order.tutorEarningVnd, testMode: row.order.testMode, expiresAt: row.order.expiresAt.toISOString() }
+        ? {
+            status: row.order.status,
+            amountVnd: row.order.amountVnd,
+            tutorEarningVnd: row.order.tutorEarningVnd,
+            testMode: row.order.testMode,
+            expiresAt: row.order.expiresAt.toISOString(),
+            releasedAt: row.order.releasedAt?.toISOString() ?? null,
+            releaseDueAt: releaseAt(row.endsAt, this.settings.payoutHoldHours).toISOString(),
+          }
         : null,
+      dispute: row.dispute ? { status: row.dispute.status, reason: row.dispute.reason, resolution: row.dispute.resolution } : null,
+      canDispute: !row.dispute && row.order?.status === "PAID" && !row.order.releasedAt && ["CONFIRMED", "COMPLETED"].includes(row.status) && canOpenDispute(row.startsAt, row.endsAt, now, this.settings.payoutHoldHours),
     };
   }
 
@@ -203,7 +215,7 @@ export class BookingsService {
       where: { learnerId: user.id },
       orderBy: { startsAt: "desc" },
       take: 100,
-      include: { order: true, tutorProfile: { select: { id: true, headline: true, user: { select: authorSelect } } } },
+      include: { order: true, dispute: { select: { status: true, reason: true, resolution: true } }, tutorProfile: { select: { id: true, headline: true, user: { select: authorSelect } } } },
     });
     return rows.map((row) => ({
       ...this.bookingView(row),
@@ -220,7 +232,7 @@ export class BookingsService {
       where: { tutorProfileId: profile.id, status: { in: ["CONFIRMED", "COMPLETED", "CANCELLED"] } },
       orderBy: { startsAt: "desc" },
       take: 100,
-      include: { order: true, learner: { select: authorSelect } },
+      include: { order: true, dispute: { select: { status: true, reason: true, resolution: true } }, learner: { select: authorSelect } },
     });
     return rows.map((row) => ({ ...this.bookingView(row), learner: toAuthor(row.learner) }));
   }
@@ -228,13 +240,22 @@ export class BookingsService {
   /** The tutor's money: earned so far, by real and test, from the ledger itself. */
   async earnings(user: AuthenticatedUser) {
     const profile = await this.ownProfile(user.id);
-    const sums = await this.prisma.ledgerEntry.groupBy({ by: ["testMode"], where: { tutorProfileId: profile.id, account: "TUTOR" }, _sum: { amountVnd: true } });
-    const upcoming = await this.prisma.booking.count({ where: { tutorProfileId: profile.id, status: "CONFIRMED" } });
+    await this.payments.sweep();
+    // From the ledger itself: released (the hold is over) and held (lesson not yet over + the hold, or under dispute).
+    const [released, held, upcoming] = await Promise.all([
+      this.prisma.ledgerEntry.groupBy({ by: ["testMode"], where: { tutorProfileId: profile.id, account: "TUTOR", order: { releasedAt: { not: null } } }, _sum: { amountVnd: true } }),
+      this.prisma.ledgerEntry.groupBy({ by: ["testMode"], where: { tutorProfileId: profile.id, account: "TUTOR", order: { releasedAt: null, status: "PAID" } }, _sum: { amountVnd: true } }),
+      this.prisma.booking.count({ where: { tutorProfileId: profile.id, status: "CONFIRMED" } }),
+    ]);
+    const pick = (rows: typeof released, testMode: boolean) => rows.find((row) => row.testMode === testMode)?._sum.amountVnd ?? 0;
     return {
-      earnedVnd: sums.find((row) => !row.testMode)?._sum.amountVnd ?? 0,
-      testEarnedVnd: sums.find((row) => row.testMode)?._sum.amountVnd ?? 0,
+      availableVnd: pick(released, false),
+      heldVnd: pick(held, false),
+      testAvailableVnd: pick(released, true),
+      testHeldVnd: pick(held, true),
       upcomingLessons: upcoming,
       commissionBps: this.settings.commissionBps,
+      payoutHoldHours: this.settings.payoutHoldHours,
     };
   }
 }

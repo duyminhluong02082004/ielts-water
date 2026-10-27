@@ -1889,7 +1889,8 @@ model Booking {
   createdAt      DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime      @updatedAt @db.Timestamptz(3)
 
-  order Order?
+  order   Order?
+  dispute Dispute?
 
   // One live booking per slot: a partial unique index in the migration
   // (status PENDING_PAYMENT or CONFIRMED) enforces it.
@@ -1926,6 +1927,8 @@ model Order {
   expiresAt         DateTime      @db.Timestamptz(3)
   paidAt            DateTime?     @db.Timestamptz(3)
   refundedAt        DateTime?     @db.Timestamptz(3)
+  // PAY-02: when the tutor’s earning stopped being held (lesson over + 24 h, no open dispute).
+  releasedAt        DateTime?     @db.Timestamptz(3)
   createdAt         DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime      @updatedAt @db.Timestamptz(3)
 
@@ -1982,4 +1985,41 @@ model LedgerEntry {
 
   @@index([tutorProfileId, createdAt])
   @@index([orderId])
+}
+
+// ---------------------------------------------------------------------------
+// PAY-02 — holding the tutor's money until the lesson is safely over, and
+// what a learner can do when it was not. A tutor's earning becomes available
+// 24 h after the lesson ends (Order.releasedAt) unless a dispute is open; an
+// admin resolves a dispute with a refund or a rejection, with a reason.
+// ---------------------------------------------------------------------------
+
+enum DisputeReason {
+  TUTOR_NO_SHOW
+  LESSON_CUT_SHORT
+  NOT_AS_DESCRIBED
+  OTHER
+}
+
+enum DisputeStatus {
+  OPEN
+  REFUNDED
+  REJECTED
+}
+
+model Dispute {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  bookingId    String        @unique @db.Uuid
+  booking      Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  learnerId    String        @db.Uuid
+  reason       DisputeReason
+  details      String?
+  status       DisputeStatus @default(OPEN)
+  // What the admin decided and why (shown to both sides).
+  resolution   String?
+  resolvedById String?       @db.Uuid
+  resolvedAt   DateTime?     @db.Timestamptz(3)
+  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
+
+  @@index([status, createdAt])
 }

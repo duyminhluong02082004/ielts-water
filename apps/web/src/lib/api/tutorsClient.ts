@@ -166,7 +166,18 @@ export function reviewTutor(id: string, decision: ReviewDecision, note: string, 
 export type WeeklySlot = { weekday: number; startMinute: number; durationMinutes: number };
 export type OpenSlots = { timeZone: string; hourlyRateVnd: number | null; paymentsAvailable: boolean; testMode: boolean; slots: { startsAt: string; endsAt: string }[] };
 export type BookingStatus = "PENDING_PAYMENT" | "CONFIRMED" | "CANCELLED" | "EXPIRED" | "COMPLETED";
-export type BookingOrder = { status: "PENDING" | "PAID" | "REFUNDED" | "EXPIRED" | "CANCELLED"; amountVnd: number; tutorEarningVnd: number; testMode: boolean; expiresAt: string };
+export type BookingOrder = { status: "PENDING" | "PAID" | "REFUNDED" | "EXPIRED" | "CANCELLED"; amountVnd: number; tutorEarningVnd: number; testMode: boolean; expiresAt: string; releasedAt: string | null; releaseDueAt: string };
+export type DisputeReason = "TUTOR_NO_SHOW" | "LESSON_CUT_SHORT" | "NOT_AS_DESCRIBED" | "OTHER";
+export type DisputeInfo = { status: "OPEN" | "REFUNDED" | "REJECTED"; reason: DisputeReason; resolution: string | null };
+
+export const DISPUTE_REASON_LABELS: Record<DisputeReason, string> = {
+  TUTOR_NO_SHOW: "Tutor không đến",
+  LESSON_CUT_SHORT: "Buổi học bị cắt ngắn",
+  NOT_AS_DESCRIBED: "Không đúng như mô tả",
+  OTHER: "Vấn đề khác",
+};
+
+export const DISPUTE_STATUS_LABELS: Record<DisputeInfo["status"], string> = { OPEN: "Đang xem xét", REFUNDED: "Đã hoàn tiền", REJECTED: "Đã xem xét, không hoàn tiền" };
 
 export type LearnerBooking = {
   id: string;
@@ -176,6 +187,8 @@ export type LearnerBooking = {
   note: string | null;
   cancelReason: string | null;
   order: BookingOrder | null;
+  dispute: DisputeInfo | null;
+  canDispute: boolean;
   tutor: { profileId: string; headline: string; id: string; displayName: string; avatarUrl: string | null };
   paymentReference: string | null;
   refundPolicyHours: number;
@@ -217,7 +230,9 @@ export function tutorBookings(): Promise<Result<TutorBooking[]>> {
   return request("/tutors/me/bookings");
 }
 
-export function tutorEarnings(): Promise<Result<{ earnedVnd: number; testEarnedVnd: number; upcomingLessons: number; commissionBps: number }>> {
+export type Earnings = { availableVnd: number; heldVnd: number; testAvailableVnd: number; testHeldVnd: number; upcomingLessons: number; commissionBps: number; payoutHoldHours: number };
+
+export function tutorEarnings(): Promise<Result<Earnings>> {
   return request("/tutors/me/earnings");
 }
 
@@ -245,3 +260,30 @@ export const BOOKING_LABELS: Record<BookingStatus, string> = {
   EXPIRED: "Hết hạn giữ chỗ",
   COMPLETED: "Đã học",
 };
+
+// ---- PAY-02: reporting a lesson ------------------------------------------------
+
+export function reportLesson(bookingId: string, reason: DisputeReason, details?: string): Promise<Result<{ id: string; status: string }>> {
+  return request(`/bookings/${encodeURIComponent(bookingId)}/dispute`, json("POST", details ? { reason, details } : { reason }));
+}
+
+export type DisputeItem = {
+  id: string;
+  status: DisputeInfo["status"];
+  reason: DisputeReason;
+  details: string | null;
+  resolution: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+  booking: { id: string; startsAt: string; endsAt: string; note: string | null; order: { amountVnd: number; tutorEarningVnd: number; testMode: boolean; status: string } | null };
+  learner: { id: string; displayName: string; avatarUrl: string | null; email: string };
+  tutor: { profileId: string; id: string; displayName: string; avatarUrl: string | null; email: string };
+};
+
+export function disputeQueue(status: DisputeInfo["status"]): Promise<Result<DisputeItem[]>> {
+  return request(`/admin/disputes?status=${status}`);
+}
+
+export function resolveDispute(id: string, decision: "REFUND" | "REJECT", note: string): Promise<Result<{ status: string }>> {
+  return request(`/admin/disputes/${encodeURIComponent(id)}/resolve`, json("POST", { decision, note }));
+}

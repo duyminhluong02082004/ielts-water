@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ProductShell } from "../layout/ProductShell";
 import { useAccount } from "../auth/AccountProvider";
@@ -39,6 +40,11 @@ export function AdminPaymentsPage() {
           <h1 className={styles.name} style={{ fontSize: "2rem" }}>
             Thanh toán & hoa hồng
           </h1>
+          {isAdmin ? (
+            <Link href="/admin/disputes" className={`${styles.secondary} mt-3`}>
+              🛟 Báo cáo sự cố buổi học
+            </Link>
+          ) : null}
           {account.status === "loading" ? null : !isAdmin ? <p className={`${styles.error} mt-6`}>Trang này dành cho quản trị viên.</p> : null}
           {failed ? <p className={`${styles.error} mt-6`}>Chưa tải được dữ liệu.</p> : null}
           {data ? (

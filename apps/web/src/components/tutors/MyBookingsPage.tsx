@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ProductShell } from "../layout/ProductShell";
 import { useAccount } from "../auth/AccountProvider";
-import { BOOKING_LABELS, cancelBooking, formatVnd, lessonTime, myBookings, type LearnerBooking } from "../../lib/api/tutorsClient";
+import { BOOKING_LABELS, cancelBooking, DISPUTE_STATUS_LABELS, formatVnd, lessonTime, myBookings, type LearnerBooking } from "../../lib/api/tutorsClient";
+import { ReportLessonDialog } from "./ReportLessonDialog";
 import { TutorAvatar } from "./TutorParts";
 import styles from "./Tutors.module.css";
 
@@ -17,6 +18,7 @@ export function MyBookingsPage() {
   const [rows, setRows] = useState<LearnerBooking[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [reporting, setReporting] = useState<string | null>(null);
   const [now, setNow] = useState(0);
 
   const load = useCallback(async () => {
@@ -106,9 +108,16 @@ export function MyBookingsPage() {
                     <Link href={`/tutors/${booking.tutor.profileId}`} className={styles.secondary}>
                       Trang tutor
                     </Link>
-                    <button type="button" className={`${styles.secondary} ${styles.danger}`} onClick={() => cancel(booking)}>
-                      Huỷ
-                    </button>
+                    {booking.canDispute ? (
+                      <button type="button" className={styles.secondary} onClick={() => setReporting(booking.id)}>
+                        Báo cáo sự cố
+                      </button>
+                    ) : null}
+                    {now > 0 && new Date(booking.startsAt).getTime() > now ? (
+                      <button type="button" className={`${styles.secondary} ${styles.danger}`} onClick={() => cancel(booking)}>
+                        Huỷ
+                      </button>
+                    ) : null}
                   </div>
                 </article>
               );
@@ -126,11 +135,36 @@ export function MyBookingsPage() {
                     {booking.tutor.displayName} · {BOOKING_LABELS[booking.status]}
                     {booking.order?.status === "REFUNDED" ? " · đã hoàn tiền" : ""}
                   </p>
+                  {booking.dispute ? (
+                    <p className={styles.hint}>
+                      🛟 Báo cáo sự cố: <strong>{DISPUTE_STATUS_LABELS[booking.dispute.status]}</strong>
+                      {booking.dispute.resolution ? ` — “${booking.dispute.resolution}”` : ""}
+                    </p>
+                  ) : null}
                 </div>
+                {booking.canDispute ? (
+                  <button type="button" className={styles.secondary} onClick={() => setReporting(booking.id)}>
+                    Báo cáo sự cố
+                  </button>
+                ) : null}
               </article>
             ))}
           </div>
-          <p className={`${styles.hint} mt-6`}>Huỷ trước {rows?.[0]?.refundPolicyHours ?? 24} giờ được hoàn tiền đầy đủ. Tutor huỷ thì luôn hoàn đủ.</p>
+          <p className={`${styles.hint} mt-6`}>
+            Huỷ trước {rows?.[0]?.refundPolicyHours ?? 24} giờ được hoàn tiền đầy đủ. Tutor huỷ thì luôn hoàn đủ. Có sự cố trong buổi học (tutor không đến, bị cắt ngắn…)? Báo cáo trong 24 giờ sau buổi học — khoản thanh toán cho tutor được giữ tới khi xử lý xong.
+          </p>
+          {reporting ? (
+            <ReportLessonDialog
+              bookingId={reporting}
+              holdHours={24}
+              onClose={() => setReporting(null)}
+              onSent={() => {
+                setReporting(null);
+                setMessage("Đã gửi báo cáo. Đội IELTS Water sẽ xem xét và thông báo cho bạn.");
+                void load();
+              }}
+            />
+          ) : null}
         </div>
       </div>
     </ProductShell>

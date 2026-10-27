@@ -2,13 +2,14 @@ import { Module } from "@nestjs/common";
 import { AuthModule } from "../auth/auth.module";
 import { PaymentsModule } from "../payments/payments.module";
 import { PrismaModule } from "../prisma/prisma.module";
-import { BookingsController } from "./bookings.controller";
+import { AdminDisputesController, BookingsController } from "./bookings.controller";
 import { BookingsService } from "./bookings.service";
+import { DisputesService } from "./disputes.service";
 
 /** TUT-02 — tutor availability, booking and cancelling. */
 @Module({
   imports: [AuthModule, PrismaModule, PaymentsModule],
-  controllers: [BookingsController],
-  providers: [BookingsService],
+  controllers: [BookingsController, AdminDisputesController],
+  providers: [BookingsService, DisputesService],
 })
 export class BookingsModule {}
