@@ -34,7 +34,7 @@ export type ReviewDecision = (typeof REVIEW_DECISIONS)[number];
  * photo shows the applicant's face clearly, and the uploaded IELTS result
  * matches the band claimed. Recorded in the audit log with the decision.
  */
-export const ReviewChecksSchema = z.object({ photoClearFace: z.literal(true), ieltsResultMatches: z.literal(true) }).strict();
+export const ReviewChecksSchema = z.object({ photoClearFace: z.literal(true), ieltsResultMatches: z.literal(true), videoInterviewed: z.literal(true) }).strict();
 
 export const ReviewSchema = z
   .object({
@@ -75,7 +75,11 @@ export type ReadinessInput = {
   documentKinds: string[];
 };
 
-/** What is still missing before review; empty means it can be submitted. */
+/**
+ * What is still missing before review; empty means it can be submitted.
+ * Identity (eKYC) is optional: without a provider, a tutor is vetted by the
+ * reviewer instead: the photo, the IELTS result and a video interview.
+ */
 export function missingForReview(input: ReadinessInput): string[] {
   const missing: string[] = [];
   if (!input.hasPhoto) missing.push("photo");
@@ -84,7 +88,6 @@ export function missingForReview(input: ReadinessInput): string[] {
   if (input.specialties.length === 0) missing.push("specialties");
   if (input.ieltsOverall === null) missing.push("ieltsOverall");
   if (!input.documentKinds.includes("IELTS_RESULT")) missing.push("ieltsResult");
-  if (input.identityStatus !== "VERIFIED") missing.push("identity");
   return missing;
 }
 

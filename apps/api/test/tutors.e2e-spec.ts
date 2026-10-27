@@ -14,7 +14,7 @@ const PDF = Buffer.from("%PDF-1.7\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n"
 describe("tutor rules (TUT-01)", () => {
   it("lists what is missing before review", () => {
     const empty = { hasPhoto: false, headline: "", bio: "", specialties: [], ieltsOverall: null, identityStatus: "NOT_STARTED" as const, documentKinds: [] };
-    expect(missingForReview(empty)).toEqual(["photo", "headline", "bio", "specialties", "ieltsOverall", "ieltsResult", "identity"]);
+    expect(missingForReview(empty)).toEqual(["photo", "headline", "bio", "specialties", "ieltsOverall", "ieltsResult"]);
     expect(
       missingForReview({ hasPhoto: true, headline: "Writing coach, band 8", bio: "x".repeat(80), specialties: ["WRITING"], ieltsOverall: 8, identityStatus: "VERIFIED", documentKinds: ["IELTS_RESULT"] }),
     ).toEqual([]);
@@ -125,10 +125,11 @@ describe.skipIf(!DATABASE_URL)("verified tutors (TUT-01, real database)", () => 
       .expect(200);
     profileId = saved.body.profile.id;
     expect(saved.body.profile.status).toBe("DRAFT");
-    expect(saved.body.missing).toEqual(["photo", "ieltsResult", "identity"]);
+    // Identity (eKYC) is optional: the reviewer vets the person instead.
+    expect(saved.body.missing).toEqual(["photo", "ieltsResult"]);
     // A clear photo is part of the application: the reviewer checks it shows a face.
     await as("tutor").post("/api/v1/auth/avatar").attach("avatar", PNG, { filename: "me.png", contentType: "image/png" }).expect(200);
-    expect((await as("tutor").get("/api/v1/tutors/me").expect(200)).body).toMatchObject({ hasPhoto: true, missing: ["ieltsResult", "identity"] });
+    expect((await as("tutor").get("/api/v1/tutors/me").expect(200)).body).toMatchObject({ hasPhoto: true, missing: ["ieltsResult"] });
     expect((await as("tutor").post("/api/v1/tutors/me/submit").expect(422)).body.error.code).toBe("INCOMPLETE");
   });
 
@@ -174,8 +175,8 @@ describe.skipIf(!DATABASE_URL)("verified tutors (TUT-01, real database)", () => 
     await as("admin").post(`/api/v1/admin/tutors/${profileId}/review`).send({ decision: "APPROVE" }).expect(400);
     // Approving needs the reviewer to confirm what they checked by eye.
     expect((await as("admin").post(`/api/v1/admin/tutors/${profileId}/review`).send({ decision: "APPROVE", note: "Đã kiểm tra." }).expect(422)).body.error.code).toBe("CHECKS_REQUIRED");
-    await as("admin").post(`/api/v1/admin/tutors/${profileId}/review`).send({ decision: "APPROVE", note: "Đã kiểm tra.", checks: { photoClearFace: false, ieltsResultMatches: true } }).expect(400);
-    const checks = { photoClearFace: true, ieltsResultMatches: true };
+    await as("admin").post(`/api/v1/admin/tutors/${profileId}/review`).send({ decision: "APPROVE", note: "Đã kiểm tra.", checks: { photoClearFace: true, ieltsResultMatches: true } }).expect(400);
+    const checks = { photoClearFace: true, ieltsResultMatches: true, videoInterviewed: true };
     expect((await as("admin").post(`/api/v1/admin/tutors/${profileId}/review`).send({ decision: "APPROVE", note: "Đã kiểm tra kết quả IELTS.", checks }).expect(200)).body.status).toBe("APPROVED");
     await as("admin").post(`/api/v1/admin/tutors/${profileId}/review`).send({ decision: "APPROVE", note: "again", checks }).expect(409);
     const approval = await prisma.auditLog.findMany({ where: { actorId: ids.admin, action: "tutor.approve", targetId: profileId } });
@@ -202,6 +203,15 @@ describe.skipIf(!DATABASE_URL)("verified tutors (TUT-01, real database)", () => 
     await http().get(`/api/v1/tutors/${profileId}`).expect(404);
     await as("admin").post(`/api/v1/admin/tutors/${profileId}/review`).send({ decision: "REINSTATE", note: "Đã xem xét xong." }).expect(200);
     await http().get(`/api/v1/tutors/${profileId}`).expect(200);
+  });
+
+  it("approves without eKYC when the reviewer vetted the person", async () => {
+    await prisma.user.update({ where: { id: ids.learner }, data: { avatarKey: `avatars/${ids.learner}/x.png`, avatarUpdatedAt: new Date() } });
+    const other = await prisma.tutorProfile.create({ data: { userId: ids.learner, status: "SUBMITTED", headline: "Reading coach, band 7.5", bio: "x".repeat(90), specialties: ["READING"], ieltsOverall: 7.5, submittedAt: new Date() } });
+    expect(other.identityStatus).toBe("NOT_STARTED");
+    const checks = { photoClearFace: true, ieltsResultMatches: true, videoInterviewed: true };
+    expect((await as("admin").post(`/api/v1/admin/tutors/${other.id}/review`).send({ decision: "APPROVE", note: "Đã phỏng vấn qua video.", checks }).expect(200)).body.status).toBe("APPROVED");
+    expect((await http().get(`/api/v1/tutors/${other.id}`).expect(200)).body).toMatchObject({ identityVerified: false, identityTestData: false });
   });
 
   it("leaves the directory when the photo is removed", async () => {

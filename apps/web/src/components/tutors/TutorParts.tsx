@@ -21,13 +21,17 @@ export function TutorAvatar({ person, large = false }: { person: { displayName: 
 export function TutorBadges({ tutor, showSkills = true }: { tutor: Pick<TutorCard, "identityVerified" | "identityTestData" | "ieltsOverall" | "specialties">; showSkills?: boolean }) {
   return (
     <div className={styles.badges}>
+      {/* Every listed tutor was approved after a review: photo, IELTS result and a video interview. */}
+      <span className={`${styles.badge} ${styles.badgeVerified}`} title="Đội IELTS Water đã kiểm tra ảnh, kết quả IELTS và phỏng vấn video">
+        ✓ Đã kiểm duyệt · phỏng vấn trực tiếp
+      </span>
       {tutor.identityVerified ? (
         tutor.identityTestData ? (
           <span className={`${styles.badge} ${styles.badgeTest}`} title="Xác minh bằng công cụ mô phỏng dành cho môi trường phát triển — không phải xác minh thật.">
             🧪 Xác minh thử nghiệm
           </span>
         ) : (
-          <span className={`${styles.badge} ${styles.badgeVerified}`}>✓ Đã xác minh danh tính</span>
+          <span className={`${styles.badge} ${styles.badgeVerified}`}>🪪 Đã xác minh eKYC</span>
         )
       ) : null}
       {tutor.ieltsOverall !== null ? <span className={`${styles.badge} ${styles.badgeBand}`}>IELTS {tutor.ieltsOverall.toFixed(1)}</span> : null}

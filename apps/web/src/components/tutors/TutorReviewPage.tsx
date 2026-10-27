@@ -110,11 +110,12 @@ function ReviewCard({ item, onDone }: { item: QueueItem; onDone: () => void }) {
   const [note, setNote] = useState("");
   const [photoOk, setPhotoOk] = useState(false);
   const [resultOk, setResultOk] = useState(false);
+  const [interviewOk, setInterviewOk] = useState(false);
   const [state, setState] = useState<{ kind: "idle" | "sending" } | { kind: "error"; message: string }>({ kind: "idle" });
 
   const decide = async (decision: ReviewDecision) => {
     setState({ kind: "sending" });
-    const result = await reviewTutor(item.id, decision, note.trim(), decision === "APPROVE" ? { photoClearFace: true, ieltsResultMatches: true } : undefined);
+    const result = await reviewTutor(item.id, decision, note.trim(), decision === "APPROVE" ? { photoClearFace: true, ieltsResultMatches: true, videoInterviewed: true } : undefined);
     if (result.ok) onDone();
     else
       setState({
@@ -179,6 +180,9 @@ function ReviewCard({ item, onDone }: { item: QueueItem; onDone: () => void }) {
               <label>
                 <input type="checkbox" checked={resultOk} onChange={(event) => setResultOk(event.target.checked)} /> Kết quả IELTS đã mở và khớp band khai báo ({item.ieltsOverall?.toFixed(1) ?? "—"})
               </label>
+              <label>
+                <input type="checkbox" checked={interviewOk} onChange={(event) => setInterviewOk(event.target.checked)} /> Đã phỏng vấn video: khuôn mặt khớp ảnh đại diện, đã nghe thử dạy (email người nộp: {item.email})
+              </label>
             </fieldset>
           ) : null}
           <textarea className={styles.textarea} style={{ minHeight: "4.5rem" }} placeholder="Lời nhắn cho người nộp (bắt buộc)" value={note} onChange={(event) => setNote(event.target.value)} aria-label="Lời nhắn" />
@@ -189,7 +193,7 @@ function ReviewCard({ item, onDone }: { item: QueueItem; onDone: () => void }) {
                 key={action.decision}
                 type="button"
                 className={action.primary ? styles.primary : `${styles.secondary} ${action.danger ? styles.danger : ""}`}
-                disabled={note.trim().length < 3 || state.kind === "sending" || (action.decision === "APPROVE" && !(photoOk && resultOk && item.tutor.avatarUrl))}
+                disabled={note.trim().length < 3 || state.kind === "sending" || (action.decision === "APPROVE" && !(photoOk && resultOk && interviewOk && item.tutor.avatarUrl))}
                 onClick={() => decide(action.decision)}
               >
                 {action.label}

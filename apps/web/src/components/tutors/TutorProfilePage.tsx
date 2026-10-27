@@ -90,7 +90,7 @@ export function TutorProfilePage({ id }: { id: string }) {
                   </div>
                 </div>
                 {state.tutor.identityTestData ? (
-                  <p className={`${styles.hint} mt-4`}>🧪 Hồ sơ này được xác minh bằng công cụ mô phỏng của môi trường phát triển — không phải xác minh danh tính thật.</p>
+                  <p className={`${styles.hint} mt-4`}>🧪 Phần xác minh eKYC của hồ sơ này dùng công cụ mô phỏng của môi trường phát triển — không phải xác minh thật.</p>
                 ) : null}
               </section>
             </>

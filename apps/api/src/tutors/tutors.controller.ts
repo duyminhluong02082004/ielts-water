@@ -114,7 +114,7 @@ export class TutorReviewController {
   review(
     @CurrentUser() user: AuthenticatedUser,
     @Param("id", new ParseUUIDPipe()) id: string,
-    @Body(new ZodBodyPipe(ReviewSchema)) body: { decision: ReviewDecision; note: string; checks?: { photoClearFace: true; ieltsResultMatches: true } },
+    @Body(new ZodBodyPipe(ReviewSchema)) body: { decision: ReviewDecision; note: string; checks?: { photoClearFace: true; ieltsResultMatches: true; videoInterviewed: true } },
   ) {
     return this.tutors.review(user, id, body.decision, body.note, body.checks);
   }
