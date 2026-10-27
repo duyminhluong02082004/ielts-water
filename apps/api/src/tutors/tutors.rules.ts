@@ -29,11 +29,19 @@ export type UpdateTutorProfile = z.infer<typeof UpdateTutorProfileSchema>;
 export const REVIEW_DECISIONS = ["APPROVE", "REQUEST_CHANGES", "REJECT", "SUSPEND", "REINSTATE"] as const;
 export type ReviewDecision = (typeof REVIEW_DECISIONS)[number];
 
+/**
+ * What the reviewer confirms by looking, before an approval: the profile
+ * photo shows the applicant's face clearly, and the uploaded IELTS result
+ * matches the band claimed. Recorded in the audit log with the decision.
+ */
+export const ReviewChecksSchema = z.object({ photoClearFace: z.literal(true), ieltsResultMatches: z.literal(true) }).strict();
+
 export const ReviewSchema = z
   .object({
     decision: z.enum(REVIEW_DECISIONS),
     // What the applicant reads; required, so a decision always comes with a reason.
     note: z.string().trim().min(3).max(2000),
+    checks: ReviewChecksSchema.optional(),
   })
   .strict();
 
@@ -57,6 +65,8 @@ export function nextStatus(current: TutorStatus, decision: ReviewDecision): Tuto
 export const EDITABLE: TutorStatus[] = ["DRAFT", "CHANGES_REQUESTED", "REJECTED"];
 
 export type ReadinessInput = {
+  /** A profile photo: learners see who teaches them, and the reviewer checks it shows a face. */
+  hasPhoto: boolean;
   headline: string;
   bio: string;
   specialties: string[];
@@ -68,6 +78,7 @@ export type ReadinessInput = {
 /** What is still missing before review; empty means it can be submitted. */
 export function missingForReview(input: ReadinessInput): string[] {
   const missing: string[] = [];
+  if (!input.hasPhoto) missing.push("photo");
   if (input.headline.trim().length < 10) missing.push("headline");
   if (input.bio.trim().length < 80) missing.push("bio");
   if (input.specialties.length === 0) missing.push("specialties");

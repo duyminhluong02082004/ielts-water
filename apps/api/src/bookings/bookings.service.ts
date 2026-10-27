@@ -54,9 +54,10 @@ export class BookingsService {
   private async bookableProfile(profileId: string) {
     const profile = await this.prisma.tutorProfile.findUnique({
       where: { id: profileId },
-      select: { id: true, userId: true, status: true, timeZone: true, hourlyRateVnd: true, availability: { select: { weekday: true, startMinute: true, durationMinutes: true } } },
+      select: { id: true, userId: true, status: true, timeZone: true, hourlyRateVnd: true, user: { select: { avatarKey: true } }, availability: { select: { weekday: true, startMinute: true, durationMinutes: true } } },
     });
-    if (!profile || profile.status !== "APPROVED") throw new NotFoundException({ code: "TUTOR_NOT_FOUND", message: "Tutor not found." });
+    // Bookable exactly when listed: approved, with a profile photo.
+    if (!profile || profile.status !== "APPROVED" || !profile.user.avatarKey) throw new NotFoundException({ code: "TUTOR_NOT_FOUND", message: "Tutor not found." });
     return profile;
   }
 

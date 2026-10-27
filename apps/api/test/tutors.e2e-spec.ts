@@ -8,14 +8,15 @@ import { createIdentityProvider, IDENTITY_PROVIDER, MockIdentityProvider } from 
 import { detectDocumentType, missingForReview, nextStatus, safeFileName } from "../src/tutors/tutors.rules";
 import { STORAGE_SERVICE, type StorageService } from "../src/storage/storage.service";
 
+const PNG = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000000", "hex");
 const PDF = Buffer.from("%PDF-1.7\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n");
 
 describe("tutor rules (TUT-01)", () => {
   it("lists what is missing before review", () => {
-    const empty = { headline: "", bio: "", specialties: [], ieltsOverall: null, identityStatus: "NOT_STARTED" as const, documentKinds: [] };
-    expect(missingForReview(empty)).toEqual(["headline", "bio", "specialties", "ieltsOverall", "ieltsResult", "identity"]);
+    const empty = { hasPhoto: false, headline: "", bio: "", specialties: [], ieltsOverall: null, identityStatus: "NOT_STARTED" as const, documentKinds: [] };
+    expect(missingForReview(empty)).toEqual(["photo", "headline", "bio", "specialties", "ieltsOverall", "ieltsResult", "identity"]);
     expect(
-      missingForReview({ headline: "Writing coach, band 8", bio: "x".repeat(80), specialties: ["WRITING"], ieltsOverall: 8, identityStatus: "VERIFIED", documentKinds: ["IELTS_RESULT"] }),
+      missingForReview({ hasPhoto: true, headline: "Writing coach, band 8", bio: "x".repeat(80), specialties: ["WRITING"], ieltsOverall: 8, identityStatus: "VERIFIED", documentKinds: ["IELTS_RESULT"] }),
     ).toEqual([]);
   });
 
@@ -124,7 +125,10 @@ describe.skipIf(!DATABASE_URL)("verified tutors (TUT-01, real database)", () => 
       .expect(200);
     profileId = saved.body.profile.id;
     expect(saved.body.profile.status).toBe("DRAFT");
-    expect(saved.body.missing).toEqual(["ieltsResult", "identity"]);
+    expect(saved.body.missing).toEqual(["photo", "ieltsResult", "identity"]);
+    // A clear photo is part of the application: the reviewer checks it shows a face.
+    await as("tutor").post("/api/v1/auth/avatar").attach("avatar", PNG, { filename: "me.png", contentType: "image/png" }).expect(200);
+    expect((await as("tutor").get("/api/v1/tutors/me").expect(200)).body).toMatchObject({ hasPhoto: true, missing: ["ieltsResult", "identity"] });
     expect((await as("tutor").post("/api/v1/tutors/me/submit").expect(422)).body.error.code).toBe("INCOMPLETE");
   });
 
@@ -168,9 +172,15 @@ describe.skipIf(!DATABASE_URL)("verified tutors (TUT-01, real database)", () => 
     expect(await prisma.auditLog.count({ where: { actorId: ids.admin, action: "tutor.document.view", targetId: profileId } })).toBe(1);
 
     await as("admin").post(`/api/v1/admin/tutors/${profileId}/review`).send({ decision: "APPROVE" }).expect(400);
-    expect((await as("admin").post(`/api/v1/admin/tutors/${profileId}/review`).send({ decision: "APPROVE", note: "Đã kiểm tra kết quả IELTS." }).expect(200)).body.status).toBe("APPROVED");
-    await as("admin").post(`/api/v1/admin/tutors/${profileId}/review`).send({ decision: "APPROVE", note: "again" }).expect(409);
-    expect(await prisma.auditLog.count({ where: { actorId: ids.admin, action: "tutor.approve", targetId: profileId } })).toBe(1);
+    // Approving needs the reviewer to confirm what they checked by eye.
+    expect((await as("admin").post(`/api/v1/admin/tutors/${profileId}/review`).send({ decision: "APPROVE", note: "Đã kiểm tra." }).expect(422)).body.error.code).toBe("CHECKS_REQUIRED");
+    await as("admin").post(`/api/v1/admin/tutors/${profileId}/review`).send({ decision: "APPROVE", note: "Đã kiểm tra.", checks: { photoClearFace: false, ieltsResultMatches: true } }).expect(400);
+    const checks = { photoClearFace: true, ieltsResultMatches: true };
+    expect((await as("admin").post(`/api/v1/admin/tutors/${profileId}/review`).send({ decision: "APPROVE", note: "Đã kiểm tra kết quả IELTS.", checks }).expect(200)).body.status).toBe("APPROVED");
+    await as("admin").post(`/api/v1/admin/tutors/${profileId}/review`).send({ decision: "APPROVE", note: "again", checks }).expect(409);
+    const approval = await prisma.auditLog.findMany({ where: { actorId: ids.admin, action: "tutor.approve", targetId: profileId } });
+    expect(approval).toHaveLength(1);
+    expect(approval[0].metadata).toMatchObject({ checks });
     const bell = await as("tutor").get("/api/v1/notifications").expect(200);
     expect(bell.body.items[0]).toMatchObject({ title: "Hồ sơ tutor của bạn đã được duyệt", href: "/tutors/apply" });
   });
@@ -192,5 +202,11 @@ describe.skipIf(!DATABASE_URL)("verified tutors (TUT-01, real database)", () => 
     await http().get(`/api/v1/tutors/${profileId}`).expect(404);
     await as("admin").post(`/api/v1/admin/tutors/${profileId}/review`).send({ decision: "REINSTATE", note: "Đã xem xét xong." }).expect(200);
     await http().get(`/api/v1/tutors/${profileId}`).expect(200);
+  });
+
+  it("leaves the directory when the photo is removed", async () => {
+    await http().delete("/api/v1/auth/avatar").set("Cookie", cookies.tutor).set("Origin", "http://localhost:3000").expect(200);
+    await http().get(`/api/v1/tutors/${profileId}`).expect(404);
+    expect((await http().get("/api/v1/tutors").expect(200)).body.items.map((item: { id: string }) => item.id)).not.toContain(profileId);
   });
 });

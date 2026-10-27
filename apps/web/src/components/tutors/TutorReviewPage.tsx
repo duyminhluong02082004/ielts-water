@@ -108,13 +108,19 @@ export function TutorReviewPage() {
 
 function ReviewCard({ item, onDone }: { item: QueueItem; onDone: () => void }) {
   const [note, setNote] = useState("");
+  const [photoOk, setPhotoOk] = useState(false);
+  const [resultOk, setResultOk] = useState(false);
   const [state, setState] = useState<{ kind: "idle" | "sending" } | { kind: "error"; message: string }>({ kind: "idle" });
 
   const decide = async (decision: ReviewDecision) => {
     setState({ kind: "sending" });
-    const result = await reviewTutor(item.id, decision, note.trim());
+    const result = await reviewTutor(item.id, decision, note.trim(), decision === "APPROVE" ? { photoClearFace: true, ieltsResultMatches: true } : undefined);
     if (result.ok) onDone();
-    else setState({ kind: "error", message: result.code === "IDENTITY_NOT_VERIFIED" ? "Danh tính chưa được xác minh." : result.message ?? "Chưa thực hiện được." });
+    else
+      setState({
+        kind: "error",
+        message: result.code === "IDENTITY_NOT_VERIFIED" ? "Danh tính chưa được xác minh." : result.code === "NO_PHOTO" ? "Người nộp chưa có ảnh đại diện." : (result.message ?? "Chưa thực hiện được."),
+      });
   };
 
   const open = async (id: string) => {
@@ -126,7 +132,7 @@ function ReviewCard({ item, onDone }: { item: QueueItem; onDone: () => void }) {
   return (
     <article className={`${styles.card} ${styles.review}`}>
       <div className={styles.who}>
-        <TutorAvatar person={item.tutor} />
+        <TutorAvatar person={item.tutor} large />
         <div style={{ minWidth: 0 }}>
           <p className={styles.name}>{item.tutor.displayName}</p>
           <p className={styles.hint}>
@@ -164,6 +170,17 @@ function ReviewCard({ item, onDone }: { item: QueueItem; onDone: () => void }) {
       {item.reviewNote ? <p className={styles.hint}>Lần duyệt trước: “{item.reviewNote}”</p> : null}
       {actions.length ? (
         <>
+          {actions.some((action) => action.decision === "APPROVE") ? (
+            <fieldset className={styles.checklist}>
+              <legend className={styles.label}>Trước khi duyệt, xác nhận bạn đã kiểm tra:</legend>
+              <label>
+                <input type="checkbox" checked={photoOk} onChange={(event) => setPhotoOk(event.target.checked)} /> Ảnh đại diện thấy rõ khuôn mặt người nộp (nhìn thẳng, không che mặt)
+              </label>
+              <label>
+                <input type="checkbox" checked={resultOk} onChange={(event) => setResultOk(event.target.checked)} /> Kết quả IELTS đã mở và khớp band khai báo ({item.ieltsOverall?.toFixed(1) ?? "—"})
+              </label>
+            </fieldset>
+          ) : null}
           <textarea className={styles.textarea} style={{ minHeight: "4.5rem" }} placeholder="Lời nhắn cho người nộp (bắt buộc)" value={note} onChange={(event) => setNote(event.target.value)} aria-label="Lời nhắn" />
           {state.kind === "error" ? <p className={styles.error}>{state.message}</p> : null}
           <div className={styles.reviewActions}>
@@ -172,7 +189,7 @@ function ReviewCard({ item, onDone }: { item: QueueItem; onDone: () => void }) {
                 key={action.decision}
                 type="button"
                 className={action.primary ? styles.primary : `${styles.secondary} ${action.danger ? styles.danger : ""}`}
-                disabled={note.trim().length < 3 || state.kind === "sending"}
+                disabled={note.trim().length < 3 || state.kind === "sending" || (action.decision === "APPROVE" && !(photoOk && resultOk && item.tutor.avatarUrl))}
                 onClick={() => decide(action.decision)}
               >
                 {action.label}
