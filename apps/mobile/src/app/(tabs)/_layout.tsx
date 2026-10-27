@@ -1,5 +1,5 @@
 import { Redirect, Tabs } from "expo-router";
-import { View } from "react-native";
+import { Text, View } from "react-native";
 import { Icon, type IconName } from "../../components/Icon";
 import { BrandLoading } from "../../components/BrandMark";
 import { TutorFab } from "../../components/TutorFab";
@@ -12,6 +12,7 @@ const TABS: { name: string; title: string; icon: IconName }[] = [
   { name: "index", title: "Trang chủ", icon: "home" },
   { name: "practice", title: "Luyện tập", icon: "practice" },
   { name: "vocabulary", title: "Từ vựng", icon: "vocabulary" },
+  { name: "community", title: "Cộng đồng", icon: "community" },
   { name: "progress", title: "Tiến độ", icon: "progress" },
   { name: "account", title: "Tài khoản", icon: "user" },
 ];
@@ -38,7 +39,7 @@ export default function TabsLayout() {
           tabBarActiveTintColor: colors.brandStrong,
           tabBarInactiveTintColor: colors.textFaint,
           tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.borderCyan, height: 64 },
-          tabBarLabelStyle: { fontSize: 11, fontWeight: "600" },
+          tabBarItemStyle: { paddingHorizontal: 0 },
           sceneStyle: { backgroundColor: colors.tint },
         }}
       >
@@ -46,7 +47,16 @@ export default function TabsLayout() {
           <Tabs.Screen
             key={tab.name}
             name={tab.name}
-            options={{ title: tab.title, tabBarIcon: ({ color }) => <Icon name={tab.icon} color={String(color)} size={22} /> }}
+            options={{
+              title: tab.title,
+              tabBarIcon: ({ color }) => <Icon name={tab.icon} color={String(color)} size={22} />,
+              // Six tabs since SOC-03: the label shrinks to fit rather than cutting "Cộng đồng" short.
+              tabBarLabel: ({ color }) => (
+                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontSize: 10.5, fontWeight: "600", color, letterSpacing: -0.2 }}>
+                  {tab.title}
+                </Text>
+              ),
+            }}
           />
         ))}
       </Tabs>
