@@ -55,6 +55,18 @@ export function refundOnCancel(by: CancelledBy, startsAt: Date, now: Date, fullR
   return startsAt.getTime() - now.getTime() >= fullRefundHours * 3_600_000 ? "FULL" : "NONE";
 }
 
+// ---- holding and disputes (PAY-02) -------------------------------------------------
+
+/** A learner may report a problem from the start of the lesson until the hold ends. */
+export function canOpenDispute(startsAt: Date, endsAt: Date, now: Date, holdHours: number): boolean {
+  return now.getTime() >= startsAt.getTime() && now.getTime() <= endsAt.getTime() + holdHours * 3_600_000;
+}
+
+/** The moment a lesson’s earning stops being held, if no dispute is open. */
+export function releaseAt(endsAt: Date, holdHours: number): Date {
+  return new Date(endsAt.getTime() + holdHours * 3_600_000);
+}
+
 // ---- configuration ------------------------------------------------------------
 
 export type PaymentSettings = {
@@ -63,6 +75,8 @@ export type PaymentSettings = {
   holdMinutes: number;
   minLeadMinutes: number;
   bookingDays: number;
+  /** PAY-02: hours after a lesson ends during which the tutor’s earning is held and the learner may open a dispute. */
+  payoutHoldHours: number;
 };
 
 /** From the environment, with the documented defaults. Bad values stop the server rather than charge the wrong amount. */
@@ -80,5 +94,6 @@ export function paymentSettings(env: Record<string, string | undefined>): Paymen
     holdMinutes: read("BOOKING_HOLD_MINUTES", 15, 5, 120),
     minLeadMinutes: read("BOOKING_MIN_LEAD_MINUTES", 120, 0, 24 * 60 * 7),
     bookingDays: read("BOOKING_WINDOW_DAYS", 14, 1, 60),
+    payoutHoldHours: read("PAYOUT_HOLD_HOURS", 24, 1, 24 * 14),
   };
 }

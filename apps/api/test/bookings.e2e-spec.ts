@@ -263,11 +263,77 @@ describe.skipIf(!DATABASE_URL)("booking and paying for a tutor (TUT-02 / PAY-01,
     expect(lessons.body.every((row: { status: string }) => row.status !== "PENDING_PAYMENT")).toBe(true);
     expect(JSON.stringify(lessons.body)).not.toContain("@example.test");
     const earnings = await as("tutor").get("/api/v1/tutors/me/earnings").expect(200);
-    expect(earnings.body.earnedVnd).toBe(0);
-    expect(earnings.body.testEarnedVnd).toBeGreaterThan(0);
+    expect(earnings.body).toMatchObject({ availableVnd: 0, heldVnd: 0, payoutHoldHours: 24 });
+    expect(earnings.body.testHeldVnd).toBeGreaterThan(0);
 
     await as("a").get("/api/v1/admin/payments").expect(403);
     const overview = await as("admin").get("/api/v1/admin/payments").expect(200);
     expect(overview.body.orders.length).toBeGreaterThan(0);
+  });
+  describe("holding the earning and disputes (PAY-02)", () => {
+    // A paid lesson, then moved into the past so it has happened.
+    const paidLesson = async (who: "a" | "b", slot: { startsAt: string }, endedHoursAgo: number) => {
+      const held = await book(who, slot.startsAt).expect(201);
+      await pay(who, held.body.redirectUrl).expect(200);
+      const endsAt = new Date(Date.now() - endedHoursAgo * 3_600_000);
+      await prisma.booking.update({ where: { id: held.body.bookingId }, data: { startsAt: new Date(endsAt.getTime() - 3_600_000), endsAt } });
+      return held.body as { bookingId: string; orderId: string };
+    };
+    const freeSlot = (index: number) => slots[slots.length - 1 - index];
+
+    it("refuses a report before the lesson starts", async () => {
+      const held = await book("a", freeSlot(3).startsAt).expect(201);
+      await pay("a", held.body.redirectUrl).expect(200);
+      expect((await as("a").post(`/api/v1/bookings/${held.body.bookingId}/dispute`).send({ reason: "TUTOR_NO_SHOW" }).expect(422)).body.error.code).toBe("OUTSIDE_WINDOW");
+    });
+
+    it("holds the earning while a report is open, and refunds when an admin agrees", async () => {
+      const lesson = await paidLesson("a", freeSlot(4), 1);
+      await as("b").post(`/api/v1/bookings/${lesson.bookingId}/dispute`).send({ reason: "TUTOR_NO_SHOW" }).expect(404);
+      await as("a").post(`/api/v1/bookings/${lesson.bookingId}/dispute`).send({ reason: "TUTOR_NO_SHOW", details: "Tutor không vào phòng." }).expect(201);
+      await as("a").post(`/api/v1/bookings/${lesson.bookingId}/dispute`).send({ reason: "OTHER" }).expect(409);
+      expect((await as("tutor").get("/api/v1/notifications").expect(200)).body.items[0].title).toBe("Học viên báo cáo sự cố với một buổi học");
+
+      // Two days later the earning is still held: the report is open.
+      await paymentsService.sweep(new Date(Date.now() + 48 * 3_600_000));
+      expect((await prisma.order.findUniqueOrThrow({ where: { id: lesson.orderId } })).releasedAt).toBeNull();
+
+      await as("a").get("/api/v1/admin/disputes").expect(403);
+      const queue = await as("admin").get("/api/v1/admin/disputes").expect(200);
+      const item = queue.body.find((row: { booking: { id: string } }) => row.booking.id === lesson.bookingId);
+      expect(item).toMatchObject({ reason: "TUTOR_NO_SHOW", details: "Tutor không vào phòng.", learner: { email: emails.a } });
+      await as("admin").post(`/api/v1/admin/disputes/${item.id}/resolve`).send({ decision: "REFUND" }).expect(400);
+      await as("admin").post(`/api/v1/admin/disputes/${item.id}/resolve`).send({ decision: "REFUND", note: "Tutor xác nhận vắng mặt." }).expect(200);
+      await as("admin").post(`/api/v1/admin/disputes/${item.id}/resolve`).send({ decision: "REJECT", note: "again" }).expect(409);
+
+      expect((await prisma.order.findUniqueOrThrow({ where: { id: lesson.orderId } })).status).toBe("REFUNDED");
+      const rows = await ledgerOf(lesson.orderId);
+      expect(rows.reduce((sum, row) => sum + row.amountVnd, 0)).toBe(0);
+      expect(rows.filter((row) => row.account === "TUTOR").reduce((sum, row) => sum + row.amountVnd, 0)).toBe(0);
+      expect((await as("a").get("/api/v1/notifications").expect(200)).body.items[0].title).toBe("Khiếu nại được chấp nhận: bạn đã được hoàn tiền");
+      expect(await prisma.auditLog.count({ where: { actorId: ids.admin, action: "dispute.refund" } })).toBe(1);
+    });
+
+    it("releases the earning after a rejected report, and after the hold without one", async () => {
+      const disputed = await paidLesson("b", freeSlot(5), 1);
+      await as("b").post(`/api/v1/bookings/${disputed.bookingId}/dispute`).send({ reason: "LESSON_CUT_SHORT" }).expect(201);
+      const dispute = await prisma.dispute.findUniqueOrThrow({ where: { bookingId: disputed.bookingId } });
+      await as("admin").post(`/api/v1/admin/disputes/${dispute.id}/resolve`).send({ decision: "REJECT", note: "Buổi học đủ 60 phút theo ghi nhận." }).expect(200);
+      await paymentsService.sweep(new Date(Date.now() + 25 * 3_600_000));
+      expect((await prisma.order.findUniqueOrThrow({ where: { id: disputed.orderId } })).releasedAt).not.toBeNull();
+
+      const quiet = await paidLesson("a", freeSlot(6), 30);
+      await paymentsService.sweep();
+      expect((await prisma.order.findUniqueOrThrow({ where: { id: quiet.orderId } })).releasedAt).not.toBeNull();
+      // Too late to report, and released money is never refunded.
+      expect((await as("a").post(`/api/v1/bookings/${quiet.bookingId}/dispute`).send({ reason: "OTHER" }).expect(422)).body.error.code).toBe("NOT_DISPUTABLE");
+      expect(await paymentsService.refund(quiet.orderId)).toBe(false);
+
+      const earnings = await as("tutor").get("/api/v1/tutors/me/earnings").expect(200);
+      // At least these two; a lesson cancelled late (kept by the tutor) is released too.
+      expect(earnings.body.testAvailableVnd).toBeGreaterThanOrEqual(2 * 280_000);
+      const mine = await as("a").get("/api/v1/bookings/mine").expect(200);
+      expect(mine.body.find((row: { id: string }) => row.id === quiet.bookingId)).toMatchObject({ canDispute: false, order: { releasedAt: expect.any(String) } });
+    });
   });
 });

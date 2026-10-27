@@ -3,7 +3,7 @@ import type { InputJsonValue } from "../generated/prisma/internal/prismaNamespac
 import { NotificationsService } from "../notifications/notifications.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { PAYMENT_PROVIDER, type PaymentProvider, type VerifiedEvent } from "./payment-provider";
-import { paymentRows, refundRows, type LedgerRow, type Split } from "./payments.rules";
+import { paymentRows, paymentSettings, refundRows, type LedgerRow, type Split } from "./payments.rules";
 
 type OrderRow = { id: string; amountVnd: number; commissionBps: number; commissionVnd: number; tutorEarningVnd: number; tutorProfileId: string | null; testMode: boolean };
 
@@ -98,15 +98,16 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     return { status: "applied" };
   }
 
-  /** Gives a paid order back in full: the provider refund, then reversing ledger rows. */
-  async refund(orderId: string): Promise<void> {
+  /** Gives a paid order back in full: the provider refund, then reversing ledger rows. Never once the earning is released. */
+  async refund(orderId: string): Promise<boolean> {
     const order = await this.prisma.order.findUniqueOrThrow({ where: { id: orderId } });
-    if (order.status !== "PAID" || !order.providerReference) return;
+    if (order.status !== "PAID" || !order.providerReference || order.releasedAt) return false;
     await this.provider.refund({ reference: order.providerReference, amountVnd: order.amountVnd });
     await this.prisma.$transaction([
       this.prisma.order.update({ where: { id: order.id }, data: { status: "REFUNDED", refundedAt: new Date() } }),
       this.prisma.ledgerEntry.createMany({ data: this.rowsFor(order, refundRows(splitOf(order))) }),
     ]);
+    return true;
   }
 
   private rowsFor(order: OrderRow, rows: LedgerRow[]) {
@@ -127,7 +128,15 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       ]);
     }
     await this.prisma.booking.updateMany({ where: { status: "CONFIRMED", endsAt: { lt: now } }, data: { status: "COMPLETED" } });
+    // PAY-02: a paid lesson that ended more than the hold ago, with no open dispute, releases the tutor’s earning.
+    const cutoff = new Date(now.getTime() - this.holdHours * 3_600_000);
+    await this.prisma.order.updateMany({
+      where: { status: "PAID", releasedAt: null, booking: { endsAt: { lt: cutoff }, OR: [{ dispute: null }, { dispute: { status: { not: "OPEN" } } }] } },
+      data: { releasedAt: now },
+    });
   }
+
+  private readonly holdHours = paymentSettings(process.env).payoutHoldHours;
 
   /** Admin overview: money by account (real and test kept apart) and the latest orders. */
   async overview() {

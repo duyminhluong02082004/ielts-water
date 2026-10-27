@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ProductShell } from "../layout/ProductShell";
 import { useAccount } from "../auth/AccountProvider";
-import { BOOKING_LABELS, cancelBooking, formatVnd, getAvailability, lessonTime, saveAvailability, tutorBookings, tutorEarnings, type TutorBooking, type WeeklySlot } from "../../lib/api/tutorsClient";
+import { BOOKING_LABELS, cancelBooking, DISPUTE_REASON_LABELS, DISPUTE_STATUS_LABELS, formatVnd, getAvailability, lessonTime, saveAvailability, tutorBookings, tutorEarnings, type Earnings, type TutorBooking, type WeeklySlot } from "../../lib/api/tutorsClient";
 import { TutorAvatar } from "./TutorParts";
 import styles from "./Tutors.module.css";
 
@@ -22,7 +22,7 @@ export function TutorDashboardPage() {
   const signedIn = account.status === "signed-in";
   const [noProfile, setNoProfile] = useState(false);
   const [lessons, setLessons] = useState<TutorBooking[] | null>(null);
-  const [money, setMoney] = useState<{ earnedVnd: number; testEarnedVnd: number; upcomingLessons: number; commissionBps: number } | null>(null);
+  const [money, setMoney] = useState<Earnings | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [timeZone, setTimeZone] = useState("Asia/Ho_Chi_Minh");
   const [saving, setSaving] = useState(false);
@@ -82,6 +82,7 @@ export function TutorDashboardPage() {
   };
 
   const upcoming = lessons?.filter((lesson) => lesson.status === "CONFIRMED").sort((a, b) => a.startsAt.localeCompare(b.startsAt)) ?? [];
+  const recent = lessons?.filter((lesson) => lesson.status === "COMPLETED").slice(0, 10) ?? [];
 
   return (
     <ProductShell>
@@ -106,8 +107,12 @@ export function TutorDashboardPage() {
           {money ? (
             <div className={styles.money}>
               <div className={styles.moneyCard}>
-                <p className={styles.moneyValue}>{formatVnd(money.earnedVnd)}</p>
-                <p className={styles.hint}>Thu nhập qua IELTS Water</p>
+                <p className={styles.moneyValue}>{formatVnd(money.availableVnd)}</p>
+                <p className={styles.hint}>Có thể rút — buổi học đã xong hơn {money.payoutHoldHours} giờ</p>
+              </div>
+              <div className={styles.moneyCard}>
+                <p className={styles.moneyValue}>{formatVnd(money.heldVnd)}</p>
+                <p className={styles.hint}>Đang giữ — tới {money.payoutHoldHours} giờ sau buổi học (để học viên có thể báo sự cố)</p>
               </div>
               <div className={styles.moneyCard}>
                 <p className={styles.moneyValue}>{money.upcomingLessons}</p>
@@ -117,10 +122,10 @@ export function TutorDashboardPage() {
                 <p className={styles.moneyValue}>{100 - money.commissionBps / 100}%</p>
                 <p className={styles.hint}>Phần bạn nhận mỗi buổi (phí nền tảng {money.commissionBps / 100}%)</p>
               </div>
-              {money.testEarnedVnd ? (
+              {money.testAvailableVnd || money.testHeldVnd ? (
                 <div className={styles.moneyCard} style={{ background: "#fffbeb" }}>
-                  <p className={styles.moneyValue}>{formatVnd(money.testEarnedVnd)}</p>
-                  <p className={styles.hint}>🧪 Từ thanh toán mô phỏng — không phải tiền thật</p>
+                  <p className={styles.moneyValue}>{formatVnd(money.testAvailableVnd)}</p>
+                  <p className={styles.hint}>🧪 Thử nghiệm: có thể rút · đang giữ {formatVnd(money.testHeldVnd)} — không phải tiền thật</p>
                 </div>
               ) : null}
             </div>
@@ -146,6 +151,32 @@ export function TutorDashboardPage() {
                     <button type="button" className={`${styles.secondary} ${styles.danger}`} onClick={() => cancel(lesson)}>
                       Huỷ
                     </button>
+                  </article>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          {!noProfile && recent.length ? (
+            <section className={styles.profileBody}>
+              <p className={styles.sectionLabel}>Buổi đã dạy</p>
+              <div className={styles.lessons}>
+                {recent.map((lesson) => (
+                  <article key={lesson.id} className={styles.lesson}>
+                    <TutorAvatar person={lesson.learner} />
+                    <div className={styles.lessonMain}>
+                      <p className={styles.lessonWhen}>{lessonTime(lesson.startsAt)}</p>
+                      <p className={styles.hint}>
+                        {lesson.learner.displayName}
+                        {lesson.order ? ` · ${lesson.order.status === "REFUNDED" ? "đã hoàn tiền cho học viên" : lesson.order.releasedAt ? `đã nhận ${formatVnd(lesson.order.tutorEarningVnd)}` : `đang giữ ${formatVnd(lesson.order.tutorEarningVnd)}`}` : ""}
+                      </p>
+                      {lesson.dispute ? (
+                        <p className={styles.hint}>
+                          <span className={`${styles.badge} ${styles.badgeDispute}`}>🛟 {DISPUTE_REASON_LABELS[lesson.dispute.reason]} · {DISPUTE_STATUS_LABELS[lesson.dispute.status]}</span>
+                          {lesson.dispute.resolution ? ` “${lesson.dispute.resolution}”` : ""}
+                        </p>
+                      ) : null}
+                    </div>
                   </article>
                 ))}
               </div>
