@@ -1,0 +1,43 @@
+import { avatarSrc, SKILL_LABELS, type TutorCard } from "../../lib/api/tutorsClient";
+import styles from "./Tutors.module.css";
+
+export function TutorAvatar({ person, large = false }: { person: { displayName: string; avatarUrl: string | null }; large?: boolean }) {
+  const src = avatarSrc(person);
+  const className = `${styles.avatar} ${large ? styles.avatarLarge : ""}`;
+  // eslint-disable-next-line @next/next/no-img-element -- served by the API, not by next/image
+  if (src) return <img src={src} alt="" className={className} />;
+  return (
+    <span className={className} aria-hidden="true">
+      {person.displayName.trim().charAt(0).toUpperCase()}
+    </span>
+  );
+}
+
+/**
+ * What the badges may say: identity checked (and whether that check was the
+ * development simulation), the band, the skills. Never more than the server
+ * vouches for.
+ */
+export function TutorBadges({ tutor, showSkills = true }: { tutor: Pick<TutorCard, "identityVerified" | "identityTestData" | "ieltsOverall" | "specialties">; showSkills?: boolean }) {
+  return (
+    <div className={styles.badges}>
+      {tutor.identityVerified ? (
+        tutor.identityTestData ? (
+          <span className={`${styles.badge} ${styles.badgeTest}`} title="Xác minh bằng công cụ mô phỏng dành cho môi trường phát triển — không phải xác minh thật.">
+            🧪 Xác minh thử nghiệm
+          </span>
+        ) : (
+          <span className={`${styles.badge} ${styles.badgeVerified}`}>✓ Đã xác minh danh tính</span>
+        )
+      ) : null}
+      {tutor.ieltsOverall !== null ? <span className={`${styles.badge} ${styles.badgeBand}`}>IELTS {tutor.ieltsOverall.toFixed(1)}</span> : null}
+      {showSkills
+        ? tutor.specialties.map((skill) => (
+            <span key={skill} className={`${styles.badge} ${styles.badgeSkill}`}>
+              {SKILL_LABELS[skill]}
+            </span>
+          ))
+        : null}
+    </div>
+  );
+}

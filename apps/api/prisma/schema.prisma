@@ -181,6 +181,9 @@ model User {
   blocking                UserBlock[]              @relation("Blocking")
   blockedBy               UserBlock[]              @relation("BlockedBy")
   auditActions            AuditLog[]
+  // TUT-01
+  tutorProfile            TutorProfile?            @relation("TutorProfile")
+  tutorReviews            TutorProfile[]           @relation("TutorReviewer")
   // ARN-01 / LDR-01
   playerRating            PlayerRating?
   ratingHistory           RatingHistory[]
@@ -1629,6 +1632,92 @@ model UserBlock {
 
   @@id([blockerId, blockedId])
   @@index([blockedId])
+}
+
+// ---------------------------------------------------------------------------
+// TUT-01 — verified tutors. Being a tutor is a status on this profile, set by
+// an admin after review, never a role a client can claim. Identity is checked
+// by an eKYC provider through an adapter: this table keeps only the
+// provider's reference and outcome, never an ID card image, a face image or
+// any other biometric data.
+// ---------------------------------------------------------------------------
+
+enum TutorStatus {
+  DRAFT
+  SUBMITTED
+  CHANGES_REQUESTED
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum IdentityCheckStatus {
+  NOT_STARTED
+  PENDING
+  VERIFIED
+  FAILED
+}
+
+enum TutorDocumentKind {
+  IELTS_RESULT
+  TEACHING_CERTIFICATE
+  DEGREE
+}
+
+model TutorProfile {
+  id     String      @id @default(uuid(7)) @db.Uuid
+  userId String      @unique @db.Uuid
+  user   User        @relation("TutorProfile", fields: [userId], references: [id], onDelete: Cascade)
+  status TutorStatus @default(DRAFT)
+
+  headline      String   @default("")
+  bio           String   @default("")
+  // IELTS skills taught: READING, LISTENING, WRITING, SPEAKING.
+  specialties   String[]
+  // The tutor's own IELTS overall band, checked against the uploaded result.
+  ieltsOverall  Float?
+  teachingYears Int      @default(0)
+  languages     String[]
+  // Integer VND per hour; shown, not charged, until PAY-01.
+  hourlyRateVnd Int?
+
+  identityStatus    IdentityCheckStatus @default(NOT_STARTED)
+  identityProvider  String?
+  // The provider's session id: the only link to the check, which the provider holds.
+  identityReference String?             @unique
+  identityCheckedAt DateTime?           @db.Timestamptz(3)
+  // True when the check came from the development mock: never shown as real.
+  identityTestData  Boolean             @default(false)
+
+  submittedAt  DateTime? @db.Timestamptz(3)
+  reviewedAt   DateTime? @db.Timestamptz(3)
+  reviewedById String?   @db.Uuid
+  reviewedBy   User?     @relation("TutorReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  // What the reviewer tells the applicant (shown to them).
+  reviewNote   String?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  documents TutorDocument[]
+
+  @@index([status])
+}
+
+/// Certificates uploaded with an application: private files, read only by
+/// their owner and admins (each admin read is audited), deleted with the profile.
+model TutorDocument {
+  id         String            @id @default(uuid(7)) @db.Uuid
+  profileId  String            @db.Uuid
+  profile    TutorProfile      @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  kind       TutorDocumentKind
+  storageKey String
+  mimeType   String
+  fileSize   Int
+  fileName   String
+  createdAt  DateTime          @default(now()) @db.Timestamptz(3)
+
+  @@index([profileId])
 }
 
 // ---------------------------------------------------------------------------
