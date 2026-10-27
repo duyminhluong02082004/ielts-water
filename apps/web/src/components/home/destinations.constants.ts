@@ -97,6 +97,14 @@ export const communityDestinations: Destination[] = [
     icon: "🏆",
   },
   {
+    id: "tutors",
+    label: "Tìm tutor",
+    status: "available",
+    href: "/tutors",
+    description: "Tutor IELTS đã xác minh danh tính",
+    icon: "🎓",
+  },
+  {
     id: "achievements",
     label: "Thành tích",
     status: "available",

@@ -18,6 +18,7 @@ export type HeaderIconName =
   | "arena"
   | "leaderboard"
   | "achievements"
+  | "tutors"
   | "bell"
   | "shield"
   | "chevronDown"
@@ -46,6 +47,8 @@ const PATHS: Record<HeaderIconName, string[]> = {
   arena: ["M14.5 17.5 3 6V3h3l11.5 11.5", "m13 19 6-6", "m16 16 4 4", "m19 21 2-2", "M14.5 6.5 18 3h3v3l-3.5 3.5", "m5 14 4 4", "m7 17-3 3", "m3 19 2 2"],
   // trophy
   leaderboard: ["M6 9H4.5a2.5 2.5 0 0 1 0-5H6", "M18 9h1.5a2.5 2.5 0 0 0 0-5H18", "M4 22h16", "M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22", "M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22", "M18 2H6v7a6 6 0 0 0 12 0V2Z"],
+  // graduation-cap
+  tutors: ["M21.42 10.92a1 1 0 0 0-.02-1.84L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.83l8.57 3.91a2 2 0 0 0 1.66 0z", "M22 10v6", "M6 12.5V16a6 3 0 0 0 12 0v-3.5"],
   // award
   achievements: ["m15.48 12.89 1.51 8.53a.5.5 0 0 1-.81.47l-3.58-2.69a1 1 0 0 0-1.2 0l-3.59 2.69a.5.5 0 0 1-.81-.47l1.51-8.53", "M12 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z"],
   // shield (security notifications)
@@ -86,5 +89,5 @@ export function HeaderIcon({ name, size = 18, ...rest }: { name: HeaderIconName;
 
 /** Header icon for a destination id from destinations.constants.ts (its emoji icon is for the Homepage cards). */
 export function destinationIconName(id: string): HeaderIconName | null {
-  return id in PATHS && ["reading", "listening", "writing", "speaking", "vocabulary", "progress", "community", "arena", "leaderboard", "achievements"].includes(id) ? (id as HeaderIconName) : null;
+  return id in PATHS && ["reading", "listening", "writing", "speaking", "vocabulary", "progress", "community", "arena", "leaderboard", "achievements", "tutors"].includes(id) ? (id as HeaderIconName) : null;
 }
