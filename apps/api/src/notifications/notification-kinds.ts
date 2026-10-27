@@ -15,7 +15,8 @@ export type NotificationKind =
   | "security.new-sign-in"
   | "vocabulary.due"
   | "community.comment"
-  | "community.reply";
+  | "community.reply"
+  | "tutor.reviewed";
 
 export type NotificationIcon = "writing" | "speaking" | "listening" | "reading" | "security" | "vocabulary" | "community";
 
@@ -98,6 +99,17 @@ export function renderNotification(kind: string, payload: Payload): RenderedNoti
         body: text(payload, "excerpt"),
         href: `/community/posts/${seg(text(payload, "postId"))}`,
       };
+    case "tutor.reviewed": {
+      const decision = text(payload, "decision");
+      const titles: Record<string, string> = {
+        APPROVE: "Hồ sơ tutor của bạn đã được duyệt",
+        REQUEST_CHANGES: "Hồ sơ tutor cần bổ sung",
+        REJECT: "Hồ sơ tutor chưa được duyệt",
+        SUSPEND: "Hồ sơ tutor của bạn tạm bị ẩn",
+        REINSTATE: "Hồ sơ tutor của bạn đã hiển thị lại",
+      };
+      return { icon: "community", title: titles[decision] ?? "Cập nhật hồ sơ tutor", body: text(payload, "note"), href: "/tutors/apply" };
+    }
     default:
       return { icon: "security", title: "Thông báo", body: "", href: null };
   }
