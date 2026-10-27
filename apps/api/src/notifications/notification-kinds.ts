@@ -16,7 +16,10 @@ export type NotificationKind =
   | "vocabulary.due"
   | "community.comment"
   | "community.reply"
-  | "tutor.reviewed";
+  | "tutor.reviewed"
+  | "booking.confirmed"
+  | "booking.cancelled"
+  | "payment.refunded";
 
 export type NotificationIcon = "writing" | "speaking" | "listening" | "reading" | "security" | "vocabulary" | "community";
 
@@ -27,6 +30,13 @@ type Payload = Record<string, unknown>;
 const text = (payload: Payload, key: string, fallback = ""): string => (typeof payload[key] === "string" ? (payload[key] as string) : fallback);
 const num = (payload: Payload, key: string): number | null => (typeof payload[key] === "number" && Number.isFinite(payload[key]) ? (payload[key] as number) : null);
 const seg = (value: string) => encodeURIComponent(value);
+
+/** "14:00, Thứ 3 28/10" in Vietnam time — where nearly every learner is. */
+function lessonTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", weekday: "short", day: "2-digit", month: "2-digit" }).format(date);
+}
 
 export function renderNotification(kind: string, payload: Payload): RenderedNotification {
   switch (kind as NotificationKind) {
@@ -110,6 +120,21 @@ export function renderNotification(kind: string, payload: Payload): RenderedNoti
       };
       return { icon: "community", title: titles[decision] ?? "Cập nhật hồ sơ tutor", body: text(payload, "note"), href: "/tutors/apply" };
     }
+    case "booking.confirmed": {
+      const when = lessonTime(text(payload, "startsAt"));
+      return text(payload, "role") === "TUTOR"
+        ? { icon: "community", title: "Bạn có buổi học mới", body: when, href: "/tutors/dashboard" }
+        : { icon: "community", title: "Đã đặt lịch học thành công", body: when, href: "/bookings" };
+    }
+    case "booking.cancelled":
+      return {
+        icon: "community",
+        title: "Một buổi học đã bị huỷ",
+        body: `${lessonTime(text(payload, "startsAt"))}${payload.refunded === true ? " · đã hoàn tiền" : ""}`,
+        href: text(payload, "by") === "LEARNER" ? "/tutors/dashboard" : "/bookings",
+      };
+    case "payment.refunded":
+      return { icon: "community", title: "Bạn đã được hoàn tiền", body: "Khoản thanh toán đến sau khi hết thời gian giữ chỗ nên đã được hoàn lại.", href: "/bookings" };
     default:
       return { icon: "security", title: "Thông báo", body: "", href: null };
   }

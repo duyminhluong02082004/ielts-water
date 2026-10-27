@@ -13,7 +13,9 @@ import { SpeakingAiAssessmentService } from "./speaking/assessment/speaking-ai-a
 import { ReadingExplanationsService } from "./reading/explanations/reading-explanations.service";
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // PAY-01: payment webhooks verify a signature over the exact bytes sent, so
+  // the raw body is kept alongside the parsed one.
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
 
   // Leading slash is required: under Nest 12 + Express 5, a prefix without
   // one lets unmatched "/api/v1/..." routes bypass Nest's not-found handler

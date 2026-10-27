@@ -1,0 +1,91 @@
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, UseGuards } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { z } from "zod";
+import { AuthenticatedUserGuard, CurrentUser, type AuthenticatedUser } from "../auth/current-user";
+import type { Env } from "../config/env.schema";
+import { ZodBodyPipe } from "../common/validation/zod-body.pipe";
+import { BookingsService } from "./bookings.service";
+
+const WeeklySlotSchema = z
+  .object({
+    weekday: z.number().int().min(0).max(6),
+    // Quarter hours, so slots line up.
+    startMinute: z.number().int().min(0).max(1425).multipleOf(15),
+    durationMinutes: z.union([z.literal(30), z.literal(45), z.literal(60), z.literal(90), z.literal(120)]),
+  })
+  .strict();
+const AvailabilitySchema = z.object({ slots: z.array(WeeklySlotSchema).max(40) }).strict();
+const BookSchema = z.object({ startsAt: z.iso.datetime(), note: z.string().trim().max(500).optional() }).strict();
+const CancelSchema = z.object({ reason: z.string().trim().max(500).optional() }).strict();
+const TestPaymentSchema = z.object({ reference: z.string().min(1).max(120), outcome: z.enum(["PAID", "FAILED"]) }).strict();
+
+/**
+ * TUT-02 — availability, slots, booking and cancelling. The price, the
+ * commission and every status come from the server; a client only picks a
+ * time and, if it wants, writes a note.
+ */
+@Controller()
+export class BookingsController {
+  constructor(
+    private readonly bookings: BookingsService,
+    private readonly config: ConfigService<Env, true>,
+  ) {}
+
+  @Get("tutors/me/availability")
+  @UseGuards(AuthenticatedUserGuard)
+  availability(@CurrentUser() user: AuthenticatedUser) {
+    return this.bookings.getAvailability(user);
+  }
+
+  @Put("tutors/me/availability")
+  @UseGuards(AuthenticatedUserGuard)
+  setAvailability(@CurrentUser() user: AuthenticatedUser, @Body(new ZodBodyPipe(AvailabilitySchema)) body: z.infer<typeof AvailabilitySchema>) {
+    return this.bookings.setAvailability(user, body.slots);
+  }
+
+  @Get("tutors/me/bookings")
+  @UseGuards(AuthenticatedUserGuard)
+  tutorBookings(@CurrentUser() user: AuthenticatedUser) {
+    return this.bookings.tutorBookings(user);
+  }
+
+  @Get("tutors/me/earnings")
+  @UseGuards(AuthenticatedUserGuard)
+  earnings(@CurrentUser() user: AuthenticatedUser) {
+    return this.bookings.earnings(user);
+  }
+
+  /** Public: the open slots of an approved tutor. */
+  @Get("tutors/:id/slots")
+  slots(@Param("id", new ParseUUIDPipe()) id: string) {
+    return this.bookings.slots(id);
+  }
+
+  @Post("tutors/:id/bookings")
+  @HttpCode(201)
+  @UseGuards(AuthenticatedUserGuard)
+  book(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Body(new ZodBodyPipe(BookSchema)) body: z.infer<typeof BookSchema>) {
+    return this.bookings.book(user, id, body.startsAt, body.note, `${this.config.get("WEB_APP_ORIGIN", { infer: true }).replace(/\/+$/, "")}/bookings`);
+  }
+
+  @Get("bookings/mine")
+  @UseGuards(AuthenticatedUserGuard)
+  mine(@CurrentUser() user: AuthenticatedUser) {
+    return this.bookings.myBookings(user);
+  }
+
+  @Post("bookings/:id/cancel")
+  @HttpCode(200)
+  @UseGuards(AuthenticatedUserGuard)
+  cancel(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Body(new ZodBodyPipe(CancelSchema)) body: z.infer<typeof CancelSchema>) {
+    return this.bookings.cancel(user, id, body.reason);
+  }
+
+  /** Development payment provider only (refused otherwise): the simulated gateway's answer. */
+  @Post("payments/test/complete")
+  @HttpCode(200)
+  @UseGuards(AuthenticatedUserGuard)
+  testPayment(@CurrentUser() user: AuthenticatedUser, @Body(new ZodBodyPipe(TestPaymentSchema)) body: z.infer<typeof TestPaymentSchema>) {
+    return this.bookings.completeTestPayment(user, body.reference, body.outcome);
+  }
+}

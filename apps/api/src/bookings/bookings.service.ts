@@ -1,0 +1,239 @@
+import { ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException, UnprocessableEntityException } from "@nestjs/common";
+import type { AuthenticatedUser } from "../auth/current-user";
+import { toAuthor } from "../community/community.service";
+import { NotificationsService } from "../notifications/notifications.service";
+import { MockPaymentProvider, PaymentsUnavailableError } from "../payments/payment-provider";
+import { paymentSettings, refundOnCancel, splitAmount, type CancelledBy, type PaymentSettings } from "../payments/payments.rules";
+import { PaymentsService } from "../payments/payments.service";
+import { PrismaService } from "../prisma/prisma.service";
+import { overlapping, upcomingSlots, type WeeklySlot } from "./slots.rules";
+
+const authorSelect = { id: true, displayName: true, avatarKey: true, avatarUpdatedAt: true, createdAt: true } as const;
+
+/**
+ * TUT-02 — a tutor's weekly availability, the slots a learner can book, the
+ * booking itself (held while it is paid), cancelling it, and what each side
+ * sees afterwards. Money moves only in PaymentsService.
+ */
+@Injectable()
+export class BookingsService {
+  readonly settings: PaymentSettings = paymentSettings(process.env);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly payments: PaymentsService,
+    private readonly notifications: NotificationsService,
+  ) {}
+
+  // ---- availability -----------------------------------------------------------
+
+  private async ownProfile(userId: string) {
+    const profile = await this.prisma.tutorProfile.findUnique({ where: { userId }, select: { id: true, status: true, timeZone: true, hourlyRateVnd: true } });
+    if (!profile) throw new NotFoundException({ code: "NO_TUTOR_PROFILE", message: "Apply as a tutor first." });
+    return profile;
+  }
+
+  async getAvailability(user: AuthenticatedUser) {
+    const profile = await this.ownProfile(user.id);
+    const slots = await this.prisma.tutorAvailability.findMany({ where: { profileId: profile.id }, orderBy: [{ weekday: "asc" }, { startMinute: "asc" }], select: { weekday: true, startMinute: true, durationMinutes: true } });
+    return { timeZone: profile.timeZone, slots };
+  }
+
+  async setAvailability(user: AuthenticatedUser, slots: WeeklySlot[]) {
+    const profile = await this.ownProfile(user.id);
+    if (overlapping(slots)) throw new UnprocessableEntityException({ code: "OVERLAPPING_SLOTS", message: "Two slots on the same day overlap." });
+    await this.prisma.$transaction([
+      this.prisma.tutorAvailability.deleteMany({ where: { profileId: profile.id } }),
+      this.prisma.tutorAvailability.createMany({ data: slots.map((slot) => ({ profileId: profile.id, ...slot })) }),
+    ]);
+    return this.getAvailability(user);
+  }
+
+  // ---- slots and booking ---------------------------------------------------------
+
+  private async bookableProfile(profileId: string) {
+    const profile = await this.prisma.tutorProfile.findUnique({
+      where: { id: profileId },
+      select: { id: true, userId: true, status: true, timeZone: true, hourlyRateVnd: true, availability: { select: { weekday: true, startMinute: true, durationMinutes: true } } },
+    });
+    if (!profile || profile.status !== "APPROVED") throw new NotFoundException({ code: "TUTOR_NOT_FOUND", message: "Tutor not found." });
+    return profile;
+  }
+
+  async slots(profileId: string, now: Date = new Date()) {
+    const profile = await this.bookableProfile(profileId);
+    await this.payments.sweep(now);
+    const until = new Date(now.getTime() + (this.settings.bookingDays + 1) * 86_400_000);
+    const live = await this.prisma.booking.findMany({ where: { tutorProfileId: profile.id, status: { in: ["PENDING_PAYMENT", "CONFIRMED"] }, startsAt: { gte: now, lte: until } }, select: { startsAt: true } });
+    const slots = upcomingSlots({ weekly: profile.availability, timeZone: profile.timeZone, now, days: this.settings.bookingDays, minLeadMinutes: this.settings.minLeadMinutes, taken: live.map((row) => row.startsAt) });
+    return {
+      timeZone: profile.timeZone,
+      hourlyRateVnd: profile.hourlyRateVnd,
+      paymentsAvailable: this.payments.provider.available,
+      testMode: this.payments.provider.isTestMode,
+      slots: slots.map((slot) => ({ startsAt: slot.startsAt.toISOString(), endsAt: slot.endsAt.toISOString() })),
+    };
+  }
+
+  /**
+   * Holds the slot (booking PENDING_PAYMENT) and opens a checkout. The price
+   * and the commission are the server's, copied onto the order now. Two
+   * learners racing for one slot: the database's partial unique index lets
+   * exactly one through.
+   */
+  async book(user: AuthenticatedUser, profileId: string, startsAtIso: string, note: string | undefined, returnUrl: string) {
+    const profile = await this.bookableProfile(profileId);
+    if (profile.userId === user.id) throw new ForbiddenException({ code: "OWN_PROFILE", message: "You cannot book yourself." });
+    if (!profile.hourlyRateVnd) throw new UnprocessableEntityException({ code: "NO_PRICE", message: "This tutor has not set a price yet." });
+    if (!this.payments.provider.available) throw new ServiceUnavailableException({ code: "PAYMENTS_UNAVAILABLE", message: "Payments are not available yet." });
+
+    const now = new Date();
+    const open = (await this.slots(profileId, now)).slots.find((slot) => slot.startsAt === new Date(startsAtIso).toISOString());
+    if (!open) throw new ConflictException({ code: "SLOT_UNAVAILABLE", message: "That time is no longer available." });
+
+    const split = splitAmount(profile.hourlyRateVnd, this.settings.commissionBps);
+    let created: { bookingId: string; orderId: string };
+    try {
+      created = await this.prisma.$transaction(async (tx) => {
+        const booking = await tx.booking.create({
+          data: { tutorProfileId: profile.id, learnerId: user.id, startsAt: new Date(open.startsAt), endsAt: new Date(open.endsAt), note: note?.trim() || null },
+          select: { id: true },
+        });
+        const order = await tx.order.create({
+          data: {
+            bookingId: booking.id,
+            learnerId: user.id,
+            tutorProfileId: profile.id,
+            ...split,
+            provider: this.payments.provider.name,
+            testMode: this.payments.provider.isTestMode,
+            expiresAt: new Date(now.getTime() + this.settings.holdMinutes * 60_000),
+          },
+          select: { id: true },
+        });
+        return { bookingId: booking.id, orderId: order.id };
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code === "P2002") throw new ConflictException({ code: "SLOT_TAKEN", message: "Someone has just booked that time." });
+      throw error;
+    }
+
+    try {
+      const checkout = await this.payments.provider.createCheckout({ orderId: created.orderId, amountVnd: split.amountVnd, description: "IELTS Water tutoring", returnUrl });
+      await this.prisma.order.update({ where: { id: created.orderId }, data: { providerReference: checkout.reference } });
+      return { ...created, redirectUrl: checkout.redirectUrl, testMode: this.payments.provider.isTestMode, ...split, holdMinutes: this.settings.holdMinutes };
+    } catch (error) {
+      // No checkout, no hold: release the slot at once.
+      await this.prisma.$transaction([
+        this.prisma.order.update({ where: { id: created.orderId }, data: { status: "CANCELLED" } }),
+        this.prisma.booking.update({ where: { id: created.bookingId }, data: { status: "CANCELLED", cancelledAt: new Date(), cancelReason: "checkout-failed" } }),
+      ]);
+      if (error instanceof PaymentsUnavailableError) throw new ServiceUnavailableException({ code: "PAYMENTS_UNAVAILABLE", message: "Payments are not available yet." });
+      throw error;
+    }
+  }
+
+  /**
+   * The development payment page's outcome, sent through the same signed
+   * webhook path a real provider uses. Refused unless the server runs the
+   * mock provider (which cannot start in production).
+   */
+  async completeTestPayment(user: AuthenticatedUser, reference: string, outcome: "PAID" | "FAILED") {
+    const provider = this.payments.provider;
+    if (!(provider instanceof MockPaymentProvider)) throw new ForbiddenException({ code: "NOT_TEST_MODE", message: "Only available with the development payment provider." });
+    const order = await this.prisma.order.findUnique({ where: { providerReference: reference }, select: { learnerId: true, amountVnd: true, bookingId: true } });
+    if (!order || order.learnerId !== user.id) throw new NotFoundException({ code: "ORDER_NOT_FOUND", message: "No such payment." });
+    const { rawBody, signature } = provider.simulate(reference, outcome, order.amountVnd);
+    const result = await this.payments.handleWebhook({ "x-mock-signature": signature }, rawBody);
+    return { ...result, bookingId: order.bookingId };
+  }
+
+  // ---- after booking ---------------------------------------------------------------
+
+  async cancel(user: AuthenticatedUser, bookingId: string, reason: string | undefined) {
+    const booking = await this.prisma.booking.findUnique({
+      where: { id: bookingId },
+      include: { order: { select: { id: true, status: true } }, tutorProfile: { select: { userId: true } } },
+    });
+    if (!booking) throw new NotFoundException({ code: "BOOKING_NOT_FOUND", message: "Booking not found." });
+    const by: CancelledBy | null = booking.learnerId === user.id ? "LEARNER" : booking.tutorProfile.userId === user.id ? "TUTOR" : user.role === "ADMIN" ? "ADMIN" : null;
+    if (!by) throw new NotFoundException({ code: "BOOKING_NOT_FOUND", message: "Booking not found." });
+    if (booking.status !== "CONFIRMED" && booking.status !== "PENDING_PAYMENT") throw new ConflictException({ code: "NOT_CANCELLABLE", message: "This booking can no longer be cancelled." });
+    const now = new Date();
+    if (booking.startsAt <= now) throw new ConflictException({ code: "ALREADY_STARTED", message: "A lesson that has started cannot be cancelled." });
+
+    const refund = booking.status === "CONFIRMED" ? refundOnCancel(by, booking.startsAt, now, this.settings.fullRefundHours) : "NONE";
+    await this.prisma.booking.update({ where: { id: booking.id }, data: { status: "CANCELLED", cancelledAt: now, cancelledById: user.id, cancelReason: reason?.trim() || null } });
+    if (booking.order?.status === "PENDING") await this.prisma.order.update({ where: { id: booking.order.id }, data: { status: "CANCELLED" } });
+    if (refund === "FULL" && booking.order) await this.payments.refund(booking.order.id);
+
+    const other = by === "LEARNER" ? booking.tutorProfile.userId : booking.learnerId;
+    if (booking.status === "CONFIRMED") {
+      await this.notifications.notify({ userId: other, category: "REQUESTED", kind: "booking.cancelled", payload: { bookingId: booking.id, startsAt: booking.startsAt.toISOString(), by, refunded: refund === "FULL" } });
+    }
+    return { status: "CANCELLED", refund };
+  }
+
+  private bookingView(row: {
+    id: string;
+    status: string;
+    startsAt: Date;
+    endsAt: Date;
+    note: string | null;
+    cancelReason: string | null;
+    order: { status: string; amountVnd: number; tutorEarningVnd: number; testMode: boolean; expiresAt: Date; providerReference: string | null } | null;
+  }) {
+    return {
+      id: row.id,
+      status: row.status,
+      startsAt: row.startsAt.toISOString(),
+      endsAt: row.endsAt.toISOString(),
+      note: row.note,
+      cancelReason: row.cancelReason,
+      order: row.order
+        ? { status: row.order.status, amountVnd: row.order.amountVnd, tutorEarningVnd: row.order.tutorEarningVnd, testMode: row.order.testMode, expiresAt: row.order.expiresAt.toISOString() }
+        : null,
+    };
+  }
+
+  async myBookings(user: AuthenticatedUser) {
+    await this.payments.sweep();
+    const rows = await this.prisma.booking.findMany({
+      where: { learnerId: user.id },
+      orderBy: { startsAt: "desc" },
+      take: 100,
+      include: { order: true, tutorProfile: { select: { id: true, headline: true, user: { select: authorSelect } } } },
+    });
+    return rows.map((row) => ({
+      ...this.bookingView(row),
+      tutor: { profileId: row.tutorProfile.id, headline: row.tutorProfile.headline, ...toAuthor(row.tutorProfile.user) },
+      paymentReference: row.status === "PENDING_PAYMENT" ? row.order?.providerReference ?? null : null,
+      refundPolicyHours: this.settings.fullRefundHours,
+    }));
+  }
+
+  async tutorBookings(user: AuthenticatedUser) {
+    const profile = await this.ownProfile(user.id);
+    await this.payments.sweep();
+    const rows = await this.prisma.booking.findMany({
+      where: { tutorProfileId: profile.id, status: { in: ["CONFIRMED", "COMPLETED", "CANCELLED"] } },
+      orderBy: { startsAt: "desc" },
+      take: 100,
+      include: { order: true, learner: { select: authorSelect } },
+    });
+    return rows.map((row) => ({ ...this.bookingView(row), learner: toAuthor(row.learner) }));
+  }
+
+  /** The tutor's money: earned so far, by real and test, from the ledger itself. */
+  async earnings(user: AuthenticatedUser) {
+    const profile = await this.ownProfile(user.id);
+    const sums = await this.prisma.ledgerEntry.groupBy({ by: ["testMode"], where: { tutorProfileId: profile.id, account: "TUTOR" }, _sum: { amountVnd: true } });
+    const upcoming = await this.prisma.booking.count({ where: { tutorProfileId: profile.id, status: "CONFIRMED" } });
+    return {
+      earnedVnd: sums.find((row) => !row.testMode)?._sum.amountVnd ?? 0,
+      testEarnedVnd: sums.find((row) => row.testMode)?._sum.amountVnd ?? 0,
+      upcomingLessons: upcoming,
+      commissionBps: this.settings.commissionBps,
+    };
+  }
+}

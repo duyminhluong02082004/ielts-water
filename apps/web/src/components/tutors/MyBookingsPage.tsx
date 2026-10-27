@@ -1,0 +1,138 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { ProductShell } from "../layout/ProductShell";
+import { useAccount } from "../auth/AccountProvider";
+import { BOOKING_LABELS, cancelBooking, formatVnd, lessonTime, myBookings, type LearnerBooking } from "../../lib/api/tutorsClient";
+import { TutorAvatar } from "./TutorParts";
+import styles from "./Tutors.module.css";
+
+const UPCOMING = new Set(["CONFIRMED", "PENDING_PAYMENT"]);
+
+/** TUT-02 — /bookings: the learner's lessons, upcoming first, with paying and cancelling. */
+export function MyBookingsPage() {
+  const { state: account } = useAccount();
+  const signedIn = account.status === "signed-in";
+  const [rows, setRows] = useState<LearnerBooking[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [now, setNow] = useState(0);
+
+  const load = useCallback(async () => {
+    const result = await myBookings();
+    if (result.ok) setRows(result.data);
+    else setFailed(true);
+  }, []);
+
+  useEffect(() => {
+    if (!signedIn) return;
+    let cancelled = false;
+    void myBookings().then((result) => {
+      if (cancelled) return;
+      if (result.ok) setRows(result.data);
+      else setFailed(true);
+    });
+    const tick = setInterval(() => setNow(Date.now()), 30_000);
+    const first = setTimeout(() => setNow(Date.now()), 0);
+    return () => {
+      cancelled = true;
+      clearInterval(tick);
+      clearTimeout(first);
+    };
+  }, [signedIn]);
+
+  const cancel = async (booking: LearnerBooking) => {
+    const refunded = booking.status === "CONFIRMED" && new Date(booking.startsAt).getTime() - now >= booking.refundPolicyHours * 3_600_000;
+    const question =
+      booking.status === "PENDING_PAYMENT"
+        ? "Huỷ giữ chỗ này?"
+        : refunded
+          ? `Huỷ buổi học? Bạn sẽ được hoàn ${booking.order ? formatVnd(booking.order.amountVnd) : "tiền"} đầy đủ.`
+          : `Huỷ buổi học? Còn chưa đầy ${booking.refundPolicyHours} giờ nên khoản thanh toán sẽ không được hoàn.`;
+    if (!window.confirm(question)) return;
+    const result = await cancelBooking(booking.id);
+    setMessage(result.ok ? (result.data.refund === "FULL" ? "Đã huỷ và hoàn tiền." : "Đã huỷ.") : "Chưa huỷ được. Hãy thử lại.");
+    await load();
+  };
+
+  const upcoming = rows?.filter((row) => UPCOMING.has(row.status)).sort((a, b) => a.startsAt.localeCompare(b.startsAt)) ?? [];
+  const past = rows?.filter((row) => !UPCOMING.has(row.status)) ?? [];
+
+  return (
+    <ProductShell>
+      <div className={styles.page}>
+        <div className={`${styles.container} ${styles.narrow}`}>
+          <p className={styles.sectionLabel}>Tutor</p>
+          <h1 className={styles.name} style={{ fontSize: "2rem" }}>
+            Buổi học của tôi
+          </h1>
+          {account.status === "signed-out" ? <p className={`${styles.notice} mt-4`}>Đăng nhập để xem buổi học của bạn.</p> : null}
+          {failed ? <p className={`${styles.error} mt-4`}>Chưa tải được buổi học.</p> : null}
+          {message ? <p className={`${styles.notice} mt-4`}>{message}</p> : null}
+
+          {rows && rows.length === 0 ? (
+            <div className={styles.empty}>
+              <span aria-hidden="true">📅</span>
+              <p className={styles.emptyTitle}>Bạn chưa đặt buổi học nào</p>
+              <Link href="/tutors" className={styles.primary}>
+                Tìm tutor
+              </Link>
+            </div>
+          ) : null}
+
+          {upcoming.length ? <h2 className={`${styles.sectionLabel} mt-6`}>Sắp tới</h2> : null}
+          <div className={styles.lessons}>
+            {upcoming.map((booking) => {
+              const holdLeft = booking.order ? Math.max(0, Math.round((new Date(booking.order.expiresAt).getTime() - now) / 60_000)) : 0;
+              return (
+                <article key={booking.id} className={styles.lesson}>
+                  <TutorAvatar person={booking.tutor} />
+                  <div className={styles.lessonMain}>
+                    <p className={styles.lessonWhen}>{lessonTime(booking.startsAt)}</p>
+                    <p className={styles.hint}>
+                      {booking.tutor.displayName} · {BOOKING_LABELS[booking.status]}
+                      {booking.order ? ` · ${formatVnd(booking.order.amountVnd)}` : ""}
+                      {booking.order?.testMode ? " · 🧪 thử nghiệm" : ""}
+                    </p>
+                    {booking.status === "PENDING_PAYMENT" && now > 0 ? <p className={styles.hint}>Giữ chỗ thêm khoảng {holdLeft} phút.</p> : null}
+                  </div>
+                  <div className={styles.lessonActions}>
+                    {booking.status === "PENDING_PAYMENT" && booking.paymentReference && booking.order ? (
+                      <Link href={`/payments/test?ref=${encodeURIComponent(booking.paymentReference)}&amount=${booking.order.amountVnd}`} className={styles.primary}>
+                        Thanh toán
+                      </Link>
+                    ) : null}
+                    <Link href={`/tutors/${booking.tutor.profileId}`} className={styles.secondary}>
+                      Trang tutor
+                    </Link>
+                    <button type="button" className={`${styles.secondary} ${styles.danger}`} onClick={() => cancel(booking)}>
+                      Huỷ
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          {past.length ? <h2 className={`${styles.sectionLabel} mt-8`}>Đã qua</h2> : null}
+          <div className={styles.lessons}>
+            {past.map((booking) => (
+              <article key={booking.id} className={styles.lesson} style={{ opacity: 0.85 }}>
+                <TutorAvatar person={booking.tutor} />
+                <div className={styles.lessonMain}>
+                  <p className={styles.lessonWhen}>{lessonTime(booking.startsAt)}</p>
+                  <p className={styles.hint}>
+                    {booking.tutor.displayName} · {BOOKING_LABELS[booking.status]}
+                    {booking.order?.status === "REFUNDED" ? " · đã hoàn tiền" : ""}
+                  </p>
+                </div>
+              </article>
+            ))}
+          </div>
+          <p className={`${styles.hint} mt-6`}>Huỷ trước {rows?.[0]?.refundPolicyHours ?? 24} giờ được hoàn tiền đầy đủ. Tutor huỷ thì luôn hoàn đủ.</p>
+        </div>
+      </div>
+    </ProductShell>
+  );
+}

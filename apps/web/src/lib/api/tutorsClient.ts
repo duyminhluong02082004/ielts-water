@@ -159,3 +159,88 @@ export function openReviewDocument(id: string): Promise<Result<{ url: string }>>
 export function reviewTutor(id: string, decision: ReviewDecision, note: string): Promise<Result<{ status: TutorStatus }>> {
   return request(`/admin/tutors/${encodeURIComponent(id)}/review`, json("POST", { decision, note }));
 }
+
+// ---- TUT-02 / PAY-01: booking and paying ---------------------------------------
+
+export type WeeklySlot = { weekday: number; startMinute: number; durationMinutes: number };
+export type OpenSlots = { timeZone: string; hourlyRateVnd: number | null; paymentsAvailable: boolean; testMode: boolean; slots: { startsAt: string; endsAt: string }[] };
+export type BookingStatus = "PENDING_PAYMENT" | "CONFIRMED" | "CANCELLED" | "EXPIRED" | "COMPLETED";
+export type BookingOrder = { status: "PENDING" | "PAID" | "REFUNDED" | "EXPIRED" | "CANCELLED"; amountVnd: number; tutorEarningVnd: number; testMode: boolean; expiresAt: string };
+
+export type LearnerBooking = {
+  id: string;
+  status: BookingStatus;
+  startsAt: string;
+  endsAt: string;
+  note: string | null;
+  cancelReason: string | null;
+  order: BookingOrder | null;
+  tutor: { profileId: string; headline: string; id: string; displayName: string; avatarUrl: string | null };
+  paymentReference: string | null;
+  refundPolicyHours: number;
+};
+
+export type TutorBooking = Omit<LearnerBooking, "tutor" | "paymentReference" | "refundPolicyHours"> & { learner: { id: string; displayName: string; avatarUrl: string | null } };
+
+export type BookResult = { bookingId: string; orderId: string; redirectUrl: string; testMode: boolean; amountVnd: number; commissionVnd: number; tutorEarningVnd: number; holdMinutes: number };
+
+export function getSlots(profileId: string): Promise<Result<OpenSlots>> {
+  return request(`/tutors/${encodeURIComponent(profileId)}/slots`);
+}
+
+export function bookSlot(profileId: string, startsAt: string, note?: string): Promise<Result<BookResult>> {
+  return request(`/tutors/${encodeURIComponent(profileId)}/bookings`, json("POST", note ? { startsAt, note } : { startsAt }));
+}
+
+export function completeTestPayment(reference: string, outcome: "PAID" | "FAILED"): Promise<Result<{ status: string; bookingId: string | null }>> {
+  return request("/payments/test/complete", json("POST", { reference, outcome }));
+}
+
+export function myBookings(): Promise<Result<LearnerBooking[]>> {
+  return request("/bookings/mine");
+}
+
+export function cancelBooking(id: string, reason?: string): Promise<Result<{ status: string; refund: "FULL" | "NONE" }>> {
+  return request(`/bookings/${encodeURIComponent(id)}/cancel`, json("POST", reason ? { reason } : {}));
+}
+
+export function getAvailability(): Promise<Result<{ timeZone: string; slots: WeeklySlot[] }>> {
+  return request("/tutors/me/availability");
+}
+
+export function saveAvailability(slots: WeeklySlot[]): Promise<Result<{ timeZone: string; slots: WeeklySlot[] }>> {
+  return request("/tutors/me/availability", json("PUT", { slots }));
+}
+
+export function tutorBookings(): Promise<Result<TutorBooking[]>> {
+  return request("/tutors/me/bookings");
+}
+
+export function tutorEarnings(): Promise<Result<{ earnedVnd: number; testEarnedVnd: number; upcomingLessons: number; commissionBps: number }>> {
+  return request("/tutors/me/earnings");
+}
+
+export type PaymentsOverview = {
+  totals: { account: "LEARNER" | "PLATFORM" | "TUTOR"; testMode: boolean; amountVnd: number }[];
+  orders: { id: string; status: string; amountVnd: number; commissionBps: number; commissionVnd: number; tutorEarningVnd: number; testMode: boolean; provider: string; createdAt: string; paidAt: string | null; refundedAt: string | null; booking: { startsAt: string; status: string } | null }[];
+};
+
+export function paymentsOverview(): Promise<Result<PaymentsOverview>> {
+  return request("/admin/payments");
+}
+
+/** "Thứ 3, 28/10 · 14:00" in the viewer's own time zone. */
+export function lessonTime(iso: string): string {
+  const date = new Date(iso);
+  const day = new Intl.DateTimeFormat("vi-VN", { weekday: "long", day: "2-digit", month: "2-digit" }).format(date);
+  const time = new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit" }).format(date);
+  return `${day.charAt(0).toUpperCase()}${day.slice(1)} · ${time}`;
+}
+
+export const BOOKING_LABELS: Record<BookingStatus, string> = {
+  PENDING_PAYMENT: "Chờ thanh toán",
+  CONFIRMED: "Đã xác nhận",
+  CANCELLED: "Đã huỷ",
+  EXPIRED: "Hết hạn giữ chỗ",
+  COMPLETED: "Đã học",
+};

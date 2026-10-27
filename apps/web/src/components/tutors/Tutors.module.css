@@ -631,3 +631,209 @@ a.card:hover {
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+
+/* ---- TUT-02: picking a time ---- */
+
+.bookHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.dayRow {
+  margin-top: 0.85rem;
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+}
+
+.dayChip {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  min-width: 5.5rem;
+  border-radius: 16px;
+  border: 1px solid var(--color-border);
+  background: var(--surface);
+  padding: 0.55rem 0.7rem;
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: var(--color-text);
+}
+
+.dayChip small {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--color-text-faint);
+}
+
+.dayChip[aria-selected="true"] {
+  border-color: #0f766e;
+  background: #0f766e;
+  color: #ffffff;
+}
+
+.dayChip[aria-selected="true"] small {
+  color: #ccfbf1;
+}
+
+.timeGrid {
+  margin-top: 0.85rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+  gap: 0.5rem;
+}
+
+.timeChip {
+  border-radius: 12px;
+  border: 1.5px solid #99f6e4;
+  background: #f0fdfa;
+  padding: 0.6rem;
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #115e59;
+  font-variant-numeric: tabular-nums;
+}
+
+.timeChip:hover {
+  border-color: #0f766e;
+}
+
+.timeChip[aria-pressed="true"] {
+  border-color: #0f766e;
+  background: #0f766e;
+  color: #ffffff;
+}
+
+.confirm {
+  margin-top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  border-radius: 18px;
+  background: var(--surface-muted);
+  padding: 1rem;
+}
+
+.confirm .primary {
+  align-self: flex-start;
+}
+
+/* ---- lessons, dashboard, money ---- */
+
+.lessons {
+  margin-top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.lesson {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  border-radius: 20px;
+  border: 1px solid var(--color-border);
+  background: var(--surface);
+  padding: 1rem 1.1rem;
+}
+
+.lessonMain {
+  min-width: 0;
+  flex: 1;
+}
+
+.lessonWhen {
+  font-size: 1rem;
+  font-weight: 900;
+  color: var(--color-text);
+}
+
+.lessonActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.money {
+  margin-top: 1rem;
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+
+.moneyCard {
+  border-radius: 20px;
+  border: 1px solid var(--color-border);
+  background: var(--surface);
+  padding: 1rem 1.1rem;
+}
+
+.moneyValue {
+  font-size: 1.5rem;
+  font-weight: 900;
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.week {
+  margin-top: 0.85rem;
+  display: grid;
+  grid-template-columns: 3.2rem repeat(7, minmax(0, 1fr));
+  gap: 0.3rem;
+  overflow-x: auto;
+  font-size: 0.75rem;
+}
+
+.weekHead {
+  text-align: center;
+  font-weight: 800;
+  color: var(--color-text-muted);
+}
+
+.weekHour {
+  align-self: center;
+  font-weight: 700;
+  color: var(--color-text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.weekCell {
+  height: 1.9rem;
+  min-width: 2.2rem;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--surface);
+}
+
+.weekCell[aria-pressed="true"] {
+  border-color: #0f766e;
+  background: #14b8a6;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.table th {
+  padding: 0.5rem;
+  text-align: left;
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: var(--color-text-faint);
+}
+
+.table td {
+  border-top: 1px solid var(--color-border);
+  padding: 0.55rem 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
