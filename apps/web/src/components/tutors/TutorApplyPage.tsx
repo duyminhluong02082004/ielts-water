@@ -20,6 +20,7 @@ import {
   type Skill,
   type TutorStatus,
 } from "../../lib/api/tutorsClient";
+import { TutorPhotoStep } from "./TutorPhotoStep";
 import styles from "./Tutors.module.css";
 
 const SKILLS = Object.keys(SKILL_LABELS) as Skill[];
@@ -27,6 +28,7 @@ const BANDS = ["5.0", "5.5", "6.0", "6.5", "7.0", "7.5", "8.0", "8.5", "9.0"];
 const EDITABLE: TutorStatus[] = ["DRAFT", "CHANGES_REQUESTED", "REJECTED"];
 
 const MISSING_LABELS: Record<string, string> = {
+  photo: "Ảnh đại diện rõ mặt",
   headline: "Tiêu đề hồ sơ (ít nhất 10 ký tự)",
   bio: "Phần giới thiệu (ít nhất 80 ký tự)",
   specialties: "Ít nhất một kỹ năng bạn dạy",
@@ -152,6 +154,11 @@ export function TutorApplyPage() {
     if (result.ok) window.open(result.data.url, "_blank", "noopener");
   };
 
+  const reload = async () => {
+    const result = await getMyApplication();
+    if (result.ok) apply(result.data, "Đã cập nhật ảnh đại diện.");
+  };
+
   const formReady = form !== null;
   const missing = application?.missing ?? [];
   const identityDone = profile?.identityStatus === "VERIFIED";
@@ -203,9 +210,11 @@ export function TutorApplyPage() {
               {message ? <p className={`${message.tone === "error" ? styles.error : styles.notice} mt-4`}>{message.text}</p> : null}
 
               <div className={styles.steps}>
+                <TutorPhotoStep done={application.hasPhoto} number={1} onChanged={reload} />
+
                 <section className={styles.step}>
                   <div className={styles.stepHead}>
-                    <span className={`${styles.stepNumber} ${profileDone ? styles.stepDone : ""}`}>{profileDone ? "✓" : 1}</span>
+                    <span className={`${styles.stepNumber} ${profileDone ? styles.stepDone : ""}`}>{profileDone ? "✓" : 2}</span>
                     <h2 className={styles.stepTitle}>Hồ sơ giảng dạy</h2>
                   </div>
                   <fieldset disabled={!editable && !listed} className="flex flex-col gap-4">
@@ -271,7 +280,7 @@ export function TutorApplyPage() {
 
                 <section className={styles.step}>
                   <div className={styles.stepHead}>
-                    <span className={`${styles.stepNumber} ${hasResult ? styles.stepDone : ""}`}>{hasResult ? "✓" : 2}</span>
+                    <span className={`${styles.stepNumber} ${hasResult ? styles.stepDone : ""}`}>{hasResult ? "✓" : 3}</span>
                     <h2 className={styles.stepTitle}>Chứng chỉ</h2>
                   </div>
                   <p className={styles.hint}>Tải lên kết quả IELTS (bắt buộc) và các chứng chỉ khác nếu có. PDF, PNG hoặc JPEG, tối đa 5 MB. Chỉ bạn và đội duyệt xem được tệp này; mỗi lần đội duyệt mở tệp đều được ghi lại.</p>
@@ -313,7 +322,7 @@ export function TutorApplyPage() {
 
                 <section className={styles.step}>
                   <div className={styles.stepHead}>
-                    <span className={`${styles.stepNumber} ${identityDone ? styles.stepDone : ""}`}>{identityDone ? "✓" : 3}</span>
+                    <span className={`${styles.stepNumber} ${identityDone ? styles.stepDone : ""}`}>{identityDone ? "✓" : 4}</span>
                     <h2 className={styles.stepTitle}>Xác minh danh tính</h2>
                   </div>
                   <p className={styles.hint}>

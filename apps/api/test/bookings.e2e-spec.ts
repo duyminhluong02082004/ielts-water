@@ -123,6 +123,7 @@ describe.skipIf(!DATABASE_URL)("booking and paying for a tutor (TUT-02 / PAY-01,
       ids[key] = response.body.id;
     }
     await prisma.user.update({ where: { id: ids.admin }, data: { role: "ADMIN" } });
+    await prisma.user.update({ where: { id: ids.tutor }, data: { avatarKey: `avatars/${ids.tutor}/test.png`, avatarUpdatedAt: new Date() } });
     // An approved tutor (TUT-01's review is tested on its own).
     const profile = await prisma.tutorProfile.create({ data: { userId: ids.tutor, status: "APPROVED", headline: "Writing coach", hourlyRateVnd: 350_000, identityStatus: "VERIFIED", identityTestData: true } });
     profileId = profile.id;

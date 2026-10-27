@@ -48,6 +48,7 @@ export type MyApplication = {
   } | null;
   missing: string[];
   identity: { provider: string; available: boolean; testMode: boolean };
+  hasPhoto: boolean;
 };
 
 export type QueueItem = TutorCard & {
@@ -156,8 +157,8 @@ export function openReviewDocument(id: string): Promise<Result<{ url: string }>>
   return request(`/admin/tutors/documents/${encodeURIComponent(id)}/url`);
 }
 
-export function reviewTutor(id: string, decision: ReviewDecision, note: string): Promise<Result<{ status: TutorStatus }>> {
-  return request(`/admin/tutors/${encodeURIComponent(id)}/review`, json("POST", { decision, note }));
+export function reviewTutor(id: string, decision: ReviewDecision, note: string, checks?: { photoClearFace: true; ieltsResultMatches: true }): Promise<Result<{ status: TutorStatus }>> {
+  return request(`/admin/tutors/${encodeURIComponent(id)}/review`, json("POST", checks ? { decision, note, checks } : { decision, note }));
 }
 
 // ---- TUT-02 / PAY-01: booking and paying ---------------------------------------

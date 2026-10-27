@@ -837,3 +837,81 @@ a.card:hover {
   padding: 0.55rem 0.5rem;
   font-variant-numeric: tabular-nums;
 }
+
+/* ---- the profile photo step and the reviewer's checklist ---- */
+
+.photoStep {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+}
+
+.photoFrame {
+  display: grid;
+  width: 9rem;
+  height: 9rem;
+  flex-shrink: 0;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 999px;
+  border: 4px solid #ccfbf1;
+  background: #f0fdfa;
+  font-size: 3rem;
+  font-weight: 900;
+  color: #0f766e;
+}
+
+.photoFrame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.photoRules {
+  display: flex;
+  min-width: 14rem;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.photoLists {
+  display: grid;
+  gap: 0.5rem 1.25rem;
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}
+
+@media (min-width: 560px) {
+  .photoLists {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.photoLists ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  border-radius: 14px;
+  border: 1px solid #fde68a;
+  background: #fffbeb;
+  padding: 0.75rem 0.9rem;
+  font-size: 0.88rem;
+  color: #78350f;
+}
+
+.checklist label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.checklist input {
+  margin-top: 0.2rem;
+}

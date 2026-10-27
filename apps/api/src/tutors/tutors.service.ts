@@ -49,12 +49,17 @@ export class TutorsService {
   }
 
   async getMine(userId: string) {
-    return this.mineView(await this.loadMine(userId));
+    const [profile, hasPhoto] = await Promise.all([this.loadMine(userId), this.hasPhoto(userId)]);
+    return this.mineView(profile, hasPhoto);
   }
 
-  private mineView(profile: ProfileRow) {
+  private async hasPhoto(userId: string): Promise<boolean> {
+    return Boolean((await this.prisma.user.findUnique({ where: { id: userId }, select: { avatarKey: true } }))?.avatarKey);
+  }
+
+  private mineView(profile: ProfileRow, hasPhoto: boolean) {
     const identity = { provider: this.identity.name, available: this.identity.name !== "none", testMode: this.identity.isTestMode };
-    if (!profile) return { profile: null, missing: missingForReview({ headline: "", bio: "", specialties: [], ieltsOverall: null, identityStatus: "NOT_STARTED", documentKinds: [] }), identity };
+    if (!profile) return { profile: null, missing: missingForReview({ hasPhoto, headline: "", bio: "", specialties: [], ieltsOverall: null, identityStatus: "NOT_STARTED", documentKinds: [] }), identity, hasPhoto };
     return {
       profile: {
         id: profile.id,
@@ -75,6 +80,7 @@ export class TutorsService {
         documents: profile.documents.map((document) => ({ ...document, createdAt: document.createdAt.toISOString() })),
       },
       missing: missingForReview({
+        hasPhoto,
         headline: profile.headline,
         bio: profile.bio,
         specialties: profile.specialties,
@@ -83,6 +89,7 @@ export class TutorsService {
         documentKinds: profile.documents.map((document) => document.kind),
       }),
       identity,
+      hasPhoto,
     };
   }
 
@@ -172,7 +179,7 @@ export class TutorsService {
     const profile = await this.loadMine(user.id);
     if (!profile) throw new NotFoundException({ code: "NO_PROFILE", message: "Start an application first." });
     if (!EDITABLE.includes(profile.status as TutorStatus)) throw new ConflictException({ code: "NOT_EDITABLE", message: "This application is not open for submission." });
-    const missing = this.mineView(profile).missing;
+    const missing = this.mineView(profile, await this.hasPhoto(user.id)).missing;
     if (missing.length) throw new UnprocessableEntityException({ code: "INCOMPLETE", message: "The application is incomplete.", details: { missing } });
     await this.prisma.tutorProfile.update({ where: { id: profile.id }, data: { status: "SUBMITTED", submittedAt: new Date() } });
     return this.getMine(user.id);
@@ -210,7 +217,8 @@ export class TutorsService {
   }
 
   async listPublic(query: { skill?: string; page: number }) {
-    const where = { status: "APPROVED" as const, ...(query.skill ? { specialties: { has: query.skill } } : {}) };
+    // Listed only with a photo: a tutor who removes theirs leaves the directory until they add one.
+    const where = { status: "APPROVED" as const, user: { avatarKey: { not: null } }, ...(query.skill ? { specialties: { has: query.skill } } : {}) };
     const pageSize = 24;
     const [rows, total] = await Promise.all([
       this.prisma.tutorProfile.findMany({
@@ -227,7 +235,7 @@ export class TutorsService {
 
   async getPublic(id: string) {
     const profile = await this.prisma.tutorProfile.findUnique({ where: { id }, include: { user: { select: authorSelect } } });
-    if (!profile || profile.status !== "APPROVED") throw new NotFoundException({ code: "TUTOR_NOT_FOUND", message: "Tutor not found." });
+    if (!profile || profile.status !== "APPROVED" || !profile.user.avatarKey) throw new NotFoundException({ code: "TUTOR_NOT_FOUND", message: "Tutor not found." });
     return { ...this.publicCard(profile), bio: profile.bio };
   }
 
@@ -261,16 +269,19 @@ export class TutorsService {
     return { url: await this.storage.getSignedReadUrl(document.storageKey, DOCUMENT_URL_TTL_SECONDS), expiresInSeconds: DOCUMENT_URL_TTL_SECONDS };
   }
 
-  async review(admin: AuthenticatedUser, profileId: string, decision: ReviewDecision, note: string) {
-    const profile = await this.prisma.tutorProfile.findUnique({ where: { id: profileId }, select: { id: true, userId: true, status: true, identityStatus: true } });
+  async review(admin: AuthenticatedUser, profileId: string, decision: ReviewDecision, note: string, checks?: { photoClearFace: true; ieltsResultMatches: true }) {
+    const profile = await this.prisma.tutorProfile.findUnique({ where: { id: profileId }, select: { id: true, userId: true, status: true, identityStatus: true, user: { select: { avatarKey: true } } } });
     if (!profile) throw new NotFoundException({ code: "TUTOR_NOT_FOUND", message: "Tutor not found." });
     if (profile.userId === admin.id) throw new ForbiddenException({ code: "OWN_PROFILE", message: "Nobody reviews their own application." });
     const to = nextStatus(profile.status as TutorStatus, decision);
     if (!to) throw new ConflictException({ code: "INVALID_TRANSITION", message: `Cannot ${decision.toLowerCase()} a profile that is ${profile.status.toLowerCase()}.` });
     if (decision === "APPROVE" && profile.identityStatus !== "VERIFIED") throw new UnprocessableEntityException({ code: "IDENTITY_NOT_VERIFIED", message: "Identity must be verified before approval." });
+    if (decision === "APPROVE" && !profile.user.avatarKey) throw new UnprocessableEntityException({ code: "NO_PHOTO", message: "The applicant has no profile photo." });
+    // The reviewer looked: the photo shows a face, and the IELTS result matches the band.
+    if (decision === "APPROVE" && !checks) throw new UnprocessableEntityException({ code: "CHECKS_REQUIRED", message: "Confirm the photo and the IELTS result before approving." });
 
     await this.prisma.tutorProfile.update({ where: { id: profileId }, data: { status: to, reviewedAt: new Date(), reviewedById: admin.id, reviewNote: note } });
-    await this.audit.record({ actorId: admin.id, action: `tutor.${decision.toLowerCase()}`, targetType: "TUTOR_PROFILE", targetId: profileId, reason: note, metadata: { from: profile.status, to } });
+    await this.audit.record({ actorId: admin.id, action: `tutor.${decision.toLowerCase()}`, targetType: "TUTOR_PROFILE", targetId: profileId, reason: note, metadata: { from: profile.status, to, ...(checks ? { checks } : {}) } });
     await this.notifications.notify({ userId: profile.userId, category: "REQUESTED", kind: "tutor.reviewed", payload: { decision, note } });
     return { status: to };
   }
