@@ -7,6 +7,7 @@ import { EMAIL_PROVIDER, type EmailProvider } from "../src/messaging/email-provi
 import { createPaymentProvider, InvalidSignatureError, MockPaymentProvider, PAYMENT_PROVIDER } from "../src/payments/payment-provider";
 import { paymentRows, paymentSettings, refundOnCancel, refundRows, splitAmount, sumRows } from "../src/payments/payments.rules";
 import { localDate, overlapping, upcomingSlots, zonedToUtc } from "../src/bookings/slots.rules";
+import { findContactInfo } from "../src/tutors/contact-guard";
 
 const VN = "Asia/Ho_Chi_Minh";
 
@@ -48,6 +49,30 @@ describe("money rules (PAY-01)", () => {
     expect(mock.verifyWebhook({ "x-mock-signature": signature }, rawBody)).toMatchObject({ reference: "ref", type: "PAID", amountVnd: 1000 });
     expect(() => mock.verifyWebhook({ "x-mock-signature": signature }, rawBody.replace("1000", "1"))).toThrow(InvalidSignatureError);
     expect(() => mock.verifyWebhook({}, rawBody)).toThrow(InvalidSignatureError);
+  });
+});
+
+describe("contact guard (TUT-03)", () => {
+  it("finds phone numbers, emails, links and chat apps however they are written", () => {
+    for (const [text, kind] of [
+      ["Gọi 0912 345 678 nhé", "phone"],
+      ["0912.345.678", "phone"],
+      ["+84 912345678", "phone"],
+      ["mail: co.lan@gmail.com", "email"],
+      ["co.lan (at) gmail (dot) com", "email"],
+      ["https://example.com/me", "link"],
+      ["fb.com/colan", "link"],
+      ["Kết bạn Zalo với mình", "handle"],
+      ["inbox sđt để học", "handle"],
+    ] as const) {
+      expect(findContactInfo(text)?.kind, text).toBe(kind);
+    }
+  });
+
+  it("leaves ordinary lesson talk alone", () => {
+    for (const text of ["Band 6.5 → 7.5 trong 3 tháng", "Học phí 350.000đ/giờ", "Dạy từ năm 2018", "Bài Task 2 dài 250 từ", "8 năm kinh nghiệm, IELTS 8.0", null, ""]) {
+      expect(findContactInfo(text), String(text)).toBeNull();
+    }
   });
 });
 
@@ -97,6 +122,7 @@ describe.skipIf(!DATABASE_URL)("booking and paying for a tutor (TUT-02 / PAY-01,
     get: (path: string) => http().get(path).set("Cookie", cookies[who]),
     post: (path: string) => http().post(path).set("Cookie", cookies[who]).set("Origin", "http://localhost:3000"),
     put: (path: string) => http().put(path).set("Cookie", cookies[who]).set("Origin", "http://localhost:3000"),
+    patch: (path: string) => http().patch(path).set("Cookie", cookies[who]).set("Origin", "http://localhost:3000"),
   });
   const book = (who: keyof typeof emails, startsAt: string) => as(who).post(`/api/v1/tutors/${profileId}/bookings`).send({ startsAt, note: "Writing Task 2" });
   const pay = (who: keyof typeof emails, redirectUrl: string, outcome: "PAID" | "FAILED" = "PAID") =>
@@ -334,6 +360,51 @@ describe.skipIf(!DATABASE_URL)("booking and paying for a tutor (TUT-02 / PAY-01,
       expect(earnings.body.testAvailableVnd).toBeGreaterThanOrEqual(2 * 280_000);
       const mine = await as("a").get("/api/v1/bookings/mine").expect(200);
       expect(mine.body.find((row: { id: string }) => row.id === quiet.bookingId)).toMatchObject({ canDispute: false, order: { releasedAt: expect.any(String) } });
+    });
+  });
+
+  describe("reviews and the contact guard (TUT-03)", () => {
+    it("keeps phone numbers and chat links out of a booking note and a tutor profile", async () => {
+      const slot = slots[slots.length - 8];
+      const refused = await as("a").post(`/api/v1/tutors/${profileId}/bookings`).send({ startsAt: slot.startsAt, note: "Zalo mình 0912 345 678" }).expect(422);
+      expect(refused.body.error).toMatchObject({ code: "CONTACT_INFO", details: { field: "note", kind: "phone" } });
+      const profile = await as("tutor").patch("/api/v1/tutors/me").send({ bio: "Liên hệ qua telegram để học rẻ hơn." }).expect(422);
+      expect(profile.body.error).toMatchObject({ code: "CONTACT_INFO", details: { field: "bio" } });
+    });
+
+    it("takes one review per lesson that took place, from its learner, and shows the average", async () => {
+      const upcoming = await book("b", slots[slots.length - 9].startsAt).expect(201);
+      await pay("b", upcoming.body.redirectUrl).expect(200);
+      expect((await as("b").post(`/api/v1/bookings/${upcoming.body.bookingId}/review`).send({ rating: 5 }).expect(422)).body.error.code).toBe("NOT_COMPLETED");
+
+      const held = await book("a", slots[slots.length - 10].startsAt).expect(201);
+      await pay("a", held.body.redirectUrl).expect(200);
+      const endsAt = new Date(Date.now() - 2 * 3_600_000);
+      await prisma.booking.update({ where: { id: held.body.bookingId }, data: { startsAt: new Date(endsAt.getTime() - 3_600_000), endsAt } });
+      const lesson = held.body.bookingId as string;
+
+      expect((await as("a").get("/api/v1/bookings/mine").expect(200)).body.find((row: { id: string }) => row.id === lesson)).toMatchObject({ canReview: true, review: null });
+      await as("b").post(`/api/v1/bookings/${lesson}/review`).send({ rating: 1 }).expect(404);
+      await as("a").post(`/api/v1/bookings/${lesson}/review`).send({ rating: 6 }).expect(400);
+      expect((await as("a").post(`/api/v1/bookings/${lesson}/review`).send({ rating: 5, comment: "Cảm ơn cô, email em là a@b.com" }).expect(422)).body.error.code).toBe("CONTACT_INFO");
+      await as("a").post(`/api/v1/bookings/${lesson}/review`).send({ rating: 4, comment: "Sửa bài Task 2 rất kỹ." }).expect(201);
+      expect((await as("a").post(`/api/v1/bookings/${lesson}/review`).send({ rating: 1 }).expect(409)).body.error.code).toBe("ALREADY_REVIEWED");
+      expect((await as("a").get("/api/v1/bookings/mine").expect(200)).body.find((row: { id: string }) => row.id === lesson)).toMatchObject({ canReview: false, review: { rating: 4 } });
+      expect((await as("tutor").get("/api/v1/notifications").expect(200)).body.items[0].title).toBe("Bạn nhận được đánh giá mới ★★★★");
+
+      const reviews = await http().get(`/api/v1/tutors/${profileId}/reviews`).expect(200);
+      expect(reviews.body).toMatchObject({ average: 4, count: 1, items: [{ rating: 4, comment: "Sửa bài Task 2 rất kỹ." }] });
+      expect(reviews.body.items[0].learner).not.toHaveProperty("email");
+      expect((await http().get(`/api/v1/tutors/${profileId}`).expect(200)).body.rating).toEqual({ average: 4, count: 1 });
+      expect((await http().get("/api/v1/tutors").expect(200)).body.items.find((row: { id: string }) => row.id === profileId).rating).toEqual({ average: 4, count: 1 });
+    });
+
+    it("closes reviews 30 days after the lesson", async () => {
+      const held = await book("b", slots[slots.length - 11].startsAt).expect(201);
+      await pay("b", held.body.redirectUrl).expect(200);
+      const endsAt = new Date(Date.now() - 31 * 86_400_000);
+      await prisma.booking.update({ where: { id: held.body.bookingId }, data: { startsAt: new Date(endsAt.getTime() - 3_600_000), endsAt, status: "COMPLETED" } });
+      expect((await as("b").post(`/api/v1/bookings/${held.body.bookingId}/review`).send({ rating: 5 }).expect(422)).body.error.code).toBe("TOO_LATE");
     });
   });
 });

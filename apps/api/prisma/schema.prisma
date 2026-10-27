@@ -1707,6 +1707,7 @@ model TutorProfile {
   // TUT-02: when the tutor teaches, in their own time zone.
   timeZone     String              @default("Asia/Ho_Chi_Minh")
   availability TutorAvailability[]
+  reviews      TutorReview[]
   bookings     Booking[]
   orders       Order[]
   ledger       LedgerEntry[]
@@ -1891,6 +1892,7 @@ model Booking {
 
   order   Order?
   dispute Dispute?
+  review  TutorReview?
 
   // One live booking per slot: a partial unique index in the migration
   // (status PENDING_PAYMENT or CONFIRMED) enforces it.
@@ -2022,4 +2024,24 @@ model Dispute {
   createdAt    DateTime      @default(now()) @db.Timestamptz(3)
 
   @@index([status, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// TUT-03 — what learners say about a tutor, only after a lesson that took
+// place: one review per completed booking, by its learner.
+// ---------------------------------------------------------------------------
+
+model TutorReview {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  bookingId      String       @unique @db.Uuid
+  booking        Booking      @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  tutorProfileId String       @db.Uuid
+  tutorProfile   TutorProfile @relation(fields: [tutorProfileId], references: [id], onDelete: Cascade)
+  learnerId      String       @db.Uuid
+  // 1 to 5.
+  rating         Int
+  comment        String?
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+
+  @@index([tutorProfileId, createdAt])
 }

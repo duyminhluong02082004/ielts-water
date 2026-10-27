@@ -45,3 +45,25 @@ export function TutorBadges({ tutor, showSkills = true }: { tutor: Pick<TutorCar
     </div>
   );
 }
+
+/** "★ 4.8 (12)" — or "Mới" before the first review, so a new tutor is not shown as badly rated. */
+export function RatingSummary({ rating }: { rating: TutorCard["rating"] }) {
+  if (!rating) return <span className={styles.ratingNew}>Chưa có đánh giá</span>;
+  return (
+    <span className={styles.rating} aria-label={`${rating.average.toFixed(1)} trên 5 sao, ${rating.count} đánh giá`}>
+      <span aria-hidden="true">★</span> {rating.average.toFixed(1)} <span className={styles.ratingCount}>({rating.count})</span>
+    </span>
+  );
+}
+
+export function Stars({ value }: { value: number }) {
+  return (
+    <span className={styles.stars} aria-label={`${value} trên 5 sao`}>
+      {[1, 2, 3, 4, 5].map((star) => (
+        <span key={star} aria-hidden="true" className={star <= value ? styles.starOn : styles.starOff}>
+          ★
+        </span>
+      ))}
+    </span>
+  );
+}

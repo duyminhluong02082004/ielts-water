@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ProductShell } from "../layout/ProductShell";
-import { formatVnd, getTutor, SKILL_LABELS, type TutorCard } from "../../lib/api/tutorsClient";
+import { formatVnd, getTutor, SKILL_LABELS, tutorReviews, type TutorCard, type TutorReviews } from "../../lib/api/tutorsClient";
 import { BookingPanel } from "./BookingPanel";
-import { TutorAvatar, TutorBadges } from "./TutorParts";
+import { RatingSummary, Stars, TutorAvatar, TutorBadges } from "./TutorParts";
 import styles from "./Tutors.module.css";
 
 type State = { kind: "loading" } | { kind: "missing" } | { kind: "error" } | { kind: "ready"; tutor: TutorCard & { bio: string } };
@@ -13,11 +13,15 @@ type State = { kind: "loading" } | { kind: "missing" } | { kind: "error" } | { k
 /** TUT-01 — /tutors/[id]: an approved tutor's page. Booking arrives with TUT-02. */
 export function TutorProfilePage({ id }: { id: string }) {
   const [state, setState] = useState<State>({ kind: "loading" });
+  const [reviews, setReviews] = useState<TutorReviews | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     void getTutor(id).then((result) => {
       if (!cancelled) setState(result.ok ? { kind: "ready", tutor: result.data } : result.status === 404 ? { kind: "missing" } : { kind: "error" });
+    });
+    void tutorReviews(id).then((result) => {
+      if (!cancelled && result.ok) setReviews(result.data);
     });
     return () => {
       cancelled = true;
@@ -44,6 +48,11 @@ export function TutorProfilePage({ id }: { id: string }) {
                   </h1>
                   <p className={styles.headline} style={{ marginTop: "0.25rem" }}>
                     {state.tutor.headline}
+                  </p>
+                  <p style={{ marginTop: "0.35rem" }}>
+                    <a href="#reviews">
+                      <RatingSummary rating={state.tutor.rating} />
+                    </a>
                   </p>
                   <div className="mt-3">
                     <TutorBadges tutor={state.tutor} showSkills={false} />
@@ -92,6 +101,38 @@ export function TutorProfilePage({ id }: { id: string }) {
                 {state.tutor.identityTestData ? (
                   <p className={`${styles.hint} mt-4`}>🧪 Phần xác minh eKYC của hồ sơ này dùng công cụ mô phỏng của môi trường phát triển — không phải xác minh thật.</p>
                 ) : null}
+              </section>
+
+              <section id="reviews" className={styles.profileBody}>
+                <p className={styles.sectionLabel}>Đánh giá từ học viên</p>
+                {reviews && reviews.count > 0 && reviews.average !== null ? (
+                  <>
+                    <div className={styles.reviewsSummary}>
+                      <span className={styles.reviewsAverage}>{reviews.average.toFixed(1)}</span>
+                      <Stars value={Math.round(reviews.average)} />
+                      <span className={styles.hint}>{reviews.count} đánh giá</span>
+                    </div>
+                    <div className={styles.reviewList}>
+                      {reviews.items.map((review) => (
+                        <article key={review.id} className={styles.reviewItem}>
+                          <div className={styles.reviewHead}>
+                            <TutorAvatar person={review.learner} />
+                            <strong>{review.learner.displayName}</strong>
+                            <Stars value={review.rating} />
+                            <span className={styles.hint}>{new Date(review.createdAt).toLocaleDateString("vi-VN")}</span>
+                          </div>
+                          {review.comment ? (
+                            <p className={styles.bio} style={{ marginTop: "0.5rem" }}>
+                              {review.comment}
+                            </p>
+                          ) : null}
+                        </article>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <p className={styles.hint}>Chưa có đánh giá. Chỉ học viên đã học xong một buổi mới đánh giá được — nên mọi đánh giá ở đây đều từ buổi học thật.</p>
+                )}
               </section>
             </>
           ) : null}

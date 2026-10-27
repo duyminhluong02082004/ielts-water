@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ProductShell } from "../layout/ProductShell";
 import { formatVnd, listTutors, SKILL_LABELS, type Skill, type TutorCard } from "../../lib/api/tutorsClient";
-import { TutorAvatar, TutorBadges } from "./TutorParts";
+import { RatingSummary, TutorAvatar, TutorBadges } from "./TutorParts";
 import styles from "./Tutors.module.css";
 
 const SKILLS = Object.keys(SKILL_LABELS) as Skill[];
@@ -86,7 +86,7 @@ export function TutorDirectoryPage() {
                   <p className={styles.headline}>{tutor.headline}</p>
                   <TutorBadges tutor={tutor} />
                   <div className={styles.cardFoot}>
-                    <span>{tutor.languages.length ? tutor.languages.join(" · ") : "Tiếng Việt"}</span>
+                    <RatingSummary rating={tutor.rating} />
                     {tutor.hourlyRateVnd ? (
                       <span>
                         <span className={styles.rate}>{formatVnd(tutor.hourlyRateVnd)}</span>/giờ
