@@ -157,7 +157,7 @@ export function openReviewDocument(id: string): Promise<Result<{ url: string }>>
   return request(`/admin/tutors/documents/${encodeURIComponent(id)}/url`);
 }
 
-export function reviewTutor(id: string, decision: ReviewDecision, note: string, checks?: { photoClearFace: true; ieltsResultMatches: true }): Promise<Result<{ status: TutorStatus }>> {
+export function reviewTutor(id: string, decision: ReviewDecision, note: string, checks?: { photoClearFace: true; ieltsResultMatches: true; videoInterviewed: true }): Promise<Result<{ status: TutorStatus }>> {
   return request(`/admin/tutors/${encodeURIComponent(id)}/review`, json("POST", checks ? { decision, note, checks } : { decision, note }));
 }
 

@@ -269,16 +269,16 @@ export class TutorsService {
     return { url: await this.storage.getSignedReadUrl(document.storageKey, DOCUMENT_URL_TTL_SECONDS), expiresInSeconds: DOCUMENT_URL_TTL_SECONDS };
   }
 
-  async review(admin: AuthenticatedUser, profileId: string, decision: ReviewDecision, note: string, checks?: { photoClearFace: true; ieltsResultMatches: true }) {
+  async review(admin: AuthenticatedUser, profileId: string, decision: ReviewDecision, note: string, checks?: { photoClearFace: true; ieltsResultMatches: true; videoInterviewed: true }) {
     const profile = await this.prisma.tutorProfile.findUnique({ where: { id: profileId }, select: { id: true, userId: true, status: true, identityStatus: true, user: { select: { avatarKey: true } } } });
     if (!profile) throw new NotFoundException({ code: "TUTOR_NOT_FOUND", message: "Tutor not found." });
     if (profile.userId === admin.id) throw new ForbiddenException({ code: "OWN_PROFILE", message: "Nobody reviews their own application." });
     const to = nextStatus(profile.status as TutorStatus, decision);
     if (!to) throw new ConflictException({ code: "INVALID_TRANSITION", message: `Cannot ${decision.toLowerCase()} a profile that is ${profile.status.toLowerCase()}.` });
-    if (decision === "APPROVE" && profile.identityStatus !== "VERIFIED") throw new UnprocessableEntityException({ code: "IDENTITY_NOT_VERIFIED", message: "Identity must be verified before approval." });
     if (decision === "APPROVE" && !profile.user.avatarKey) throw new UnprocessableEntityException({ code: "NO_PHOTO", message: "The applicant has no profile photo." });
-    // The reviewer looked: the photo shows a face, and the IELTS result matches the band.
-    if (decision === "APPROVE" && !checks) throw new UnprocessableEntityException({ code: "CHECKS_REQUIRED", message: "Confirm the photo and the IELTS result before approving." });
+    // The reviewer vetted the person: the photo shows their face, the IELTS result
+    // matches the band, and they met on a video call (face matching the photo, a short teaching sample).
+    if (decision === "APPROVE" && !checks) throw new UnprocessableEntityException({ code: "CHECKS_REQUIRED", message: "Confirm the photo, the IELTS result and the video interview before approving." });
 
     await this.prisma.tutorProfile.update({ where: { id: profileId }, data: { status: to, reviewedAt: new Date(), reviewedById: admin.id, reviewNote: note } });
     await this.audit.record({ actorId: admin.id, action: `tutor.${decision.toLowerCase()}`, targetType: "TUTOR_PROFILE", targetId: profileId, reason: note, metadata: { from: profile.status, to, ...(checks ? { checks } : {}) } });

@@ -193,7 +193,7 @@ export function TutorApplyPage() {
                 <strong>{profile ? STATUS_LABELS[status] : "Chưa có hồ sơ"}</strong>
                 <span>
                   {status === "SUBMITTED"
-                    ? "Đội IELTS Water đang xem hồ sơ của bạn. Bạn sẽ nhận thông báo khi có kết quả."
+                    ? "Đội IELTS Water đang xem hồ sơ và sẽ email để hẹn phỏng vấn video. Bạn nhận thông báo khi có kết quả."
                     : status === "APPROVED"
                       ? "Bạn đang hiển thị trong danh sách tutor."
                       : status === "SUSPENDED"
@@ -220,11 +220,23 @@ export function TutorApplyPage() {
                   <fieldset disabled={!editable && !listed} className="flex flex-col gap-4">
                     <label className={styles.field}>
                       <span className={styles.label}>Tiêu đề</span>
-                      <input className={styles.input} maxLength={120} placeholder="VD: IELTS Writing coach, band 8.0" value={form.headline} onChange={(event) => setForm({ ...form, headline: event.target.value })} />
+                      <input
+                        className={styles.input}
+                        maxLength={120}
+                        placeholder="VD: IELTS Writing coach, band 8.0"
+                        value={form.headline}
+                        onChange={(event) => setForm({ ...form, headline: event.target.value })}
+                      />
                     </label>
                     <label className={styles.field}>
                       <span className={styles.label}>Giới thiệu</span>
-                      <textarea className={styles.textarea} maxLength={4000} placeholder="Kinh nghiệm, cách bạn dạy, học viên phù hợp…" value={form.bio} onChange={(event) => setForm({ ...form, bio: event.target.value })} />
+                      <textarea
+                        className={styles.textarea}
+                        maxLength={4000}
+                        placeholder="Kinh nghiệm, cách bạn dạy, học viên phù hợp…"
+                        value={form.bio}
+                        onChange={(event) => setForm({ ...form, bio: event.target.value })}
+                      />
                       <span className={styles.hint}>{form.bio.trim().length}/80 ký tự tối thiểu</span>
                     </label>
                     <div className={styles.field}>
@@ -262,7 +274,15 @@ export function TutorApplyPage() {
                       </label>
                       <label className={styles.field}>
                         <span className={styles.label}>Học phí (VND/giờ)</span>
-                        <input className={styles.input} type="number" min={0} step={10000} placeholder="350000" value={form.hourlyRateVnd} onChange={(event) => setForm({ ...form, hourlyRateVnd: event.target.value })} />
+                        <input
+                          className={styles.input}
+                          type="number"
+                          min={0}
+                          step={10000}
+                          placeholder="350000"
+                          value={form.hourlyRateVnd}
+                          onChange={(event) => setForm({ ...form, hourlyRateVnd: event.target.value })}
+                        />
                       </label>
                     </div>
                     <label className={styles.field}>
@@ -283,7 +303,9 @@ export function TutorApplyPage() {
                     <span className={`${styles.stepNumber} ${hasResult ? styles.stepDone : ""}`}>{hasResult ? "✓" : 3}</span>
                     <h2 className={styles.stepTitle}>Chứng chỉ</h2>
                   </div>
-                  <p className={styles.hint}>Tải lên kết quả IELTS (bắt buộc) và các chứng chỉ khác nếu có. PDF, PNG hoặc JPEG, tối đa 5 MB. Chỉ bạn và đội duyệt xem được tệp này; mỗi lần đội duyệt mở tệp đều được ghi lại.</p>
+                  <p className={styles.hint}>
+                    Tải lên kết quả IELTS (bắt buộc) và các chứng chỉ khác nếu có. PDF, PNG hoặc JPEG, tối đa 5 MB. Chỉ bạn và đội duyệt xem được tệp này; mỗi lần đội duyệt mở tệp đều được ghi lại.
+                  </p>
                   <div className={`${styles.documents} mt-3`}>
                     {profile?.documents.map((document) => (
                       <div key={document.id} className={styles.document}>
@@ -322,36 +344,56 @@ export function TutorApplyPage() {
 
                 <section className={styles.step}>
                   <div className={styles.stepHead}>
-                    <span className={`${styles.stepNumber} ${identityDone ? styles.stepDone : ""}`}>{identityDone ? "✓" : 4}</span>
-                    <h2 className={styles.stepTitle}>Xác minh danh tính</h2>
+                    <span className={`${styles.stepNumber} ${status === "APPROVED" ? styles.stepDone : ""}`}>{status === "APPROVED" ? "✓" : 4}</span>
+                    <h2 className={styles.stepTitle}>Phỏng vấn video</h2>
                   </div>
                   <p className={styles.hint}>
-                    Bạn chụp CCCD và khuôn mặt trên trang của nhà cung cấp eKYC. IELTS Water <strong>không lưu</strong> ảnh CCCD hay ảnh khuôn mặt — chỉ lưu kết quả xác minh.
+                    Sau khi bạn gửi duyệt, đội IELTS Water sẽ email để hẹn một cuộc gọi video <strong>10–15 phút</strong>: gặp mặt (đối chiếu với ảnh đại diện), trò chuyện về kinh nghiệm và thử dạy
+                    một đoạn ngắn. Đây là cách chúng tôi bảo đảm mỗi tutor là người thật, đúng như hồ sơ.
                   </p>
-                  {identityDone ? (
-                    <p className={`${styles.notice} mt-3`}>
-                      ✓ Đã xác minh{profile?.identityTestData ? " (🧪 bằng công cụ mô phỏng — dữ liệu thử nghiệm)" : ""}.
-                    </p>
-                  ) : !application.identity.available ? (
-                    <p className={`${styles.error} mt-3`}>Xác minh danh tính chưa sẵn sàng trên máy chủ này. Đội IELTS Water sẽ mở bước này khi hoàn tất hợp đồng với nhà cung cấp eKYC.</p>
-                  ) : (
-                    <div className="mt-3 flex flex-wrap items-center gap-3">
-                      <button type="button" className={styles.primary} disabled={!editable || busy !== null} onClick={verify}>
-                        {busy === "identity" ? "Đang mở…" : profile?.identityStatus === "FAILED" ? "Xác minh lại" : "Bắt đầu xác minh"}
-                      </button>
-                      {profile?.identityStatus === "FAILED" ? <span className={styles.hint}>Lần trước chưa thành công.</span> : null}
-                      {application.identity.testMode ? <span className={`${styles.badge} ${styles.badgeTest}`}>🧪 Môi trường phát triển: dùng công cụ mô phỏng</span> : null}
-                    </div>
-                  )}
                 </section>
+
+                {application.identity.available ? (
+                  <section className={styles.step}>
+                    <div className={styles.stepHead}>
+                      <span className={`${styles.stepNumber} ${identityDone ? styles.stepDone : ""}`}>{identityDone ? "✓" : "+"}</span>
+                      <h2 className={styles.stepTitle}>Xác minh danh tính bằng eKYC (không bắt buộc)</h2>
+                    </div>
+                    <p className={styles.hint}>
+                      Bạn chụp CCCD và khuôn mặt trên trang của nhà cung cấp eKYC. IELTS Water <strong>không lưu</strong> ảnh CCCD hay ảnh khuôn mặt — chỉ lưu kết quả xác minh.
+                    </p>
+                    {identityDone ? (
+                      <p className={`${styles.notice} mt-3`}>✓ Đã xác minh{profile?.identityTestData ? " (🧪 bằng công cụ mô phỏng — dữ liệu thử nghiệm)" : ""}.</p>
+                    ) : !application.identity.available ? (
+                      <p className={`${styles.error} mt-3`}>Xác minh danh tính chưa sẵn sàng trên máy chủ này. Đội IELTS Water sẽ mở bước này khi hoàn tất hợp đồng với nhà cung cấp eKYC.</p>
+                    ) : (
+                      <div className="mt-3 flex flex-wrap items-center gap-3">
+                        <button type="button" className={styles.primary} disabled={!editable || busy !== null} onClick={verify}>
+                          {busy === "identity" ? "Đang mở…" : profile?.identityStatus === "FAILED" ? "Xác minh lại" : "Bắt đầu xác minh"}
+                        </button>
+                        {profile?.identityStatus === "FAILED" ? <span className={styles.hint}>Lần trước chưa thành công.</span> : null}
+                        {application.identity.testMode ? <span className={`${styles.badge} ${styles.badgeTest}`}>🧪 Môi trường phát triển: dùng công cụ mô phỏng</span> : null}
+                      </div>
+                    )}
+                  </section>
+                ) : null}
 
                 {editable ? (
                   <section className={styles.submitBar}>
                     <div>
                       <p style={{ fontWeight: 900 }}>{missing.length ? "Còn thiếu:" : "Sẵn sàng gửi duyệt"}</p>
-                      {missing.length ? <p className={styles.hint}>{missing.map((item) => MISSING_LABELS[item] ?? item).join(" · ")}</p> : <p className={styles.hint}>Đội IELTS Water thường phản hồi trong vài ngày làm việc.</p>}
+                      {missing.length ? (
+                        <p className={styles.hint}>{missing.map((item) => MISSING_LABELS[item] ?? item).join(" · ")}</p>
+                      ) : (
+                        <p className={styles.hint}>Đội IELTS Water thường phản hồi trong vài ngày làm việc.</p>
+                      )}
                     </div>
-                    <button type="button" className={styles.heroButton} disabled={missing.length > 0 || busy !== null} onClick={() => run("submit", submitApplication, "Đã gửi hồ sơ. Bạn sẽ nhận thông báo khi có kết quả.")}>
+                    <button
+                      type="button"
+                      className={styles.heroButton}
+                      disabled={missing.length > 0 || busy !== null}
+                      onClick={() => run("submit", submitApplication, "Đã gửi hồ sơ. Bạn sẽ nhận thông báo khi có kết quả.")}
+                    >
                       {busy === "submit" ? "Đang gửi…" : "Gửi duyệt"}
                     </button>
                   </section>

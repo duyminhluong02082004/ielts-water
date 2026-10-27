@@ -37,11 +37,11 @@ export function TutorDirectoryPage() {
             <div className={styles.heroText}>
               <p className={styles.kicker}>Tutor đã xác minh</p>
               <h1 className={styles.title}>Học cùng tutor IELTS</h1>
-              <p className={styles.lead}>Mỗi tutor ở đây đều đã xác minh danh tính và được đội IELTS Water kiểm tra kết quả IELTS trước khi hiển thị.</p>
+              <p className={styles.lead}>Mỗi tutor ở đây đều được đội IELTS Water kiểm tra kết quả IELTS và phỏng vấn video trực tiếp trước khi hiển thị. Học phí trả qua nền tảng.</p>
               <div className={styles.trust}>
-                <span>✓ Xác minh danh tính</span>
+                <span>🎥 Phỏng vấn trực tiếp</span>
                 <span>📄 Kiểm tra chứng chỉ</span>
-                <span>👀 Duyệt thủ công</span>
+                <span>🛡️ Thanh toán qua nền tảng</span>
               </div>
             </div>
             <Link href="/tutors/apply" className={styles.heroButton}>
