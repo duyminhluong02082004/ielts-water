@@ -43,6 +43,11 @@ export default function RootLayout() {
           {/* MOB-08: the word book's word and review screens (the book itself is a tab). */}
           <Stack.Screen name="words/[id]" options={{ headerShown: true, title: "Từ vựng", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           <Stack.Screen name="words/review" options={{ headerShown: true, title: "Ôn từ vựng", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
+          {/* SOC-03: the community's own screens (the feed is a tab). */}
+          <Stack.Screen name="community/[postId]" options={{ headerShown: true, title: "Bài viết", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
+          <Stack.Screen name="community/compose" options={{ presentation: "modal", headerShown: true, title: "Đăng bài", headerTintColor: colors.text }} />
+          <Stack.Screen name="community/achievements" options={{ headerShown: true, title: "Thành tích", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
+          <Stack.Screen name="community/users/[userId]" options={{ headerShown: true, title: "Hồ sơ", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           <Stack.Screen name="notifications" options={{ headerShown: true, title: "Thông báo", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           <Stack.Screen
             name="tutor"
