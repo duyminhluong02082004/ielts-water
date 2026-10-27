@@ -184,6 +184,11 @@ model User {
   // TUT-01
   tutorProfile            TutorProfile?            @relation("TutorProfile")
   tutorReviews            TutorProfile[]           @relation("TutorReviewer")
+  // ARN-01 / LDR-01
+  playerRating            PlayerRating?
+  ratingHistory           RatingHistory[]
+  arenaEntries            ArenaParticipant[]
+  arenaAnswers            ArenaAnswer[]
   tutorConversations      TutorConversation[]
   notifications           Notification[]
   notificationPreferences NotificationPreference[]
@@ -1713,4 +1718,114 @@ model TutorDocument {
   createdAt  DateTime          @default(now()) @db.Timestamptz(3)
 
   @@index([profileId])
+}
+
+// ---------------------------------------------------------------------------
+// ARN-01 / LDR-01 — IELTS Arena and the global leaderboard.
+//
+// The server is authoritative: questions and their answers live on the match
+// row and never reach a client before the round closes; scores and ratings are
+// computed here from recorded answers. No bots: every participant is a user.
+// ---------------------------------------------------------------------------
+
+enum ArenaMode {
+  VOCAB_DUEL // choose the word for a definition
+  GAP_FILL // choose the word that completes an example sentence
+}
+
+enum ArenaMatchStatus {
+  ACTIVE
+  FINISHED
+  ABANDONED
+}
+
+enum ArenaResult {
+  WIN
+  LOSS
+  DRAW
+}
+
+model ArenaMatch {
+  id        String           @id @default(uuid(7)) @db.Uuid
+  mode      ArenaMode
+  status    ArenaMatchStatus @default(ACTIVE)
+  // Ranked between two players changes ratings; practice (one player) never does.
+  rated     Boolean
+  // The questions with their answers: read only by the server.
+  questions Json
+  startedAt DateTime         @db.Timestamptz(3)
+  endedAt   DateTime?        @db.Timestamptz(3)
+  // Why a match ended early: "forfeit", "server-restart".
+  endReason String?
+  createdAt DateTime         @default(now()) @db.Timestamptz(3)
+
+  participants ArenaParticipant[]
+  answers      ArenaAnswer[]
+  ratingEvents RatingHistory[]
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model ArenaParticipant {
+  matchId      String       @db.Uuid
+  match        ArenaMatch   @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  userId       String       @db.Uuid
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  score        Int          @default(0)
+  correct      Int          @default(0)
+  // Milliseconds spent on right answers: with equal right answers, less time wins.
+  correctMs    Int          @default(0)
+  result       ArenaResult?
+  ratingBefore Int?
+  ratingAfter  Int?
+
+  @@id([matchId, userId])
+  @@index([userId])
+}
+
+model ArenaAnswer {
+  matchId   String     @db.Uuid
+  match     ArenaMatch @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  userId    String     @db.Uuid
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Question number in the match, from 0. One answer per player per question.
+  index     Int
+  choice    Int
+  correct   Boolean
+  // Milliseconds from the question opening to the answer, as the server measured it.
+  ms        Int
+  points    Int
+  createdAt DateTime   @default(now()) @db.Timestamptz(3)
+
+  @@id([matchId, userId, index])
+}
+
+model PlayerRating {
+  userId      String   @id @db.Uuid
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rating      Int      @default(1200)
+  peakRating  Int      @default(1200)
+  gamesPlayed Int      @default(0)
+  wins        Int      @default(0)
+  losses      Int      @default(0)
+  draws       Int      @default(0)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([rating])
+}
+
+/// Append-only: every rating change with the match that caused it.
+model RatingHistory {
+  id        String      @id @default(uuid(7)) @db.Uuid
+  userId    String      @db.Uuid
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  matchId   String?     @db.Uuid
+  match     ArenaMatch? @relation(fields: [matchId], references: [id], onDelete: SetNull)
+  before    Int
+  after     Int
+  delta     Int
+  createdAt DateTime    @default(now()) @db.Timestamptz(3)
+
+  @@index([userId, createdAt])
 }

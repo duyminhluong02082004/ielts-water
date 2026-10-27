@@ -5,11 +5,18 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ProductShell } from "../layout/ProductShell";
 import { useAccount } from "../auth/AccountProvider";
-import { listPosts, listTags, type FeedQuery, type FeedSort, type Post, type PostType, type Tag } from "../../lib/api/communityClient";
+import { avatarSrc, listPosts, listTags, type FeedQuery, type FeedSort, type Post, type PostType, type Tag, type WritablePostType } from "../../lib/api/communityClient";
 import { POST_TYPE_LABELS, SORT_LABELS } from "./communityLabels";
 import { PostCard } from "./PostParts";
 import { PostComposer } from "./PostComposer";
 import styles from "./Community.module.css";
+import look from "./CommunityFeed.module.css";
+
+const QUICK_START: { type: WritablePostType; icon: string; label: string }[] = [
+  { type: "QUESTION", icon: "❓", label: "Đặt câu hỏi" },
+  { type: "JOURNAL", icon: "📓", label: "Nhật ký học" },
+  { type: "EXPERIENCE", icon: "💡", label: "Kinh nghiệm thi" },
+];
 
 type FeedState = { kind: "loading" } | { kind: "error" } | { kind: "ready"; items: Post[]; nextCursor: string | null; loadingMore: boolean };
 
@@ -38,6 +45,7 @@ export function CommunityFeedPage() {
   const [tags, setTags] = useState<Tag[]>([]);
   const [feed, setFeed] = useState<FeedState>({ kind: "loading" });
   const [search, setSearch] = useState(q ?? "");
+  const [composing, setComposing] = useState<WritablePostType | null>(null);
 
   const setParam = useCallback(
     (key: string, value: string | null) => {
@@ -90,80 +98,121 @@ export function CommunityFeedPage() {
     );
   };
 
-  const activeTag = tags.find((entry) => entry.slug === tag);
+
+  const me = account.status === "signed-in" ? account.account : null;
+  const myAvatar = me ? avatarSrc({ id: me.id, displayName: me.displayName ?? "", avatarUrl: me.avatarUrl }) : null;
 
   return (
     <ProductShell>
       <div className={styles.page}>
-        <div className={styles.container}>
-          <p className={styles.eyebrow}>Cộng đồng</p>
-          <h1 className={styles.h1}>Học IELTS cùng nhau</h1>
-          <p className={styles.lead}>Hỏi đáp, chia sẻ kinh nghiệm và nhật ký học. Hãy tôn trọng nhau — nội dung vi phạm có thể bị báo cáo và ẩn bởi đội kiểm duyệt.</p>
+        <div className={look.container}>
+          <section className={look.hero}>
+            <div className={look.heroBubbles} aria-hidden="true">
+              <span>💬</span>
+              <span>📚</span>
+              <span>🎯</span>
+            </div>
+            <div className={look.heroText}>
+              <p className={look.kicker}>Cộng đồng IELTS Water</p>
+              <h1 className={look.title}>Học IELTS cùng nhau</h1>
+              <p className={look.lead}>Hỏi điều bạn còn vướng, chia sẻ cách bạn học, ghi lại hành trình lên band.</p>
+            </div>
+            {signedIn ? (
+              <button type="button" className={look.heroButton} onClick={() => setComposing("STATUS")}>
+                ✏️ Đăng bài
+              </button>
+            ) : account.status === "signed-out" ? (
+              <Link href="/login" className={look.heroButton}>
+                Đăng nhập để tham gia
+              </Link>
+            ) : null}
+          </section>
 
-          <div className={styles.layout}>
-            <div className={styles.feed}>
+          <div className={look.layout}>
+            <div className={look.feed}>
               {signedIn ? (
-                <PostComposer
-                  tags={tags}
-                  onPosted={(post) => {
-                    if (feed.kind === "ready") setFeed({ ...feed, items: [post, ...feed.items] });
-                  }}
-                />
-              ) : account.status === "signed-out" ? (
-                <div className={`${styles.card} ${styles.row}`}>
-                  <span className={styles.hint} style={{ fontSize: "0.9rem" }}>
-                    Đăng nhập để đăng bài, bình chọn và lưu bài viết.
-                  </span>
-                  <Link href="/login" className={styles.primary}>
-                    Đăng nhập
-                  </Link>
-                </div>
+                composing ? (
+                  <PostComposer
+                    key={composing}
+                    tags={tags}
+                    defaultOpen
+                    initialType={composing}
+                    onClose={() => setComposing(null)}
+                    onPosted={(post) => {
+                      setComposing(null);
+                      if (feed.kind === "ready") setFeed({ ...feed, items: [post, ...feed.items] });
+                    }}
+                  />
+                ) : (
+                  <div className={look.start}>
+                    <button type="button" className={look.startPrompt} onClick={() => setComposing("STATUS")}>
+                      {/* eslint-disable-next-line @next/next/no-img-element -- served by the API */}
+                      {myAvatar ? <img src={myAvatar} alt="" className={look.startAvatar} /> : <span className={look.startAvatar}>{(me?.displayName ?? "B").charAt(0).toUpperCase()}</span>}
+                      <span>Hôm nay bạn học được gì?</span>
+                    </button>
+                    <div className={look.quick}>
+                      {QUICK_START.map((entry) => (
+                        <button key={entry.type} type="button" className={look.quickButton} onClick={() => setComposing(entry.type)}>
+                          <span aria-hidden="true">{entry.icon}</span> {entry.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )
               ) : null}
 
-              <div className={styles.toolbar}>
-                <div className={styles.segment} role="group" aria-label="Sắp xếp">
+              <div className={look.filters}>
+                <div className={look.tabs} role="tablist" aria-label="Sắp xếp">
                   {SORTS.map((value) => (
-                    <button key={value} type="button" className={styles.segmentButton} aria-pressed={sort === value} onClick={() => setParam("sort", value === "new" ? null : value)}>
+                    <button key={value} type="button" role="tab" aria-selected={sort === value} className={look.tab} onClick={() => setParam("sort", value === "new" ? null : value)}>
                       {SORT_LABELS[value]}
                     </button>
                   ))}
                 </div>
-                {sort === "top" ? (
-                  <select className={styles.select} aria-label="Khoảng thời gian" value={period} onChange={(event) => setParam("period", event.target.value === "week" ? null : event.target.value)}>
-                    <option value="week">Tuần này</option>
-                    <option value="month">Tháng này</option>
-                    <option value="all">Mọi lúc</option>
+                <div className={look.filterTools}>
+                  {sort === "top" ? (
+                    <select className={look.select} aria-label="Khoảng thời gian" value={period} onChange={(event) => setParam("period", event.target.value === "week" ? null : event.target.value)}>
+                      <option value="week">Tuần này</option>
+                      <option value="month">Tháng này</option>
+                      <option value="all">Mọi lúc</option>
+                    </select>
+                  ) : null}
+                  <select className={look.select} aria-label="Loại bài" value={type ?? ""} onChange={(event) => setParam("type", event.target.value || null)}>
+                    <option value="">Mọi loại bài</option>
+                    {TYPES.map((value) => (
+                      <option key={value} value={value}>
+                        {POST_TYPE_LABELS[value]}
+                      </option>
+                    ))}
                   </select>
-                ) : null}
-                <select className={styles.select} aria-label="Loại bài" value={type ?? ""} onChange={(event) => setParam("type", event.target.value || null)}>
-                  <option value="">Mọi loại bài</option>
-                  {TYPES.map((value) => (
-                    <option key={value} value={value}>
-                      {POST_TYPE_LABELS[value]}
-                    </option>
-                  ))}
-                </select>
-                <form
-                  style={{ display: "contents" }}
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    setParam("q", search.trim().length >= 2 ? search.trim() : null);
-                  }}
-                >
-                  <input className={styles.search} type="search" placeholder="Tìm bài viết…" value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Tìm bài viết" />
-                </form>
+                  <form
+                    className={look.searchForm}
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      setParam("q", search.trim().length >= 2 ? search.trim() : null);
+                    }}
+                  >
+                    <input className={look.search} type="search" placeholder="🔍 Tìm bài viết…" value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Tìm bài viết" />
+                  </form>
+                </div>
               </div>
 
-              {activeTag || saved || q ? (
+              <div className={look.tagRow} role="group" aria-label="Chủ đề">
+                <button type="button" className={look.tagChip} aria-pressed={!tag} onClick={() => setParam("tag", null)}>
+                  Tất cả
+                </button>
+                {tags.map((entry) => (
+                  <button key={entry.slug} type="button" className={look.tagChip} aria-pressed={tag === entry.slug} title={entry.description ?? undefined} onClick={() => setParam("tag", tag === entry.slug ? null : entry.slug)}>
+                    #{entry.label}
+                  </button>
+                ))}
+              </div>
+
+              {saved || q ? (
                 <div className={styles.chips}>
-                  {activeTag ? (
-                    <button type="button" className={styles.chip} aria-pressed="true" onClick={() => setParam("tag", null)}>
-                      #{activeTag.label} ✕
-                    </button>
-                  ) : null}
                   {saved ? (
                     <button type="button" className={styles.chip} aria-pressed="true" onClick={() => setParam("saved", null)}>
-                      Bài đã lưu ✕
+                      ★ Bài đã lưu ✕
                     </button>
                   ) : null}
                   {q ? (
@@ -182,22 +231,26 @@ export function CommunityFeedPage() {
                 </div>
               ) : null}
 
-              {feed.kind === "loading" ? <p className={styles.empty}>Đang tải bài viết…</p> : null}
-              {feed.kind === "error" ? (
-                <div className={styles.card}>
-                  <p className={styles.error}>Chưa tải được bảng tin. Hãy kiểm tra kết nối và thử lại.</p>
-                </div>
+              {feed.kind === "loading" ? (
+                <>
+                  <div className={look.skeleton} />
+                  <div className={look.skeleton} />
+                </>
               ) : null}
+              {feed.kind === "error" ? <p className={styles.error}>Chưa tải được bảng tin. Hãy kiểm tra kết nối và thử lại.</p> : null}
               {feed.kind === "ready" && feed.items.length === 0 ? (
-                <div className={styles.card}>
-                  <p className={styles.empty}>
-                    {saved ? "Bạn chưa lưu bài viết nào." : q || tag || type ? "Không có bài viết phù hợp với bộ lọc." : "Chưa có bài viết nào. Hãy là người đầu tiên chia sẻ!"}
-                  </p>
+                <div className={look.empty}>
+                  <span aria-hidden="true">{saved ? "🔖" : q || tag || type ? "🔎" : "🌱"}</span>
+                  <p className={look.emptyTitle}>{saved ? "Chưa có bài đã lưu" : q || tag || type ? "Không có bài phù hợp" : "Bảng tin còn trống"}</p>
+                  <p className={look.emptyText}>{saved ? "Bấm ☆ Lưu ở một bài để đọc lại sau." : q || tag || type ? "Thử bỏ bớt bộ lọc." : "Hãy là người đầu tiên đặt câu hỏi hoặc chia sẻ nhật ký học."}</p>
+                  {signedIn && !saved ? (
+                    <button type="button" className={look.heroButton} onClick={() => setComposing("QUESTION")}>
+                      ❓ Đặt câu hỏi đầu tiên
+                    </button>
+                  ) : null}
                 </div>
               ) : null}
-              {feed.kind === "ready"
-                ? feed.items.map((post) => <PostCard key={post.id} post={post} signedIn={signedIn} />)
-                : null}
+              {feed.kind === "ready" ? feed.items.map((post) => <PostCard key={post.id} post={post} signedIn={signedIn} />) : null}
               {feed.kind === "ready" && feed.nextCursor ? (
                 <button type="button" className={styles.secondary} style={{ alignSelf: "center" }} onClick={loadMore} disabled={feed.loadingMore}>
                   {feed.loadingMore ? "Đang tải…" : "Xem thêm"}
@@ -205,35 +258,37 @@ export function CommunityFeedPage() {
               ) : null}
             </div>
 
-            <aside className={styles.side}>
-              {signedIn ? (
-                <div className={styles.card}>
-                  <p className={styles.cardTitle}>Của bạn</p>
-                  <div className={`${styles.chips} mt-3`}>
-                    <button type="button" className={styles.chip} aria-pressed={saved} onClick={() => setParam("saved", saved ? null : "true")}>
-                      ★ Bài đã lưu
-                    </button>
-                    {account.status === "signed-in" ? (
-                      <Link href={`/community/users/${account.account.id}`} className={styles.chip}>
-                        Bài của tôi
+            <aside className={look.side}>
+              {me ? (
+                <div className={look.sideCard}>
+                  <div className={look.meRow}>
+                    {/* eslint-disable-next-line @next/next/no-img-element -- served by the API */}
+                    {myAvatar ? <img src={myAvatar} alt="" className={look.meAvatar} /> : <span className={look.meAvatar}>{(me.displayName ?? "B").charAt(0).toUpperCase()}</span>}
+                    <div>
+                      <p className={look.meName}>{me.displayName || "Bạn"}</p>
+                      <Link href={`/community/users/${me.id}`} className={look.meLink}>
+                        Xem trang của tôi →
                       </Link>
-                    ) : null}
-                    <Link href="/community/achievements" className={styles.chip}>
-                      🏆 Thành tích
+                    </div>
+                  </div>
+                  <div className={look.meLinks}>
+                    <button type="button" className={look.meButton} aria-pressed={saved} onClick={() => setParam("saved", saved ? null : "true")}>
+                      <span aria-hidden="true">🔖</span> Đã lưu
+                    </button>
+                    <Link href="/community/achievements" className={look.meButton}>
+                      <span aria-hidden="true">🏅</span> Thành tích
                     </Link>
                   </div>
                 </div>
               ) : null}
-              <div className={styles.card}>
-                <p className={styles.cardTitle}>Chủ đề</p>
-                <div className={`${styles.chips} mt-3`}>
-                  {tags.map((entry) => (
-                    <button key={entry.slug} type="button" className={styles.chip} aria-pressed={tag === entry.slug} title={entry.description ?? undefined} onClick={() => setParam("tag", tag === entry.slug ? null : entry.slug)}>
-                      #{entry.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <Link href="/arena" className={look.promo}>
+                <span className={look.promoGlow} aria-hidden="true" />
+                <span className={look.promoKicker}>⚔️ IELTS Arena</span>
+                <span className={look.promoTitle}>Đấu từ vựng 1v1</span>
+                <span className={look.promoText}>10 câu, 15 giây — thắng để leo bảng xếp hạng.</span>
+                <span className={look.promoButton}>Vào trận →</span>
+              </Link>
+              <p className={look.rules}>Hãy tôn trọng nhau. Nội dung vi phạm có thể bị báo cáo và ẩn bởi đội kiểm duyệt.</p>
             </aside>
           </div>
         </div>

@@ -19,6 +19,7 @@ import { NotificationsModule } from "./notifications/notifications.module";
 import { AuditModule } from "./common/audit/audit-log.service";
 import { CommunityModule } from "./community/community.module";
 import { TutorsModule } from "./tutors/tutors.module";
+import { ArenaModule } from "./arena/arena.module";
 import { RateLimitGuard } from "./common/rate-limit/rate-limit.guard";
 import { validateEnv } from "./config/env.schema";
 
@@ -48,6 +49,7 @@ import { validateEnv } from "./config/env.schema";
     AuditModule,
     CommunityModule,
     TutorsModule,
+    ArenaModule,
   ],
   // QA-02. Registered at the root rather than in a feature module: it must
   // cover every route including ones added later, and it has no dependencies

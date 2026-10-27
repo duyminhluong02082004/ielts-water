@@ -493,33 +493,46 @@
 
 /* ---- responsive ---- */
 
-/* Tablet: tighter spacing, avatar without the name. */
-@media (max-width: 1180px) {
-  .bar {
-    gap: 16px;
-  }
+/* Nine destinations since Community and Arena: the bar is capped at 1280px,
+   so the tighter spacing applies at every desktop width. */
+.bar {
+  gap: 16px;
+}
 
-  .nav {
-    gap: 0;
-  }
+.nav {
+  gap: 0;
+}
 
-  .navLink {
-    padding: 0 9px;
-    gap: 6px;
-  }
+.navLink {
+  padding: 0 9px;
+  gap: 6px;
+}
 
-  .navLink::after {
-    left: 9px;
-    right: 9px;
-  }
+.navLink::after {
+  left: 9px;
+  right: 9px;
+}
 
+/* Avatar without the name until there is room for both. */
+@media (max-width: 1340px) {
   .userLabel {
     display: none;
   }
 }
 
+/* Narrow desktop: labels without icons, so all nine still fit. */
+@media (max-width: 1200px) {
+  .nav .navIcon {
+    display: none;
+  }
+
+  .nav .navLink {
+    padding: 0 8px;
+  }
+}
+
 /* Mobile: brand + menu; everything else lives in the sheet. */
-@media (max-width: 900px) {
+@media (max-width: 1000px) {
   .bar {
     height: 60px;
     padding: 0 16px;
@@ -548,4 +561,84 @@
   .sheet {
     animation: none;
   }
+}
+
+
+/* ---- the "Cộng đồng" group (feed, Arena, leaderboard, achievements) ---- */
+
+.navMenu {
+  position: relative;
+  display: flex;
+  align-self: stretch;
+}
+
+.navButton {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+}
+
+.navButton:hover,
+.navButton[aria-expanded="true"] {
+  color: var(--hdr-primary-ink);
+}
+
+.navChevron {
+  flex-shrink: 0;
+  margin-left: -2px;
+  transition: transform var(--hdr-ease);
+}
+
+.navButton[aria-expanded="true"] .navChevron {
+  transform: rotate(180deg);
+}
+
+.dropdownNav {
+  top: calc(100% + 2px);
+  right: auto;
+  left: 0;
+  width: 290px;
+  z-index: 50;
+}
+
+.menuItemRich {
+  align-items: flex-start;
+}
+
+.menuItemRich svg {
+  margin-top: 1px;
+  flex-shrink: 0;
+}
+
+.menuItemRich[aria-current="page"] {
+  background: var(--hdr-hover);
+  color: var(--hdr-primary-ink);
+}
+
+.menuItemText {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.menuItemLabel {
+  font-weight: 600;
+}
+
+.menuItemHint {
+  color: var(--hdr-muted);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
+.sheetGroupLabel {
+  padding: 6px 12px 2px;
+  color: var(--hdr-faint);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }

@@ -40,7 +40,9 @@ export function AuthorLine({ post }: { post: Post }) {
       <span aria-hidden="true">·</span>
       <time dateTime={post.createdAt}>{formatRelativeTime(post.createdAt)}</time>
       {post.editedAt ? <span>(đã sửa)</span> : null}
-      <span className={styles.typeBadge}>{POST_TYPE_LABELS[post.type]}</span>
+      <span className={styles.typeBadge} data-type={post.type}>
+        {POST_TYPE_LABELS[post.type]}
+      </span>
       {post.visibility === "PRIVATE" ? <span className={`${styles.flag} ${styles.flagPrivate}`}>Chỉ mình tôi</span> : null}
       {post.moderationStatus === "HIDDEN" ? <span className={`${styles.flag} ${styles.flagHidden}`}>Đã bị ẩn bởi kiểm duyệt</span> : null}
     </div>

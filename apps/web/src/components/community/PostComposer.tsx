@@ -9,9 +9,22 @@ import styles from "./Community.module.css";
 const MAX_TAGS = 5;
 
 /** SOC-01 — write a post. Only the server decides the author and the score. */
-export function PostComposer({ tags, onPosted }: { tags: Tag[]; onPosted: (post: Post) => void }) {
-  const [open, setOpen] = useState(false);
-  const [type, setType] = useState<WritablePostType>("STATUS");
+export function PostComposer({
+  tags,
+  onPosted,
+  initialType = "STATUS",
+  defaultOpen = false,
+  onClose,
+}: {
+  tags: Tag[];
+  onPosted: (post: Post) => void;
+  /** Opened from a quick action ("Đặt câu hỏi", "Nhật ký học"): start on that type. */
+  initialType?: WritablePostType;
+  defaultOpen?: boolean;
+  onClose?: () => void;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const [type, setType] = useState<WritablePostType>(initialType);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [chosen, setChosen] = useState<string[]>([]);
@@ -37,6 +50,7 @@ export function PostComposer({ tags, onPosted }: { tags: Tag[]; onPosted: (post:
     setJournalState({ kind: "idle" });
     setState({ kind: "idle" });
     setOpen(false);
+    onClose?.();
   };
 
   const send = async () => {

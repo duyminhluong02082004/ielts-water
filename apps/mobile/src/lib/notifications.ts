@@ -42,6 +42,8 @@ export function appRouteFor(href: string | null): { route: Href } | { web: strin
   if (writing) return { route: { pathname: "/writing/review/[attemptId]", params: { attemptId: writing[1] } } };
   const speaking = /^\/speaking\/sessions\/([^/?#]+)/.exec(href);
   if (speaking) return { route: { pathname: "/speaking/session/[attemptId]", params: { attemptId: speaking[1] } } };
+  const post = /^\/community\/posts\/([^/?#]+)/.exec(href);
+  if (post) return { route: { pathname: "/community/[postId]", params: { postId: post[1] } } };
   if (href.startsWith("/vocabulary")) return { route: "/vocabulary" };
   if (href.startsWith("/settings") || href.startsWith("/account")) return { route: "/account" };
   return { web: href };
