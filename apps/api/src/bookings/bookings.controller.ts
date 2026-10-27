@@ -7,6 +7,7 @@ import { ZodBodyPipe } from "../common/validation/zod-body.pipe";
 import { Roles } from "../auth/roles.decorator";
 import { BookingsService } from "./bookings.service";
 import { DisputesService } from "./disputes.service";
+import { ReviewsService } from "./reviews.service";
 
 const WeeklySlotSchema = z
   .object({
@@ -22,6 +23,7 @@ const CancelSchema = z.object({ reason: z.string().trim().max(500).optional() })
 const DisputeSchema = z.object({ reason: z.enum(["TUTOR_NO_SHOW", "LESSON_CUT_SHORT", "NOT_AS_DESCRIBED", "OTHER"]), details: z.string().trim().max(1000).optional() }).strict();
 const DisputeQuerySchema = z.object({ status: z.enum(["OPEN", "REFUNDED", "REJECTED"]).default("OPEN") }).strict();
 const ResolveSchema = z.object({ decision: z.enum(["REFUND", "REJECT"]), note: z.string().trim().min(3).max(1000) }).strict();
+const ReviewSchema = z.object({ rating: z.number().int().min(1).max(5), comment: z.string().trim().max(1000).optional() }).strict();
 const TestPaymentSchema = z.object({ reference: z.string().min(1).max(120), outcome: z.enum(["PAID", "FAILED"]) }).strict();
 
 /**
@@ -34,8 +36,23 @@ export class BookingsController {
   constructor(
     private readonly bookings: BookingsService,
     private readonly disputes: DisputesService,
+    private readonly reviews: ReviewsService,
     private readonly config: ConfigService<Env, true>,
   ) {}
+
+  /** TUT-03: the learner of a lesson that took place reviews the tutor, once. */
+  @Post("bookings/:id/review")
+  @HttpCode(201)
+  @UseGuards(AuthenticatedUserGuard)
+  review(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Body(new ZodBodyPipe(ReviewSchema)) body: z.infer<typeof ReviewSchema>) {
+    return this.reviews.create(user, id, body.rating, body.comment);
+  }
+
+  /** TUT-03, public: an approved tutor’s rating and latest reviews. */
+  @Get("tutors/:id/reviews")
+  tutorReviews(@Param("id", new ParseUUIDPipe()) id: string) {
+    return this.reviews.list(id);
+  }
 
   /** PAY-02: the learner reports a problem with a paid lesson, from its start until the hold ends. */
   @Post("bookings/:id/dispute")

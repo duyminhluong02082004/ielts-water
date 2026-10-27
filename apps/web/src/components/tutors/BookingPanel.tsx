@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useAccount } from "../auth/AccountProvider";
-import { bookSlot, formatVnd, getSlots, type OpenSlots } from "../../lib/api/tutorsClient";
+import { bookSlot, contactInfoText, formatVnd, getSlots, type OpenSlots } from "../../lib/api/tutorsClient";
 import styles from "./Tutors.module.css";
 
 const dayKey = (iso: string) => new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
@@ -60,11 +60,13 @@ export function BookingPanel({ profileId, tutorUserId }: { profileId: string; tu
       message:
         result.code === "SLOT_TAKEN" || result.code === "SLOT_UNAVAILABLE"
           ? "Giờ này vừa có người đặt. Hãy chọn giờ khác."
-          : result.code === "PAYMENTS_UNAVAILABLE"
-            ? "Thanh toán chưa sẵn sàng."
-            : result.status === 401
-              ? "Hãy đăng nhập để đặt lịch."
-              : "Chưa đặt được lịch. Hãy thử lại.",
+          : result.code === "CONTACT_INFO"
+            ? contactInfoText(result.details)
+            : result.code === "PAYMENTS_UNAVAILABLE"
+              ? "Thanh toán chưa sẵn sàng."
+              : result.status === 401
+                ? "Hãy đăng nhập để đặt lịch."
+                : "Chưa đặt được lịch. Hãy thử lại.",
     });
     if (result.code === "SLOT_TAKEN" || result.code === "SLOT_UNAVAILABLE") {
       setPicked(null);
@@ -117,9 +119,20 @@ export function BookingPanel({ profileId, tutorUserId }: { profileId: string; tu
           {picked ? (
             <div className={styles.confirm}>
               <p>
-                <strong>{dayLabel(picked)} · {timeLabel(picked)}</strong> — {open.hourlyRateVnd ? formatVnd(open.hourlyRateVnd) : ""}
+                <strong>
+                  {dayLabel(picked)} · {timeLabel(picked)}
+                </strong>{" "}
+                — {open.hourlyRateVnd ? formatVnd(open.hourlyRateVnd) : ""}
               </p>
-              <textarea className={styles.textarea} style={{ minHeight: "4rem" }} maxLength={500} placeholder="Bạn muốn tập trung vào gì? (không bắt buộc)" value={note} onChange={(event) => setNote(event.target.value)} aria-label="Ghi chú cho tutor" />
+              <textarea
+                className={styles.textarea}
+                style={{ minHeight: "4rem" }}
+                maxLength={500}
+                placeholder="Bạn muốn tập trung vào gì? (không bắt buộc)"
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+                aria-label="Ghi chú cho tutor"
+              />
               {account.status === "signed-out" ? (
                 <Link href="/login" className={styles.primary}>
                   Đăng nhập để đặt lịch

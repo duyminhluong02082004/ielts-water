@@ -6,6 +6,8 @@ import { MockPaymentProvider, PaymentsUnavailableError } from "../payments/payme
 import { canOpenDispute, paymentSettings, refundOnCancel, releaseAt, splitAmount, type CancelledBy, type PaymentSettings } from "../payments/payments.rules";
 import { PaymentsService } from "../payments/payments.service";
 import { PrismaService } from "../prisma/prisma.service";
+import { assertNoContactInfo } from "../tutors/contact-guard";
+import { REVIEW_WINDOW_DAYS } from "./reviews.service";
 import { overlapping, upcomingSlots, type WeeklySlot } from "./slots.rules";
 
 const authorSelect = { id: true, displayName: true, avatarKey: true, avatarUpdatedAt: true, createdAt: true } as const;
@@ -87,6 +89,7 @@ export class BookingsService {
     if (profile.userId === user.id) throw new ForbiddenException({ code: "OWN_PROFILE", message: "You cannot book yourself." });
     if (!profile.hourlyRateVnd) throw new UnprocessableEntityException({ code: "NO_PRICE", message: "This tutor has not set a price yet." });
     if (!this.payments.provider.available) throw new ServiceUnavailableException({ code: "PAYMENTS_UNAVAILABLE", message: "Payments are not available yet." });
+    assertNoContactInfo({ note });
 
     const now = new Date();
     const open = (await this.slots(profileId, now)).slots.find((slot) => slot.startsAt === new Date(startsAtIso).toISOString());
@@ -184,6 +187,7 @@ export class BookingsService {
     cancelReason: string | null;
     order: { status: string; amountVnd: number; tutorEarningVnd: number; testMode: boolean; expiresAt: Date; providerReference: string | null; releasedAt: Date | null } | null;
     dispute?: { status: string; reason: string; resolution: string | null } | null;
+    review?: { rating: number; comment: string | null } | null;
   }) {
     const now = new Date();
     return {
@@ -205,6 +209,8 @@ export class BookingsService {
           }
         : null,
       dispute: row.dispute ? { status: row.dispute.status, reason: row.dispute.reason, resolution: row.dispute.resolution } : null,
+      review: row.review ? { rating: row.review.rating, comment: row.review.comment } : null,
+      canReview: !row.review && (row.status === "COMPLETED" || (row.status === "CONFIRMED" && row.endsAt <= now)) && now.getTime() - row.endsAt.getTime() <= REVIEW_WINDOW_DAYS * 86_400_000,
       canDispute: !row.dispute && row.order?.status === "PAID" && !row.order.releasedAt && ["CONFIRMED", "COMPLETED"].includes(row.status) && canOpenDispute(row.startsAt, row.endsAt, now, this.settings.payoutHoldHours),
     };
   }
@@ -215,7 +221,7 @@ export class BookingsService {
       where: { learnerId: user.id },
       orderBy: { startsAt: "desc" },
       take: 100,
-      include: { order: true, dispute: { select: { status: true, reason: true, resolution: true } }, tutorProfile: { select: { id: true, headline: true, user: { select: authorSelect } } } },
+      include: { order: true, dispute: { select: { status: true, reason: true, resolution: true } }, review: { select: { rating: true, comment: true } }, tutorProfile: { select: { id: true, headline: true, user: { select: authorSelect } } } },
     });
     return rows.map((row) => ({
       ...this.bookingView(row),
@@ -232,7 +238,7 @@ export class BookingsService {
       where: { tutorProfileId: profile.id, status: { in: ["CONFIRMED", "COMPLETED", "CANCELLED"] } },
       orderBy: { startsAt: "desc" },
       take: 100,
-      include: { order: true, dispute: { select: { status: true, reason: true, resolution: true } }, learner: { select: authorSelect } },
+      include: { order: true, dispute: { select: { status: true, reason: true, resolution: true } }, review: { select: { rating: true, comment: true } }, learner: { select: authorSelect } },
     });
     return rows.map((row) => ({ ...this.bookingView(row), learner: toAuthor(row.learner) }));
   }

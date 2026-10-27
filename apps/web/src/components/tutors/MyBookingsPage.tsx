@@ -6,7 +6,8 @@ import { ProductShell } from "../layout/ProductShell";
 import { useAccount } from "../auth/AccountProvider";
 import { BOOKING_LABELS, cancelBooking, DISPUTE_STATUS_LABELS, formatVnd, lessonTime, myBookings, type LearnerBooking } from "../../lib/api/tutorsClient";
 import { ReportLessonDialog } from "./ReportLessonDialog";
-import { TutorAvatar } from "./TutorParts";
+import { ReviewLessonDialog } from "./ReviewLessonDialog";
+import { Stars, TutorAvatar } from "./TutorParts";
 import styles from "./Tutors.module.css";
 
 const UPCOMING = new Set(["CONFIRMED", "PENDING_PAYMENT"]);
@@ -19,6 +20,7 @@ export function MyBookingsPage() {
   const [failed, setFailed] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [reporting, setReporting] = useState<string | null>(null);
+  const [reviewing, setReviewing] = useState<LearnerBooking | null>(null);
   const [now, setNow] = useState(0);
 
   const load = useCallback(async () => {
@@ -141,17 +143,31 @@ export function MyBookingsPage() {
                       {booking.dispute.resolution ? ` — “${booking.dispute.resolution}”` : ""}
                     </p>
                   ) : null}
+                  {booking.review ? (
+                    <p className={styles.hint}>
+                      Bạn đã đánh giá <Stars value={booking.review.rating} />
+                      {booking.review.comment ? ` — “${booking.review.comment}”` : ""}
+                    </p>
+                  ) : null}
                 </div>
-                {booking.canDispute ? (
-                  <button type="button" className={styles.secondary} onClick={() => setReporting(booking.id)}>
-                    Báo cáo sự cố
-                  </button>
-                ) : null}
+                <div className={styles.lessonActions}>
+                  {booking.canReview ? (
+                    <button type="button" className={styles.primary} onClick={() => setReviewing(booking)}>
+                      ★ Đánh giá
+                    </button>
+                  ) : null}
+                  {booking.canDispute ? (
+                    <button type="button" className={styles.secondary} onClick={() => setReporting(booking.id)}>
+                      Báo cáo sự cố
+                    </button>
+                  ) : null}
+                </div>
               </article>
             ))}
           </div>
           <p className={`${styles.hint} mt-6`}>
-            Huỷ trước {rows?.[0]?.refundPolicyHours ?? 24} giờ được hoàn tiền đầy đủ. Tutor huỷ thì luôn hoàn đủ. Có sự cố trong buổi học (tutor không đến, bị cắt ngắn…)? Báo cáo trong 24 giờ sau buổi học — khoản thanh toán cho tutor được giữ tới khi xử lý xong.
+            Huỷ trước {rows?.[0]?.refundPolicyHours ?? 24} giờ được hoàn tiền đầy đủ. Tutor huỷ thì luôn hoàn đủ. Có sự cố trong buổi học (tutor không đến, bị cắt ngắn…)? Báo cáo trong 24 giờ sau buổi
+            học — khoản thanh toán cho tutor được giữ tới khi xử lý xong.
           </p>
           {reporting ? (
             <ReportLessonDialog
@@ -161,6 +177,18 @@ export function MyBookingsPage() {
               onSent={() => {
                 setReporting(null);
                 setMessage("Đã gửi báo cáo. Đội IELTS Water sẽ xem xét và thông báo cho bạn.");
+                void load();
+              }}
+            />
+          ) : null}
+          {reviewing ? (
+            <ReviewLessonDialog
+              bookingId={reviewing.id}
+              tutorName={reviewing.tutor.displayName}
+              onClose={() => setReviewing(null)}
+              onSent={() => {
+                setReviewing(null);
+                setMessage("Cảm ơn bạn đã đánh giá!");
                 void load();
               }}
             />

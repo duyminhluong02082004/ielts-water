@@ -970,3 +970,94 @@ a.card:hover {
   background: #fff7ed;
   color: #9a3412;
 }
+
+/* TUT-03: ratings and reviews */
+.rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-weight: 800;
+  color: #b45309;
+}
+
+.ratingCount {
+  font-weight: 600;
+  color: var(--color-text-muted, #64748b);
+}
+
+.ratingNew {
+  font-size: 0.8rem;
+  color: var(--color-text-muted, #64748b);
+}
+
+.stars {
+  display: inline-flex;
+  gap: 0.05rem;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.starOn {
+  color: #f59e0b;
+}
+
+.starOff {
+  color: #cbd5e1;
+}
+
+.starPicker {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.starButton {
+  border: 0;
+  background: none;
+  padding: 0.1rem;
+  font-size: 2rem;
+  line-height: 1;
+  cursor: pointer;
+  color: #cbd5e1;
+  transition: transform 0.12s ease, color 0.12s ease;
+}
+
+.starButton:hover {
+  transform: scale(1.12);
+}
+
+.starButton[aria-checked="true"],
+.starButtonLit {
+  color: #f59e0b;
+}
+
+.reviewList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.reviewItem {
+  border-radius: 16px;
+  background: var(--surface-muted);
+  padding: 0.85rem 1rem;
+}
+
+.reviewHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.reviewsSummary {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+
+.reviewsAverage {
+  font-size: 2.2rem;
+  font-weight: 900;
+  color: var(--color-text);
+}

@@ -6,6 +6,7 @@ import { toAuthor } from "../community/community.service";
 import { NotificationsService } from "../notifications/notifications.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { STORAGE_SERVICE, storageNotConfigured, type StorageService } from "../storage/storage.service";
+import { assertNoContactInfo } from "./contact-guard";
 import { IDENTITY_PROVIDER, IdentityUnavailableError, type IdentityProvider } from "./identity/identity-provider";
 import {
   DOCUMENT_URL_TTL_SECONDS,
@@ -104,6 +105,7 @@ export class TutorsService {
     if ((profile.status === "APPROVED" || profile.status === "SUSPENDED") && input.ieltsOverall !== undefined && input.ieltsOverall !== profile.ieltsOverall) {
       throw new UnprocessableEntityException({ code: "REVIEW_REQUIRED", message: "A changed IELTS band needs a new review." });
     }
+    assertNoContactInfo({ headline: input.headline, bio: input.bio });
     await this.prisma.tutorProfile.update({ where: { id: profile.id }, data: input });
     return this.getMine(user.id);
   }
@@ -187,21 +189,26 @@ export class TutorsService {
 
   // ---- the public directory ------------------------------------------------------
 
-  private publicCard(profile: {
-    id: string;
-    headline: string;
-    specialties: string[];
-    ieltsOverall: number | null;
-    teachingYears: number;
-    languages: string[];
-    hourlyRateVnd: number | null;
-    identityStatus: string;
-    identityTestData: boolean;
-    reviewedAt: Date | null;
-    user: { id: string; displayName: string | null; avatarKey: string | null; avatarUpdatedAt: Date | null; createdAt: Date };
-  }) {
+  private publicCard(
+    profile: {
+      id: string;
+      headline: string;
+      specialties: string[];
+      ieltsOverall: number | null;
+      teachingYears: number;
+      languages: string[];
+      hourlyRateVnd: number | null;
+      identityStatus: string;
+      identityTestData: boolean;
+      reviewedAt: Date | null;
+      user: { id: string; displayName: string | null; avatarKey: string | null; avatarUpdatedAt: Date | null; createdAt: Date };
+    },
+    rating: { average: number; count: number } | null = null,
+  ) {
     return {
       id: profile.id,
+      // TUT-03: from reviews of completed lessons only; null until the first one.
+      rating,
       tutor: toAuthor(profile.user),
       headline: profile.headline,
       specialties: profile.specialties,
@@ -230,13 +237,22 @@ export class TutorsService {
       }),
       this.prisma.tutorProfile.count({ where }),
     ]);
-    return { page: query.page, pageSize, total, items: rows.map((row) => this.publicCard(row)) };
+    const ratings = await this.ratings(rows.map((row) => row.id));
+    return { page: query.page, pageSize, total, items: rows.map((row) => this.publicCard(row, ratings.get(row.id) ?? null)) };
   }
 
   async getPublic(id: string) {
     const profile = await this.prisma.tutorProfile.findUnique({ where: { id }, include: { user: { select: authorSelect } } });
     if (!profile || profile.status !== "APPROVED" || !profile.user.avatarKey) throw new NotFoundException({ code: "TUTOR_NOT_FOUND", message: "Tutor not found." });
-    return { ...this.publicCard(profile), bio: profile.bio };
+    const ratings = await this.ratings([profile.id]);
+    return { ...this.publicCard(profile, ratings.get(profile.id) ?? null), bio: profile.bio };
+  }
+
+  /** TUT-03: average rating and count per tutor. */
+  private async ratings(profileIds: string[]): Promise<Map<string, { average: number; count: number }>> {
+    if (!profileIds.length) return new Map();
+    const rows = await this.prisma.tutorReview.groupBy({ by: ["tutorProfileId"], where: { tutorProfileId: { in: profileIds } }, _avg: { rating: true }, _count: { _all: true } });
+    return new Map(rows.map((row) => [row.tutorProfileId, { average: Math.round((row._avg.rating ?? 0) * 10) / 10, count: row._count._all }]));
   }
 
   // ---- admin review ---------------------------------------------------------------

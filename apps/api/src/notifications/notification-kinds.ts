@@ -21,7 +21,8 @@ export type NotificationKind =
   | "booking.cancelled"
   | "payment.refunded"
   | "dispute.opened"
-  | "dispute.resolved";
+  | "dispute.resolved"
+  | "tutor.reviewed_by_learner";
 
 export type NotificationIcon = "writing" | "speaking" | "listening" | "reading" | "security" | "vocabulary" | "community";
 
@@ -147,6 +148,8 @@ export function renderNotification(kind: string, payload: Payload): RenderedNoti
         href: tutor ? "/tutors/dashboard" : "/bookings",
       };
     }
+    case "tutor.reviewed_by_learner":
+      return { icon: "community", title: `Bạn nhận được đánh giá mới ${"★".repeat(Math.max(1, Math.min(5, num(payload, "rating") ?? 5)))}`, body: "Một học viên vừa đánh giá buổi học với bạn.", href: `/tutors/${seg(text(payload, "profileId"))}` };
     case "payment.refunded":
       return { icon: "community", title: "Bạn đã được hoàn tiền", body: "Khoản thanh toán đến sau khi hết thời gian giữ chỗ nên đã được hoàn lại.", href: "/bookings" };
     default:

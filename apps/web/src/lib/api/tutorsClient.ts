@@ -23,6 +23,8 @@ export type TutorCard = {
   identityVerified: boolean;
   identityTestData: boolean;
   approvedAt: string | null;
+  /** From reviews of lessons that took place; null before the first one. */
+  rating: { average: number; count: number } | null;
 };
 
 export type TutorDocument = { id: string; kind: DocumentKind; mimeType: string; fileSize: number; fileName: string; createdAt: string };
@@ -118,7 +120,9 @@ export function getMyApplication(): Promise<Result<MyApplication>> {
   return request("/tutors/me");
 }
 
-export function updateMyApplication(input: Partial<Pick<NonNullable<MyApplication["profile"]>, "headline" | "bio" | "specialties" | "ieltsOverall" | "teachingYears" | "languages" | "hourlyRateVnd">>): Promise<Result<MyApplication>> {
+export function updateMyApplication(
+  input: Partial<Pick<NonNullable<MyApplication["profile"]>, "headline" | "bio" | "specialties" | "ieltsOverall" | "teachingYears" | "languages" | "hourlyRateVnd">>,
+): Promise<Result<MyApplication>> {
   return request("/tutors/me", json("PATCH", input));
 }
 
@@ -157,7 +161,12 @@ export function openReviewDocument(id: string): Promise<Result<{ url: string }>>
   return request(`/admin/tutors/documents/${encodeURIComponent(id)}/url`);
 }
 
-export function reviewTutor(id: string, decision: ReviewDecision, note: string, checks?: { photoClearFace: true; ieltsResultMatches: true; videoInterviewed: true }): Promise<Result<{ status: TutorStatus }>> {
+export function reviewTutor(
+  id: string,
+  decision: ReviewDecision,
+  note: string,
+  checks?: { photoClearFace: true; ieltsResultMatches: true; videoInterviewed: true },
+): Promise<Result<{ status: TutorStatus }>> {
   return request(`/admin/tutors/${encodeURIComponent(id)}/review`, json("POST", checks ? { decision, note, checks } : { decision, note }));
 }
 
@@ -166,7 +175,15 @@ export function reviewTutor(id: string, decision: ReviewDecision, note: string, 
 export type WeeklySlot = { weekday: number; startMinute: number; durationMinutes: number };
 export type OpenSlots = { timeZone: string; hourlyRateVnd: number | null; paymentsAvailable: boolean; testMode: boolean; slots: { startsAt: string; endsAt: string }[] };
 export type BookingStatus = "PENDING_PAYMENT" | "CONFIRMED" | "CANCELLED" | "EXPIRED" | "COMPLETED";
-export type BookingOrder = { status: "PENDING" | "PAID" | "REFUNDED" | "EXPIRED" | "CANCELLED"; amountVnd: number; tutorEarningVnd: number; testMode: boolean; expiresAt: string; releasedAt: string | null; releaseDueAt: string };
+export type BookingOrder = {
+  status: "PENDING" | "PAID" | "REFUNDED" | "EXPIRED" | "CANCELLED";
+  amountVnd: number;
+  tutorEarningVnd: number;
+  testMode: boolean;
+  expiresAt: string;
+  releasedAt: string | null;
+  releaseDueAt: string;
+};
 export type DisputeReason = "TUTOR_NO_SHOW" | "LESSON_CUT_SHORT" | "NOT_AS_DESCRIBED" | "OTHER";
 export type DisputeInfo = { status: "OPEN" | "REFUNDED" | "REJECTED"; reason: DisputeReason; resolution: string | null };
 
@@ -189,12 +206,14 @@ export type LearnerBooking = {
   order: BookingOrder | null;
   dispute: DisputeInfo | null;
   canDispute: boolean;
+  review: { rating: number; comment: string | null } | null;
+  canReview: boolean;
   tutor: { profileId: string; headline: string; id: string; displayName: string; avatarUrl: string | null };
   paymentReference: string | null;
   refundPolicyHours: number;
 };
 
-export type TutorBooking = Omit<LearnerBooking, "tutor" | "paymentReference" | "refundPolicyHours"> & { learner: { id: string; displayName: string; avatarUrl: string | null } };
+export type TutorBooking = Omit<LearnerBooking, "tutor" | "paymentReference" | "refundPolicyHours" | "canReview"> & { learner: { id: string; displayName: string; avatarUrl: string | null } };
 
 export type BookResult = { bookingId: string; orderId: string; redirectUrl: string; testMode: boolean; amountVnd: number; commissionVnd: number; tutorEarningVnd: number; holdMinutes: number };
 
@@ -238,7 +257,20 @@ export function tutorEarnings(): Promise<Result<Earnings>> {
 
 export type PaymentsOverview = {
   totals: { account: "LEARNER" | "PLATFORM" | "TUTOR"; testMode: boolean; amountVnd: number }[];
-  orders: { id: string; status: string; amountVnd: number; commissionBps: number; commissionVnd: number; tutorEarningVnd: number; testMode: boolean; provider: string; createdAt: string; paidAt: string | null; refundedAt: string | null; booking: { startsAt: string; status: string } | null }[];
+  orders: {
+    id: string;
+    status: string;
+    amountVnd: number;
+    commissionBps: number;
+    commissionVnd: number;
+    tutorEarningVnd: number;
+    testMode: boolean;
+    provider: string;
+    createdAt: string;
+    paidAt: string | null;
+    refundedAt: string | null;
+    booking: { startsAt: string; status: string } | null;
+  }[];
 };
 
 export function paymentsOverview(): Promise<Result<PaymentsOverview>> {
@@ -286,4 +318,28 @@ export function disputeQueue(status: DisputeInfo["status"]): Promise<Result<Disp
 
 export function resolveDispute(id: string, decision: "REFUND" | "REJECT", note: string): Promise<Result<{ status: string }>> {
   return request(`/admin/disputes/${encodeURIComponent(id)}/resolve`, json("POST", { decision, note }));
+}
+
+// ---- TUT-03: reviews ---------------------------------------------------------------
+
+export type TutorReviews = {
+  average: number | null;
+  count: number;
+  items: { id: string; rating: number; comment: string | null; createdAt: string; learner: { id: string; displayName: string; avatarUrl: string | null } }[];
+};
+
+export function tutorReviews(profileId: string): Promise<Result<TutorReviews>> {
+  return request(`/tutors/${encodeURIComponent(profileId)}/reviews`);
+}
+
+export function reviewLesson(bookingId: string, rating: number, comment?: string): Promise<Result<{ id: string }>> {
+  return request(`/bookings/${encodeURIComponent(bookingId)}/review`, json("POST", comment ? { rating, comment } : { rating }));
+}
+
+const CONTACT_KINDS: Record<string, string> = { phone: "số điện thoại", email: "email", link: "đường link", handle: "Zalo, Telegram hay ứng dụng nhắn tin khác" };
+
+/** The CONTACT_INFO refusal in words: what was found, and why it is not allowed. */
+export function contactInfoText(details?: Record<string, unknown>): string {
+  const kind = typeof details?.kind === "string" ? CONTACT_KINDS[details.kind] : undefined;
+  return `Không ghi ${kind ?? "thông tin liên hệ"} ở đây: học và thanh toán qua IELTS Water để bạn được bảo vệ (hoàn tiền, báo cáo sự cố).`;
 }

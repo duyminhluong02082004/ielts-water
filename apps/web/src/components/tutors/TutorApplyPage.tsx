@@ -7,6 +7,7 @@ import { useAccount } from "../auth/AccountProvider";
 import {
   deleteDocument,
   DOCUMENT_LABELS,
+  contactInfoText,
   getMyApplication,
   openOwnDocument,
   SKILL_LABELS,
@@ -98,13 +99,17 @@ export function TutorApplyPage() {
     setMessage(text ? { tone: "ok", text } : null);
   };
 
-  const run = async (key: string, action: () => Promise<{ ok: true; data: MyApplication } | { ok: false; code?: string; message?: string; status: number | null }>, success: string) => {
+  const run = async (
+    key: string,
+    action: () => Promise<{ ok: true; data: MyApplication } | { ok: false; code?: string; message?: string; status: number | null; details?: Record<string, unknown> }>,
+    success: string,
+  ) => {
     setBusy(key);
     setMessage(null);
     const result = await action();
     setBusy(null);
     if (result.ok) apply(result.data, success);
-    else setMessage({ tone: "error", text: errorText(result.code, result.message) });
+    else setMessage({ tone: "error", text: result.code === "CONTACT_INFO" ? contactInfoText(result.details) : errorText(result.code, result.message) });
   };
 
   const profile = application?.profile ?? null;
