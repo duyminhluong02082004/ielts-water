@@ -69,6 +69,43 @@ export const skillDestinations: Destination[] = [
   },
 ];
 
+// The social side: learning with and against other people. One "Cộng đồng"
+// entry in the header opens these, so the four skills stay first in the nav.
+export const communityDestinations: Destination[] = [
+  {
+    id: "community",
+    label: "Bảng tin",
+    status: "available",
+    href: "/community",
+    description: "Hỏi đáp, kinh nghiệm và nhật ký học",
+    icon: "💬",
+  },
+  {
+    id: "arena",
+    label: "Arena",
+    status: "available",
+    href: "/arena",
+    description: "Đấu từ vựng 1v1 trực tiếp",
+    icon: "⚔️",
+  },
+  {
+    id: "leaderboard",
+    label: "Bảng xếp hạng",
+    status: "available",
+    href: "/leaderboard",
+    description: "Elo của mọi người chơi Arena",
+    icon: "🏆",
+  },
+  {
+    id: "achievements",
+    label: "Thành tích",
+    status: "available",
+    href: "/community/achievements",
+    description: "Mốc bạn đã đạt từ kết quả thật",
+    icon: "🎖️",
+  },
+];
+
 // Personal-learning surfaces, not IELTS skills — kept as a separate
 // list so they never get grouped or labelled alongside Reading/
 // Listening/Writing/Speaking. Labels are Vietnamese, matching the
@@ -82,14 +119,6 @@ export const learningToolDestinations: Destination[] = [
     href: "/vocabulary",
     description: "Lưu và ôn lại từ vựng từ mọi bài học ở một nơi duy nhất.",
     icon: "🔤",
-  },
-  {
-    id: "community",
-    label: "Cộng đồng",
-    status: "available",
-    href: "/community",
-    description: "Hỏi đáp, chia sẻ kinh nghiệm và nhật ký học cùng những người cùng mục tiêu.",
-    icon: "💬",
   },
   {
     id: "progress",

@@ -7,7 +7,8 @@ import styles from "./AppHeader.module.css";
 import { HeaderAccount } from "../auth/HeaderAccount";
 import { HeaderIcon, destinationIconName } from "./HeaderIcons";
 import { HeaderNotifications } from "./HeaderNotifications";
-import { skillDestinations, learningToolDestinations, type Destination } from "../home/destinations.constants";
+import { HeaderCommunityMenu, activeCommunityDestination } from "./HeaderCommunityMenu";
+import { skillDestinations, learningToolDestinations, communityDestinations, type Destination } from "../home/destinations.constants";
 
 // Same config the Homepage sections and footer read from. A live
 // destination is a real route link; a Coming Soon one is a real in-page
@@ -21,7 +22,20 @@ function isActivePath(pathname: string | null, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function NavItem({ destination, pathname, tone, onNavigate }: { destination: Destination; pathname: string | null; tone: "skill" | "tool"; onNavigate?: () => void }) {
+function NavItem({
+  destination,
+  pathname,
+  tone,
+  onNavigate,
+  current,
+}: {
+  destination: Destination;
+  pathname: string | null;
+  tone: "skill" | "tool";
+  onNavigate?: () => void;
+  /** Overrides the prefix match (the community group picks the longest match). */
+  current?: boolean;
+}) {
   const icon = destinationIconName(destination.id);
   if (!isLive(destination)) {
     return (
@@ -31,7 +45,7 @@ function NavItem({ destination, pathname, tone, onNavigate }: { destination: Des
       </a>
     );
   }
-  const active = isActivePath(pathname, destination.href!);
+  const active = current ?? isActivePath(pathname, destination.href!);
   return (
     <Link
       href={destination.href!}
@@ -74,6 +88,8 @@ export function AppHeader() {
           {learningToolDestinations.map((destination) => (
             <NavItem key={destination.id} destination={destination} pathname={pathname} tone="tool" />
           ))}
+          <span className={styles.navDivider} aria-hidden="true" />
+          <HeaderCommunityMenu pathname={pathname} />
         </nav>
 
         <div className={styles.actions}>
@@ -104,6 +120,18 @@ export function AppHeader() {
             <span className={styles.sheetDivider} aria-hidden="true" />
             {learningToolDestinations.map((destination) => (
               <NavItem key={destination.id} destination={destination} pathname={pathname} tone="tool" onNavigate={closeMenu} />
+            ))}
+            <span className={styles.sheetDivider} aria-hidden="true" />
+            <span className={styles.sheetGroupLabel}>Cộng đồng</span>
+            {communityDestinations.map((destination) => (
+              <NavItem
+                key={destination.id}
+                destination={destination}
+                pathname={pathname}
+                tone="tool"
+                onNavigate={closeMenu}
+                current={activeCommunityDestination(pathname)?.id === destination.id}
+              />
             ))}
           </nav>
           {/* The desktop account menu is hidden at this width, so the sheet

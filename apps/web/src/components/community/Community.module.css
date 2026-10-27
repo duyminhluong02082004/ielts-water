@@ -648,3 +648,44 @@
 .locked .verifiedIcon {
   filter: grayscale(1);
 }
+
+/* Each kind of post has its own colour, so a feed can be scanned at a glance. */
+.typeBadge[data-type="QUESTION"] {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.typeBadge[data-type="JOURNAL"] {
+  background: #ede9fe;
+  color: #5b21b6;
+}
+
+.typeBadge[data-type="EXPERIENCE"] {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.typeBadge[data-type="RESOURCE"] {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.typeBadge[data-type="BLOG"] {
+  background: #fce7f3;
+  color: #9d174d;
+}
+
+.typeBadge[data-type="ACHIEVEMENT"] {
+  background: linear-gradient(90deg, #fde68a, #fbbf24);
+  color: #78350f;
+}
+
+.post {
+  border-radius: 22px;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.post:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.07);
+}
