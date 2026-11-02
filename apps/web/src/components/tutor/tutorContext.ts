@@ -51,3 +51,46 @@ export const SKILL_STARTERS: { skill: TutorSkill; label: string; question: strin
   { skill: "WRITING", label: "Writing", question: "Dàn ý một bài Writing Task 2 dạng Opinion như thế nào?" },
   { skill: "SPEAKING", label: "Speaking", question: "Làm sao nói đủ 2 phút ở Speaking Part 2?" },
 ];
+
+// ---- AI-06: the lesson or attempt on this page ------------------------------------
+
+export type PageContext = { skill: TutorSkill; lessonSlug?: string; attemptRef?: string };
+
+const seg = "([^/?#]+)";
+const PAGE_ROUTES: { pattern: RegExp; build: (match: RegExpExecArray) => PageContext }[] = [
+  { pattern: new RegExp(`^/reading/${seg}/(?:study|start)/?$`), build: (m) => ({ skill: "READING", lessonSlug: m[1] }) },
+  { pattern: new RegExp(`^/reading/${seg}/attempts/${seg}/?$`), build: (m) => ({ skill: "READING", lessonSlug: m[1], attemptRef: m[2] }) },
+  { pattern: new RegExp(`^/listening/${seg}/attempts/${seg}/?$`), build: (m) => ({ skill: "LISTENING", lessonSlug: m[1], attemptRef: m[2] }) },
+  { pattern: new RegExp(`^/writing/${seg}/submissions/${seg}/?$`), build: (m) => ({ skill: "WRITING", lessonSlug: m[1], attemptRef: m[2] }) },
+  { pattern: new RegExp(`^/writing/${seg}/submissions/?$`), build: (m) => ({ skill: "WRITING", lessonSlug: m[1] }) },
+  { pattern: new RegExp(`^/speaking/sessions/${seg}/?$`), build: (m) => ({ skill: "SPEAKING", attemptRef: m[1] }) },
+];
+
+/**
+ * Which lesson (and which of the learner's attempts) this page shows. Only a
+ * pointer: the server loads the content itself and decides what the tutor may
+ * see — answers only for the learner's own submitted attempt.
+ */
+export function pageContextFromPath(pathname: string): PageContext | null {
+  for (const route of PAGE_ROUTES) {
+    const match = route.pattern.exec(pathname);
+    if (match) {
+      const context = route.build(match);
+      return {
+        skill: context.skill,
+        ...(context.lessonSlug ? { lessonSlug: decodeURIComponent(context.lessonSlug) } : {}),
+        ...(context.attemptRef ? { attemptRef: decodeURIComponent(context.attemptRef) } : {}),
+      };
+    }
+  }
+  return null;
+}
+
+/** Ready-made questions about the open lesson; with the learner's own attempt they are about their mistakes. */
+export function contextStarters(skill: TutorSkill, withAttempt: boolean): string[] {
+  if (skill === "READING")
+    return withAttempt ? ["Giải thích giúp mình các câu làm sai trong bài này", "Mình nên xem lại câu nào trước?"] : ["Tóm tắt ý chính từng đoạn giúp mình", "Gợi ý cách tìm đáp án câu 1 (đừng nói đáp án nhé)"];
+  if (skill === "LISTENING") return withAttempt ? ["Vì sao mình nghe sai các câu này?", "Mình hay mắc bẫy nào trong bài này?"] : ["Bài này có bẫy gì cần chú ý?"];
+  if (skill === "WRITING") return withAttempt ? ["Chỉ ra 3 lỗi lớn nhất trong bài của mình", "Làm sao để lên thêm 0.5 band với bài này?"] : ["Gợi ý dàn ý cho đề này", "Những ý chính nên có cho đề này?"];
+  return ["Gợi ý ý tưởng trả lời cho chủ đề này", "Từ vựng hay cho chủ đề này"];
+}

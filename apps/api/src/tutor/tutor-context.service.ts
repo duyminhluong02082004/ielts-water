@@ -1,0 +1,104 @@
+import { Injectable } from "@nestjs/common";
+import { PrismaService } from "../prisma/prisma.service";
+import { findReadingLesson, isReadingAnswerCorrect } from "../reading/reading-content";
+import { mockSlugForLesson, SPEAKING_LESSON_PREFIX } from "../speaking/speaking.schema";
+import { capContext, listeningContext, readingContext, speakingContext, writingContext, type ResolvedContext, type TutorPageContext, type WritingContextAssessment } from "./tutor-context.rules";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * AI-06 — loads what the learner is looking at, from the server's own
+ * content and the learner's own submitted attempts. Anything that does not
+ * resolve (an unknown lesson, someone else's attempt, a draft) is simply left
+ * out: the tutor then answers without it, as before.
+ */
+@Injectable()
+export class TutorContextService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async resolve(userId: string, context: TutorPageContext): Promise<ResolvedContext | null> {
+    const attempt = context.attemptRef ? await this.ownSubmittedAttempt(userId, context) : null;
+    const lessonSlug = attempt?.lessonId ?? context.lessonSlug;
+    if (!lessonSlug) return null;
+
+    const resolved = await this.build(context.skill, lessonSlug, attempt);
+    return resolved ? { ...resolved, skill: context.skill, withAttempt: Boolean(attempt), text: capContext(resolved.text) } : null;
+  }
+
+  /** Only the caller's own, only submitted, and only for the lesson the page names. */
+  private async ownSubmittedAttempt(userId: string, context: TutorPageContext) {
+    const ref = context.attemptRef!;
+    const byId = context.skill !== "READING";
+    if (byId && !UUID.test(ref)) return null;
+    const attempt = await this.prisma.attempt.findFirst({
+      where: { userId, skill: context.skill, status: "SUBMITTED", ...(byId ? { id: ref } : { clientRef: ref }) },
+      select: { id: true, lessonId: true, responses: { select: { questionId: true, questionNumber: true, userAnswer: true, isCorrect: true, responseType: true } } },
+    });
+    if (!attempt || (context.lessonSlug && attempt.lessonId !== context.lessonSlug)) return null;
+    return attempt;
+  }
+
+  private async build(skill: TutorPageContext["skill"], slug: string, attempt: Awaited<ReturnType<TutorContextService["ownSubmittedAttempt"]>>): Promise<{ label: string; text: string } | null> {
+    switch (skill) {
+      case "READING": {
+        const lesson = findReadingLesson(slug);
+        if (!lesson) return null;
+        const answers = attempt ? new Map(attempt.responses.filter((row) => row.questionId !== null).map((row) => [row.questionId!, row.userAnswer])) : null;
+        return { label: lesson.title, text: readingContext(lesson, answers, isReadingAnswerCorrect) };
+      }
+      case "LISTENING": {
+        const test = await this.prisma.listeningTest.findUnique({
+          where: { slug },
+          select: {
+            title: true,
+            status: true,
+            sections: {
+              select: {
+                sectionNumber: true,
+                title: true,
+                questions: { select: { questionNumber: true, questionType: true, questionText: true, correctAnswer: true, acceptedAnswers: true, explanation: true } },
+                transcript: { orderBy: { order: "asc" }, select: { speaker: true, text: true } },
+              },
+            },
+          },
+        });
+        if (!test || test.status !== "PUBLISHED") return null;
+        const answers = attempt
+          ? new Map(attempt.responses.filter((row) => row.questionNumber !== null).map((row) => [row.questionNumber!, { answer: row.userAnswer, isCorrect: row.isCorrect }]))
+          : null;
+        return { label: test.title, text: listeningContext(test, answers) };
+      }
+      case "WRITING": {
+        const task = await this.prisma.writingTask.findUnique({ where: { slug } });
+        if (!task || task.status !== "PUBLISHED") return null;
+        const essay = attempt?.responses.find((row) => row.responseType === "ESSAY")?.userAnswer ?? null;
+        const assessment = attempt
+          ? await this.prisma.writingAssessment.findFirst({ where: { attemptId: attempt.id, status: "COMPLETED" }, orderBy: { createdAt: "desc" }, select: { estimatedBand: true, result: true } })
+          : null;
+        const result = (assessment?.result ?? null) as { summary?: string; priorityImprovements?: string[]; criteria?: WritingContextAssessment["criteria"] } | null;
+        return {
+          label: task.title,
+          text: writingContext(task, essay, assessment ? { estimatedBand: assessment.estimatedBand, summary: result?.summary, priorityImprovements: result?.priorityImprovements, criteria: result?.criteria } : null),
+        };
+      }
+      case "SPEAKING": {
+        let topicSlugs = [slug];
+        let label: string | null = null;
+        if (slug.startsWith(SPEAKING_LESSON_PREFIX.mock) || slug.startsWith(SPEAKING_LESSON_PREFIX.live)) {
+          const test = await this.prisma.speakingMockTest.findUnique({ where: { slug: mockSlugForLesson(slug) } });
+          if (!test) return null;
+          topicSlugs = [...test.part1TopicSlugs, test.part2TopicSlug, test.part3TopicSlug];
+          label = test.title;
+        }
+        const topics = await this.prisma.speakingTopic.findMany({
+          where: { slug: { in: topicSlugs }, status: "PUBLISHED" },
+          orderBy: { part: "asc" },
+          select: { part: true, title: true, usefulExpressions: true, questions: { orderBy: { order: "asc" }, select: { key: true, questionText: true, cueCardPoints: true, cueCardClosing: true } } },
+        });
+        if (!topics.length) return null;
+        const recorded = attempt ? new Set((await this.prisma.speakingRecording.findMany({ where: { attemptId: attempt.id }, select: { questionKey: true } })).map((row) => row.questionKey)) : null;
+        return { label: label ?? topics[0].title, text: speakingContext(topics, recorded) };
+      }
+    }
+  }
+}
