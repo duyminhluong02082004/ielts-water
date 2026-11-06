@@ -575,3 +575,60 @@
     animation: none;
   }
 }
+
+/* AI-06: the lesson the tutor is looking at */
+.contextBar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 14px 0;
+  border-top: 1px solid var(--tutor-line);
+  background: #fff;
+}
+
+.contextRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.contextChip {
+  display: inline-flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--tutor-soft);
+  color: var(--tutor-navy);
+  font-size: 12.5px;
+}
+
+.contextText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.contextClose {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--tutor-navy);
+  cursor: pointer;
+}
+
+.contextClose:hover,
+.contextClose:focus-visible {
+  background: var(--tutor-soft);
+}
+
+.contextStarters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

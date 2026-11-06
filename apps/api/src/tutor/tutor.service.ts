@@ -2,6 +2,8 @@ import { HttpException, HttpStatus, Injectable, NotFoundException, ServiceUnavai
 import { AiService } from "../ai/ai.service";
 import { AiError } from "../ai/ai.types";
 import { PrismaService } from "../prisma/prisma.service";
+import { TutorContextService } from "./tutor-context.service";
+import type { TutorPageContext } from "./tutor-context.rules";
 import {
   DAILY_MESSAGE_LIMIT,
   TUTOR_SYSTEM,
@@ -42,7 +44,14 @@ export class TutorService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ai: AiService,
+    private readonly contexts: TutorContextService,
   ) {}
+
+  /** What the tutor would see for this page — shown to the learner before they ask. Never calls the AI. */
+  async previewContext(userId: string, context: TutorPageContext): Promise<{ label: string; skill: string; withAttempt: boolean } | null> {
+    const resolved = await this.contexts.resolve(userId, context);
+    return resolved ? { label: resolved.label, skill: resolved.skill, withAttempt: resolved.withAttempt } : null;
+  }
 
   /** The learner's most recent conversation, if any. Never calls the AI. */
   async current(userId: string): Promise<TutorStatusResource> {
@@ -59,7 +68,7 @@ export class TutorService {
     return { ...conversation, messages: [] };
   }
 
-  async send(userId: string, conversationId: string, content: string, skill: TutorSkill | null): Promise<TutorMessageResource> {
+  async send(userId: string, conversationId: string, content: string, skill: TutorSkill | null, page: TutorPageContext | null = null): Promise<TutorMessageResource> {
     if (!this.ai.isConfigured) {
       throw new ServiceUnavailableException({ code: "AI_NOT_CONFIGURED", message: "The AI tutor is not available." });
     }
@@ -89,15 +98,20 @@ export class TutorService {
       }),
     ]);
 
+    // AI-06: the lesson or attempt the learner has open, loaded here from the server's own data.
+    const context = page ? await this.contexts.resolve(userId, page) : null;
+
     let generated;
     try {
       generated = await this.ai.generate({
         name: "tutor-chat",
         system: TUTOR_SYSTEM,
-        prompt: buildTutorPrompt(conversation.messages, text, skill),
+        prompt: buildTutorPrompt(conversation.messages, text, skill, context),
         schema: TutorReplySchema,
         temperature: 0.5,
         maxOutputTokens: 4_096,
+        // A learner is waiting in the chat: answer without the thinking pass (seconds, not a minute).
+        lowLatency: true,
       });
     } catch (error: unknown) {
       const code = error instanceof AiError ? error.code : "INTERNAL_ERROR";

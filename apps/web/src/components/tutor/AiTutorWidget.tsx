@@ -2,17 +2,19 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useAccount } from "../auth/AccountProvider";
 import {
   getCurrentTutorConversation,
+  getTutorContext,
   sendTutorMessage,
   startTutorConversation,
+  type TutorContextPreview,
   type TutorFailure,
   type TutorMessage,
 } from "../../lib/api/tutorClient";
 import { TutorOwl, type OwlPose } from "./TutorOwl";
-import { GREETING, SKILL_STARTERS, WELCOME, isTutorHidden, skillFromPath } from "./tutorContext";
+import { GREETING, SKILL_STARTERS, WELCOME, contextStarters, isTutorHidden, pageContextFromPath, skillFromPath } from "./tutorContext";
 import styles from "./AiTutorWidget.module.css";
 
 /*
@@ -53,6 +55,9 @@ export function AiTutorWidget() {
   const hidden = isTutorHidden(pathname);
   const skill = skillFromPath(pathname);
   const greetingKey = skill ?? "DEFAULT";
+  // AI-06: the lesson or attempt this page shows, as a pointer the server resolves.
+  const page = useMemo(() => pageContextFromPath(pathname), [pathname]);
+  const pageKey = page ? JSON.stringify(page) : null;
   const { state: account } = useAccount();
 
   const [open, setOpen] = useState(false);
@@ -67,6 +72,9 @@ export function AiTutorWidget() {
   // Closing the bubble stops the repeats on this page only; every page still
   // opens with the greeting, so the owl always introduces itself as the tutor.
   const [quietPath, setQuietPath] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ key: string; value: TutorContextPreview | null } | null>(null);
+  const [detachedKey, setDetachedKey] = useState<string | null>(null);
+  const [askedKey, setAskedKey] = useState<string | null>(null);
 
   const mascotRef = useRef<HTMLButtonElement>(null);
   const pupilsRef = useRef<SVGGElement>(null);
@@ -180,6 +188,19 @@ export function AiTutorWidget() {
     };
   }, [open, signedIn, chat.kind]);
 
+  // What the tutor can see here: loaded once per page when the chat opens.
+  useEffect(() => {
+    if (!open || !signedIn || !page || !pageKey || preview?.key === pageKey) return;
+    let cancelled = false;
+    void getTutorContext(page).then((result) => {
+      if (!cancelled) setPreview({ key: pageKey, value: result.ok ? result.data.context : null });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, signedIn, page, pageKey, preview?.key]);
+  const attached = pageKey && preview?.key === pageKey && detachedKey !== pageKey ? preview.value : null;
+
   useEffect(() => {
     if (open) inputRef.current?.focus();
   }, [open]);
@@ -236,7 +257,8 @@ export function AiTutorWidget() {
       const optimistic: TutorMessage = { id: `local-${Date.now()}`, role: "user", content, suggestions: [], createdAt: new Date().toISOString() };
       setChat((current) => (current.kind === "ready" ? { ...current, conversationId, messages: [...current.messages, optimistic] } : current));
 
-      const result = await sendTutorMessage(conversationId, content, skill);
+      if (attached) setAskedKey(pageKey);
+      const result = await sendTutorMessage(conversationId, content, skill, attached ? page : null);
       setSending(false);
       if (!result.ok) {
         setFailure(result.failure);
@@ -248,7 +270,7 @@ export function AiTutorWidget() {
       if (reduceMotion) setHappy(true);
       else setRevealing({ id: reply.id, shown: 0 });
     },
-    [chat, sending, skill],
+    [chat, sending, skill, attached, page, pageKey],
   );
 
   async function newConversation() {
@@ -377,6 +399,32 @@ export function AiTutorWidget() {
             )}
             {failure ? <p className={styles.failure}>{FAILURE_TEXT[failure.kind]}</p> : null}
           </div>
+
+          {attached && ready?.aiAvailable ? (
+            <div className={styles.contextBar}>
+              <div className={styles.contextRow}>
+                <span className={styles.contextChip} title="AI Tutor đọc nội dung bài này để trả lời sát với bài của bạn">
+                  <span aria-hidden>{attached.skill === "READING" ? "📖" : attached.skill === "LISTENING" ? "🎧" : attached.skill === "WRITING" ? "✍️" : "🎤"}</span>
+                  <span className={styles.contextText}>
+                    Đang xem: <strong>{attached.label}</strong>
+                    {attached.withAttempt ? " · bài làm của bạn" : ""}
+                  </span>
+                </span>
+                <button type="button" className={styles.contextClose} onClick={() => setDetachedKey(pageKey)} aria-label="Không dùng bài này khi trả lời" title="Không dùng bài này">
+                  ✕
+                </button>
+              </div>
+              {askedKey !== pageKey && !sending ? (
+                <div className={styles.contextStarters}>
+                  {contextStarters(attached.skill, attached.withAttempt).map((question) => (
+                    <button key={question} type="button" className={styles.suggestion} onClick={() => void send(question)}>
+                      {question}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
 
           <form
             className={styles.composer}

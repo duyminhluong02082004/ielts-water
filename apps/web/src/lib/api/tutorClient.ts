@@ -59,10 +59,19 @@ export function startTutorConversation(): Promise<TutorResult<TutorConversation>
   return request("/tutor/conversations", { method: "POST" });
 }
 
-export function sendTutorMessage(conversationId: string, content: string, skill: TutorSkill | null): Promise<TutorResult<TutorMessage>> {
+export function sendTutorMessage(conversationId: string, content: string, skill: TutorSkill | null, context: TutorPageContext | null = null): Promise<TutorResult<TutorMessage>> {
   return request(`/tutor/conversations/${encodeURIComponent(conversationId)}/messages`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ content, skill }),
+    body: JSON.stringify({ content, skill, context }),
   });
+}
+
+/** AI-06: what the tutor can see on this page, or null. Never calls the AI. */
+export type TutorPageContext = { skill: TutorSkill; lessonSlug?: string; attemptRef?: string };
+export type TutorContextPreview = { label: string; skill: TutorSkill; withAttempt: boolean };
+
+export function getTutorContext(context: TutorPageContext): Promise<TutorResult<{ context: TutorContextPreview | null }>> {
+  const query = new URLSearchParams({ skill: context.skill, ...(context.lessonSlug ? { lessonSlug: context.lessonSlug } : {}), ...(context.attemptRef ? { attemptRef: context.attemptRef } : {}) });
+  return request(`/tutor/context?${query.toString()}`);
 }
