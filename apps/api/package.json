@@ -19,6 +19,8 @@
     "db:seed-listening": "npm run build && node dist/scripts/seed-listening.js",
     "db:seed-writing": "npm run build && node dist/scripts/seed-writing.js",
     "db:seed-speaking": "npm run build && node dist/scripts/seed-speaking.js",
+    "demo:setup": "npm run build && node dist/scripts/demo-setup.js",
+    "demo:start": "npm run build && node dist/scripts/demo-start.js",
     "storage:init": "npm run build && node dist/scripts/storage-init.js",
     "reading:paraphrase-maps": "npm run build && node dist/scripts/generate-paraphrase-maps.js",
     "ai:check": "npm run build && node dist/scripts/ai-check.js"
