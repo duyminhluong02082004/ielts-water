@@ -83,6 +83,7 @@ export function describeEndpoint(value: string | undefined): string {
   if (!value?.trim()) return "not set";
   try {
     const url = new URL(value.trim());
+    if (url.protocol !== "http:" && url.protocol !== "https:") return "invalid";
     return `${url.protocol}//${url.host}`;
   } catch {
     return "invalid";

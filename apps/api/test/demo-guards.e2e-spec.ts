@@ -60,6 +60,7 @@ describe("QA-06 demo setup guards", () => {
     expect(describeEndpoint("http://localhost:19000")).toBe("http://localhost:19000");
     expect(describeEndpoint("not a url with secret")).toBe("invalid");
     expect(describeEndpoint(undefined)).toBe("not set");
+    expect(describeEndpoint("user:secret@host:9000")).toBe("invalid");
     expect(describeEndpoint("http://user:secret@localhost:19000")).not.toContain("secret");
   });
 

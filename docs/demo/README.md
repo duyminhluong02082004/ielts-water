@@ -31,7 +31,7 @@ docker run -d --name demo-minio -p 127.0.0.1:19000:9000 -p 127.0.0.1:19001:9001 
   -v demo-minio-data:/bitnami/minio/data bitnamilegacy/minio:latest
 ```
 
-Bucket được `npm run demo:setup` tự tạo nếu chưa có. Đừng chạy `npm run storage:init` cho demo: lệnh đó khởi động cả ứng dụng với `DATABASE_URL` trong `.env` (database dev).
+Bucket được `npm run demo:setup` tự tạo nếu chưa có. Đừng chạy `npm run storage:init` cho demo: lệnh đó khởi động cả ứng dụng với `DATABASE_URL` trong `.env` (database dev) và có thể GHI vào database dev (ví dụ đánh dấu các trận Arena đang chạy là đã bỏ dở).
 
 ## 3. Dựng dữ liệu demo
 

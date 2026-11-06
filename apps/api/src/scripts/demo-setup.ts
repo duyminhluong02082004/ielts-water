@@ -173,7 +173,7 @@ async function probeStorage(storage: StorageService): Promise<void> {
     await storage.put(key, Buffer.from("probe"), "text/plain");
     await storage.delete(key);
   } catch (error) {
-    throw new Error(`MinIO is not reachable or the bucket is missing (${(error as Error).message}). Start the demo-minio container and run "npm run storage:init"; tutors are only listed with a profile picture.`);
+    throw new Error(`MinIO is not reachable or the bucket is missing (${(error as Error).message}). Start the demo-minio container and run "npm run demo:setup" again (it creates the bucket); tutors are only listed with a profile picture.`);
   }
 }
 
