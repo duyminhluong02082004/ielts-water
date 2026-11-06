@@ -11,7 +11,8 @@ import { readingLessons } from "../reading/reading-content";
  * Safe to run again at any time: a question whose map already exists (at
  * its current content version) is skipped, so a run after new lessons or a
  * content change only makes what is missing. One question at a time — the
- * AI service already paces calls under the provider's rate limit.
+ * AI service already paces these background calls under the provider's
+ * rate limit (only live, person-is-waiting calls skip the pacing).
  *
  * Usage:
  *   npm run reading:paraphrase-maps                    every lesson

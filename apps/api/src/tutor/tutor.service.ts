@@ -112,6 +112,7 @@ export class TutorService {
         maxOutputTokens: 4_096,
         // A learner is waiting in the chat: answer without the thinking pass (seconds, not a minute).
         lowLatency: true,
+        live: true,
       });
     } catch (error: unknown) {
       const code = error instanceof AiError ? error.code : "INTERNAL_ERROR";

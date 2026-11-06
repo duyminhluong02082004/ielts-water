@@ -158,6 +158,7 @@ export class ExaminerService {
               maxOutputTokens: 512,
               temperature: 0.6,
               lowLatency: true,
+              live: true,
             }),
             AI_FOLLOW_UP_TIMEOUT_MS,
           );
