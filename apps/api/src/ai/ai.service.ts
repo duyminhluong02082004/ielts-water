@@ -13,6 +13,8 @@ export type AiTask<T> = {
   temperature?: number;
   /** See AiRequest.lowLatency. */
   lowLatency?: boolean;
+  /** See AiRequest.live. */
+  live?: boolean;
 };
 
 export type AiResult<T> = {
@@ -42,7 +44,8 @@ const DEFAULT_TEMPERATURE = 0.2;
 
 /**
  * The one entry point domain services use for AI. It owns what is the same
- * for every task: pacing calls under the provider's rate limit, asking for
+ * for every task: pacing background calls under the provider's rate limit
+ * (live calls skip the wait but still take a slot), asking for
  * JSON that matches a schema, and refusing anything that does not match —
  * provider output is untrusted until it has passed the task's Zod schema.
  * Domain rules (e.g. "never contradict the answer key") stay in the domain.
@@ -66,7 +69,10 @@ export class AiService {
   async generate<T>(task: AiTask<T>): Promise<AiResult<T>> {
     if (!this.provider) throw new AiError("NOT_CONFIGURED", "No AI provider is configured");
 
-    await this.waitForSlot(this.provider.requestsPerMinute);
+    // A live call (a person is waiting) is never queued behind the spacing (one
+    // slot every 12 s at 5/min); a 429 just moves on to the next model. It still
+    // takes a slot, so background jobs back off behind live traffic.
+    await this.waitForSlot(this.provider.requestsPerMinute, task.live === true);
     const raw = await this.provider.generate({
       system: task.system,
       prompt: task.prompt,
@@ -74,6 +80,7 @@ export class AiService {
       maxOutputTokens: task.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
       temperature: task.temperature ?? DEFAULT_TEMPERATURE,
       lowLatency: task.lowLatency,
+      live: task.live,
     });
 
     let parsed: unknown;
@@ -99,12 +106,12 @@ export class AiService {
   }
 
   /** Spaces call starts evenly: N per minute means one every 60/N seconds. */
-  private async waitForSlot(requestsPerMinute: number): Promise<void> {
+  private async waitForSlot(requestsPerMinute: number, skipWait: boolean): Promise<void> {
     const interval = Math.ceil(60_000 / requestsPerMinute);
     const now = Date.now();
     const startAt = Math.max(now, this.nextSlotAt);
     this.nextSlotAt = startAt + interval;
-    if (startAt > now) await new Promise((resolve) => setTimeout(resolve, startAt - now));
+    if (!skipWait && startAt > now) await new Promise((resolve) => setTimeout(resolve, startAt - now));
   }
 
   private jsonSchemaFor(schema: z.ZodType): Record<string, unknown> {

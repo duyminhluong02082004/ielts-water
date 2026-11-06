@@ -17,6 +17,8 @@ export class GeminiProvider implements AiProvider {
   readonly name = "gemini";
   readonly model: string;
   readonly requestsPerMinute: number;
+  /** model -> time until which it is tried last for live requests, after a capacity failure. */
+  private readonly coolingUntil = new Map<string, number>();
 
   constructor(
     private readonly config: GeminiConfig,
@@ -32,16 +34,37 @@ export class GeminiProvider implements AiProvider {
    * (400/404). Each free-tier model has its own quota, so a fallback often
    * answers when the first is busy. Auth, safety and output errors are
    * returned straight away.
+   *
+   * A live request (a person is waiting) gives each model a short
+   * attempt and the whole chain a deadline, then fails with the capacity
+   * error so the caller reports "busy" instead of outlasting the web proxy.
+   * Models that just failed on capacity are tried last for a short while.
    */
   async generate(request: AiRequest): Promise<AiRawResponse> {
     let capacityError: AiError | null = null;
     let modelError: AiError | null = null;
-    for (const model of [this.model, ...this.config.fallbackModels]) {
+    const live = request.live === true;
+    const deadline = Date.now() + this.config.lowLatencyDeadlineMs;
+    for (const model of this.modelOrder(live)) {
+      let timeoutMs = this.config.timeoutMs;
+      if (live) {
+        const remaining = deadline - Date.now();
+        // Too little time left for a real answer: do not send a doomed request.
+        if (remaining < MIN_ATTEMPT_MS) return this.busy(capacityError);
+        timeoutMs = Math.min(this.config.lowLatencyAttemptMs, remaining);
+      }
+      // Only a model that had its full attempt is marked: a clipped one proves nothing.
+      const fullAttempt = live && timeoutMs === this.config.lowLatencyAttemptMs;
       try {
-        return await this.generateWith(model, request);
+        const response = await this.generateWith(model, request, timeoutMs);
+        this.coolingUntil.delete(model);
+        return response;
       } catch (error: unknown) {
         if (!(error instanceof AiError)) throw error;
-        if (CAPACITY_ERRORS.has(error.code)) capacityError = error;
+        if (CAPACITY_ERRORS.has(error.code)) {
+          capacityError = error;
+          if (fullAttempt) this.coolingUntil.set(model, Date.now() + MODEL_COOLDOWN_MS);
+        }
         // A retired model (404) or one that refuses this request shape (400)
         // says nothing about the next model, so keep going.
         else if (error.code === "INVALID_REQUEST") modelError ??= error;
@@ -52,7 +75,20 @@ export class GeminiProvider implements AiProvider {
     throw (capacityError ?? modelError) as AiError;
   }
 
-  private async generateWith(model: string, request: AiRequest): Promise<AiRawResponse> {
+  /** Configured order; for live requests, models still cooling down go last (all cooling: unchanged). */
+  private modelOrder(live: boolean): string[] {
+    const models = [this.model, ...this.config.fallbackModels];
+    if (!live) return models;
+    const now = Date.now();
+    const cooling = (model: string) => (this.coolingUntil.get(model) ?? 0) > now;
+    return [...models.filter((model) => !cooling(model)), ...models.filter(cooling)];
+  }
+
+  private busy(capacityError: AiError | null): never {
+    throw capacityError ?? new AiError("TIMEOUT", `Gemini did not answer within ${this.config.lowLatencyDeadlineMs}ms`);
+  }
+
+  private async generateWith(model: string, request: AiRequest, timeoutMs: number): Promise<AiRawResponse> {
     const url = `${this.config.baseUrl}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
     const body = {
       systemInstruction: { parts: [{ text: request.system }] },
@@ -68,7 +104,7 @@ export class GeminiProvider implements AiProvider {
     };
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.config.timeoutMs);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     let response: Response;
     let payload: GeminiResponse;
     try {
@@ -79,8 +115,10 @@ export class GeminiProvider implements AiProvider {
         signal: controller.signal,
       });
       payload = (await response.json().catch(() => ({}))) as GeminiResponse;
+      // An abort while reading the body is swallowed above: still a timeout, not malformed output.
+      if (controller.signal.aborted) throw new Error("aborted");
     } catch (error: unknown) {
-      if (controller.signal.aborted) throw new AiError("TIMEOUT", `Gemini did not answer within ${this.config.timeoutMs}ms`);
+      if (controller.signal.aborted) throw new AiError("TIMEOUT", `Gemini did not answer within ${timeoutMs}ms`);
       throw new AiError("PROVIDER_ERROR", `Gemini request failed: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       clearTimeout(timer);
@@ -114,6 +152,12 @@ export class GeminiProvider implements AiProvider {
 
 /** Failures that mean "this model is busy or out of quota right now", not "this request is bad". */
 const CAPACITY_ERRORS = new Set(["RATE_LIMITED", "PROVIDER_ERROR", "TIMEOUT"]);
+
+/** Below this, a live request's remaining budget is not worth another attempt. */
+const MIN_ATTEMPT_MS = 750;
+
+/** How long a model that just failed on capacity is tried last for live requests. */
+const MODEL_COOLDOWN_MS = 60_000;
 
 function httpError(status: number, payload: GeminiResponse): AiError {
   const detail = `${status} ${payload.error?.status ?? ""} ${(payload.error?.message ?? "").slice(0, 200)}`.trim();

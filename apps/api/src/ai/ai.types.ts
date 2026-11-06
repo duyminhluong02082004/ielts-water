@@ -17,10 +17,17 @@ export type AiRequest = {
   maxOutputTokens: number;
   temperature: number;
   /**
-   * Answer straight away, without the model's extended reasoning — for short
-   * replies a learner is waiting on live (the AI examiner's follow-ups).
+   * Answer without the model's extended reasoning: a short reply in seconds.
+   * Says nothing about pacing or time limits — see `live`.
    */
   lowLatency?: boolean;
+  /**
+   * A person is waiting on this call right now (tutor chat, examiner follow-up).
+   * Each model gets a short attempt and the whole failover chain a deadline,
+   * and the call is not held back by the per-minute spacing. Background work
+   * leaves it off and keeps the full timeout and the pacing.
+   */
+  live?: boolean;
 };
 
 export type AiRawResponse = {
@@ -34,7 +41,7 @@ export type AiRawResponse = {
 export interface AiProvider {
   readonly name: string;
   readonly model: string;
-  /** Calls are spaced so the provider's per-minute limit is never exceeded. */
+  /** Background calls are spaced so the provider's per-minute limit is never exceeded (live ones are not held back). */
   readonly requestsPerMinute: number;
   generate(request: AiRequest): Promise<AiRawResponse>;
 }

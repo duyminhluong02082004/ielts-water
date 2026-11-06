@@ -12,6 +12,8 @@ const config = {
   model: "gemini-test",
   fallbackModels: [] as string[],
   timeoutMs: 5_000,
+  lowLatencyAttemptMs: 8_000,
+  lowLatencyDeadlineMs: 20_000,
   requestsPerMinute: 60_000,
   baseUrl: "https://gemini.test",
 };
@@ -60,7 +62,13 @@ describe("AI configuration", () => {
 
   it("applies free-tier friendly defaults", () => {
     const result = validateAiEnv({ AI_PROVIDER: "gemini", GEMINI_API_KEY: "k" });
-    expect(result.configured && result.gemini).toMatchObject({ model: "gemini-3.8-flash", requestsPerMinute: 5, timeoutMs: 60_000 });
+    expect(result.configured && result.gemini).toMatchObject({ model: "gemini-3.8-flash", requestsPerMinute: 5, timeoutMs: 60_000, lowLatencyAttemptMs: 8_000, lowLatencyDeadlineMs: 20_000 });
+  });
+
+  it("reads and bounds the live-request budget", () => {
+    const set = validateAiEnv({ AI_PROVIDER: "gemini", GEMINI_API_KEY: "k", AI_LOW_LATENCY_ATTEMPT_MS: "3000", AI_LOW_LATENCY_DEADLINE_MS: "9000" });
+    expect(set.configured && set.gemini).toMatchObject({ lowLatencyAttemptMs: 3_000, lowLatencyDeadlineMs: 9_000 });
+    expect(() => validateAiEnv({ AI_PROVIDER: "gemini", GEMINI_API_KEY: "k", AI_LOW_LATENCY_ATTEMPT_MS: "5" })).toThrow(/AI_LOW_LATENCY_ATTEMPT_MS/);
   });
 });
 
@@ -160,6 +168,115 @@ describe("Gemini provider", () => {
     const provider = new GeminiProvider({ ...config, timeoutMs: 50 }, hanging);
     expect(await codeOf(provider.generate(request))).toBe("TIMEOUT");
   });
+
+  it("reports an abort while reading the body as a timeout, and moves on", async () => {
+    const calls: string[] = [];
+    const stalled = ((url: string, init: RequestInit) => {
+      calls.push(url);
+      if (calls.length > 1) return Promise.resolve(json(200, answer("{}")));
+      // Headers arrive, then the body never finishes until the attempt is aborted.
+      const body = new ReadableStream({ start: (controller) => init.signal?.addEventListener("abort", () => controller.error(new Error("aborted"))) });
+      return Promise.resolve(new Response(body, { status: 200 }));
+    }) as unknown as typeof fetch;
+    const provider = new GeminiProvider({ ...config, fallbackModels: ["b"], lowLatencyAttemptMs: 100, lowLatencyDeadlineMs: 5_000 }, stalled);
+    expect((await provider.generate({ ...request, live: true })).text).toBe("{}");
+    expect(calls).toHaveLength(2);
+  });
+
+  describe("live failover", () => {
+    const live = { ...request, lowLatency: true, live: true };
+    const modelOf = (url: string) => /models\/([^:]+):/.exec(url)![1];
+    // Models in `hang` never answer (until aborted); every other model answers at once.
+    const hangingFor = (hang: string[], calls: string[]) =>
+      ((url: string, init: RequestInit) => {
+        const model = modelOf(url);
+        calls.push(model);
+        if (!hang.includes(model)) return Promise.resolve(json(200, answer("{}")));
+        return new Promise((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(new Error("aborted"))));
+      }) as unknown as typeof fetch;
+    const chain = { ...config, fallbackModels: ["b", "c"], model: "a" };
+
+    it("moves on after the short per-attempt timeout, not the full one", async () => {
+      const calls: string[] = [];
+      const provider = new GeminiProvider({ ...chain, timeoutMs: 60_000, lowLatencyAttemptMs: 40, lowLatencyDeadlineMs: 5_000 }, hangingFor(["a", "b"], calls));
+      const started = Date.now();
+      expect((await provider.generate(live)).text).toBe("{}");
+      expect(calls).toEqual(["a", "b", "c"]);
+      expect(Date.now() - started).toBeLessThan(2_000);
+    });
+
+    it("stops the chain at the deadline with a capacity error, and does not mark a clipped attempt", async () => {
+      const calls: string[] = [];
+      const hang = ["a", "b"];
+      // a: full 900ms attempt; b: clipped to about 800ms; under 750ms left, so c never starts.
+      const provider = new GeminiProvider({ ...chain, lowLatencyAttemptMs: 900, lowLatencyDeadlineMs: 1_700 }, hangingFor(hang, calls));
+      const error = await provider.generate(live).catch((e) => e);
+      expect(error).toBeInstanceOf(AiError);
+      expect(error.code).toBe("TIMEOUT");
+      expect(calls).toEqual(["a", "b"]);
+      // Only a (full attempt) is cooling: the next live call starts with b.
+      calls.length = 0;
+      hang.length = 0;
+      await provider.generate(live);
+      expect(calls).toEqual(["b"]);
+    });
+
+    it("sends nothing when too little of the budget is left", async () => {
+      const calls: string[] = [];
+      const provider = new GeminiProvider({ ...chain, lowLatencyAttemptMs: 1_000, lowLatencyDeadlineMs: 500 }, hangingFor([], calls));
+      expect(await codeOf(provider.generate(live))).toBe("TIMEOUT");
+      expect(calls).toEqual([]);
+    });
+
+    it("leaves non-live requests on the full timeout and the whole chain, even when marked lowLatency", async () => {
+      const calls: string[] = [];
+      const provider = new GeminiProvider({ ...chain, timeoutMs: 150, lowLatencyAttemptMs: 10, lowLatencyDeadlineMs: 20 }, hangingFor(["a", "b"], calls));
+      const started = Date.now();
+      expect((await provider.generate({ ...request, lowLatency: true })).text).toBe("{}");
+      expect(calls).toEqual(["a", "b", "c"]);
+      expect(Date.now() - started).toBeGreaterThanOrEqual(280); // two full 150ms timeouts
+    });
+
+    it("tries a model that just failed on capacity last, and forgets it once it answers", async () => {
+      let aDown = true;
+      const calls: string[] = [];
+      const fetchMock = (async (url: string) => {
+        const model = modelOf(url);
+        calls.push(model);
+        return model === "a" && aDown ? json(503, {}) : json(200, answer("{}"));
+      }) as unknown as typeof fetch;
+      const provider = new GeminiProvider(chain, fetchMock);
+      await provider.generate(live);
+      expect(calls).toEqual(["a", "b"]);
+      calls.length = 0;
+      await provider.generate(live);
+      expect(calls).toEqual(["b"]);
+      // Non-live requests keep the configured order, and a success clears the mark.
+      calls.length = 0;
+      aDown = false;
+      await provider.generate(request);
+      expect(calls).toEqual(["a"]);
+      calls.length = 0;
+      await provider.generate(live);
+      expect(calls).toEqual(["a"]);
+    });
+
+    it("still tries every model when all are marked", async () => {
+      const calls: string[] = [];
+      let down = true;
+      const fetchMock = (async (url: string) => {
+        calls.push(modelOf(url));
+        return down ? json(503, {}) : json(200, answer("{}"));
+      }) as unknown as typeof fetch;
+      const provider = new GeminiProvider(chain, fetchMock);
+      expect(await codeOf(provider.generate(live))).toBe("PROVIDER_ERROR");
+      expect(calls).toEqual(["a", "b", "c"]);
+      calls.length = 0;
+      down = false;
+      await provider.generate(live);
+      expect(calls).toEqual(["a"]);
+    });
+  });
 });
 
 describe("AiService", () => {
@@ -222,6 +339,28 @@ describe("AiService", () => {
     const service = new AiService(fake('{"verdict":"TRUE","reason":"r"}', 600)); // one per 100ms
     const started = Date.now();
     await Promise.all([service.generate(task), service.generate(task), service.generate(task)]);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(190);
+  });
+
+  it("does not space live calls behind the per-minute limit", async () => {
+    const service = new AiService(fake('{"verdict":"TRUE","reason":"r"}', 1)); // one per minute
+    const started = Date.now();
+    await Promise.all([service.generate({ ...task, live: true }), service.generate({ ...task, live: true })]);
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
+  it("still spaces a lowLatency call that is not live", async () => {
+    const service = new AiService(fake('{"verdict":"TRUE","reason":"r"}', 600)); // one per 100ms
+    const started = Date.now();
+    await Promise.all([1, 2, 3].map(() => service.generate({ ...task, lowLatency: true })));
+    expect(Date.now() - started).toBeGreaterThanOrEqual(190);
+  });
+
+  it("makes background calls wait behind live traffic", async () => {
+    const service = new AiService(fake('{"verdict":"TRUE","reason":"r"}', 600)); // one per 100ms
+    const started = Date.now();
+    await Promise.all([service.generate({ ...task, live: true }), service.generate({ ...task, live: true })]);
+    await service.generate(task);
     expect(Date.now() - started).toBeGreaterThanOrEqual(190);
   });
 });
