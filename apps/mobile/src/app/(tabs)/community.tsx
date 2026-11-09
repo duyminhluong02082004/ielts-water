@@ -1,14 +1,21 @@
-import { router, useFocusEffect } from "expo-router";
+import { router, useFocusEffect, type Href } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Chip, PostCard } from "../../components/community";
-import { Icon } from "../../components/Icon";
+import { Icon, type IconName } from "../../components/Icon";
 import { Loading, Notice } from "../../components/ui";
 import { listPosts, listTags, SORT_LABELS, takeFeedStale, type FeedSort, type Post, type Tag } from "../../lib/community";
 import { colors, radius, space, type } from "../../lib/theme";
 
 const SORTS: FeedSort[] = ["new", "top", "active"];
+
+const HUB: { label: string; hint: string; icon: IconName; href: Href }[] = [
+  { label: "Arena", hint: "Đấu từ vựng 1v1", icon: "arena", href: "/arena" },
+  { label: "Bảng xếp hạng", hint: "Elo từ trận xếp hạng", icon: "trophy", href: "/arena/leaderboard" },
+  { label: "Tìm tutor", hint: "Học cùng tutor đã xác minh", icon: "graduation", href: "/tutors" },
+  { label: "Buổi học của tôi", hint: "Lịch học, thanh toán, đánh giá", icon: "calendar", href: "/tutors/bookings" },
+];
 
 type Feed = { kind: "loading" } | { kind: "error" } | { kind: "ready"; items: Post[]; nextCursor: string | null };
 
@@ -67,6 +74,20 @@ export default function CommunityTab() {
     <View style={{ gap: space.sm, marginBottom: space.sm }}>
       <Text style={type.eyebrow}>Cộng đồng</Text>
       <Text style={type.title}>Học IELTS cùng nhau</Text>
+      {/* MOB-11: the website's "Cộng đồng" menu — Arena, ranking, tutors — as cards, so there is no seventh tab. */}
+      <View style={styles.hubGrid}>
+        {HUB.map((entry) => (
+          <Pressable key={entry.label} accessibilityRole="button" onPress={() => router.push(entry.href)} style={({ pressed }) => [styles.hubCard, pressed && { opacity: 0.85 }]}>
+            <View style={styles.hubIcon}>
+              <Icon name={entry.icon} size={20} color={colors.brandStrong} />
+            </View>
+            <Text style={styles.hubTitle}>{entry.label}</Text>
+            <Text style={type.small} numberOfLines={2}>
+              {entry.hint}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
       <Pressable accessibilityRole="button" onPress={() => router.push("/community/compose")} style={styles.compose}>
         <Text style={[type.body, { flex: 1 }]}>Hôm nay bạn học được gì?</Text>
         <View style={styles.composeButton}>
@@ -151,4 +172,8 @@ const styles = StyleSheet.create({
   segmentOn: { backgroundColor: colors.surface },
   segmentText: { fontSize: 13, fontWeight: "700", color: colors.textMuted },
   empty: { alignItems: "center", gap: space.sm, paddingVertical: space.xl },
+  hubGrid: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+  hubCard: { width: "48.5%", flexGrow: 1, gap: 4, padding: space.sm, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderCyan },
+  hubIcon: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.brandSoft, alignItems: "center", justifyContent: "center" },
+  hubTitle: { fontSize: 15, fontWeight: "800", color: colors.text },
 });

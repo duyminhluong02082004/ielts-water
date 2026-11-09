@@ -190,6 +190,16 @@ describe.skipIf(!DATABASE_URL)("arena match (ARN-01, real database)", () => {
     expect(await nextEvent<{ code: string }>(foreign, "arena:error")).toMatchObject({ code: "ORIGIN_NOT_ALLOWED" });
   });
 
+  it("lets a native app in: no Origin header, session cookie, long-polling or WebSocket (MOB-11)", async () => {
+    // A phone's HTTP and WebSocket clients send no Origin (only browsers do); the cookie alone says who it is.
+    for (const transport of ["polling", "websocket"] as const) {
+      const native = io(baseUrl, { path: "/api/v1/arena/socket", addTrailingSlash: false, transports: [transport], extraHeaders: { Cookie: cookies.c }, forceNew: true });
+      sockets.push(native);
+      expect(await nextEvent<{ userId: string }>(native, "arena:ready")).toEqual({ userId: ids.c });
+      native.disconnect();
+    }
+  });
+
   it("pairs two players and plays a match the server scores", async () => {
     const a = await connect(cookies.a);
     const b = await connect(cookies.b);

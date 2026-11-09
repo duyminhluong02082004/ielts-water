@@ -44,6 +44,16 @@ export function appRouteFor(href: string | null): { route: Href } | { web: strin
   if (speaking) return { route: { pathname: "/speaking/session/[attemptId]", params: { attemptId: speaking[1] } } };
   const post = /^\/community\/posts\/([^/?#]+)/.exec(href);
   if (post) return { route: { pathname: "/community/[postId]", params: { postId: post[1] } } };
+  // MOB-11: Arena and the learner side of the tutor marketplace. Applying to teach, the tutor
+  // dashboard and the admin queues (/tutors/apply, /tutors/dashboard, /admin/...) stay on the website.
+  const match = /^\/arena\/matches\/([^/?#]+)/.exec(href);
+  if (match) return { route: { pathname: "/arena/matches/[matchId]", params: { matchId: match[1] } } };
+  if (/^\/arena(?:[/?#]|$)/.test(href)) return { route: "/arena" };
+  if (/^\/leaderboard(?:[/?#]|$)/.test(href)) return { route: "/arena/leaderboard" };
+  if (/^\/bookings(?:[/?#]|$)/.test(href)) return { route: "/tutors/bookings" };
+  const tutor = /^\/tutors\/([^/?#]+)/.exec(href);
+  if (tutor && !["apply", "dashboard"].includes(tutor[1])) return { route: { pathname: "/tutors/[profileId]", params: { profileId: tutor[1] } } };
+  if (/^\/tutors\/?(?:[?#]|$)/.test(href)) return { route: "/tutors" };
   if (href.startsWith("/vocabulary")) return { route: "/vocabulary" };
   if (href.startsWith("/settings") || href.startsWith("/account")) return { route: "/account" };
   return { web: href };
