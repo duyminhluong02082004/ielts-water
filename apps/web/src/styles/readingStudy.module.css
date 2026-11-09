@@ -2297,6 +2297,27 @@
   .lexiconFilterSelect {
     width: 100%;
   }
+
+  /* In a column the 200px flex-basis becomes a 200px-tall search box. */
+  .lexiconSearchInput {
+    flex: 0 0 auto;
+  }
+
+  /* On a phone the header, tabs and filters fill the card; let the whole card
+     scroll so the word list below them stays reachable. */
+  .lexiconModalCardWide {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+
+  .lexiconModalScrollArea {
+    overflow: visible;
+  }
+
+  .lexiconTabRow {
+    flex-wrap: wrap;
+  }
 }
 
 .mapList {

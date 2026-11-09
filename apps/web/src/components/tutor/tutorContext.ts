@@ -29,7 +29,7 @@ export function skillFromPath(pathname: string): TutorSkill | null {
 }
 
 export const GREETING: Record<TutorSkill | "DEFAULT", string> = {
-  DEFAULT: "Need help with IELTS? 👋",
+  DEFAULT: "Cần hỗ trợ về IELTS? Hỏi mình nhé 👋",
   READING: "Kẹt ở bài Reading? Hỏi mình nhé 📖",
   LISTENING: "Nghe chưa kịp? Mình giúp bạn 🎧",
   WRITING: "Cần góp ý bài Writing? ✍️",

@@ -440,7 +440,7 @@ export function VocabQuizModal({
             className={styles.detailCloseButton}
             onClick={onClose}
           >
-            Close
+            Đóng
           </button>
         </div>
 

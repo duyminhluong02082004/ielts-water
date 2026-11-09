@@ -7,7 +7,7 @@ import { useAccount } from "../auth/AccountProvider";
 import { formatVnd, paymentsOverview, type PaymentsOverview } from "../../lib/api/tutorsClient";
 import styles from "./Tutors.module.css";
 
-const ACCOUNT_LABELS = { LEARNER: "Học viên đã trả (âm)", PLATFORM: "Phí nền tảng", TUTOR: "Phần của tutor" } as const;
+const ACCOUNT_LABELS = { LEARNER: "Học viên đã trả", PLATFORM: "Phí nền tảng", TUTOR: "Phần của tutor" } as const;
 const ORDER_LABELS: Record<string, string> = { PENDING: "Chờ thanh toán", PAID: "Đã thanh toán", REFUNDED: "Đã hoàn tiền", EXPIRED: "Hết hạn", CANCELLED: "Đã huỷ" };
 
 /** PAY-01 — /admin/payments: money by account from the ledger (real and test apart) and the latest orders. */
@@ -55,7 +55,7 @@ export function AdminPaymentsPage() {
                   <div className={styles.money}>
                     {(Object.keys(ACCOUNT_LABELS) as (keyof typeof ACCOUNT_LABELS)[]).map((name) => (
                       <div key={name} className={styles.moneyCard} style={testMode ? { background: "#fffbeb" } : undefined}>
-                        <p className={styles.moneyValue}>{formatVnd(total(name, testMode))}</p>
+                        <p className={styles.moneyValue}>{formatVnd(name === "LEARNER" ? Math.abs(total(name, testMode)) : total(name, testMode))}</p>
                         <p className={styles.hint}>{ACCOUNT_LABELS[name]}</p>
                       </div>
                     ))}

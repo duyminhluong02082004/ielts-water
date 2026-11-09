@@ -180,6 +180,24 @@ export function ListeningAttemptReviewPage({ testId, attemptId }: ListeningAttem
     </p>
   );
 
+  // Signed out: nothing is loading, ask them to sign in (the attempt is never requested).
+  if (accountState.status === "signed-out") {
+    return (
+      <main className="mx-auto min-h-screen max-w-6xl px-4 py-8">
+        {kicker}
+        <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-5">
+          <p className="text-sm text-slate-700">Bạn cần đăng nhập để xem kết quả đã lưu của bài nghe này.</p>
+          <Link
+            href="/login"
+            className="mt-3 inline-flex rounded-xl bg-cyan-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-cyan-800"
+          >
+            Đăng nhập
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
   if (contentState.kind === "loading" || accountState.status === "loading" || attemptState.kind === "loading") {
     return (
       <main className="mx-auto min-h-screen max-w-6xl px-4 py-8">
@@ -194,23 +212,6 @@ export function ListeningAttemptReviewPage({ testId, attemptId }: ListeningAttem
       <main className="mx-auto min-h-screen max-w-6xl px-4 py-8">
         {kicker}
         <p className="mt-6 text-sm text-slate-600">Không tìm thấy bài nghe này.</p>
-      </main>
-    );
-  }
-
-  if (accountState.status === "signed-out") {
-    return (
-      <main className="mx-auto min-h-screen max-w-6xl px-4 py-8">
-        {kicker}
-        <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-5">
-          <p className="text-sm text-slate-700">Bạn cần đăng nhập để xem kết quả đã lưu của bài nghe này.</p>
-          <Link
-            href="/login"
-            className="mt-3 inline-flex rounded-xl bg-cyan-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-cyan-800"
-          >
-            Đăng nhập
-          </Link>
-        </div>
       </main>
     );
   }

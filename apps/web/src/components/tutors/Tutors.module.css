@@ -746,7 +746,8 @@ a.card:hover {
 
 .lessonMain {
   min-width: 0;
-  flex: 1;
+  /* A real basis so on a phone the actions wrap under the text instead of squeezing it. */
+  flex: 1 1 14rem;
 }
 
 .lessonWhen {

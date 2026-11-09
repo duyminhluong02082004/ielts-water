@@ -144,7 +144,7 @@ function ReviewCard({ item, onDone }: { item: QueueItem; onDone: () => void }) {
       <p className={styles.headline}>
         <strong>{item.headline}</strong>
       </p>
-      <TutorBadges tutor={item} />
+      <TutorBadges tutor={item} approved={item.status === "APPROVED"} />
       <p className={styles.bio} style={{ marginTop: 0 }}>
         {item.bio}
       </p>
