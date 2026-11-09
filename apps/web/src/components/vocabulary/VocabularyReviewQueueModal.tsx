@@ -17,6 +17,7 @@ import {
 } from "../../lib/vocabulary/reviewScheduler";
 import { recordReviewQueueGrade } from "../../storage/reading-study/vocabReviewStorage";
 import { speakEntryText } from "../../lib/reading-study/speech";
+import { stripIpaSlashes } from "../../lib/vocabulary/ipa";
 
 type ReviewCard = {
   /** Unique per appearance — an "again" card comes back as a new card. */
@@ -334,10 +335,10 @@ export function VocabularyReviewQueueModal({
               {(currentCard.item.ipaUK || currentCard.item.ipaUS) && (
                 <div className="text-xs text-slate-500 font-mono flex justify-center gap-3">
                   {currentCard.item.ipaUK && (
-                    <span>UK: /{currentCard.item.ipaUK}/</span>
+                    <span>UK: /{stripIpaSlashes(currentCard.item.ipaUK)}/</span>
                   )}
                   {currentCard.item.ipaUS && (
-                    <span>US: /{currentCard.item.ipaUS}/</span>
+                    <span>US: /{stripIpaSlashes(currentCard.item.ipaUS)}/</span>
                   )}
                 </div>
               )}

@@ -18,13 +18,15 @@ export function TutorAvatar({ person, large = false }: { person: { displayName: 
  * development simulation), the band, the skills. Never more than the server
  * vouches for.
  */
-export function TutorBadges({ tutor, showSkills = true }: { tutor: Pick<TutorCard, "identityVerified" | "identityTestData" | "ieltsOverall" | "specialties">; showSkills?: boolean }) {
+export function TutorBadges({ tutor, showSkills = true, approved = true }: { tutor: Pick<TutorCard, "identityVerified" | "identityTestData" | "ieltsOverall" | "specialties">; showSkills?: boolean; approved?: boolean }) {
   return (
     <div className={styles.badges}>
       {/* Every listed tutor was approved after a review: photo, IELTS result and a video interview. */}
-      <span className={`${styles.badge} ${styles.badgeVerified}`} title="Đội IELTS Water đã kiểm tra ảnh, kết quả IELTS và phỏng vấn video">
-        ✓ Đã kiểm duyệt · phỏng vấn trực tiếp
-      </span>
+      {approved ? (
+        <span className={`${styles.badge} ${styles.badgeVerified}`} title="Đội IELTS Water đã kiểm tra ảnh, kết quả IELTS và phỏng vấn video">
+          ✓ Đã kiểm duyệt · phỏng vấn trực tiếp
+        </span>
+      ) : null}
       {tutor.identityVerified ? (
         tutor.identityTestData ? (
           <span className={`${styles.badge} ${styles.badgeTest}`} title="Xác minh bằng công cụ mô phỏng dành cho môi trường phát triển — không phải xác minh thật.">

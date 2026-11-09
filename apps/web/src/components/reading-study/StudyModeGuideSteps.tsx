@@ -33,8 +33,8 @@ export function StudyModeGuideSteps() {
           <h2 className={styles.guideTitle}>Học trước, luyện tập sau</h2>
 
           <p className={styles.guideDescription}>
-            Đọc bài ở bên trái. Nhấp vào bất kỳ phần nào để xem giải thích ở
-            bên phải.
+            Đọc bài trong khung bài đọc. Nhấp vào bất kỳ phần nào để xem giải thích
+            trong khung công cụ học.
           </p>
         </div>
       </div>

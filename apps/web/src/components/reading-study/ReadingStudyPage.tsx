@@ -3464,7 +3464,7 @@ const getActiveParagraphLabel = (paragraphId: string) =>
               ) : (
                 <EmptyStudyState
                   title="Bấm vào một từ được đánh dấu hoặc chọn phân tích một đoạn văn"
-                  description="Công cụ học sẽ hiện chi tiết ở đây khi bạn thao tác với bài đọc bên trái. Bạn cũng có thể xem các tab Bản đồ, Phân tích câu và Từ vựng ở trên bất cứ lúc nào."
+                  description="Công cụ học sẽ hiện chi tiết ở đây khi bạn thao tác với bài đọc. Bạn cũng có thể xem các tab Bản đồ, Phân tích câu và Từ vựng ở trên bất cứ lúc nào."
                 />
               )}
             </div>

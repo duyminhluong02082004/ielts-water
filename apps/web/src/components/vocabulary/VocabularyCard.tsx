@@ -11,6 +11,7 @@ import {
   updateSavedLexiconItemFields,
 } from "../../storage/reading-study/vocabPackStorage";
 import { updateManualLexiconSelectionNote } from "../../storage/reading-study/manualLexiconStorage";
+import { stripIpaSlashes } from "../../lib/vocabulary/ipa";
 import { formatDueLabel } from "../../lib/vocabulary/reviewScheduler";
 import { isVocabularyItemDue } from "../../lib/vocabulary/reviewQueue";
 
@@ -251,8 +252,8 @@ export function VocabularyCard({
         {/* Phonetics */}
         {(item.ipaUK || item.ipaUS) && (
           <div className="text-xs text-slate-500 font-mono mb-2 flex gap-3">
-            {item.ipaUK && <span>UK: /{item.ipaUK}/</span>}
-            {item.ipaUS && <span>US: /{item.ipaUS}/</span>}
+            {item.ipaUK && <span>UK: /{stripIpaSlashes(item.ipaUK)}/</span>}
+            {item.ipaUS && <span>US: /{stripIpaSlashes(item.ipaUS)}/</span>}
           </div>
         )}
 
