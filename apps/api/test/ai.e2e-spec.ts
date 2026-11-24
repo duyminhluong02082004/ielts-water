@@ -95,6 +95,110 @@ describe("Gemini provider", () => {
     expect(configs[1].thinkingConfig).toEqual({ thinkingBudget: 0 });
   });
 
+  describe("thinkingBudget 0 refused by a model (AI-08)", () => {
+    const live = { ...request, lowLatency: true, live: true };
+    const refusal = () => json(400, { error: { code: 400, status: "INVALID_ARGUMENT", message: "Request contains an invalid argument." } });
+    const modelOf = (url: string) => /models\/([^:]+):/.exec(url)![1];
+    const thinkingOf = (init: RequestInit) => JSON.parse(init.body as string).generationConfig.thinkingConfig;
+    // "lite" answers 400 whenever thinkingConfig is present; every other model answers 200.
+    const fussyLite = (calls: { model: string; thinking: unknown }[]) =>
+      (async (url: string, init: RequestInit) => {
+        const model = modelOf(url);
+        calls.push({ model, thinking: thinkingOf(init) });
+        return model === "lite" && thinkingOf(init) ? refusal() : json(200, answer("{}", { modelVersion: model }));
+      }) as unknown as typeof fetch;
+
+    it("retries the same model once without thinkingConfig and remembers it", async () => {
+      const calls: { model: string; thinking: unknown }[] = [];
+      const provider = new GeminiProvider({ ...config, model: "lite", fallbackModels: ["b"] }, fussyLite(calls));
+      expect((await provider.generate(live)).model).toBe("lite");
+      expect(calls).toEqual([
+        { model: "lite", thinking: { thinkingBudget: 0 } },
+        { model: "lite", thinking: undefined },
+      ]);
+      calls.length = 0;
+      expect((await provider.generate(live)).model).toBe("lite");
+      expect(calls).toEqual([{ model: "lite", thinking: undefined }]); // remembered: no second 400
+    });
+
+    it("keeps sending thinkingBudget 0 to models that accept it", async () => {
+      const calls: { model: string; thinking: unknown }[] = [];
+      const provider = new GeminiProvider({ ...config, model: "a", fallbackModels: ["lite"] }, fussyLite(calls));
+      await provider.generate(live);
+      await provider.generate(live);
+      expect(calls.map((call) => call.thinking)).toEqual([{ thinkingBudget: 0 }, { thinkingBudget: 0 }]);
+    });
+
+    it("does not learn from a 400 that the retry also gets (a genuinely bad request), and moves on", async () => {
+      const calls: { model: string; thinking: unknown }[] = [];
+      const fetchMock = (async (url: string, init: RequestInit) => {
+        const model = modelOf(url);
+        calls.push({ model, thinking: thinkingOf(init) });
+        return model === "bad" ? refusal() : json(200, answer("{}", { modelVersion: model }));
+      }) as unknown as typeof fetch;
+      const provider = new GeminiProvider({ ...config, model: "bad", fallbackModels: ["good"] }, fetchMock);
+      expect((await provider.generate(live)).model).toBe("good");
+      expect(calls.map((call) => `${call.model}:${call.thinking ? "think0" : "plain"}`)).toEqual(["bad:think0", "bad:plain", "good:think0"]);
+      calls.length = 0;
+      await provider.generate(live);
+      expect(calls[0]).toEqual({ model: "bad", thinking: { thinkingBudget: 0 } }); // still tried the normal way
+    });
+
+    it("forgets that a model refused thinkingBudget 0 after an hour, and tries again", async () => {
+      const calls: { model: string; thinking: unknown }[] = [];
+      const provider = new GeminiProvider({ ...config, model: "lite" }, fussyLite(calls));
+      await provider.generate(live);
+      calls.length = 0;
+      const now = Date.now();
+      const spy = vi.spyOn(Date, "now").mockReturnValue(now + 61 * 60_000);
+      try {
+        await provider.generate(live);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(calls[0]).toEqual({ model: "lite", thinking: { thinkingBudget: 0 } });
+    });
+
+    it("does not treat a 400 that names another problem as a thinking refusal", async () => {
+      let calls = 0;
+      const other = (async () => {
+        calls += 1;
+        return json(400, { error: { status: "INVALID_ARGUMENT", message: "Invalid JSON payload received. Unknown name \"foo\"." } });
+      }) as unknown as typeof fetch;
+      expect(await codeOf(new GeminiProvider(config, other).generate(live))).toBe("INVALID_REQUEST");
+      expect(calls).toBe(1);
+    });
+
+    it("does not retry other 4xx errors, and never for requests without thinkingConfig", async () => {
+      let calls = 0;
+      const notFound = (async () => {
+        calls += 1;
+        return json(404, { error: { status: "NOT_FOUND" } });
+      }) as unknown as typeof fetch;
+      await codeOf(new GeminiProvider(config, notFound).generate(live));
+      expect(calls).toBe(1);
+      calls = 0;
+      const refuse = (async () => {
+        calls += 1;
+        return refusal();
+      }) as unknown as typeof fetch;
+      expect(await codeOf(new GeminiProvider(config, refuse).generate({ ...request, live: true }))).toBe("INVALID_REQUEST");
+      expect(calls).toBe(1);
+    });
+
+    it("spends the retry inside the live budget", async () => {
+      const calls: string[] = [];
+      const slowRefusal = ((url: string, init: RequestInit) => {
+        calls.push(modelOf(url));
+        return new Promise((resolve) => setTimeout(() => resolve(thinkingOf(init) ? refusal() : json(200, answer("{}"))), 500));
+      }) as unknown as typeof fetch;
+      // 1 s budget, 500 ms per call: after the refusal under 750 ms is left, so the retry is not sent (busy, not a doomed call).
+      const provider = new GeminiProvider({ ...config, lowLatencyAttemptMs: 900, lowLatencyDeadlineMs: 1_000 }, slowRefusal);
+      expect(await codeOf(provider.generate(live))).toBe("TIMEOUT");
+      expect(calls).toEqual(["gemini-test"]);
+    });
+  });
+
   it("skips thought parts from thinking models", async () => {
     const fetchMock = vi.fn(async () =>
       json(200, { candidates: [{ content: { parts: [{ text: "thinking…", thought: true }, { text: "{}" }] }, finishReason: "STOP" }] }),

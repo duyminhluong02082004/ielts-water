@@ -8,6 +8,8 @@ import { AI_PROVIDER, type AiProvider, type AiRequest } from "../src/ai/ai.types
 import { capContext, listeningContext, readingContext, TutorPageContextSchema } from "../src/tutor/tutor-context.rules";
 import { buildTutorPrompt } from "../src/tutor/tutor.rules";
 import { findReadingLesson, isReadingAnswerCorrect } from "../src/reading/reading-content";
+import { TutorContextService } from "../src/tutor/tutor-context.service";
+import type { PrismaService as Prisma } from "../src/prisma/prisma.service";
 
 // AI-06 — the lesson or attempt the learner has open, given to the tutor.
 
@@ -61,6 +63,47 @@ describe("AI tutor page context (rules)", () => {
     const prompt = buildTutorPrompt([{ role: "USER", content: "earlier" }], "Why is Q1 wrong?", "READING", { label: "Kakapo", text: "CONTEXT-BODY" });
     expect(prompt.indexOf("CONTEXT-BODY")).toBeLessThan(prompt.indexOf("earlier"));
     expect(prompt).toContain('Page context — "Kakapo"');
+  });
+});
+
+describe("AI tutor answer-guard keys (AI-08, fake database)", () => {
+  const listening = {
+    title: "T",
+    status: "PUBLISHED",
+    sections: [
+      {
+        sectionNumber: 1,
+        title: null,
+        questions: [{ questionNumber: 1, questionType: "FORM", questionText: "Name?", correctAnswer: "Smith", acceptedAnswers: ["Smyth"], explanation: "spelled out" }],
+        transcript: [{ speaker: "A", text: "My name is Smith" }],
+      },
+    ],
+  };
+  const submitted = { id: "00000000-0000-4000-8000-000000000001", lessonId: "kakapo-demo", responses: [] };
+  const fakePrisma = (attempt: unknown) =>
+    ({ attempt: { findFirst: async () => attempt }, listeningTest: { findUnique: async () => listening } }) as unknown as Prisma;
+
+  it("holds the keys of an unsubmitted Reading lesson for the guard, but not in the prompt text", async () => {
+    const resolved = (await new TutorContextService(fakePrisma(null)).resolve("u", { skill: "READING", lessonSlug: "kakapo-demo" }))!;
+    const lesson = findReadingLesson("kakapo-demo")!;
+    expect(resolved.guard).toHaveLength(lesson.questions.length);
+    expect(resolved.guard[0].keys).toEqual([lesson.questions[0].correctAnswer]);
+    expect(resolved.text).not.toContain("correct answer:");
+  });
+
+  it("holds Listening keys including accepted answers, never in the prompt text", async () => {
+    const resolved = (await new TutorContextService(fakePrisma(null)).resolve("u", { skill: "LISTENING", lessonSlug: "t" }))!;
+    expect(resolved.guard).toEqual([{ questionNumber: 1, keys: ["Smith", "Smyth"] }]);
+    expect(resolved.text).not.toContain("Smith");
+    expect(resolved.text).not.toContain("Smyth");
+  });
+
+  it("holds no keys once the learner's own attempt is submitted (explaining is allowed)", async () => {
+    const reading = (await new TutorContextService(fakePrisma(submitted)).resolve("u", { skill: "READING", lessonSlug: "kakapo-demo", attemptRef: "ref" }))!;
+    expect(reading.withAttempt).toBe(true);
+    expect(reading.guard).toEqual([]);
+    const heard = (await new TutorContextService(fakePrisma({ ...submitted, lessonId: "t" })).resolve("u", { skill: "LISTENING", lessonSlug: "t", attemptRef: "00000000-0000-4000-8000-000000000001" }))!;
+    expect(heard.guard).toEqual([]);
   });
 });
 
