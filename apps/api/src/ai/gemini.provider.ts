@@ -19,6 +19,11 @@ export class GeminiProvider implements AiProvider {
   readonly requestsPerMinute: number;
   /** model -> time until which it is tried last for live requests, after a capacity failure. */
   private readonly coolingUntil = new Map<string, number>();
+  /**
+   * Models that answered 400 to thinkingBudget 0 and then 200 to the same request without it
+   * (gemini-3.5-flash-lite does). Remembered in memory only: later low-latency calls omit it directly.
+   */
+  private readonly noZeroThinkingUntil = new Map<string, number>();
 
   constructor(
     private readonly config: GeminiConfig,
@@ -46,33 +51,54 @@ export class GeminiProvider implements AiProvider {
     const live = request.live === true;
     const deadline = Date.now() + this.config.lowLatencyDeadlineMs;
     for (const model of this.modelOrder(live)) {
-      let timeoutMs = this.config.timeoutMs;
-      if (live) {
-        const remaining = deadline - Date.now();
-        // Too little time left for a real answer: do not send a doomed request.
-        if (remaining < MIN_ATTEMPT_MS) return this.busy(capacityError);
-        timeoutMs = Math.min(this.config.lowLatencyAttemptMs, remaining);
-      }
-      // Only a model that had its full attempt is marked: a clipped one proves nothing.
-      const fullAttempt = live && timeoutMs === this.config.lowLatencyAttemptMs;
-      try {
-        const response = await this.generateWith(model, request, timeoutMs);
-        this.coolingUntil.delete(model);
-        return response;
-      } catch (error: unknown) {
-        if (!(error instanceof AiError)) throw error;
-        if (CAPACITY_ERRORS.has(error.code)) {
-          capacityError = error;
-          if (fullAttempt) this.coolingUntil.set(model, Date.now() + MODEL_COOLDOWN_MS);
+      // At most two passes per model: the second only when thinkingBudget 0 was refused.
+      let thinkingOff = request.lowLatency === true && !this.refusesZeroThinking(model);
+      let learnsThinking = false;
+      for (;;) {
+        let timeoutMs = this.config.timeoutMs;
+        if (live) {
+          const remaining = deadline - Date.now();
+          // Too little time left for a real answer: do not send a doomed request.
+          if (remaining < MIN_ATTEMPT_MS) return this.busy(capacityError);
+          timeoutMs = Math.min(this.config.lowLatencyAttemptMs, remaining);
         }
-        // A retired model (404) or one that refuses this request shape (400)
-        // says nothing about the next model, so keep going.
-        else if (error.code === "INVALID_REQUEST") modelError ??= error;
-        else throw error;
+        // Only a model that had its full attempt is marked: a clipped one proves nothing.
+        const fullAttempt = live && timeoutMs === this.config.lowLatencyAttemptMs;
+        try {
+          const response = await this.generateWith(model, request, timeoutMs, thinkingOff);
+          this.coolingUntil.delete(model);
+          // The same request only succeeded once thinkingConfig was left out: this model refuses it.
+          if (learnsThinking) this.noZeroThinkingUntil.set(model, Date.now() + ZERO_THINKING_MEMORY_MS);
+          return response;
+        } catch (error: unknown) {
+          if (!(error instanceof AiError)) throw error;
+          // A generic 400 on a request that carried thinkingConfig: try this same model once without it.
+          if (thinkingOff && error instanceof GeminiRequestRefused && error.mayBeThinkingConfig) {
+            // Kept so that, if no model ends on a capacity error, the refusal is what gets reported (a live call that runs out of budget is reported as busy instead).
+            modelError ??= error;
+            thinkingOff = false;
+            learnsThinking = true;
+            continue;
+          }
+          if (CAPACITY_ERRORS.has(error.code)) {
+            capacityError = error;
+            if (fullAttempt) this.coolingUntil.set(model, Date.now() + MODEL_COOLDOWN_MS);
+          }
+          // A retired model (404) or one that refuses this request shape (400)
+          // says nothing about the next model, so keep going.
+          else if (error.code === "INVALID_REQUEST") modelError ??= error;
+          else throw error;
+          break;
+        }
       }
     }
     // Busy beats broken: a capacity error is worth retrying later.
     throw (capacityError ?? modelError) as AiError;
+  }
+
+  /** Remembered for an hour, then tried again in case the model has since accepted it. */
+  private refusesZeroThinking(model: string): boolean {
+    return (this.noZeroThinkingUntil.get(model) ?? 0) > Date.now();
   }
 
   /** Configured order; for live requests, models still cooling down go last (all cooling: unchanged). */
@@ -88,7 +114,7 @@ export class GeminiProvider implements AiProvider {
     throw capacityError ?? new AiError("TIMEOUT", `Gemini did not answer within ${this.config.lowLatencyDeadlineMs}ms`);
   }
 
-  private async generateWith(model: string, request: AiRequest, timeoutMs: number): Promise<AiRawResponse> {
+  private async generateWith(model: string, request: AiRequest, timeoutMs: number, thinkingOff: boolean): Promise<AiRawResponse> {
     const url = `${this.config.baseUrl}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
     const body = {
       systemInstruction: { parts: [{ text: request.system }] },
@@ -99,7 +125,7 @@ export class GeminiProvider implements AiProvider {
         temperature: request.temperature,
         maxOutputTokens: request.maxOutputTokens,
         // No thinking pass: a short reply in about two seconds instead of many.
-        ...(request.lowLatency ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+        ...(thinkingOff ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
       },
     };
 
@@ -156,6 +182,9 @@ const CAPACITY_ERRORS = new Set(["RATE_LIMITED", "PROVIDER_ERROR", "TIMEOUT"]);
 /** Below this, a live request's remaining budget is not worth another attempt. */
 const MIN_ATTEMPT_MS = 750;
 
+/** How long a model that refused thinkingBudget 0 is sent requests without it before trying again. */
+const ZERO_THINKING_MEMORY_MS = 60 * 60_000;
+
 /** How long a model that just failed on capacity is tried last for live requests. */
 const MODEL_COOLDOWN_MS = 60_000;
 
@@ -165,7 +194,25 @@ function httpError(status: number, payload: GeminiResponse): AiError {
   if (status === 401 || status === 403) return new AiError("AUTH_ERROR", `Gemini rejected the credentials: ${detail}`);
   if (status >= 500) return new AiError("PROVIDER_ERROR", `Gemini server error: ${detail}`);
   // 400/404: a bad request or an unknown model — configuration, not worth retrying.
-  return new AiError("INVALID_REQUEST", `Gemini refused the request: ${detail}`);
+  return new GeminiRequestRefused(`Gemini refused the request: ${detail}`, status === 400 && isGenericInvalidArgument(payload));
+}
+
+/** HTTP 400/404 from Gemini. `mayBeThinkingConfig`: a bare INVALID_ARGUMENT, which is how a model that rejects thinkingBudget 0 answers. */
+class GeminiRequestRefused extends AiError {
+  constructor(message: string, readonly mayBeThinkingConfig: boolean) {
+    super("INVALID_REQUEST", message);
+  }
+}
+
+/**
+ * The 400 could be thinkingBudget 0: a bare INVALID_ARGUMENT (the real answer is only "Request contains an
+ * invalid argument."), or a message that names thinking. A message that names some other field or problem is not.
+ */
+function isGenericInvalidArgument(payload: GeminiResponse): boolean {
+  const status = payload.error?.status ?? "";
+  if (status && status !== "INVALID_ARGUMENT") return false;
+  const message = (payload.error?.message ?? "").trim();
+  return !message || /thinking/i.test(message) || /^request contains an invalid argument\.?$/i.test(message);
 }
 
 function retryDelayMs(payload: GeminiResponse): number | null {

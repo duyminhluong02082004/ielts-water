@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { GuardQuestion } from "./answer-guard.rules";
 import { TUTOR_SKILLS, type TutorSkill } from "./tutor.rules";
 
 /**
@@ -36,6 +37,11 @@ export type ResolvedContext = {
   withAttempt: boolean;
   /** The block placed in the prompt. */
   text: string;
+  /**
+   * AI-08: the keys of a Reading/Listening lesson the learner has NOT submitted, for the server-side
+   * answer guard only (never put in the prompt). Empty once the learner's own attempt is included.
+   */
+  guard: GuardQuestion[];
 };
 
 export function capContext(text: string, max = MAX_CONTEXT_CHARS): string {

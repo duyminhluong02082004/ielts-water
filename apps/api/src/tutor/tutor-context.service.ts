@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { canonicalizeMultiSelectAnswers, findReadingLesson, isReadingAnswerCorrect } from "../reading/reading-content";
 import { mockSlugForLesson, SPEAKING_LESSON_PREFIX } from "../speaking/speaking.schema";
+import type { GuardQuestion } from "./answer-guard.rules";
 import { capContext, listeningContext, readingContext, speakingContext, writingContext, type ResolvedContext, type TutorPageContext, type WritingContextAssessment } from "./tutor-context.rules";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -22,7 +23,9 @@ export class TutorContextService {
     if (!lessonSlug) return null;
 
     const resolved = await this.build(context.skill, lessonSlug, attempt);
-    return resolved ? { ...resolved, skill: context.skill, withAttempt: Boolean(attempt), text: capContext(resolved.text) } : null;
+    if (!resolved) return null;
+    // Keys are kept for the answer guard only while the learner has not submitted this lesson.
+    return { label: resolved.label, skill: context.skill, withAttempt: Boolean(attempt), text: capContext(resolved.text), guard: attempt ? [] : (resolved.guard ?? []) };
   }
 
   /** Only the caller's own, only submitted, and only for the lesson the page names. */
@@ -38,13 +41,17 @@ export class TutorContextService {
     return attempt;
   }
 
-  private async build(skill: TutorPageContext["skill"], slug: string, attempt: Awaited<ReturnType<TutorContextService["ownSubmittedAttempt"]>>): Promise<{ label: string; text: string } | null> {
+  private async build(skill: TutorPageContext["skill"], slug: string, attempt: Awaited<ReturnType<TutorContextService["ownSubmittedAttempt"]>>): Promise<{ label: string; text: string; guard?: GuardQuestion[] } | null> {
     switch (skill) {
       case "READING": {
         const lesson = findReadingLesson(slug);
         if (!lesson) return null;
         const answers = attempt ? canonicalizeMultiSelectAnswers(lesson, new Map(attempt.responses.filter((row) => row.questionId !== null).map((row) => [row.questionId!, row.userAnswer]))) : null;
-        return { label: lesson.title, text: readingContext(lesson, answers, isReadingAnswerCorrect) };
+        return {
+          label: lesson.title,
+          text: readingContext(lesson, answers, isReadingAnswerCorrect),
+          guard: lesson.questions.map((question) => ({ questionNumber: question.questionNumber, keys: [question.correctAnswer] })),
+        };
       }
       case "LISTENING": {
         const test = await this.prisma.listeningTest.findUnique({
@@ -66,7 +73,11 @@ export class TutorContextService {
         const answers = attempt
           ? new Map(attempt.responses.filter((row) => row.questionNumber !== null).map((row) => [row.questionNumber!, { answer: row.userAnswer, isCorrect: row.isCorrect }]))
           : null;
-        return { label: test.title, text: listeningContext(test, answers) };
+        return {
+          label: test.title,
+          text: listeningContext(test, answers),
+          guard: test.sections.flatMap((section) => section.questions.map((question) => ({ questionNumber: question.questionNumber, keys: [question.correctAnswer, ...question.acceptedAnswers] }))),
+        };
       }
       case "WRITING": {
         const task = await this.prisma.writingTask.findUnique({ where: { slug } });

@@ -1,7 +1,8 @@
-import { HttpException, HttpStatus, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
+import { HttpException, Logger, HttpStatus, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { AiService } from "../ai/ai.service";
 import { AiError } from "../ai/ai.types";
 import { PrismaService } from "../prisma/prisma.service";
+import { answerGuardReply, detectAnswerLeak } from "./answer-guard.rules";
 import { TutorContextService } from "./tutor-context.service";
 import type { TutorPageContext } from "./tutor-context.rules";
 import {
@@ -41,6 +42,8 @@ const MESSAGE_SELECT = { id: true, role: true, content: true, suggestions: true,
  */
 @Injectable()
 export class TutorService {
+  private readonly logger = new Logger(TutorService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly ai: AiService,
@@ -124,12 +127,27 @@ export class TutorService {
       );
     }
 
+    let replyText = generated.data.reply.trim();
+    let suggestions = generated.data.suggestions.map((suggestion) => suggestion.trim()).filter(Boolean);
+    // AI-08: before submission the tutor must not state an answer, whatever the learner asked for.
+    if (context && !context.withAttempt && (context.skill === "READING" || context.skill === "LISTENING")) {
+      const learnerText = [...conversation.messages.filter((entry) => entry.role === "USER").slice(-1).map((entry) => entry.content), text].join(" | ");
+      const leak = detectAnswerLeak({ reply: replyText, learnerText, questions: context.guard });
+      // Suggested follow-ups are phrased as questions ("Why is question 5 FALSE?"): drop any that give an answer away.
+      suggestions = suggestions.filter((suggestion) => !detectAnswerLeak({ reply: suggestion, learnerText, questions: context.guard, includeQuestions: true }));
+      if (leak) {
+        // Counts only: neither the learner's text nor the model's reply is logged.
+        this.logger.warn(`answer guard replaced a reply: skill=${context.skill} questions=${leak.questionNumbers.join(",")} model=${generated.model}`);
+        ({ reply: replyText, suggestions } = answerGuardReply(leak.questionNumbers));
+      }
+    }
+
     const reply = await this.prisma.tutorMessage.create({
       data: {
         conversationId,
         role: "ASSISTANT",
-        content: generated.data.reply.trim(),
-        suggestions: generated.data.suggestions.map((suggestion) => suggestion.trim()).filter(Boolean),
+        content: replyText,
+        suggestions,
         skillContext: skill,
         provider: generated.provider,
         model: generated.model,
