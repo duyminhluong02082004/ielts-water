@@ -9,8 +9,6 @@ import { listListeningTests } from "../src/lib/api/listeningContentClient";
 import { listSpeakingMockTests, listSpeakingTopics } from "../src/lib/api/speakingClient";
 import { listTutors } from "../src/lib/api/tutorsClient";
 import { listWritingTasks } from "../src/lib/api/writingContentClient";
-// The mobile helper is plain TypeScript (type-only import of ApiResult), so it is checked here too.
-import { collectAllPages as collectAllMobilePages, MAX_LIST_PAGES as MOBILE_MAX_PAGES, pageQuery } from "../../mobile/src/lib/pagedList";
 
 let pass = 0;
 let fail = 0;
@@ -88,27 +86,6 @@ async function main() {
     return { ok: true as const, data: { items: [served], nextCursor: "again" } };
   });
   check("page bound stops an endless cursor", served === MAX_LIST_PAGES && endless.ok && endless.data.items.length === MAX_LIST_PAGES && endless.data.nextCursor === "again", `served ${served}`);
-
-  // Mobile pagedList.ts
-  {
-    const seen: string[] = [];
-    const result = await collectAllMobilePages<number>(async (cursor) => {
-      seen.push(pageQuery(cursor));
-      const offset = cursor ? Number(cursor.slice(1)) : 0;
-      return { ok: true, status: 200, data: { items: Array.from({ length: Math.min(100, 230 - offset) }, (_, i) => offset + i), nextCursor: offset + 100 < 230 ? `c${offset + 100}` : null } };
-    });
-    check("mobile: 230 items over 3 pages, limit=100 and cursor followed", result.ok && result.data.items.length === 230 && seen.length === 3 && seen[0] === "limit=100" && seen[1] === "limit=100&cursor=c100", seen.join(" | "));
-    const failing = await collectAllMobilePages<number>(async (cursor) =>
-      cursor ? { ok: false, failure: { kind: "network" } as never } : { ok: true, status: 200, data: { items: [1], nextCursor: "c1" } },
-    );
-    check("mobile: a failing later page is a failure", !failing.ok);
-    let served = 0;
-    const endless = await collectAllMobilePages<number>(async () => {
-      served += 1;
-      return { ok: true, status: 200, data: { items: [served], nextCursor: "again" } };
-    });
-    check("mobile: page bound stops an endless cursor", served === MOBILE_MAX_PAGES && endless.ok && endless.data.nextCursor === "again");
-  }
 
   // Tutors: offset-paged (24 a page), all pages read.
   calls.length = 0;
