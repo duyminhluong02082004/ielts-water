@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { collectAllPages, pageQuery } from "./pagedList";
 import { api, type ApiResult } from "./api";
 
 /**
@@ -96,7 +97,8 @@ export function countWords(text: string): number {
   return text.split(/\s+/).filter((token) => /[\p{L}\p{N}]/u.test(token)).length;
 }
 
-export const listWritingTasks = (task: 1 | 2) => api<{ items: WritingTaskSummary[]; nextCursor: string | null }>(`/writing/tasks?task=${task}&limit=50`);
+export const listWritingTasks = (task: 1 | 2) =>
+  collectAllPages((cursor) => api<{ items: WritingTaskSummary[]; nextCursor: string | null }>(`/writing/tasks?task=${task}&${pageQuery(cursor)}`));
 
 export const getWritingTask = (slug: string) => api<WritingTask>(`/writing/tasks/${encodeURIComponent(slug)}`);
 

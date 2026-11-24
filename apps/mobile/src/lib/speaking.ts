@@ -1,4 +1,5 @@
 import { File } from "expo-file-system";
+import { collectAllPages, pageQuery } from "./pagedList";
 import { Platform } from "react-native";
 import { multipartBody, newBoundary } from "./multipart";
 import { API_BASE_URL, api, type ApiResult } from "./api";
@@ -107,7 +108,8 @@ export function playbackUri(url: string): string {
   return url.startsWith("/") ? `${API_BASE_URL}${url}` : url;
 }
 
-export const listTopics = (part: number) => api<{ items: SpeakingTopicSummary[]; nextCursor: string | null }>(`/speaking/topics?part=${part}&limit=50`);
+export const listTopics = (part: number) =>
+  collectAllPages((cursor) => api<{ items: SpeakingTopicSummary[]; nextCursor: string | null }>(`/speaking/topics?part=${part}&${pageQuery(cursor)}`));
 
 export const getTopic = (slug: string) => api<SpeakingTopic>(`/speaking/topics/${encodeURIComponent(slug)}`);
 

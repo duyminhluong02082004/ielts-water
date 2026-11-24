@@ -1,4 +1,5 @@
 import { getApiBaseUrl } from "./apiConfig";
+import { collectAllPages, LIST_PAGE_SIZE } from "./collectAllPages";
 import type { WritingPrompt, WritingTask1Prompt, WritingTask2Prompt } from "../../types/writing.types";
 import { formatProvenance, type ContentProvenance } from "../../data/contentProvenance";
 
@@ -146,11 +147,16 @@ export async function listWritingTasks(
   if (query.difficulty) params.set("difficulty", query.difficulty);
   if (query.category) params.set("category", query.category);
 
-  const suffix = params.toString() ? `?${params.toString()}` : "";
-  const result = await getJson<{
-    items: (Omit<WritingTaskSummary, "task"> & { task: number })[];
-    nextCursor: string | null;
-  }>(`/writing/tasks${suffix}`);
+  params.set("limit", String(LIST_PAGE_SIZE));
+  // The API pages by cursor; follow it so the whole catalogue shows, not just page one.
+  const result = await collectAllPages((cursor) => {
+    const pageParams = new URLSearchParams(params);
+    if (cursor) pageParams.set("cursor", cursor);
+    return getJson<{
+      items: (Omit<WritingTaskSummary, "task"> & { task: number })[];
+      nextCursor: string | null;
+    }>(`/writing/tasks?${pageParams.toString()}`);
+  });
 
   if (!result.ok) return result;
   return {

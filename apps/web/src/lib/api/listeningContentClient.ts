@@ -1,4 +1,5 @@
 import { getApiBaseUrl } from "./apiConfig";
+import { collectAllPages, LIST_PAGE_SIZE } from "./collectAllPages";
 import type { ListeningTest, ListeningTestSummary } from "../../types/listening.types";
 
 /**
@@ -54,10 +55,13 @@ export async function listListeningTests(
   if (query.difficulty) params.set("difficulty", query.difficulty);
   if (query.questionType) params.set("questionType", query.questionType);
 
-  const suffix = params.toString() ? `?${params.toString()}` : "";
-  const result = await getJson<{ items: ListeningTestSummary[]; nextCursor: string | null }>(
-    `/listening/tests${suffix}`,
-  );
+  params.set("limit", String(LIST_PAGE_SIZE));
+  // The API pages by cursor; follow it so the whole catalogue shows, not just page one.
+  const result = await collectAllPages((cursor) => {
+    const pageParams = new URLSearchParams(params);
+    if (cursor) pageParams.set("cursor", cursor);
+    return getJson<{ items: ListeningTestSummary[]; nextCursor: string | null }>(`/listening/tests?${pageParams.toString()}`);
+  });
 
   if (!result.ok) return result;
   return { ok: true, items: result.data.items };

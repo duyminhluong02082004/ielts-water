@@ -1,6 +1,7 @@
 import type { AttemptResponse, AttemptResponseType } from "../../types/learning.types";
 import type { ReadingQuestion } from "../../types/reading.types";
 import { areReadingAnswersEquivalent } from "../reading/answerScoring";
+import { canonicalizeReadingMultiSelectAnswers } from "../reading/multiSelectScoring";
 
 export type ReadingReviewSummary = {
   total: number;
@@ -58,11 +59,17 @@ export function getReadingAttemptResponseType(
 export function buildReadingAttemptResponses(params: {
   questions: ReadingQuestion[];
   answers: Record<number, string>;
+  /** Question groups in scope; lets "choose N letters" groups score in any order. */
+  groups?: { questionType?: string; rendererType?: string; questionIds: number[] }[];
   attemptId: string;
   submittedAt: string;
 }): AttemptResponse[] {
+  const answers = params.groups
+    ? canonicalizeReadingMultiSelectAnswers(params.questions, params.groups, params.answers)
+    : params.answers;
+
   return params.questions.map((question) => {
-    const userAnswer = params.answers[question.id] ?? "";
+    const userAnswer = answers[question.id] ?? "";
     const isCorrect = isReadingAnswerCorrect(
       userAnswer,
       question.correctAnswer,
@@ -89,8 +96,10 @@ export function calculateReadingScore(responses: AttemptResponse[]) {
 
 export function getReadingReviewSummary(
   questions: ReadingQuestion[],
-  answers: Record<number, string>,
+  rawAnswers: Record<number, string>,
+  groups: { questionType?: string; rendererType?: string; questionIds: number[] }[] = [],
 ): ReadingReviewSummary {
+  const answers = canonicalizeReadingMultiSelectAnswers(questions, groups, rawAnswers);
   const total = questions.length;
 
   const correct = questions.filter((question) =>

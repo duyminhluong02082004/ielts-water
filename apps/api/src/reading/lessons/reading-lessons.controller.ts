@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post } from "@nestjs/common";
 import { z } from "zod";
 import { ZodBodyPipe } from "../../common/validation/zod-body.pipe";
-import { findReadingLesson, isReadingAnswerCorrect, readingLessons, type ReadingLesson, type ReadingQuestion } from "../reading-content";
+import { canonicalizeMultiSelectAnswers, findReadingLesson, isReadingAnswerCorrect, readingLessons, type ReadingLesson, type ReadingQuestion } from "../reading-content";
 
 /**
  * MOB-04 — the published Reading lessons for clients that do not bundle them
@@ -88,8 +88,10 @@ export class ReadingLessonsController {
   @HttpCode(200)
   check(@Param("slug") slug: string, @Body(new ZodBodyPipe(CheckSchema)) body: z.infer<typeof CheckSchema>): ReadingCheckResult {
     const lesson = this.lesson(slug);
+    // "Choose N letters" groups score in any order: letters are placed on the question whose key they are.
+    const answers = canonicalizeMultiSelectAnswers(lesson, new Map(lesson.questions.map((question) => [question.id, body.answers[String(question.id)] ?? ""])));
     const results = lesson.questions.map((question) => {
-      const userAnswer = body.answers[String(question.id)] ?? "";
+      const userAnswer = answers.get(question.id) ?? "";
       return {
         questionId: question.id,
         userAnswer,

@@ -23,7 +23,9 @@
     "verify:vocabulary-collection-picker": "tsx scripts/verify-vocabulary-collection-picker.ts",
     "verify:manual-selection-integrity": "tsx scripts/verify-manual-selection-integrity.ts",
     "verify:submissions": "tsx scripts/verify-writing-submissions.ts",
-    "verify:provenance": "tsx scripts/verify-content-provenance.ts"
+    "verify:provenance": "tsx scripts/verify-content-provenance.ts",
+    "verify:reading-multi-select": "tsx scripts/verify-reading-multi-select.ts",
+    "verify:paged-lists": "tsx scripts/verify-paged-lists.ts"
   },
   "dependencies": {
     "next": "16.2.7",

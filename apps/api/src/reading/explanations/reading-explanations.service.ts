@@ -14,7 +14,7 @@ import { contentVersion } from "../../common/content/content-version";
 import type { InputJsonValue } from "../../generated/prisma/internal/prismaNamespace";
 import { PrismaService } from "../../prisma/prisma.service";
 import { NotificationsService } from "../../notifications/notifications.service";
-import { findReadingLesson, isReadingAnswerCorrect, normalizeReadingAnswer, passageFor, type ReadingLesson } from "../reading-content";
+import { canonicalizeMultiSelectAnswers, findReadingLesson, isReadingAnswerCorrect, normalizeReadingAnswer, passageFor, type ReadingLesson } from "../reading-content";
 import {
   READING_EXPLANATION_PROMPT_VERSION,
   READING_EXPLANATION_SYSTEM,
@@ -245,7 +245,10 @@ export class ReadingExplanationsService implements OnModuleDestroy {
     if (!attempt) throw new NotFoundException({ code: "ATTEMPT_NOT_FOUND", message: "Attempt not found." });
     const lesson = findReadingLesson(attempt.lessonId);
     if (!lesson) throw new NotFoundException({ code: "CONTENT_NOT_FOUND", message: "This lesson is no longer available." });
-    const responses = attempt.responses.filter((response): response is { questionId: number; userAnswer: string; correctAnswerSnapshot: string | null } => response.questionId !== null);
+    const rows = attempt.responses.filter((response): response is { questionId: number; userAnswer: string; correctAnswerSnapshot: string | null } => response.questionId !== null);
+    // "Choose N letters" groups are judged order-independently, also for attempts synced in click order.
+    const judged = canonicalizeMultiSelectAnswers(lesson, new Map(rows.map((row) => [row.questionId, row.userAnswer])));
+    const responses = rows.map((row) => ({ ...row, userAnswer: judged.get(row.questionId) ?? row.userAnswer }));
     return { attempt: { ...attempt, responses }, lesson };
   }
 

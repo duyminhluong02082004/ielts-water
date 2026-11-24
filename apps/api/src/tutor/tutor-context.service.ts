@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
-import { findReadingLesson, isReadingAnswerCorrect } from "../reading/reading-content";
+import { canonicalizeMultiSelectAnswers, findReadingLesson, isReadingAnswerCorrect } from "../reading/reading-content";
 import { mockSlugForLesson, SPEAKING_LESSON_PREFIX } from "../speaking/speaking.schema";
 import { capContext, listeningContext, readingContext, speakingContext, writingContext, type ResolvedContext, type TutorPageContext, type WritingContextAssessment } from "./tutor-context.rules";
 
@@ -43,7 +43,7 @@ export class TutorContextService {
       case "READING": {
         const lesson = findReadingLesson(slug);
         if (!lesson) return null;
-        const answers = attempt ? new Map(attempt.responses.filter((row) => row.questionId !== null).map((row) => [row.questionId!, row.userAnswer])) : null;
+        const answers = attempt ? canonicalizeMultiSelectAnswers(lesson, new Map(attempt.responses.filter((row) => row.questionId !== null).map((row) => [row.questionId!, row.userAnswer]))) : null;
         return { label: lesson.title, text: readingContext(lesson, answers, isReadingAnswerCorrect) };
       }
       case "LISTENING": {
