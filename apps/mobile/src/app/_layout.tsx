@@ -48,6 +48,14 @@ export default function RootLayout() {
           <Stack.Screen name="community/compose" options={{ presentation: "modal", headerShown: true, title: "Đăng bài", headerTintColor: colors.text }} />
           <Stack.Screen name="community/achievements" options={{ headerShown: true, title: "Thành tích", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           <Stack.Screen name="community/users/[userId]" options={{ headerShown: true, title: "Hồ sơ", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
+          {/* MOB-11: Arena and the tutor marketplace (learner side). */}
+          <Stack.Screen name="arena/index" options={{ headerShown: true, title: "Arena", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
+          <Stack.Screen name="arena/leaderboard" options={{ headerShown: true, title: "Bảng xếp hạng", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
+          <Stack.Screen name="arena/matches/[matchId]" options={{ headerShown: true, title: "Xem lại trận", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
+          <Stack.Screen name="tutors/index" options={{ headerShown: true, title: "Tìm tutor", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
+          <Stack.Screen name="tutors/[profileId]" options={{ headerShown: true, title: "Tutor", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
+          <Stack.Screen name="tutors/bookings" options={{ headerShown: true, title: "Buổi học của tôi", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
+          <Stack.Screen name="tutors/pay" options={{ headerShown: true, title: "Thanh toán thử nghiệm", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           <Stack.Screen name="notifications" options={{ headerShown: true, title: "Thông báo", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           <Stack.Screen
             name="tutor"
