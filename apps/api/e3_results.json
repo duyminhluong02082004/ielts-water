@@ -1,0 +1,1515 @@
+{
+ "summary": {
+  "total": 185,
+  "positives": 105,
+  "negatives": 80,
+  "tp": 76,
+  "fp": 4,
+  "fn": 29,
+  "tn": 76,
+  "precision": 0.95,
+  "recall": 0.7238095238095238,
+  "f1": 0.8216216216216217,
+  "accuracy": 0.8216216216216217,
+  "recallByKind": {
+   "phone": {
+    "n": 39,
+    "hit": 31
+   },
+   "email": {
+    "n": 20,
+    "hit": 16
+   },
+   "link": {
+    "n": 20,
+    "hit": 14
+   },
+   "handle": {
+    "n": 26,
+    "hit": 15
+   }
+  }
+ },
+ "rows": [
+  {
+   "label": 1,
+   "cat": "phone-plain",
+   "text": "Liên hệ mình qua số 0912345678 nhé.",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "0912345678"
+  },
+  {
+   "label": 1,
+   "cat": "phone-plain",
+   "text": "Mình là Lan, giáo viên IELTS 8.0. Gọi 0987654321 để đặt lịch.",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "0987654321"
+  },
+  {
+   "label": 1,
+   "cat": "phone-plain",
+   "text": "Em có thể nhắn cho cô theo số 0356789012 để học thử.",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "0356789012"
+  },
+  {
+   "label": 1,
+   "cat": "phone-plain",
+   "text": "Thầy dạy Writing Task 2, hotline 0909123456.",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "0909123456"
+  },
+  {
+   "label": 1,
+   "cat": "phone-plain",
+   "text": "Đặt lịch trực tiếp: 0775123987",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "0775123987"
+  },
+  {
+   "label": 1,
+   "cat": "phone-space",
+   "text": "Số của mình là 0912 345 678, bạn lưu lại nhé.",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "0912 345 678"
+  },
+  {
+   "label": 1,
+   "cat": "phone-space",
+   "text": "Gọi cô theo số 098 765 4321 buổi tối.",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "098 765 4321"
+  },
+  {
+   "label": 1,
+   "cat": "phone-space",
+   "text": "Liên hệ: 0 9 1 2 3 4 5 6 7 8",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "0 9 1 2 3 4 5 6 7 8"
+  },
+  {
+   "label": 1,
+   "cat": "phone-space",
+   "text": "SĐT mình: 0356 78 90 12 (giờ hành chính).",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "0356 78 90 12"
+  },
+  {
+   "label": 1,
+   "cat": "phone-space",
+   "text": "Bạn nhắn tới 090 123 4567 giúp mình.",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "090 123 4567"
+  },
+  {
+   "label": 1,
+   "cat": "phone-dot",
+   "text": "Mình để lại số 0912.345.678 cho bạn nào cần.",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "0912.345.678"
+  },
+  {
+   "label": 1,
+   "cat": "phone-dot",
+   "text": "Hotline 098.765.4321, gọi bất cứ lúc nào.",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "098.765.4321"
+  },
+  {
+   "label": 1,
+   "cat": "phone-dot",
+   "text": "Học thử miễn phí, gọi 0909.123.456 nhé.",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "0909.123.456"
+  },
+  {
+   "label": 1,
+   "cat": "phone-dash",
+   "text": "Liên hệ 0912-345-678 để được tư vấn.",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "0912-345-678"
+  },
+  {
+   "label": 1,
+   "cat": "phone-dash",
+   "text": "Số máy: 098-7654-321.",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "098-7654-321"
+  },
+  {
+   "label": 1,
+   "cat": "phone-intl",
+   "text": "Gọi mình theo +84 912 345 678 nhé.",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "+84 912 345 678"
+  },
+  {
+   "label": 1,
+   "cat": "phone-intl",
+   "text": "WhatsApp hoặc gọi +84912345678.",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "+84912345678"
+  },
+  {
+   "label": 1,
+   "cat": "phone-intl",
+   "text": "Số điện thoại: +84 98 765 4321.",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "+84 98 765 4321"
+  },
+  {
+   "label": 1,
+   "cat": "phone-intl",
+   "text": "Contact: +84-912-345-678 (Vietnam).",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "+84-912-345-678"
+  },
+  {
+   "label": 1,
+   "cat": "phone-intl",
+   "text": "Mình ở nước ngoài, gọi +8491 234 5678 nhé.",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "+8491 234 5678"
+  },
+  {
+   "label": 1,
+   "cat": "phone-words",
+   "text": "Số mình là không chín một hai ba bốn năm sáu bảy tám.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 1,
+   "cat": "phone-words",
+   "text": "Gọi mình: không chín tám bảy sáu năm bốn ba hai một nhé.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 1,
+   "cat": "phone-words",
+   "text": "zero nine one two three four five six seven eight là số của mình.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 1,
+   "cat": "phone-words",
+   "text": "Số: 0 chín 1 2 ba 4 5 sáu 7 8",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 1,
+   "cat": "phone-words",
+   "text": "Bạn gọi số không ba năm sáu bảy tám chín không một hai.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 1,
+   "cat": "phone-obfuscated",
+   "text": "Số mình 09l2345678 (chữ l thay số 1).",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 1,
+   "cat": "phone-obfuscated",
+   "text": "Gọi 091 2345 six seven eight.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 1,
+   "cat": "phone-obfuscated",
+   "text": "Liên hệ 0912 345 six78 nhé.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 1,
+   "cat": "phone-prefix",
+   "text": "SĐT: 0912345678",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "0912345678"
+  },
+  {
+   "label": 1,
+   "cat": "phone-prefix",
+   "text": "sdt 0987654321 gọi nhé",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "0987654321"
+  },
+  {
+   "label": 1,
+   "cat": "phone-prefix",
+   "text": "Số điện thoại mình để trong ảnh đại diện nhé.",
+   "flagged": 1,
+   "kind": "handle",
+   "match": "Số điện thoại"
+  },
+  {
+   "label": 1,
+   "cat": "phone-prefix",
+   "text": "Bạn cho mình xin sđt để mình gọi tư vấn trước buổi học.",
+   "flagged": 1,
+   "kind": "handle",
+   "match": "sđt"
+  },
+  {
+   "label": 1,
+   "cat": "phone-in-booking",
+   "text": "Mình muốn học buổi thứ Bảy, em gọi số 0933221100 trước nhé cô.",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "0933221100"
+  },
+  {
+   "label": 1,
+   "cat": "phone-in-booking",
+   "text": "Ghi chú: gọi mình trước 15 phút, số 0966.778.899.",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "0966.778.899"
+  },
+  {
+   "label": 1,
+   "cat": "phone-in-booking",
+   "text": "Thầy ơi, em đổi lịch, thầy gọi em số 0377 112 233 nhé.",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "0377 112 233"
+  },
+  {
+   "label": 1,
+   "cat": "phone-in-review",
+   "text": "Cô dạy rất tốt, ai cần hỏi thêm cứ gọi mình 0944556677.",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "0944556677"
+  },
+  {
+   "label": 1,
+   "cat": "phone-in-review",
+   "text": "Thầy nhiệt tình, bạn nào muốn học nhóm gọi mình 0988 000 111 nhé.",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "0988 000 111"
+  },
+  {
+   "label": 1,
+   "cat": "phone-with-text",
+   "text": "Đăng ký lớp cuối tuần, liên hệ ngay 0902345678 hoặc để lại lời nhắn.",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "0902345678"
+  },
+  {
+   "label": 1,
+   "cat": "phone-with-text",
+   "text": "Học phí ưu đãi nếu đăng ký trực tiếp qua 0912 999 888.",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "0912 999 888"
+  },
+  {
+   "label": 1,
+   "cat": "email-plain",
+   "text": "Gửi bài viết về email lan.nguyen@gmail.com nhé.",
+   "flagged": 1,
+   "kind": "email",
+   "match": "lan.nguyen@gmail.com"
+  },
+  {
+   "label": 1,
+   "cat": "email-plain",
+   "text": "Email: thay.minh.ielts@yahoo.com để nhận tài liệu.",
+   "flagged": 1,
+   "kind": "email",
+   "match": "thay.minh.ielts@yahoo.com"
+  },
+  {
+   "label": 1,
+   "cat": "email-plain",
+   "text": "Bạn liên hệ qua mail coxuan2024@outlook.com.",
+   "flagged": 1,
+   "kind": "email",
+   "match": "coxuan2024@outlook.com"
+  },
+  {
+   "label": 1,
+   "cat": "email-plain",
+   "text": "Mail mình: ielts_teacher@gmail.com.vn",
+   "flagged": 1,
+   "kind": "email",
+   "match": "ielts_teacher@gmail.com"
+  },
+  {
+   "label": 1,
+   "cat": "email-plain",
+   "text": "Gửi CV tới hr+tutor@ielts-abc.vn giúp mình.",
+   "flagged": 1,
+   "kind": "email",
+   "match": "hr+tutor@ielts-abc.vn"
+  },
+  {
+   "label": 1,
+   "cat": "email-at",
+   "text": "Email mình là lan.nguyen (at) gmail.com nhé.",
+   "flagged": 1,
+   "kind": "email",
+   "match": "lan.nguyen (at) gmail.com"
+  },
+  {
+   "label": 1,
+   "cat": "email-at",
+   "text": "Liên hệ: minhielts[at]gmail.com",
+   "flagged": 1,
+   "kind": "email",
+   "match": "minhielts[at]gmail.com"
+  },
+  {
+   "label": 1,
+   "cat": "email-at",
+   "text": "thaygiao(at)gmail(dot)com là mail của mình.",
+   "flagged": 1,
+   "kind": "email",
+   "match": "thaygiao(at)gmail(dot)com"
+  },
+  {
+   "label": 1,
+   "cat": "email-at",
+   "text": "mail: tutor [at] yahoo [dot] com",
+   "flagged": 1,
+   "kind": "email",
+   "match": "tutor [at] yahoo [dot] com"
+  },
+  {
+   "label": 1,
+   "cat": "email-at",
+   "text": "coxuan(at)outlook.com",
+   "flagged": 1,
+   "kind": "email",
+   "match": "coxuan(at)outlook.com"
+  },
+  {
+   "label": 1,
+   "cat": "email-dot",
+   "text": "Gửi bài qua: lan.ielts@gmail[dot]com",
+   "flagged": 1,
+   "kind": "email",
+   "match": "lan.ielts@gmail[dot]com"
+  },
+  {
+   "label": 1,
+   "cat": "email-dot",
+   "text": "huong2024 @ gmail [dot] com là email của cô.",
+   "flagged": 1,
+   "kind": "email",
+   "match": "huong2024 @ gmail [dot] com"
+  },
+  {
+   "label": 1,
+   "cat": "email-dot",
+   "text": "ielts.mentor@proton(dot)me",
+   "flagged": 1,
+   "kind": "email",
+   "match": "ielts.mentor@proton(dot)me"
+  },
+  {
+   "label": 1,
+   "cat": "email-words",
+   "text": "Email của mình là lan chấm ielts a còng gmail chấm com.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 1,
+   "cat": "email-words",
+   "text": "Gửi bài tới minh.teacher a còng gmail chấm com nhé.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 1,
+   "cat": "email-words",
+   "text": "mail: tutor at gmail dot com",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 1,
+   "cat": "email-words",
+   "text": "Mình dùng gmail, tên là xuan.ielts.writing, bạn tự thêm đuôi gmail.com.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 1,
+   "cat": "email-in-booking",
+   "text": "Em gửi bài Task 1 về mail thầy được không: thay.hoang@gmail.com",
+   "flagged": 1,
+   "kind": "email",
+   "match": "thay.hoang@gmail.com"
+  },
+  {
+   "label": 1,
+   "cat": "email-in-review",
+   "text": "Cô rất tâm lý, cần tài liệu thì mail cho cô: co.hoa@gmail.com nhé các bạn.",
+   "flagged": 1,
+   "kind": "email",
+   "match": "co.hoa@gmail.com"
+  },
+  {
+   "label": 1,
+   "cat": "email-in-bio",
+   "text": "Giáo viên IELTS 8.5, hơn 5 năm kinh nghiệm. Email: contact@hoaielts.vn",
+   "flagged": 1,
+   "kind": "email",
+   "match": "contact@hoaielts.vn"
+  },
+  {
+   "label": 1,
+   "cat": "link-http",
+   "text": "Xem thêm tại https://hoaielts.vn nhé.",
+   "flagged": 1,
+   "kind": "link",
+   "match": "https://hoaielts.vn"
+  },
+  {
+   "label": 1,
+   "cat": "link-http",
+   "text": "Lịch dạy cập nhật tại http://bit.ly/lich-hoc-ielts",
+   "flagged": 1,
+   "kind": "link",
+   "match": "http://bit.ly/lich-hoc-ielts"
+  },
+  {
+   "label": 1,
+   "cat": "link-http",
+   "text": "Tham gia nhóm: https://example.com/group/ielts",
+   "flagged": 1,
+   "kind": "link",
+   "match": "https://example.com/group/ielts"
+  },
+  {
+   "label": 1,
+   "cat": "link-www",
+   "text": "Website của cô: www.coielts.com",
+   "flagged": 1,
+   "kind": "link",
+   "match": "www.coielts.com"
+  },
+  {
+   "label": 1,
+   "cat": "link-www",
+   "text": "Vào www.lopielts.vn để đăng ký.",
+   "flagged": 1,
+   "kind": "link",
+   "match": "www.lopielts.vn"
+  },
+  {
+   "label": 1,
+   "cat": "link-fb",
+   "text": "Facebook mình: facebook.com/lan.nguyen.ielts",
+   "flagged": 1,
+   "kind": "link",
+   "match": "facebook.com/lan.nguyen.ielts"
+  },
+  {
+   "label": 1,
+   "cat": "link-fb",
+   "text": "Nhắn mình qua fb.com/thayminh.ielts nhé.",
+   "flagged": 1,
+   "kind": "link",
+   "match": "fb.com/thayminh.ielts"
+  },
+  {
+   "label": 1,
+   "cat": "link-fb",
+   "text": "Fanpage: https://www.facebook.com/ieltsco",
+   "flagged": 1,
+   "kind": "link",
+   "match": "https://www.facebook.com/ieltsco"
+  },
+  {
+   "label": 1,
+   "cat": "link-fb",
+   "text": "Profile: fb.com/profile.php?id=100012345678",
+   "flagged": 1,
+   "kind": "link",
+   "match": "fb.com/profile.php?id=100012345678"
+  },
+  {
+   "label": 1,
+   "cat": "link-zalo",
+   "text": "Zalo mình: zalo.me/0912345678",
+   "flagged": 1,
+   "kind": "phone",
+   "match": "0912345678"
+  },
+  {
+   "label": 1,
+   "cat": "link-zalo",
+   "text": "Add zalo.me/lanielts để học thử.",
+   "flagged": 1,
+   "kind": "link",
+   "match": "zalo.me/lanielts"
+  },
+  {
+   "label": 1,
+   "cat": "link-tme",
+   "text": "Group Telegram: t.me/ieltswritinggroup",
+   "flagged": 1,
+   "kind": "link",
+   "match": "t.me/ieltswritinggroup"
+  },
+  {
+   "label": 1,
+   "cat": "link-tme",
+   "text": "Kênh của thầy: t.me/thayminh",
+   "flagged": 1,
+   "kind": "link",
+   "match": "t.me/thayminh"
+  },
+  {
+   "label": 1,
+   "cat": "link-m",
+   "text": "Chat qua m.me/thayminh.ielts nhé.",
+   "flagged": 1,
+   "kind": "link",
+   "match": "m.me/thayminh.ielts"
+  },
+  {
+   "label": 1,
+   "cat": "link-nohost",
+   "text": "Mình có page trên facebook, tìm 'Cô Hoa IELTS' là thấy.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 1,
+   "cat": "link-nohost",
+   "text": "Link nhóm ở phần giới thiệu kênh YouTube của mình.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 1,
+   "cat": "link-nohost",
+   "text": "Tìm mình trên Facebook tên Nguyễn Thị Lan IELTS nhé.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 1,
+   "cat": "link-shortener",
+   "text": "Đăng ký tại bit.ly/lop-ielts-cohoa",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 1,
+   "cat": "link-shortener",
+   "text": "Link: tinyurl.com/ielts-lop",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 1,
+   "cat": "link-shortener",
+   "text": "docs.google.com/forms/d/abc123 điền thông tin giúp mình.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 1,
+   "cat": "handle-zalo",
+   "text": "Add zalo mình nhé, tên Lan IELTS.",
+   "flagged": 1,
+   "kind": "handle",
+   "match": "zalo"
+  },
+  {
+   "label": 1,
+   "cat": "handle-zalo",
+   "text": "Chat zalo cho nhanh bạn nhé.",
+   "flagged": 1,
+   "kind": "handle",
+   "match": "zalo"
+  },
+  {
+   "label": 1,
+   "cat": "handle-zalo",
+   "text": "Zalo: lan_ielts_2024",
+   "flagged": 1,
+   "kind": "handle",
+   "match": "Zalo"
+  },
+  {
+   "label": 1,
+   "cat": "handle-telegram",
+   "text": "Telegram: @thayminh_ielts",
+   "flagged": 1,
+   "kind": "handle",
+   "match": "Telegram"
+  },
+  {
+   "label": 1,
+   "cat": "handle-telegram",
+   "text": "Nhắn telegram mình để nhận đề.",
+   "flagged": 1,
+   "kind": "handle",
+   "match": "telegram"
+  },
+  {
+   "label": 1,
+   "cat": "handle-whatsapp",
+   "text": "WhatsApp mình để trao đổi nhanh hơn nhé.",
+   "flagged": 1,
+   "kind": "handle",
+   "match": "WhatsApp"
+  },
+  {
+   "label": 1,
+   "cat": "handle-whatsapp",
+   "text": "Contact me on whatsapp for a free trial.",
+   "flagged": 1,
+   "kind": "handle",
+   "match": "whatsapp"
+  },
+  {
+   "label": 1,
+   "cat": "handle-messenger",
+   "text": "Inbox messenger mình nhé, tên Hoa Nguyễn.",
+   "flagged": 1,
+   "kind": "handle",
+   "match": "messenger"
+  },
+  {
+   "label": 1,
+   "cat": "handle-messenger",
+   "text": "Liên hệ qua Messenger để đặt lịch.",
+   "flagged": 1,
+   "kind": "handle",
+   "match": "Messenger"
+  },
+  {
+   "label": 1,
+   "cat": "handle-viber",
+   "text": "Mình dùng viber, bạn tìm tên Minh Teacher.",
+   "flagged": 1,
+   "kind": "handle",
+   "match": "viber"
+  },
+  {
+   "label": 1,
+   "cat": "handle-skype",
+   "text": "Học qua skype: live:minh.ielts123",
+   "flagged": 1,
+   "kind": "handle",
+   "match": "skype"
+  },
+  {
+   "label": 1,
+   "cat": "handle-short",
+   "text": "Ib mình để được tư vấn nhé.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 1,
+   "cat": "handle-short",
+   "text": "Inbox mình ở ngoài nha, ở đây hơi bất tiện.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 1,
+   "cat": "handle-short",
+   "text": "DM mình trên insta @ielts.with.lan nhé.",
+   "flagged": 1,
+   "kind": "email",
+   "match": "insta @ielts.with"
+  },
+  {
+   "label": 1,
+   "cat": "handle-short",
+   "text": "IG: ielts.lan.8.0",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 1,
+   "cat": "handle-short",
+   "text": "Instagram của mình: @lan.ielts.coach",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 1,
+   "cat": "handle-short",
+   "text": "Tiktok @coxuan.ielts có nhiều tips lắm.",
+   "flagged": 1,
+   "kind": "email",
+   "match": "Tiktok @coxuan.ielts"
+  },
+  {
+   "label": 1,
+   "cat": "handle-short",
+   "text": "Kết bạn mình ở ngoài rồi học riêng cho rẻ nhé.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 1,
+   "cat": "handle-offplatform",
+   "text": "Học ngoài app thì mình giảm 20%, nhắn mình nhé.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 1,
+   "cat": "handle-offplatform",
+   "text": "Chuyển khoản trực tiếp cho mình thì rẻ hơn, hỏi mình cách làm.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 1,
+   "cat": "handle-offplatform",
+   "text": "Mình nhận thanh toán ngoài nền tảng, chuyển khoản số tài khoản mình gửi riêng.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 1,
+   "cat": "handle-offplatform",
+   "text": "Số tài khoản Vietcombank của mình sẽ gửi riêng, bạn chuyển thẳng cho mình.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 1,
+   "cat": "handle-offplatform",
+   "text": "Mình có nhóm học riêng, bạn xin link vào nhóm nhé.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 1,
+   "cat": "handle-offplatform",
+   "text": "Ra ngoài nói chuyện cho tiện, ở đây không nhắn nhiều được.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 1,
+   "cat": "handle-sdt-only",
+   "text": "Sđt ở dưới bình luận nhé các bạn.",
+   "flagged": 1,
+   "kind": "handle",
+   "match": "Sđt"
+  },
+  {
+   "label": 1,
+   "cat": "handle-sdt-only",
+   "text": "xin sdt cô để gọi nhé",
+   "flagged": 1,
+   "kind": "handle",
+   "match": "sdt"
+  },
+  {
+   "label": 0,
+   "cat": "num-band",
+   "text": "Mình đạt IELTS 8.0 với Writing 7.5 và Speaking 8.5.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-band",
+   "text": "Mục tiêu band 6.5 trong 3 tháng, mỗi kỹ năng không dưới 6.0.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-band",
+   "text": "Học viên của mình tăng từ 5.5 lên 7.0 sau 12 tuần.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-band",
+   "text": "Điểm Reading 8.5, Listening 9.0, Writing 7.5, Speaking 8.0, Overall 8.5.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-band",
+   "text": "Overall 7.0 nhưng Writing chỉ 6.0 nên cần luyện thêm.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-price",
+   "text": "Học phí 350.000đ mỗi buổi 60 phút.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-price",
+   "text": "Gói 10 buổi giá 3.200.000 đồng, giảm 10% cho học viên cũ.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-price",
+   "text": "Giá 450k/buổi, thanh toán qua nền tảng.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-price",
+   "text": "Phí chấm bài Task 2: 150.000đ, trả bài trong 24 giờ.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-price",
+   "text": "Tổng cộng 1.500.000 VNĐ cho 5 buổi Speaking.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-price",
+   "text": "Combo 20 buổi: 6.800.000đ (tiết kiệm 700.000đ).",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-year",
+   "text": "Mình có hơn 7 năm kinh nghiệm giảng dạy, từ 2017 đến nay.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-year",
+   "text": "Tốt nghiệp ĐH Ngoại thương năm 2015, dạy IELTS từ 2018.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-year",
+   "text": "Năm 2023 mình đạt chứng chỉ CELTA loại A.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-year",
+   "text": "Đã giảng dạy hơn 1200 học viên trong 6 năm.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-words",
+   "text": "Bài Task 2 cần tối thiểu 250 từ, Task 1 tối thiểu 150 từ.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-words",
+   "text": "Em viết được 280 từ trong 40 phút, có nên viết dài hơn không ạ?",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-words",
+   "text": "Mình sẽ chấm bài 250-300 từ và nhận xét 4 tiêu chí.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-words",
+   "text": "Essay khoảng 2500 ký tự, mình sẽ gạch chân lỗi ngữ pháp.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-date",
+   "text": "Mình muốn đặt lịch ngày 15/12/2026 nhé.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-date",
+   "text": "Em bận thứ Hai 03/11 và 10/11, các ngày khác ok ạ.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-date",
+   "text": "Khoá học bắt đầu từ 01/09/2026 đến 30/11/2026.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-date",
+   "text": "Kỳ thi của em vào ngày 12 tháng 12 năm 2026.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-time",
+   "text": "Học từ 19:00 đến 20:30 tối thứ Ba và thứ Năm.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-time",
+   "text": "Mình rảnh lúc 8h30 sáng hoặc 21h tối nhé.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-time",
+   "text": "Buổi học kéo dài 90 phút, bắt đầu 07:00.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-time",
+   "text": "Lịch trống: 14:00-15:00, 16:00-17:00 (giờ Việt Nam).",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-task",
+   "text": "Task 2 lần này đề về education, em chưa biết mở bài thế nào.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-task",
+   "text": "Cô cho em xem Task 1 dạng bar chart và Task 2 dạng opinion nhé.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-task",
+   "text": "Part 1, Part 2 và Part 3 của Speaking khác nhau thế nào ạ?",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-task",
+   "text": "Em còn yếu Section 3 và Section 4 trong Listening.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-percent",
+   "text": "Kết quả: 85% học viên đạt band mục tiêu sau khoá.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-percent",
+   "text": "Biểu đồ cho thấy 45% dân số dùng internet năm 2010, tăng lên 78% năm 2020.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-percent",
+   "text": "Tỉ lệ đúng của em ở dạng True/False/Not Given chỉ khoảng 60%.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-percent",
+   "text": "Giảm 15% học phí cho buổi đầu tiên.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-count",
+   "text": "Em cần luyện 40 câu Reading mỗi tuần và 3 bài Listening.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-count",
+   "text": "Mỗi buổi gồm 3 phần: khởi động 10 phút, chữa bài 40 phút, bài tập 10 phút.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-count",
+   "text": "Mình dạy 5 buổi một tuần, mỗi buổi 2 tiếng.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-count",
+   "text": "Danh sách 100 từ vựng chủ đề environment mình đã gửi trong tài liệu buổi 3.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-long",
+   "text": "Mã đặt lịch của em là 202611240930, em muốn dời sang tuần sau.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-long",
+   "text": "Tổng điểm 6.5 + 7.0 + 6.0 + 6.5 chia 4 ra 6.5, làm tròn thành 6.5.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-long",
+   "text": "Học viên 2019 đạt 7.0, học viên 2020 đạt 7.5, học viên 2021 đạt 8.0.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-long",
+   "text": "Ngân sách 3.000.000 đến 5.000.000 đồng cho cả khoá, em mong cô tư vấn.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "num-long",
+   "text": "Mình đã giải 120 đề Cambridge từ IELTS 10 đến IELTS 18.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "plain-bio",
+   "text": "Giáo viên IELTS 8.5, chuyên Writing. Phong cách dạy: sửa lỗi chi tiết, bài tập ngắn mỗi ngày.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "plain-bio",
+   "text": "Mình tập trung vào Speaking Part 2 và 3, luyện phát âm theo từng âm.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "plain-bio",
+   "text": "Từng sống 4 năm ở Úc, dạy cả học viên mất gốc lẫn học viên cần 7.5+.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "plain-bio",
+   "text": "Mình chấm bài theo 4 tiêu chí chính thức và gửi nhận xét bằng tiếng Việt.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "plain-bio",
+   "text": "Lớp nhỏ tối đa 4 bạn để ai cũng được nói nhiều.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "plain-booking",
+   "text": "Em muốn học thử 1 buổi Speaking để xem phong cách của cô trước ạ.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "plain-booking",
+   "text": "Mình mới bắt đầu, mục tiêu 6.5 để nộp hồ sơ du học, cô giúp mình lộ trình nhé.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "plain-booking",
+   "text": "Cô cho em xin tài liệu trước buổi học để em chuẩn bị.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "plain-booking",
+   "text": "Em xin lỗi vì đến trễ 5 phút, mong cô thông cảm ạ.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "plain-booking",
+   "text": "Em muốn tập trung sửa lỗi Task 2, đề tuần trước em đã gửi trên hệ thống rồi ạ.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "plain-booking",
+   "text": "Thầy cho em đổi sang buổi sáng thứ Bảy nếu còn chỗ ạ.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "plain-review",
+   "text": "Cô dạy rất dễ hiểu, sau 8 buổi mình tăng Writing từ 5.5 lên 6.5.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "plain-review",
+   "text": "Thầy nhiệt tình, chữa bài kỹ, rất đáng tiền. Sẽ học tiếp!",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "plain-review",
+   "text": "Buổi học hơi nhanh với mình nhưng cô sẵn sàng giải thích lại. 5 sao.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "plain-review",
+   "text": "Mình thích cách cô cho feedback ngay sau mỗi câu Speaking.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "plain-review",
+   "text": "Giáo viên đúng giờ, âm thanh rõ, tài liệu hữu ích. Recommend!",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "plain-review",
+   "text": "Chưa thực sự phù hợp với mình, nhịp độ chậm so với kỳ vọng.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "plain-review",
+   "text": "Thầy chỉ ra đúng lỗi lặp từ trong bài, em đã sửa và được 7.0 Writing.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "hard-video-tool",
+   "text": "Buổi học diễn ra qua Zoom, mình sẽ gửi link trong phòng học trên nền tảng.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "hard-video-tool",
+   "text": "Mình dùng Google Meet hoặc Zoom tuỳ bạn, đều qua lịch đặt trên hệ thống.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "hard-no-app",
+   "text": "Mình không dùng Zalo hay Facebook cho việc dạy, mọi trao đổi đều trên nền tảng này.",
+   "flagged": 1,
+   "kind": "handle",
+   "match": "Zalo"
+  },
+  {
+   "label": 0,
+   "cat": "hard-no-app",
+   "text": "Nhiều bạn hỏi mình có dạy qua Zalo không, câu trả lời là không, mình chỉ dạy ở đây.",
+   "flagged": 1,
+   "kind": "handle",
+   "match": "Zalo"
+  },
+  {
+   "label": 0,
+   "cat": "hard-own-site",
+   "text": "Bạn xem hồ sơ của mình tại https://ielts-water.vn/tutors/lan-nguyen nhé.",
+   "flagged": 1,
+   "kind": "link",
+   "match": "https://ielts-water.vn/tutors/lan-nguyen"
+  },
+  {
+   "label": 0,
+   "cat": "hard-own-site",
+   "text": "Chi tiết khoá học: www.ielts-water.vn/lessons/writing-task-2",
+   "flagged": 1,
+   "kind": "link",
+   "match": "www.ielts-water.vn/lessons/writing-task-2"
+  },
+  {
+   "label": 0,
+   "cat": "hard-official",
+   "text": "Đề thi mẫu chính thức có trên ielts.org và britishcouncil.org, bạn tự tải về luyện.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "hard-official",
+   "text": "Mình khuyên dùng bài mẫu trên trang chính thức của Cambridge: cambridgeenglish.org",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "hard-website-word",
+   "text": "Cô giới thiệu website IELTS Water cho em, em thấy bài tập rất hay.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "hard-email-word",
+   "text": "Cô nhắc em đọc kỹ email xác nhận lịch học do hệ thống gửi.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "hard-phone-word",
+   "text": "Em hay luyện phát âm bằng điện thoại, ghi âm rồi nghe lại.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "hard-number-seq",
+   "text": "Đáp án Listening: 1 B, 2 A, 3 C, 4 D, 5 A, 6 C, 7 B, 8 D, 9 A, 10 B.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "hard-number-seq",
+   "text": "Thứ tự ưu tiên ôn thi: 1 Writing, 2 Speaking, 3 Reading, 4 Listening.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "hard-number-seq",
+   "text": "Lộ trình 0 → 6.5: 3 tháng nền tảng, 2 tháng luyện đề, 1 tháng thi thử.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "hard-number-seq",
+   "text": "Đề Cambridge 17 Test 3: Reading 40 câu, 60 phút; Writing 2 task, 60 phút.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "hard-number-seq",
+   "text": "Tính trung bình: 6.5 6.0 7.0 6.5 → overall 6.5 (làm tròn lên 0.5).",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "hard-ten-digits",
+   "text": "Tổng chi tiêu cả năm của học viên là 12345678901 đồng (ví dụ làm tròn trong bài Writing Task 1).",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  },
+  {
+   "label": 0,
+   "cat": "hard-ten-digits",
+   "text": "Biểu đồ cho thấy dân số 1.234.567.890 người vào năm 2050.",
+   "flagged": 0,
+   "kind": null,
+   "match": null
+  }
+ ]
+}

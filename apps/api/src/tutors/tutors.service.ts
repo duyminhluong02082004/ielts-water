@@ -230,7 +230,7 @@ export class TutorsService {
     const [rows, total] = await Promise.all([
       this.prisma.tutorProfile.findMany({
         where,
-        orderBy: [{ ieltsOverall: "desc" }, { reviewedAt: "desc" }],
+        orderBy: [{ ieltsOverall: "desc" }, { reviewedAt: "desc" }, { id: "asc" }],
         skip: (query.page - 1) * pageSize,
         take: pageSize,
         include: { user: { select: authorSelect } },

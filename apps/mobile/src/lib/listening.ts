@@ -1,4 +1,5 @@
 import { api, type ApiResult } from "./api";
+import { collectAllPages, pageQuery } from "./pagedList";
 
 /**
  * MOB-05 — Listening on the app, one section at a time (the website's
@@ -118,7 +119,8 @@ export function isCorrect(answer: string, question: ListeningQuestion): boolean 
   return [question.correctAnswer, ...question.acceptedAnswers].some((candidate) => normalize(candidate) === normalize(answer));
 }
 
-export const listListeningTests = () => api<{ items: ListeningTestSummary[]; nextCursor: string | null }>("/listening/tests?limit=50");
+export const listListeningTests = () =>
+  collectAllPages((cursor) => api<{ items: ListeningTestSummary[]; nextCursor: string | null }>(`/listening/tests?${pageQuery(cursor)}`));
 
 export const getListeningTest = (slug: string) => api<ListeningTest>(`/listening/tests/${encodeURIComponent(slug)}`);
 

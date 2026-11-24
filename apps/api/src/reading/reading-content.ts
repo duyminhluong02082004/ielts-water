@@ -52,3 +52,51 @@ export function isReadingAnswerCorrect(userAnswer: string, correctAnswer: string
   const normalized = normalizeReadingAnswer(userAnswer);
   return normalized.length > 0 && normalized === normalizeReadingAnswer(correctAnswer);
 }
+
+/**
+ * "Choose N letters" (MULTIPLE_SELECTION) questions share one pool of letters
+ * and earn one mark per correct letter in ANY order, but each question stores
+ * its own key. Mirrors apps/web/src/lib/reading/multiSelectScoring.ts: the
+ * letters a learner gave across one group are re-assigned so each correct
+ * letter sits on the question whose key it is and wrong letters fill the
+ * remaining slots. Duplicates count once; blanks stay blank. Returns a new map
+ * (answers outside such groups are copied as they are; questions missing from
+ * `answers` are never added).
+ *
+ * A group is MULTIPLE_SELECTION questions sharing passage and instruction (the
+ * export carries no group id); the web uses the group's questionType, the same
+ * rule. A test guards that no two such groups share passage and instruction.
+ */
+export function canonicalizeMultiSelectAnswers(lesson: ReadingLesson, answers: ReadonlyMap<number, string>): Map<number, string> {
+  const result = new Map(answers);
+  const groups = new Map<string, ReadingQuestion[]>();
+  for (const question of lesson.questions) {
+    if (question.questionType !== "MULTIPLE_SELECTION") continue;
+    const key = `${question.passageNumber}|${question.groupInstruction}`;
+    groups.set(key, [...(groups.get(key) ?? []), question]);
+  }
+
+  for (const allSlots of groups.values()) {
+    // Only the questions the caller actually has (a scoped attempt may hold part of a group): absent ids stay absent.
+    const slots = allSlots.filter((slot) => answers.has(slot.id));
+    if (slots.length === 0) continue;
+    const selected: string[] = [];
+    for (const slot of slots) {
+      const value = answers.get(slot.id)?.trim();
+      if (value && !selected.some((chosen) => normalizeReadingAnswer(chosen) === normalizeReadingAnswer(value))) selected.push(value);
+    }
+    const placed = new Map<number, string>();
+    for (const slot of slots) {
+      const match = selected.find((value) => normalizeReadingAnswer(value) === normalizeReadingAnswer(slot.correctAnswer));
+      if (match !== undefined) {
+        placed.set(slot.id, match);
+        selected.splice(selected.indexOf(match), 1);
+      }
+    }
+    for (const slot of slots) {
+      if (!placed.has(slot.id)) placed.set(slot.id, selected.shift() ?? "");
+    }
+    for (const [id, value] of placed) result.set(id, value);
+  }
+  return result;
+}

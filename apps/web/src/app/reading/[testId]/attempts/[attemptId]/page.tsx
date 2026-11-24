@@ -34,9 +34,15 @@ import type { LearningAttempt } from "../../../../../types/learning.types";
 import styles from "../../../../../styles/readingExam.module.css";
 import {
   getReadingAccuracyPercent,
+  getReadingBandEstimate,
   isFullReadingBandEligible,
 } from "../../../../../lib/reading-exam/scoring";
 import { buildHistoricalAnswerResultsByQuestionId } from "../../../../../lib/reading/answerHistoricalResolution";
+import { areReadingAnswersEquivalent } from "../../../../../lib/reading/answerScoring";
+import {
+  canonicalizeReadingMultiSelectAnswers,
+  getMultiSelectQuestionIds,
+} from "../../../../../lib/reading/multiSelectScoring";
 import { getAttemptReviewPath } from "../../../../../lib/reading-exam/attemptReviewReturnTarget";
 import { resolveReadingStudyScope } from "../../../../../lib/reading-study/readingStudyResolver";
 import { StudyAssistDrawer } from "../../../../../components/reading-exam/StudyAssistDrawer";
@@ -117,6 +123,33 @@ function getCorrectAnswers(
   return Object.fromEntries(
     questions.map((question) => [question.id, question.correctAnswer]),
   ) as Record<number, string>;
+}
+
+// The key each question had when the attempt was taken (its stored
+// snapshot), falling back to the live key — same precedence as
+// resolveHistoricalAnswerResult.
+function getKeysAsAttempted(
+  attempt: LearningAttempt,
+  questions: { id: number; correctAnswer: string }[],
+) {
+  const snapshots = new Map<number, string>();
+
+  for (const response of attempt.responses) {
+    const snapshot: unknown = response.correctAnswerSnapshot;
+
+    if (
+      typeof response.questionId === "number" &&
+      typeof snapshot === "string" &&
+      snapshot.trim()
+    ) {
+      snapshots.set(response.questionId, snapshot);
+    }
+  }
+
+  return questions.map((question) => ({
+    id: question.id,
+    correctAnswer: snapshots.get(question.id) ?? question.correctAnswer,
+  }));
 }
 
 function getAttemptAnswers(attempt: LearningAttempt) {
@@ -391,8 +424,14 @@ const navigatorPassageGroups = useMemo<QuestionNavigatorPassageGroup[]>(() => {
   const answers = useMemo(() => {
     if (!attempt) return {};
 
-    return getAttemptAnswers(attempt);
-  }, [attempt]);
+    // "Choose N letters" groups: old attempts were saved in click order, so
+    // judge them order-independently here (stored data is not rewritten).
+    return canonicalizeReadingMultiSelectAnswers(
+      getKeysAsAttempted(attempt, resolvedScope?.visibleQuestions ?? []),
+      resolvedScope?.visibleQuestionGroups ?? [],
+      getAttemptAnswers(attempt),
+    );
+  }, [attempt, resolvedScope]);
 
 
 
@@ -410,11 +449,37 @@ const correctAnswers = useMemo(() => {
 const historicalResults = useMemo(() => {
   if (!attempt) return {};
 
-  return buildHistoricalAnswerResultsByQuestionId({
+  const results = buildHistoricalAnswerResultsByQuestionId({
     responses: attempt.responses,
     liveCorrectAnswerById: correctAnswers,
   });
-}, [attempt, correctAnswers]);
+
+  // The stored isCorrect of a multi-select question was judged slot by slot
+  // in click order; re-judge it from the canonicalised answers.
+  for (const questionId of getMultiSelectQuestionIds(
+    resolvedScope?.visibleQuestionGroups ?? [],
+  )) {
+    const stored = results[questionId];
+
+    if (!stored || correctAnswers[questionId] === undefined) continue;
+
+    const snapshot: unknown = attempt.responses.find(
+      (response) => response.questionId === questionId,
+    )?.correctAnswerSnapshot;
+
+    results[questionId] = {
+      ...stored,
+      isCorrect: areReadingAnswersEquivalent(
+        answers[questionId],
+        typeof snapshot === "string" && snapshot.trim()
+          ? snapshot
+          : correctAnswers[questionId],
+      ),
+    };
+  }
+
+  return results;
+}, [attempt, correctAnswers, answers, resolvedScope]);
 
 // Question Language Help (V1) — Historical Review is always FREE (see the
 // mode-policy matrix): local render-only meanings, never touching
@@ -986,13 +1051,44 @@ const questionManualLexiconContext = useMemo(():
     return paragraph ? formatParagraphLabel(paragraph.label) : paragraphId;
   }
 
-  const score = attempt?.score ?? 0;
+  // Old attempts judged "choose N letters" groups in click order. Review
+  // re-judges them (historicalResults), so the score shown follows: stored
+  // score adjusted by how many multi-select answers changed verdict. Nothing
+  // is written back; attempts without such a group show the stored values.
+  const multiSelectIds = getMultiSelectQuestionIds(
+    resolvedScope?.visibleQuestionGroups ?? [],
+  );
+  let multiSelectScoreDelta = 0;
+
+  if (attempt) {
+    for (const response of attempt.responses) {
+      if (
+        typeof response.questionId !== "number" ||
+        !multiSelectIds.has(response.questionId)
+      ) {
+        continue;
+      }
+
+      const rejudged = historicalResults[response.questionId]?.isCorrect;
+
+      if (typeof rejudged !== "boolean") continue;
+
+      multiSelectScoreDelta +=
+        Number(rejudged) - Number(response.isCorrect === true);
+    }
+  }
+
+  const score = (attempt?.score ?? 0) + multiSelectScoreDelta;
   // const maxScore = attempt?.maxScore ?? lesson?.questions.length ?? 0;
   const maxScore = attempt?.maxScore ?? activeQuestions.length;
   const hasAnnotations = Boolean(attempt?.annotations.length);
 
   const canShowBandEstimate = isFullReadingBandEligible(maxScore);
   const accuracyPercent = getReadingAccuracyPercent(score, maxScore);
+  const displayedBandEstimate =
+    multiSelectScoreDelta === 0
+      ? attempt?.bandEstimate
+      : getReadingBandEstimate(score, maxScore);
 
   const reviewThemeClass =
     reviewTheme === "midnight" ? styles.attemptReviewDark : "";
@@ -1324,7 +1420,7 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
 
               <span className={styles.attemptReviewBand}>
                 {canShowBandEstimate
-                  ? `Band ước tính: ${attempt.bandEstimate ?? "N/A"}/9`
+                  ? `Band ước tính: ${displayedBandEstimate ?? "N/A"}/9`
                   : `Độ chính xác luyện tập: ${accuracyPercent}%`}
               </span>
             </div>

@@ -214,6 +214,7 @@ export default function ReadingLessonScreen() {
                 question={question}
                 showInstruction={index === 0 || questions[index - 1].groupInstruction !== question.groupInstruction}
                 answer={answers[question.id] ?? ""}
+                duplicateLetter={isDuplicateLetter(question, questions, answers)}
                 result={results.get(question.id)}
                 map={maps[question.id]}
                 onAnswer={(value) => setAnswer(question.id, value)}
@@ -316,10 +317,26 @@ function HighlightedText({ text, highlight }: { text: string; highlight: string 
   );
 }
 
+/** "Choose N letters": the same letter picked on an earlier question of the group counts once. */
+function isDuplicateLetter(question: ReadingQuestion, all: ReadingQuestion[], answers: Record<number, string>): boolean {
+  if (question.questionType !== "MULTIPLE_SELECTION") return false;
+  const letter = (answers[question.id] ?? "").trim().toLowerCase();
+  if (!letter) return false;
+  return all.some(
+    (other) =>
+      other.id < question.id &&
+      other.questionType === "MULTIPLE_SELECTION" &&
+      other.passageNumber === question.passageNumber &&
+      other.groupInstruction === question.groupInstruction &&
+      (answers[other.id] ?? "").trim().toLowerCase() === letter,
+  );
+}
+
 function QuestionCard({
   question,
   showInstruction,
   answer,
+  duplicateLetter,
   result,
   map,
   onAnswer,
@@ -329,6 +346,7 @@ function QuestionCard({
   question: ReadingQuestion;
   showInstruction: boolean;
   answer: string;
+  duplicateLetter: boolean;
   result: ReadingCheck["results"][number] | undefined;
   map: ParaphraseMap | undefined;
   onAnswer: (value: string) => void;
@@ -337,7 +355,9 @@ function QuestionCard({
 }) {
   const kind = answerKind(question);
   const locked = Boolean(result);
-  const picked = kind.kind === "pick" ? kind.choices.find((choice) => choice.value === answer) : undefined;
+  // After marking, show the server's answer: "choose N letters" letters are placed on the question they belong to.
+  const shownAnswer = result ? result.userAnswer : answer;
+  const picked = kind.kind === "pick" ? kind.choices.find((choice) => choice.value === shownAnswer) : undefined;
 
   return (
     <View style={{ gap: space.xs }}>
@@ -403,6 +423,9 @@ function QuestionCard({
               Đáp án: <Text style={{ fontWeight: "800", color: colors.success }}>{result.correctAnswer}</Text>
               {!result.isCorrect ? <Text style={{ color: colors.danger }}>{`   ·   Bạn chọn: ${result.userAnswer.trim() || "(bỏ trống)"}`}</Text> : null}
             </Text>
+            {duplicateLetter ? (
+              <Text style={[type.small, { color: colors.danger }]}>Bạn đã chọn đáp án này ở một câu khác trong nhóm, nên chỉ tính một lần.</Text>
+            ) : null}
             {result.explanationVi ? <Text style={type.body}>{result.explanationVi}</Text> : null}
             {result.evidenceText ? (
               <Pressable accessibilityRole="button" onPress={() => onShowInPassage(result.evidenceParagraphId, result.evidenceText as string)} style={styles.evidence}>

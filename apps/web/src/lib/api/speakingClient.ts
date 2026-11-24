@@ -1,4 +1,5 @@
 import { getApiBaseUrl } from "./apiConfig";
+import { collectAllPages, LIST_PAGE_SIZE } from "./collectAllPages";
 import { formatProvenance, type ContentOrigin } from "../../data/contentProvenance";
 
 /**
@@ -212,13 +213,17 @@ export async function listSpeakingTopics(query: {
   difficulty?: string;
   band?: string;
 } = {}): Promise<SpeakingResult<SpeakingTopicSummary[]>> {
-  const params = new URLSearchParams({ limit: "100" });
+  const params = new URLSearchParams({ limit: String(LIST_PAGE_SIZE) });
   if (query.part) params.set("part", String(query.part));
   if (query.category) params.set("category", query.category);
   if (query.difficulty) params.set("difficulty", query.difficulty);
   if (query.band) params.set("band", query.band);
 
-  const result = await request<{ items: SpeakingTopicSummary[] }>(`/speaking/topics?${params.toString()}`);
+  const result = await collectAllPages((cursor) => {
+    const pageParams = new URLSearchParams(params);
+    if (cursor) pageParams.set("cursor", cursor);
+    return request<{ items: SpeakingTopicSummary[]; nextCursor: string | null }>(`/speaking/topics?${pageParams.toString()}`);
+  });
   return result.ok ? { ok: true, data: result.data.items } : result;
 }
 
@@ -228,7 +233,9 @@ export async function getSpeakingTopic(slug: string): Promise<SpeakingResult<Spe
 }
 
 export async function listSpeakingMockTests(): Promise<SpeakingResult<SpeakingMockTestSummary[]>> {
-  const result = await request<{ items: SpeakingMockTestSummary[] }>("/speaking/mock-tests?limit=100");
+  const result = await collectAllPages((cursor) =>
+    request<{ items: SpeakingMockTestSummary[]; nextCursor: string | null }>(`/speaking/mock-tests?limit=${LIST_PAGE_SIZE}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`),
+  );
   return result.ok ? { ok: true, data: result.data.items } : result;
 }
 

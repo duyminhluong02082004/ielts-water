@@ -131,6 +131,7 @@ import {
   normalizeSentenceAnchor,
 } from "../../lib/reading/sentenceBreakdownIntegrity";
 import { areReadingAnswersEquivalent } from "../../lib/reading/answerScoring";
+import { canonicalizeReadingMultiSelectAnswers } from "../../lib/reading/multiSelectScoring";
 import {
   listSavedLexiconItemsByLesson,
   removeSavedLexiconItem,
@@ -1138,17 +1139,23 @@ const correctAnswers = Object.fromEntries(
 const studyAssistAttempt = useMemo(() => {
   if (!submitted) return null;
 
+  const judgedAnswers = canonicalizeReadingMultiSelectAnswers(
+    activeQuestions,
+    activeQuestionGroups,
+    answers,
+  );
+
   return {
     id: `study-assist-${lesson.testId}`,
     responses: activeQuestions.map((question) => ({
       questionId: question.id,
       isCorrect: isStudyAssistAnswerCorrect({
-        userAnswer: answers[question.id],
+        userAnswer: judgedAnswers[question.id],
         correctAnswer: question.correctAnswer,
       }),
     })),
   };
-}, [activeQuestions, answers, lesson.testId, submitted]);
+}, [activeQuestions, activeQuestionGroups, answers, lesson.testId, submitted]);
 
 const resolvedStudyAssist = useMemo(
   () =>
@@ -2683,6 +2690,7 @@ function createSubmittedAttempt(): LearningAttempt {
   const responses = buildReadingAttemptResponses({
     questions: activeQuestions,
     answers,
+    groups: activeQuestionGroups,
     attemptId,
     submittedAt,
   });

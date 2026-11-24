@@ -90,7 +90,28 @@ export function formatVnd(value: number): string {
   return `${value.toLocaleString("vi-VN")}đ`;
 }
 
-export const listTutors = (skill?: Skill): Promise<ApiResult<{ page: number; pageSize: number; total: number; items: TutorCard[] }>> => api(`/tutors${skill ? `?skill=${skill}` : ""}`);
+type TutorPage = { page: number; pageSize: number; total: number; items: TutorCard[] };
+
+const tutorsPage = (skill: Skill | undefined, page: number): Promise<ApiResult<TutorPage>> => {
+  const params = [skill ? `skill=${skill}` : "", page > 1 ? `page=${page}` : ""].filter(Boolean).join("&");
+  return api(`/tutors${params ? `?${params}` : ""}`);
+};
+
+/** The directory is paged by number (24 a page): read every page so the learner browses all tutors. */
+export async function listTutors(skill?: Skill): Promise<ApiResult<TutorPage>> {
+  const first = await tutorsPage(skill, 1);
+  if (!first.ok) return first;
+  const items = [...first.data.items];
+  for (let page = 2; items.length < first.data.total && page <= 50; page += 1) {
+    const next = await tutorsPage(skill, page);
+    if (!next.ok) return next;
+    if (next.data.items.length === 0) break;
+    items.push(...next.data.items);
+  }
+  // Defensive: a tutor appearing on two pages (list changed mid-read) shows once.
+  const unique = [...new Map(items.map((item) => [item.id, item])).values()];
+  return { ...first, data: { ...first.data, items: unique } };
+}
 export const getTutor = (profileId: string): Promise<ApiResult<TutorCard & { bio: string }>> => api(`/tutors/${id(profileId)}`);
 export const tutorReviews = (profileId: string): Promise<ApiResult<TutorReviews>> => api(`/tutors/${id(profileId)}/reviews`);
 export const getSlots = (profileId: string): Promise<ApiResult<OpenSlots>> => api(`/tutors/${id(profileId)}/slots`);

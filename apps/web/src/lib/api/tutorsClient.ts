@@ -105,11 +105,35 @@ export function formatVnd(value: number): string {
   return `${value.toLocaleString("vi-VN")}đ`;
 }
 
-export function listTutors(query: { skill?: Skill; page?: number }): Promise<Result<{ page: number; pageSize: number; total: number; items: TutorCard[] }>> {
+type TutorPage = { page: number; pageSize: number; total: number; items: TutorCard[] };
+
+function listTutorsPage(query: { skill?: Skill; page?: number }): Promise<Result<TutorPage>> {
   const params = new URLSearchParams();
   if (query.skill) params.set("skill", query.skill);
   if (query.page && query.page > 1) params.set("page", String(query.page));
   return request(`/tutors?${params.toString()}`);
+}
+
+/**
+ * The directory is paged by number (24 a page). With no `page` this reads every
+ * page so the learner browses the whole directory, not just the first 24.
+ */
+export async function listTutors(query: { skill?: Skill; page?: number }): Promise<Result<TutorPage>> {
+  if (query.page) return listTutorsPage(query);
+
+  const first = await listTutorsPage(query);
+  if (!first.ok) return first;
+
+  const items = [...first.data.items];
+  for (let page = 2; items.length < first.data.total && page <= 50; page += 1) {
+    const next = await listTutorsPage({ ...query, page });
+    if (!next.ok) return next;
+    if (next.data.items.length === 0) break;
+    items.push(...next.data.items);
+  }
+  // Defensive: a tutor appearing on two pages (list changed mid-read) shows once.
+  const unique = [...new Map(items.map((item) => [item.id, item])).values()];
+  return { ok: true, data: { ...first.data, items: unique } };
 }
 
 export function getTutor(id: string): Promise<Result<TutorCard & { bio: string }>> {
