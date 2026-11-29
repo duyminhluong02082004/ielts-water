@@ -1,11 +1,21 @@
-import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
+import { Inject, Injectable, Logger, NotFoundException, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import type { InputJsonValue } from "../generated/prisma/internal/prismaNamespace";
 import { NotificationsService } from "../notifications/notifications.service";
 import { PrismaService } from "../prisma/prisma.service";
-import { PAYMENT_PROVIDER, type PaymentProvider, type VerifiedEvent } from "./payment-provider";
+import type { TransactionClient } from "../generated/prisma/internal/prismaNamespace";
+import { AuditLogService } from "../common/audit/audit-log.service";
+import { PAYMENT_PROVIDER, refundsByHand, type PaymentProvider, type VerifiedEvent } from "./payment-provider";
 import { paymentRows, paymentSettings, refundRows, type LedgerRow, type Split } from "./payments.rules";
 
 type OrderRow = { id: string; amountVnd: number; commissionBps: number; commissionVnd: number; tutorEarningVnd: number; tutorProfileId: string | null; testMode: boolean };
+
+export type Tx = TransactionClient;
+type Outcome = {
+  status: "applied" | "ignored";
+  unapplied?: { reason: string; amountVnd: number; learnerId: string | null };
+  confirmed?: { bookingId: string; startsAt: string; learnerId: string; tutorUserId: string };
+  refund?: { orderId: string; learnerId: string | null; amountVnd: number; stage: "reversed" | "pending" | "none" };
+};
 
 const splitOf = (order: OrderRow): Split => ({ amountVnd: order.amountVnd, commissionBps: order.commissionBps, commissionVnd: order.commissionVnd, tutorEarningVnd: order.tutorEarningVnd });
 
@@ -23,6 +33,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
+    private readonly audit: AuditLogService,
     @Inject(PAYMENT_PROVIDER) readonly provider: PaymentProvider,
   ) {}
 
@@ -35,79 +46,181 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     if (this.sweepTimer) clearInterval(this.sweepTimer);
   }
 
-  /** A provider's webhook: signature first, then the event, at most once. */
+  /** A provider's webhook: credentials first, then the event, at most once. */
   async handleWebhook(headers: Record<string, string | string[] | undefined>, rawBody: string): Promise<{ status: "applied" | "duplicate" | "ignored" }> {
     const event = this.provider.verifyWebhook(headers, rawBody);
+    // Authentic, but nothing to apply (money going out, a test send).
+    if (!event) return { status: "ignored" };
     return this.applyEvent(event, rawBody);
   }
 
+  /**
+   * The event is stored and applied in ONE transaction: if applying fails, the event row goes with it and the
+   * provider's retry can apply it; a true duplicate (same transaction id) is recognised by the unique key.
+   */
   private async applyEvent(event: VerifiedEvent, rawBody: string): Promise<{ status: "applied" | "duplicate" | "ignored" }> {
-    const order = await this.prisma.order.findUnique({ where: { providerReference: event.reference }, include: { booking: { select: { id: true, status: true, learnerId: true, startsAt: true, tutorProfile: { select: { userId: true } } } } } });
+    const references = (event.references ?? [event.reference]).filter(Boolean);
+    let outcome: Outcome;
     try {
-      await this.prisma.paymentEvent.create({
-        data: { provider: this.provider.name, eventId: event.eventId, orderId: order?.id ?? null, type: event.type, payload: JSON.parse(rawBody) as InputJsonValue },
-      });
+      outcome = await this.prisma.$transaction((tx) => this.applyInTransaction(tx, event, references, rawBody));
     } catch (error) {
       if ((error as { code?: string }).code === "P2002") return { status: "duplicate" };
       throw error;
     }
-    if (!order) {
-      this.log.warn(`Payment event for an unknown reference ${event.reference}`);
-      return { status: "ignored" };
+    // Everything below is after the commit: the money is already recorded, so a failure here must not turn the webhook into a 5xx.
+    const manual = refundsByHand(this.provider.name);
+    if (outcome.unapplied) {
+      const { reason, amountVnd, learnerId } = outcome.unapplied;
+      await this.tell("unapplied (admins)", () => this.notifyAdmins("payment.unapplied", { reason, amountVnd }));
+      if (learnerId) await this.tell("unapplied (learner)", () => this.notifications.notify({ userId: learnerId, category: "REQUESTED", kind: "payment.unapplied", payload: { reason, amountVnd, role: "LEARNER" } }));
     }
-    if (event.amountVnd !== order.amountVnd) {
-      this.log.error(`Payment event amount ${event.amountVnd} does not match order ${order.id} (${order.amountVnd}); not applied.`);
-      return { status: "ignored" };
+    if (outcome.confirmed) {
+      const { bookingId, startsAt, learnerId, tutorUserId } = outcome.confirmed;
+      const payload = { bookingId, startsAt };
+      await this.tell("booking confirmed (learner)", () => this.notifications.notify({ userId: learnerId, category: "REQUESTED", kind: "booking.confirmed", payload: { ...payload, role: "LEARNER" } }));
+      await this.tell("booking confirmed (tutor)", () => this.notifications.notify({ userId: tutorUserId, category: "REQUESTED", kind: "booking.confirmed", payload: { ...payload, role: "TUTOR" } }));
     }
-    // Already settled (paid or refunded): nothing more to do.
-    if (order.status === "PAID" || order.status === "REFUNDED") return { status: "ignored" };
-    // A failure only matters while the order still waits for money.
-    if (event.type === "FAILED" && order.status !== "PENDING") return { status: "ignored" };
-
-    if (event.type === "FAILED") {
-      await this.prisma.$transaction([
-        this.prisma.order.update({ where: { id: order.id }, data: { status: "CANCELLED" } }),
-        ...(order.booking?.status === "PENDING_PAYMENT"
-          ? [this.prisma.booking.update({ where: { id: order.booking.id }, data: { status: "CANCELLED", cancelledAt: new Date(), cancelReason: "payment-failed" } })]
-          : []),
-      ]);
-      return { status: "applied" };
+    if (outcome.refund) {
+      // Money for an order that expired, was cancelled, or lost its booking is real money: it was taken in and the refund
+      // was recorded in the same transaction (reversed at once, or flagged as pending); here the refund is finished.
+      await this.finishRefund(outcome.refund.orderId, outcome.refund.stage);
+      const { learnerId, amountVnd } = outcome.refund;
+      if (learnerId) await this.tell("late refund (learner)", () => this.notifications.notify({ userId: learnerId, category: "REQUESTED", kind: "payment.refunded", payload: { reason: "late", amountVnd, manual } }));
     }
-
-    const booking = order.booking;
-    if (order.status === "PENDING" && booking && booking.status === "PENDING_PAYMENT") {
-      await this.prisma.$transaction([
-        this.prisma.order.update({ where: { id: order.id }, data: { status: "PAID", paidAt: new Date() } }),
-        this.prisma.booking.update({ where: { id: booking.id }, data: { status: "CONFIRMED" } }),
-        this.prisma.ledgerEntry.createMany({ data: this.rowsFor(order, paymentRows(splitOf(order))) }),
-      ]);
-      const payload = { bookingId: booking.id, startsAt: booking.startsAt.toISOString() };
-      await this.notifications.notify({ userId: booking.learnerId, category: "REQUESTED", kind: "booking.confirmed", payload: { ...payload, role: "LEARNER" } });
-      await this.notifications.notify({ userId: booking.tutorProfile.userId, category: "REQUESTED", kind: "booking.confirmed", payload: { ...payload, role: "TUTOR" } });
-      return { status: "applied" };
-    }
-
-    // Money for an order that expired, was cancelled, or lost its booking: it is
-    // real money, so it is taken in and given straight back, never dropped.
-    await this.prisma.$transaction([
-      this.prisma.order.update({ where: { id: order.id }, data: { status: "PAID", paidAt: new Date() } }),
-      this.prisma.ledgerEntry.createMany({ data: this.rowsFor(order, paymentRows(splitOf(order))) }),
-    ]);
-    await this.refund(order.id);
-    if (booking) await this.notifications.notify({ userId: booking.learnerId, category: "REQUESTED", kind: "payment.refunded", payload: { reason: "late", amountVnd: order.amountVnd } });
-    return { status: "applied" };
+    return { status: outcome.status };
   }
 
-  /** Gives a paid order back in full: the provider refund, then reversing ledger rows. Never once the earning is released. */
+  /** A notification or a similar side effect after a commit: logged when it fails, never fatal. */
+  private async tell(label: string, action: () => Promise<unknown>): Promise<void> {
+    try {
+      await action();
+    } catch (error) {
+      this.log.warn(`Could not send ${label}: ${String(error)}`);
+    }
+  }
+
+  /**
+   * The refund bookkeeping, inside the caller's transaction (so it is atomic with the payment or the cancellation).
+   * A bank transfer is reversed at once and marked for an admin to send back (manualRefundDueAt); any other provider
+   * is flagged (refundPendingAt) until the provider refund succeeds, so a crash cannot leave it forgotten.
+   */
+  async recordRefundInTransaction(tx: Tx, orderId: string): Promise<"reversed" | "pending" | "none"> {
+    const order = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
+    const now = new Date();
+    if (refundsByHand(order.provider)) {
+      const claimed = await tx.order.updateMany({ where: { id: order.id, status: "PAID", releasedAt: null }, data: { status: "REFUNDED", refundedAt: now, manualRefundDueAt: now } });
+      if (claimed.count === 0) return "none";
+      await tx.ledgerEntry.createMany({ data: this.rowsFor(order, refundRows(splitOf(order))) });
+      return "reversed";
+    }
+    const flagged = await tx.order.updateMany({ where: { id: order.id, status: "PAID", releasedAt: null, refundPendingAt: null }, data: { refundPendingAt: now } });
+    return flagged.count === 1 ? "pending" : "none";
+  }
+
+  /** After the commit of recordRefundInTransaction: tell the admins of a manual refund, or make the provider refund (retried by the sweep if it fails). */
+  async finishRefund(orderId: string, stage: "reversed" | "pending" | "none"): Promise<void> {
+    if (stage === "reversed") {
+      const order = await this.prisma.order.findUnique({ where: { id: orderId }, select: { amountVnd: true } });
+      this.log.warn(`Order ${orderId} needs a manual bank refund.`);
+      await this.tell("manual refund (admins)", () => this.notifyAdmins("payment.manual_refund", { orderId, amountVnd: order?.amountVnd ?? 0 }));
+    } else if (stage === "pending") {
+      try {
+        await this.refund(orderId);
+      } catch (error) {
+        this.log.error(`Refund of order ${orderId} failed and stays pending (the sweep retries it): ${String(error)}`);
+        await this.tell("refund pending (admins)", () => this.notifyAdmins("payment.unapplied", { reason: "LATE_REFUND_PENDING", amountVnd: 0 }));
+      }
+    }
+  }
+
+  private async applyInTransaction(tx: Tx, event: VerifiedEvent, references: string[], rawBody: string): Promise<Outcome> {
+    // Real money is never dropped silently: what cannot be applied is kept for an admin (PaymentEvent.unappliedReason).
+    const reconcile = this.provider.manualRefund;
+    const found = references.length ? await tx.order.findMany({ where: { providerReference: { in: references }, provider: this.provider.name }, include: { booking: { select: { id: true, status: true, learnerId: true, startsAt: true, tutorProfile: { select: { userId: true } } } } } }) : [];
+    // Several codes in one memo: the first one written wins.
+    const order = [...found].sort((a, b) => references.indexOf(a.providerReference ?? "") - references.indexOf(b.providerReference ?? ""))[0] ?? null;
+    const stored = await tx.paymentEvent.create({
+      data: { provider: this.provider.name, eventId: event.eventId, orderId: order?.id ?? null, type: event.type, payload: JSON.parse(rawBody) as InputJsonValue, amountVnd: event.type === "UNREADABLE" ? null : event.amountVnd },
+    });
+    const unapplied = async (reason: string): Promise<Outcome> => {
+      this.log.error(`Payment event ${event.eventId} (${event.amountVnd} VND) not applied: ${reason}${order ? ` (order ${order.id})` : ""}.`);
+      if (!reconcile) return { status: "ignored" };
+      await tx.paymentEvent.update({ where: { id: stored.id }, data: { unappliedReason: reason } });
+      return { status: "ignored", unapplied: { reason, amountVnd: event.amountVnd, learnerId: order?.booking?.learnerId ?? null } };
+    };
+    if (event.type === "UNREADABLE") return unapplied("UNREADABLE");
+    if (!order) return unapplied("UNKNOWN_CODE");
+    if (event.amountVnd !== order.amountVnd) return unapplied("AMOUNT_MISMATCH");
+    const booking = order.booking;
+
+    // A failure only matters while the order still waits for money.
+    if (event.type === "FAILED") {
+      const claimed = await tx.order.updateMany({ where: { id: order.id, status: "PENDING" }, data: { status: "CANCELLED" } });
+      if (claimed.count === 0) return { status: "ignored" };
+      if (booking) await tx.booking.updateMany({ where: { id: booking.id, status: "PENDING_PAYMENT" }, data: { status: "CANCELLED", cancelledAt: new Date(), cancelReason: "payment-failed" } });
+      return { status: "applied" };
+    }
+
+    // Money: the order moves only from a state that still expects it. Anything else (already paid or refunded) is
+    // a second payment for the same order: kept for an admin, never added to the ledger twice.
+    const claimed = await tx.order.updateMany({ where: { id: order.id, status: { in: ["PENDING", "EXPIRED", "CANCELLED"] } }, data: { status: "PAID", paidAt: new Date() } });
+    if (claimed.count === 0) return unapplied("ALREADY_SETTLED");
+    await tx.ledgerEntry.createMany({ data: this.rowsFor(order, paymentRows(splitOf(order))) });
+    if (booking && order.status === "PENDING") {
+      const confirmed = await tx.booking.updateMany({ where: { id: booking.id, status: "PENDING_PAYMENT" }, data: { status: "CONFIRMED" } });
+      if (confirmed.count === 1) return { status: "applied", confirmed: { bookingId: booking.id, startsAt: booking.startsAt.toISOString(), learnerId: booking.learnerId, tutorUserId: booking.tutorProfile.userId } };
+    }
+    // No lesson to confirm: the money is taken in and the refund is recorded in this same transaction, so it cannot be forgotten.
+    const stage = await this.recordRefundInTransaction(tx, order.id);
+    return { status: "applied", refund: { orderId: order.id, learnerId: booking?.learnerId ?? null, amountVnd: order.amountVnd, stage } };
+  }
+
+  private async notifyAdmins(kind: "payment.manual_refund" | "payment.unapplied", payload: Record<string, unknown>) {
+    const admins = await this.prisma.user.findMany({ where: { role: "ADMIN" }, select: { id: true } });
+    for (const admin of admins) await this.notifications.notify({ userId: admin.id, category: "REQUESTED", kind, payload: { ...payload, role: "ADMIN" } });
+  }
+
+  /**
+   * Gives a paid order back in full: the provider refund, then reversing ledger rows. Never once the earning is released.
+   * A bank transfer cannot be sent back through an API (PAY-03): the ledger is reversed at once, the order is marked
+   * for an admin to refund by hand (manualRefundDueAt), and the admins are told. Which way is decided by the order's
+   * own provider, not by whichever provider the server runs now.
+   */
   async refund(orderId: string): Promise<boolean> {
     const order = await this.prisma.order.findUniqueOrThrow({ where: { id: orderId } });
     if (order.status !== "PAID" || !order.providerReference || order.releasedAt) return false;
-    await this.provider.refund({ reference: order.providerReference, amountVnd: order.amountVnd });
-    await this.prisma.$transaction([
-      this.prisma.order.update({ where: { id: order.id }, data: { status: "REFUNDED", refundedAt: new Date() } }),
-      this.prisma.ledgerEntry.createMany({ data: this.rowsFor(order, refundRows(splitOf(order))) }),
-    ]);
-    return true;
+    const now = new Date();
+    const manual = refundsByHand(order.provider);
+    if (!manual) await this.provider.refund({ reference: order.providerReference, amountVnd: order.amountVnd });
+    const done = await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.order.updateMany({ where: { id: order.id, status: "PAID", releasedAt: null }, data: { status: "REFUNDED", refundedAt: now, refundPendingAt: null, ...(manual ? { manualRefundDueAt: now } : {}) } });
+      if (claimed.count === 0) return false;
+      await tx.ledgerEntry.createMany({ data: this.rowsFor(order, refundRows(splitOf(order))) });
+      return true;
+    });
+    if (done && manual) {
+      this.log.warn(`Order ${order.id} (${order.amountVnd} VND) needs a manual bank refund.`);
+      await this.tell("manual refund (admins)", () => this.notifyAdmins("payment.manual_refund", { orderId: order.id, amountVnd: order.amountVnd }));
+    }
+    return done;
+  }
+
+  /** An admin has sent the money back by bank transfer: record it once, and who did it. */
+  async markManualRefundDone(adminId: string, orderId: string): Promise<{ manualRefundDoneAt: string }> {
+    const claimed = await this.prisma.order.updateMany({ where: { id: orderId, manualRefundDueAt: { not: null }, manualRefundDoneAt: null }, data: { manualRefundDoneAt: new Date(), manualRefundDoneById: adminId } });
+    const order = await this.prisma.order.findUnique({ where: { id: orderId }, select: { manualRefundDueAt: true, manualRefundDoneAt: true } });
+    if (!order?.manualRefundDueAt || !order.manualRefundDoneAt) throw new NotFoundException({ code: "NO_MANUAL_REFUND", message: "This order has no manual refund to record." });
+    if (claimed.count === 1) await this.audit.record({ actorId: adminId, action: "payment.manual_refund_done", targetType: "ORDER", targetId: orderId });
+    return { manualRefundDoneAt: order.manualRefundDoneAt.toISOString() };
+  }
+
+  /** An admin has dealt with money that arrived and could not be applied (returned it, or sorted it out): record it once, and who did it. */
+  async resolveUnapplied(adminId: string, eventId: string): Promise<{ resolvedAt: string }> {
+    const claimed = await this.prisma.paymentEvent.updateMany({ where: { id: eventId, unappliedReason: { not: null }, resolvedAt: null }, data: { resolvedAt: new Date(), resolvedById: adminId } });
+    const event = await this.prisma.paymentEvent.findUnique({ where: { id: eventId }, select: { unappliedReason: true, resolvedAt: true, eventId: true, amountVnd: true } });
+    if (!event?.unappliedReason || !event.resolvedAt) throw new NotFoundException({ code: "NO_UNAPPLIED_PAYMENT", message: "No unapplied payment to resolve." });
+    if (claimed.count === 1) await this.audit.record({ actorId: adminId, action: "payment.unapplied_resolved", targetType: "PAYMENT_EVENT", targetId: eventId, metadata: { reason: event.unappliedReason, transactionId: event.eventId, amountVnd: event.amountVnd } });
+    return { resolvedAt: event.resolvedAt.toISOString() };
   }
 
   private rowsFor(order: OrderRow, rows: LedgerRow[]) {
@@ -120,27 +233,43 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
    * lessons that have ended become COMPLETED.
    */
   async sweep(now: Date = new Date()): Promise<void> {
-    const stale = await this.prisma.order.findMany({ where: { status: "PENDING", expiresAt: { lt: now } }, select: { id: true, bookingId: true } });
-    if (stale.length) {
-      await this.prisma.$transaction([
-        this.prisma.order.updateMany({ where: { id: { in: stale.map((order) => order.id) }, status: "PENDING" }, data: { status: "EXPIRED" } }),
-        this.prisma.booking.updateMany({ where: { id: { in: stale.map((order) => order.bookingId).filter((id): id is string => Boolean(id)) }, status: "PENDING_PAYMENT" }, data: { status: "EXPIRED" } }),
-      ]);
-    }
+    // One statement decides which holds ran out (still pending, still past their time), then their bookings follow.
+    await this.prisma.$transaction(async (tx) => {
+      const expired = await tx.order.updateManyAndReturn({ where: { status: "PENDING", expiresAt: { lt: now } }, data: { status: "EXPIRED" }, select: { bookingId: true } });
+      const bookingIds = expired.map((order) => order.bookingId).filter((id): id is string => Boolean(id));
+      if (bookingIds.length) await tx.booking.updateMany({ where: { id: { in: bookingIds }, status: "PENDING_PAYMENT" }, data: { status: "EXPIRED" } });
+    });
     await this.prisma.booking.updateMany({ where: { status: "CONFIRMED", endsAt: { lt: now } }, data: { status: "COMPLETED" } });
     // PAY-02: a paid lesson that ended more than the hold ago, with no open dispute, releases the tutor’s earning.
     const cutoff = new Date(now.getTime() - this.holdHours * 3_600_000);
-    await this.prisma.order.updateMany({
-      where: { status: "PAID", releasedAt: null, booking: { endsAt: { lt: cutoff }, OR: [{ dispute: null }, { dispute: { status: { not: "OPEN" } } }] } },
-      data: { releasedAt: now },
+    // Refunds that are owed but were not made (a provider error, a crash) are retried, after a grace period for the one in flight.
+    const pending = await this.prisma.order.findMany({ where: { status: "PAID", releasedAt: null, refundPendingAt: { lt: new Date(now.getTime() - 120_000) } }, select: { id: true }, take: 20 });
+    for (const order of pending) {
+      try {
+        await this.refund(order.id);
+      } catch (error) {
+        this.log.warn(`Retry of refund for order ${order.id} failed: ${String(error)}`);
+      }
+    }
+    // Never for a lesson that did not happen (an expired hold, a late payment), and never while a refund is owed. A
+    // lesson the learner cancelled too late to be refunded (cancelled after it was paid) is the tutor's.
+    const candidates = await this.prisma.order.findMany({
+      where: { status: "PAID", releasedAt: null, refundPendingAt: null, booking: { endsAt: { lt: cutoff }, OR: [{ dispute: null }, { dispute: { status: { not: "OPEN" } } }] } },
+      select: { id: true, paidAt: true, booking: { select: { status: true, cancelledAt: true } } },
     });
+    const releasable = candidates.filter(
+      (order) =>
+        order.booking &&
+        (order.booking.status === "CONFIRMED" || order.booking.status === "COMPLETED" || (order.booking.status === "CANCELLED" && order.booking.cancelledAt && order.paidAt && order.booking.cancelledAt > order.paidAt)),
+    );
+    if (releasable.length) await this.prisma.order.updateMany({ where: { id: { in: releasable.map((order) => order.id) }, status: "PAID", releasedAt: null, refundPendingAt: null }, data: { releasedAt: now } });
   }
 
   private readonly holdHours = paymentSettings(process.env).payoutHoldHours;
 
   /** Admin overview: money by account (real and test kept apart) and the latest orders. */
   async overview() {
-    const [totals, orders] = await Promise.all([
+    const [totals, orders, unapplied] = await Promise.all([
       this.prisma.ledgerEntry.groupBy({ by: ["account", "testMode"], _sum: { amountVnd: true } }),
       this.prisma.order.findMany({
         orderBy: { createdAt: "desc" },
@@ -157,14 +286,44 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           createdAt: true,
           paidAt: true,
           refundedAt: true,
+          manualRefundDueAt: true,
+          manualRefundDoneAt: true,
+          refundPendingAt: true,
+          // PAY-03: the bank's transaction id (SePay's), for matching against the bank statement.
+          events: { select: { eventId: true }, orderBy: { receivedAt: "desc" }, take: 1 },
           booking: { select: { startsAt: true, status: true } },
         },
       }),
+      // PAY-03: money that arrived and could not be applied; unresolved first.
+      this.prisma.paymentEvent.findMany({
+        where: { unappliedReason: { not: null } },
+        orderBy: [{ resolvedAt: { sort: "asc", nulls: "first" } }, { receivedAt: "desc" }],
+        take: 50,
+        select: { id: true, provider: true, eventId: true, orderId: true, unappliedReason: true, amountVnd: true, payload: true, receivedAt: true, resolvedAt: true },
+      }),
     ]);
     return {
+      unapplied: unapplied.map((item) => {
+        const body = (item.payload ?? {}) as Record<string, unknown>;
+        return {
+          id: item.id,
+          provider: item.provider,
+          transactionId: item.eventId,
+          orderId: item.orderId,
+          reason: item.unappliedReason,
+          amountVnd: item.amountVnd ?? (typeof body.transferAmount === "number" ? body.transferAmount : null),
+          memo: typeof body.content === "string" ? body.content.slice(0, 300) : null,
+          receivedAt: item.receivedAt.toISOString(),
+          resolvedAt: item.resolvedAt?.toISOString() ?? null,
+        };
+      }),
       totals: totals.map((row) => ({ account: row.account, testMode: row.testMode, amountVnd: row._sum.amountVnd ?? 0 })),
-      orders: orders.map((order) => ({
+      orders: orders.map(({ events, ...order }) => ({
         ...order,
+        transactionId: events[0]?.eventId ?? null,
+        manualRefundDueAt: order.manualRefundDueAt?.toISOString() ?? null,
+        manualRefundDoneAt: order.manualRefundDoneAt?.toISOString() ?? null,
+        refundPendingAt: order.refundPendingAt?.toISOString() ?? null,
         createdAt: order.createdAt.toISOString(),
         paidAt: order.paidAt?.toISOString() ?? null,
         refundedAt: order.refundedAt?.toISOString() ?? null,

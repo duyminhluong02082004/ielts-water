@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useAccount } from "../auth/AccountProvider";
-import { bookSlot, contactInfoText, formatVnd, getSlots, type OpenSlots } from "../../lib/api/tutorsClient";
+import { bookSlot, contactInfoText, formatVnd, getSlots, type BookResult, type OpenSlots } from "../../lib/api/tutorsClient";
+import { BankTransferPayment } from "./BankTransferPayment";
 import styles from "./Tutors.module.css";
 
 const dayKey = (iso: string) => new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
@@ -26,6 +27,8 @@ export function BookingPanel({ profileId, tutorUserId }: { profileId: string; tu
   const [picked, setPicked] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [state, setState] = useState<{ kind: "idle" | "sending" } | { kind: "error"; message: string }>({ kind: "idle" });
+  // PAY-03: a bank transfer has no redirect; the payment step is shown here.
+  const [transfer, setTransfer] = useState<BookResult | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -52,7 +55,10 @@ export function BookingPanel({ profileId, tutorUserId }: { profileId: string; tu
     setState({ kind: "sending" });
     const result = await bookSlot(profileId, picked, note.trim() || undefined);
     if (result.ok) {
-      window.location.assign(result.data.redirectUrl);
+      if (result.data.instruction) {
+        setTransfer(result.data);
+        setState({ kind: "idle" });
+      } else if (result.data.redirectUrl) window.location.assign(result.data.redirectUrl);
       return;
     }
     setState({
@@ -76,6 +82,14 @@ export function BookingPanel({ profileId, tutorUserId }: { profileId: string; tu
   };
 
   if (isSelf) return null;
+  if (transfer?.instruction) {
+    return (
+      <section className={styles.profileBody}>
+        <p className={styles.sectionLabel}>Thanh toán buổi học</p>
+        <BankTransferPayment bookingId={transfer.bookingId} instruction={transfer.instruction} />
+      </section>
+    );
+  }
   return (
     <section className={styles.profileBody}>
       <div className={styles.bookHead}>
@@ -145,6 +159,7 @@ export function BookingPanel({ profileId, tutorUserId }: { profileId: string; tu
               <p className={styles.hint}>
                 Giờ học được giữ cho bạn trong 15 phút để thanh toán. Huỷ trước 24 giờ được hoàn tiền đầy đủ.
                 {open.testMode ? " 🧪 Môi trường phát triển: thanh toán là mô phỏng, không có tiền thật." : ""}
+                {open.paymentProvider === "sepay" ? " Thanh toán thử nghiệm bằng chuyển khoản thật – chỉ dùng cho mục đích demo." : ""}
               </p>
               {state.kind === "error" ? <p className={styles.error}>{state.message}</p> : null}
             </div>

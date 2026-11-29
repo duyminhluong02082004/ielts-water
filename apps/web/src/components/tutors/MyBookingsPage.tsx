@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ProductShell } from "../layout/ProductShell";
 import { useAccount } from "../auth/AccountProvider";
 import { BOOKING_LABELS, cancelBooking, DISPUTE_STATUS_LABELS, formatVnd, lessonTime, myBookings, type LearnerBooking } from "../../lib/api/tutorsClient";
+import { BankTransferPayment } from "./BankTransferPayment";
 import { ReportLessonDialog } from "./ReportLessonDialog";
 import { ReviewLessonDialog } from "./ReviewLessonDialog";
 import { Stars, TutorAvatar } from "./TutorParts";
@@ -22,6 +23,7 @@ export function MyBookingsPage() {
   const [reporting, setReporting] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState<LearnerBooking | null>(null);
   const [now, setNow] = useState(0);
+  const [showTransfer, setShowTransfer] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const result = await myBookings();
@@ -56,11 +58,12 @@ export function MyBookingsPage() {
           : `Huỷ buổi học? Còn chưa đầy ${booking.refundPolicyHours} giờ nên khoản thanh toán sẽ không được hoàn.`;
     if (!window.confirm(question)) return;
     const result = await cancelBooking(booking.id);
-    setMessage(result.ok ? (result.data.refund === "FULL" ? "Đã huỷ và hoàn tiền." : "Đã huỷ.") : "Chưa huỷ được. Hãy thử lại.");
+    setMessage(result.ok ? (result.data.refundManual ? "Đã huỷ. Khoản chuyển khoản sẽ được quản trị viên hoàn lại thủ công." : result.data.refund === "FULL" ? "Đã huỷ và hoàn tiền." : "Đã huỷ.") : "Chưa huỷ được. Hãy thử lại.");
     await load();
   };
 
   const upcoming = rows?.filter((row) => UPCOMING.has(row.status)).sort((a, b) => a.startsAt.localeCompare(b.startsAt)) ?? [];
+  const transferBooking = upcoming.find((row) => row.id === showTransfer) ?? null;
   const past = rows?.filter((row) => !UPCOMING.has(row.status)) ?? [];
 
   return (
@@ -95,14 +98,19 @@ export function MyBookingsPage() {
                   <div className={styles.lessonMain}>
                     <p className={styles.lessonWhen}>{lessonTime(booking.startsAt)}</p>
                     <p className={styles.hint}>
-                      {booking.tutor.displayName} · {BOOKING_LABELS[booking.status]}
+                      {booking.tutor.displayName} · {booking.status === "PENDING_PAYMENT" && booking.paymentInstruction ? "Chờ chuyển khoản" : BOOKING_LABELS[booking.status]}
                       {booking.order ? ` · ${formatVnd(booking.order.amountVnd)}` : ""}
                       {booking.order?.testMode ? " · 🧪 thử nghiệm" : ""}
                     </p>
                     {booking.status === "PENDING_PAYMENT" && now > 0 ? <p className={styles.hint}>Giữ chỗ thêm khoảng {holdLeft} phút.</p> : null}
                   </div>
                   <div className={styles.lessonActions}>
-                    {booking.status === "PENDING_PAYMENT" && booking.paymentReference && booking.order ? (
+                    {booking.status === "PENDING_PAYMENT" && booking.paymentInstruction ? (
+                      <button type="button" className={styles.primary} onClick={() => setShowTransfer(showTransfer === booking.id ? null : booking.id)}>
+                        {showTransfer === booking.id ? "Ẩn mã QR" : "Xem mã QR chuyển khoản"}
+                      </button>
+                    ) : null}
+                    {booking.status === "PENDING_PAYMENT" && !booking.paymentInstruction && booking.paymentReference && booking.order ? (
                       <Link href={`/payments/test?ref=${encodeURIComponent(booking.paymentReference)}&amount=${booking.order.amountVnd}`} className={styles.primary}>
                         Thanh toán
                       </Link>
@@ -125,6 +133,11 @@ export function MyBookingsPage() {
               );
             })}
           </div>
+          {transferBooking?.paymentInstruction ? (
+            <div className="mt-4">
+              <BankTransferPayment key={transferBooking.id} bookingId={transferBooking.id} instruction={transferBooking.paymentInstruction} />
+            </div>
+          ) : null}
 
           {past.length ? <h2 className={`${styles.sectionLabel} mt-8`}>Đã qua</h2> : null}
           <div className={styles.lessons}>

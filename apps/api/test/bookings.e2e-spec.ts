@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Test } from "@nestjs/testing";
 import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
@@ -273,6 +273,29 @@ describe.skipIf(!DATABASE_URL)("booking and paying for a tutor (TUT-02 / PAY-01,
     expect((await prisma.order.findUniqueOrThrow({ where: { id: held.body.orderId } })).status).toBe("REFUNDED");
     const rows = await ledgerOf(held.body.orderId);
     expect(rows.map((row) => row.type)).toEqual(["CHARGE", "COMMISSION", "TUTOR_EARNING", "REFUND", "COMMISSION_REVERSAL", "EARNING_REVERSAL"]);
+  });
+
+  it("flags a late payment whose refund failed, keeps the earning held, and retries until it is refunded", async () => {
+    const held = await book("b", slots[slots.length - 10].startsAt).expect(201);
+    await paymentsService.sweep(new Date(Date.now() + 16 * 60_000));
+    expect((await prisma.booking.findUniqueOrThrow({ where: { id: held.body.bookingId } })).status).toBe("EXPIRED");
+
+    const failing = vi.spyOn(payments, "refund").mockRejectedValue(new Error("gateway down"));
+    try {
+      await pay("b", held.body.redirectUrl).expect(200);
+      // Taken in, and flagged in the payment's own transaction: not lost, not released.
+      expect(await prisma.order.findUniqueOrThrow({ where: { id: held.body.orderId } })).toMatchObject({ status: "PAID", refundPendingAt: expect.any(Date), releasedAt: null });
+      // Far in the future, with the refund still failing: the sweep retries it, and still does not release the earning.
+      await paymentsService.sweep(new Date(Date.now() + 48 * 3_600_000));
+      expect(await prisma.order.findUniqueOrThrow({ where: { id: held.body.orderId } })).toMatchObject({ status: "PAID", refundPendingAt: expect.any(Date), releasedAt: null });
+      expect(failing).toHaveBeenCalled();
+    } finally {
+      failing.mockRestore();
+    }
+    // The provider is back: the next sweep refunds it, and the flag is cleared.
+    await paymentsService.sweep(new Date(Date.now() + 48 * 3_600_000));
+    expect(await prisma.order.findUniqueOrThrow({ where: { id: held.body.orderId } })).toMatchObject({ status: "REFUNDED", refundPendingAt: null, releasedAt: null });
+    expect((await ledgerOf(held.body.orderId)).reduce((sum, row) => sum + row.amountVnd, 0)).toBe(0);
   });
 
   it("frees the slot when a payment fails", async () => {

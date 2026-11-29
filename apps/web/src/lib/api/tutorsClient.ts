@@ -197,7 +197,7 @@ export function reviewTutor(
 // ---- TUT-02 / PAY-01: booking and paying ---------------------------------------
 
 export type WeeklySlot = { weekday: number; startMinute: number; durationMinutes: number };
-export type OpenSlots = { timeZone: string; hourlyRateVnd: number | null; paymentsAvailable: boolean; testMode: boolean; slots: { startsAt: string; endsAt: string }[] };
+export type OpenSlots = { timeZone: string; hourlyRateVnd: number | null; paymentsAvailable: boolean; testMode: boolean; paymentProvider?: string; slots: { startsAt: string; endsAt: string }[] };
 export type BookingStatus = "PENDING_PAYMENT" | "CONFIRMED" | "CANCELLED" | "EXPIRED" | "COMPLETED";
 export type BookingOrder = {
   status: "PENDING" | "PAID" | "REFUNDED" | "EXPIRED" | "CANCELLED";
@@ -207,6 +207,17 @@ export type BookingOrder = {
   expiresAt: string;
   releasedAt: string | null;
   releaseDueAt: string;
+};
+/** PAY-03: how to pay by bank transfer; the QR is a VietQR image. */
+export type PaymentInstruction = {
+  kind: "BANK_TRANSFER";
+  amountVnd: number;
+  transferContent: string;
+  bankCode: string;
+  accountNumber: string;
+  accountName: string;
+  qrUrl: string;
+  expiresAt: string;
 };
 export type DisputeReason = "TUTOR_NO_SHOW" | "LESSON_CUT_SHORT" | "NOT_AS_DESCRIBED" | "OTHER";
 export type DisputeInfo = { status: "OPEN" | "REFUNDED" | "REJECTED"; reason: DisputeReason; resolution: string | null };
@@ -234,12 +245,13 @@ export type LearnerBooking = {
   canReview: boolean;
   tutor: { profileId: string; headline: string; id: string; displayName: string; avatarUrl: string | null };
   paymentReference: string | null;
+  paymentInstruction?: PaymentInstruction | null;
   refundPolicyHours: number;
 };
 
 export type TutorBooking = Omit<LearnerBooking, "tutor" | "paymentReference" | "refundPolicyHours" | "canReview"> & { learner: { id: string; displayName: string; avatarUrl: string | null } };
 
-export type BookResult = { bookingId: string; orderId: string; redirectUrl: string; testMode: boolean; amountVnd: number; commissionVnd: number; tutorEarningVnd: number; holdMinutes: number };
+export type BookResult = { bookingId: string; orderId: string; redirectUrl: string | null; instruction?: PaymentInstruction | null; paymentProvider?: string; testMode: boolean; amountVnd: number; commissionVnd: number; tutorEarningVnd: number; holdMinutes: number };
 
 export function getSlots(profileId: string): Promise<Result<OpenSlots>> {
   return request(`/tutors/${encodeURIComponent(profileId)}/slots`);
@@ -257,7 +269,7 @@ export function myBookings(): Promise<Result<LearnerBooking[]>> {
   return request("/bookings/mine");
 }
 
-export function cancelBooking(id: string, reason?: string): Promise<Result<{ status: string; refund: "FULL" | "NONE" }>> {
+export function cancelBooking(id: string, reason?: string): Promise<Result<{ status: string; refund: "FULL" | "NONE"; refundManual?: boolean }>> {
   return request(`/bookings/${encodeURIComponent(id)}/cancel`, json("POST", reason ? { reason } : {}));
 }
 
@@ -279,7 +291,28 @@ export function tutorEarnings(): Promise<Result<Earnings>> {
   return request("/tutors/me/earnings");
 }
 
+/** PAY-03: money that arrived and could not be applied to an order; an admin resolves it by hand. */
+export type UnappliedPayment = {
+  id: string;
+  provider: string;
+  transactionId: string;
+  orderId: string | null;
+  reason: "UNKNOWN_CODE" | "AMOUNT_MISMATCH" | "ALREADY_SETTLED" | "UNREADABLE" | string;
+  amountVnd: number | null;
+  memo: string | null;
+  receivedAt: string;
+  resolvedAt: string | null;
+};
+
+export const UNAPPLIED_LABELS: Record<string, string> = {
+  UNKNOWN_CODE: "Không khớp đơn nào",
+  AMOUNT_MISMATCH: "Sai số tiền",
+  ALREADY_SETTLED: "Đơn đã được thanh toán",
+  UNREADABLE: "Không đọc được dữ liệu",
+};
+
 export type PaymentsOverview = {
+  unapplied?: UnappliedPayment[];
   totals: { account: "LEARNER" | "PLATFORM" | "TUTOR"; testMode: boolean; amountVnd: number }[];
   orders: {
     id: string;
@@ -293,9 +326,22 @@ export type PaymentsOverview = {
     createdAt: string;
     paidAt: string | null;
     refundedAt: string | null;
+    transactionId?: string | null;
+    manualRefundDueAt?: string | null;
+    manualRefundDoneAt?: string | null;
+    refundPendingAt?: string | null;
     booking: { startsAt: string; status: string } | null;
   }[];
 };
+
+export function resolveUnappliedPayment(eventId: string): Promise<Result<{ resolvedAt: string }>> {
+  return request(`/admin/payments/events/${encodeURIComponent(eventId)}/resolve`, json("POST", {}));
+}
+
+/** PAY-03: the admin has sent a bank-transfer refund back by hand. */
+export function markManualRefundDone(orderId: string): Promise<Result<{ manualRefundDoneAt: string }>> {
+  return request(`/admin/payments/${encodeURIComponent(orderId)}/manual-refund-done`, json("POST", {}));
+}
 
 export function paymentsOverview(): Promise<Result<PaymentsOverview>> {
   return request("/admin/payments");
