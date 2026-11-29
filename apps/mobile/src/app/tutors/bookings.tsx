@@ -57,7 +57,7 @@ export default function MyLessonsScreen() {
         setCancelling(booking.id);
         const result = await cancelBooking(booking.id);
         setCancelling(null);
-        setMessage(result.ok ? (result.data.refund === "FULL" ? "Đã huỷ và hoàn tiền." : "Đã huỷ.") : "Chưa huỷ được. Hãy thử lại.");
+        setMessage(result.ok ? (result.data.refundManual ? "Đã huỷ. Khoản chuyển khoản sẽ được quản trị viên hoàn lại thủ công." : result.data.refund === "FULL" ? "Đã huỷ và hoàn tiền." : "Đã huỷ.") : "Chưa huỷ được. Hãy thử lại.");
         await load();
       })();
     });
@@ -106,17 +106,18 @@ export default function MyLessonsScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={styles.when}>{lessonTime(booking.startsAt)}</Text>
                 <Text style={type.small}>
-                  {booking.tutor.displayName} · {BOOKING_LABELS[booking.status]}
+                  {booking.tutor.displayName} · {booking.status === "PENDING_PAYMENT" && booking.paymentInstruction ? "Chờ chuyển khoản" : BOOKING_LABELS[booking.status]}
                   {booking.order ? ` · ${formatVnd(booking.order.amountVnd)}` : ""}
                   {booking.order?.testMode ? " · 🧪 thử nghiệm" : ""}
                 </Text>
                 {booking.status === "PENDING_PAYMENT" ? <Text style={type.small}>Giữ chỗ thêm khoảng {holdLeft} phút.</Text> : null}
               </View>
             </View>
-            {canPay && booking.order?.testMode ? (
+            {booking.status === "PENDING_PAYMENT" && booking.paymentInstruction ? <Button label="Xem mã QR chuyển khoản" onPress={() => router.push({ pathname: "/tutors/transfer", params: { id: booking.id } })} /> : null}
+            {canPay && !booking.paymentInstruction && booking.order?.testMode ? (
               <Button label="Thanh toán" onPress={() => router.push({ pathname: "/tutors/pay", params: { ref: booking.paymentReference as string, amount: String(booking.order?.amountVnd ?? 0) } })} />
             ) : null}
-            {canPay && !booking.order?.testMode ? <Button label="Thanh toán trên web" onPress={() => void Linking.openURL(`${WEB_BASE_URL}/bookings`)} /> : null}
+            {canPay && !booking.paymentInstruction && !booking.order?.testMode ? <Button label="Thanh toán trên web" onPress={() => void Linking.openURL(`${WEB_BASE_URL}/bookings`)} /> : null}
             <View style={styles.actions}>
               <Button label="Trang tutor" variant="secondary" onPress={() => router.push({ pathname: "/tutors/[profileId]", params: { profileId: booking.tutor.profileId } })} />
               {booking.canDispute ? <Button label="Báo cáo sự cố" variant="secondary" onPress={() => setReporting(booking.id)} /> : null}

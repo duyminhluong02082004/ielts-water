@@ -1909,30 +1909,38 @@ enum OrderStatus {
 }
 
 model Order {
-  id                String        @id @default(uuid(7)) @db.Uuid
-  bookingId         String?       @unique @db.Uuid
-  booking           Booking?      @relation(fields: [bookingId], references: [id], onDelete: SetNull)
-  learnerId         String?       @db.Uuid
-  learner           User?         @relation("LearnerOrders", fields: [learnerId], references: [id], onDelete: SetNull)
-  tutorProfileId    String?       @db.Uuid
-  tutorProfile      TutorProfile? @relation(fields: [tutorProfileId], references: [id], onDelete: SetNull)
-  amountVnd         Int
+  id                   String        @id @default(uuid(7)) @db.Uuid
+  bookingId            String?       @unique @db.Uuid
+  booking              Booking?      @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  learnerId            String?       @db.Uuid
+  learner              User?         @relation("LearnerOrders", fields: [learnerId], references: [id], onDelete: SetNull)
+  tutorProfileId       String?       @db.Uuid
+  tutorProfile         TutorProfile? @relation(fields: [tutorProfileId], references: [id], onDelete: SetNull)
+  amountVnd            Int
   // Basis points (2000 = 20%), fixed when the order is placed.
-  commissionBps     Int
-  commissionVnd     Int
-  tutorEarningVnd   Int
-  status            OrderStatus   @default(PENDING)
-  provider          String
-  providerReference String?       @unique
+  commissionBps        Int
+  commissionVnd        Int
+  tutorEarningVnd      Int
+  status               OrderStatus   @default(PENDING)
+  provider             String
+  providerReference    String?       @unique
   // A payment simulation (development): never counted as real money.
-  testMode          Boolean       @default(false)
-  expiresAt         DateTime      @db.Timestamptz(3)
-  paidAt            DateTime?     @db.Timestamptz(3)
-  refundedAt        DateTime?     @db.Timestamptz(3)
+  testMode             Boolean       @default(false)
+  expiresAt            DateTime      @db.Timestamptz(3)
+  paidAt               DateTime?     @db.Timestamptz(3)
+  refundedAt           DateTime?     @db.Timestamptz(3)
   // PAY-02: when the tutor’s earning stopped being held (lesson over + 24 h, no open dispute).
-  releasedAt        DateTime?     @db.Timestamptz(3)
-  createdAt         DateTime      @default(now()) @db.Timestamptz(3)
-  updatedAt         DateTime      @updatedAt @db.Timestamptz(3)
+  releasedAt           DateTime?     @db.Timestamptz(3)
+  // PAY-03: a bank transfer cannot be refunded through a provider. The order is REFUNDED in the ledger at once;
+  // an admin sends the money back by hand and records it (manualRefundDoneAt).
+  manualRefundDueAt    DateTime?     @db.Timestamptz(3)
+  manualRefundDoneAt   DateTime?     @db.Timestamptz(3)
+  manualRefundDoneById String?       @db.Uuid
+  // PAY-03: a refund owed but not yet made (set in the same transaction as the payment or the cancellation, cleared when
+  // the refund succeeds). While set, the earning is never released and the sweep retries the refund.
+  refundPendingAt      DateTime?     @db.Timestamptz(3)
+  createdAt            DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime      @updatedAt @db.Timestamptz(3)
 
   events PaymentEvent[]
   ledger LedgerEntry[]
@@ -1943,16 +1951,23 @@ model Order {
 /// Every notification from a payment provider, kept once: a repeated
 /// webhook (same provider and event id) is recognised and ignored.
 model PaymentEvent {
-  id         String   @id @default(uuid(7)) @db.Uuid
-  provider   String
-  eventId    String
-  orderId    String?  @db.Uuid
-  order      Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
-  type       String
-  payload    Json
-  receivedAt DateTime @default(now()) @db.Timestamptz(3)
+  id              String    @id @default(uuid(7)) @db.Uuid
+  provider        String
+  eventId         String
+  orderId         String?   @db.Uuid
+  order           Order?    @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  type            String
+  payload         Json
+  receivedAt      DateTime  @default(now()) @db.Timestamptz(3)
+  // PAY-03 reconciliation: money that arrived but could not be applied to an order (already settled, wrong
+  // amount, unknown code, unreadable). null = nothing to reconcile. An admin resolves it by hand.
+  unappliedReason String?
+  amountVnd       Int?
+  resolvedAt      DateTime? @db.Timestamptz(3)
+  resolvedById    String?   @db.Uuid
 
   @@unique([provider, eventId])
+  @@index([unappliedReason, resolvedAt])
 }
 
 enum LedgerAccount {

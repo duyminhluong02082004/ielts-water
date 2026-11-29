@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ProductShell } from "../layout/ProductShell";
 import { useAccount } from "../auth/AccountProvider";
-import { formatVnd, paymentsOverview, type PaymentsOverview } from "../../lib/api/tutorsClient";
+import { formatVnd, markManualRefundDone, paymentsOverview, resolveUnappliedPayment, UNAPPLIED_LABELS, type PaymentsOverview } from "../../lib/api/tutorsClient";
 import styles from "./Tutors.module.css";
 
 const ACCOUNT_LABELS = { LEARNER: "Học viên đã trả", PLATFORM: "Phí nền tảng", TUTOR: "Phần của tutor" } as const;
@@ -16,6 +16,26 @@ export function AdminPaymentsPage() {
   const isAdmin = account.status === "signed-in" && account.account.role === "ADMIN";
   const [data, setData] = useState<PaymentsOverview | null>(null);
   const [failed, setFailed] = useState(false);
+  const [refundError, setRefundError] = useState(false);
+
+  const resolveItem = async (eventId: string) => {
+    if (!window.confirm("Bạn đã hoàn tiền hoặc xử lý khoản này chưa?")) return;
+    const result = await resolveUnappliedPayment(eventId);
+    setRefundError(!result.ok);
+    if (!result.ok) return;
+    const refreshed = await paymentsOverview();
+    if (refreshed.ok) setData(refreshed.data);
+  };
+
+  // PAY-03: the admin has sent a bank-transfer refund back by hand.
+  const refundDone = async (orderId: string) => {
+    if (!window.confirm("Bạn đã chuyển khoản hoàn tiền cho học viên chưa?")) return;
+    const result = await markManualRefundDone(orderId);
+    setRefundError(!result.ok);
+    if (!result.ok) return;
+    const refreshed = await paymentsOverview();
+    if (refreshed.ok) setData(refreshed.data);
+  };
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -62,13 +82,55 @@ export function AdminPaymentsPage() {
                   </div>
                 </div>
               ))}
+              {data.unapplied && data.unapplied.length > 0 ? (
+                <section className={styles.profileBody} style={{ overflowX: "auto" }}>
+                  <p className={styles.sectionLabel}>Tiền đã chuyển đến nhưng chưa áp dụng được</p>
+                  {refundError ? <p className={styles.error}>Chưa ghi nhận được. Hãy thử lại.</p> : null}
+                  <table className={styles.table}>
+                    <thead>
+                      <tr>
+                        <th>Thời gian</th>
+                        <th>Số tiền</th>
+                        <th>Lý do</th>
+                        <th>Nội dung chuyển khoản</th>
+                        <th>Mã giao dịch</th>
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.unapplied.map((item) => (
+                        <tr key={item.id}>
+                          <td>{new Date(item.receivedAt).toLocaleString("vi-VN")}</td>
+                          <td>{item.amountVnd === null ? "—" : formatVnd(item.amountVnd)}</td>
+                          <td>{UNAPPLIED_LABELS[item.reason] ?? item.reason}</td>
+                          <td>{item.memo ?? "—"}</td>
+                          <td>
+                            {item.provider} · {item.transactionId}
+                          </td>
+                          <td>
+                            {item.resolvedAt ? (
+                              <small>Đã xử lý</small>
+                            ) : (
+                              <button type="button" className={styles.secondary} onClick={() => void resolveItem(item.id)}>
+                                Đã hoàn tiền / Đã xử lý
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </section>
+              ) : null}
               <section className={styles.profileBody} style={{ overflowX: "auto" }}>
                 <p className={styles.sectionLabel}>Đơn gần đây</p>
+                {refundError ? <p className={styles.error}>Chưa ghi nhận được. Hãy thử lại.</p> : null}
                 <table className={styles.table}>
                   <thead>
                     <tr>
                       <th>Thời gian</th>
                       <th>Trạng thái</th>
+                      <th>Cổng · Mã giao dịch</th>
                       <th>Số tiền</th>
                       <th>Phí ({"%"})</th>
                       <th>Tutor nhận</th>
@@ -82,6 +144,31 @@ export function AdminPaymentsPage() {
                         <td>
                           {ORDER_LABELS[order.status] ?? order.status}
                           {order.testMode ? " 🧪" : ""}
+                          {order.manualRefundDueAt && !order.manualRefundDoneAt ? (
+                            <>
+                              <br />
+                              <strong style={{ color: "#9f1239" }}>Cần hoàn tiền thủ công</strong>{" "}
+                              <button type="button" className={styles.secondary} onClick={() => void refundDone(order.id)}>
+                                Đã hoàn tiền
+                              </button>
+                            </>
+                          ) : null}
+                          {order.refundPendingAt ? (
+                            <>
+                              <br />
+                              <strong style={{ color: "#9f1239" }}>Đang chờ hoàn tiền (hệ thống sẽ thử lại)</strong>
+                            </>
+                          ) : null}
+                          {order.manualRefundDoneAt ? (
+                            <>
+                              <br />
+                              <small>Đã hoàn tiền thủ công</small>
+                            </>
+                          ) : null}
+                        </td>
+                        <td>
+                          {order.provider}
+                          {order.transactionId ? ` · ${order.transactionId}` : ""}
                         </td>
                         <td>{formatVnd(order.amountVnd)}</td>
                         <td>

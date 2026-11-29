@@ -20,6 +20,8 @@ export type NotificationKind =
   | "booking.confirmed"
   | "booking.cancelled"
   | "payment.refunded"
+  | "payment.manual_refund"
+  | "payment.unapplied"
   | "dispute.opened"
   | "dispute.resolved"
   | "tutor.reviewed_by_learner";
@@ -151,7 +153,23 @@ export function renderNotification(kind: string, payload: Payload): RenderedNoti
     case "tutor.reviewed_by_learner":
       return { icon: "community", title: `Bạn nhận được đánh giá mới ${"★".repeat(Math.max(1, Math.min(5, num(payload, "rating") ?? 5)))}`, body: "Một học viên vừa đánh giá buổi học với bạn.", href: `/tutors/${seg(text(payload, "profileId"))}` };
     case "payment.refunded":
-      return { icon: "community", title: "Bạn đã được hoàn tiền", body: "Khoản thanh toán đến sau khi hết thời gian giữ chỗ nên đã được hoàn lại.", href: "/bookings" };
+      return {
+        icon: "community",
+        title: payload.manual === true ? "Khoản chuyển khoản sẽ được hoàn lại" : "Bạn đã được hoàn tiền",
+        body: payload.manual === true ? "Khoản chuyển khoản đến sau khi hết thời gian giữ chỗ. Quản trị viên sẽ hoàn lại tiền thủ công vào tài khoản đã chuyển." : "Khoản thanh toán đến sau khi hết thời gian giữ chỗ nên đã được hoàn lại.",
+        href: "/bookings",
+      };
+    case "payment.unapplied": {
+      const amount = num(payload, "amountVnd");
+      const money = amount ? `${amount.toLocaleString("vi-VN")}đ` : "Một khoản";
+      return text(payload, "role") === "LEARNER"
+        ? { icon: "community", title: "Khoản chuyển khoản của bạn chưa được ghi nhận", body: `${money} đã đến nhưng chưa khớp với đơn nào. Quản trị viên sẽ kiểm tra và hoàn tiền thủ công nếu cần.`, href: "/bookings" }
+        : text(payload, "reason") === "LATE_REFUND_PENDING"
+          ? { icon: "community", title: "Một khoản hoàn tiền chưa thực hiện được", body: "Hệ thống sẽ thử lại; kiểm tra các đơn đang chờ hoàn tiền.", href: "/admin/payments" }
+          : { icon: "community", title: "Có khoản chuyển khoản cần xử lý", body: `${money} đã đến nhưng không áp dụng được cho đơn nào.`, href: "/admin/payments" };
+    }
+    case "payment.manual_refund":
+      return { icon: "community", title: "Cần hoàn tiền thủ công", body: `Một khoản chuyển khoản ${num(payload, "amountVnd")?.toLocaleString("vi-VN") ?? ""}đ cần được hoàn lại cho người học.`, href: "/admin/payments" };
     default:
       return { icon: "security", title: "Thông báo", body: "", href: null };
   }

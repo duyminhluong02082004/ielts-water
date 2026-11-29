@@ -17,6 +17,7 @@ import {
   paymentReferenceOf,
   SKILL_LABELS,
   timeLabel,
+  TRIAL_BANNER,
   tutorReviews,
   type OpenSlots,
   type TutorCard,
@@ -169,10 +170,16 @@ function BookingPanel({ profileId, tutorUserId }: { profileId: string; tutorUser
     const result = await bookSlot(profileId, picked, note.trim() || undefined);
     if (result.ok) {
       setState({ kind: "idle" });
-      const reference = paymentReferenceOf(result.data.redirectUrl);
+      // A bank transfer (PAY-03) has no gateway page: the app shows the QR itself.
+      if (result.data.instruction) {
+        router.replace({ pathname: "/tutors/transfer", params: { id: result.data.bookingId } });
+        return;
+      }
+      const redirectUrl = result.data.redirectUrl;
+      const reference = redirectUrl ? paymentReferenceOf(redirectUrl) : null;
       // The simulated gateway is a screen of the app; a real gateway is a page the browser opens.
       if (result.data.testMode && reference) router.replace({ pathname: "/tutors/pay", params: { ref: reference, amount: String(result.data.amountVnd) } });
-      else void Linking.openURL(result.data.redirectUrl);
+      else if (redirectUrl) void Linking.openURL(redirectUrl);
       return;
     }
     setState({ kind: "error", message: bookingErrorText(result.failure) });
@@ -239,6 +246,7 @@ function BookingPanel({ profileId, tutorUserId }: { profileId: string; tutorUser
               <Text style={type.small}>
                 Giờ học được giữ cho bạn trong 15 phút để thanh toán. Huỷ trước 24 giờ được hoàn tiền đầy đủ.
                 {open.testMode ? " 🧪 Môi trường phát triển: thanh toán là mô phỏng, không có tiền thật." : ""}
+                {open.paymentProvider === "sepay" ? ` ${TRIAL_BANNER}.` : ""}
               </Text>
             </View>
           ) : null}

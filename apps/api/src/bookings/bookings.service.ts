@@ -2,7 +2,7 @@ import { ConflictException, ForbiddenException, Injectable, NotFoundException, S
 import type { AuthenticatedUser } from "../auth/current-user";
 import { toAuthor } from "../community/community.service";
 import { NotificationsService } from "../notifications/notifications.service";
-import { MockPaymentProvider, PaymentsUnavailableError } from "../payments/payment-provider";
+import { MockPaymentProvider, PaymentsUnavailableError, refundsByHand } from "../payments/payment-provider";
 import { canOpenDispute, paymentSettings, refundOnCancel, releaseAt, splitAmount, type CancelledBy, type PaymentSettings } from "../payments/payments.rules";
 import { PaymentsService } from "../payments/payments.service";
 import { PrismaService } from "../prisma/prisma.service";
@@ -11,6 +11,9 @@ import { REVIEW_WINDOW_DAYS } from "./reviews.service";
 import { overlapping, upcomingSlots, type WeeklySlot } from "./slots.rules";
 
 const authorSelect = { id: true, displayName: true, avatarKey: true, avatarUpdatedAt: true, createdAt: true } as const;
+
+/** Thrown inside the cancel transaction to roll it back when a payment or a sweep changed the booking first. */
+class BookingChanged extends Error {}
 
 /**
  * TUT-02 — a tutor's weekly availability, the slots a learner can book, the
@@ -74,6 +77,8 @@ export class BookingsService {
       hourlyRateVnd: profile.hourlyRateVnd,
       paymentsAvailable: this.payments.provider.available,
       testMode: this.payments.provider.isTestMode,
+      // PAY-03: "sepay" pays by bank transfer (a QR), the others redirect to a payment page.
+      paymentProvider: this.payments.provider.name,
       slots: slots.map((slot) => ({ startsAt: slot.startsAt.toISOString(), endsAt: slot.endsAt.toISOString() })),
     };
   }
@@ -125,7 +130,16 @@ export class BookingsService {
     try {
       const checkout = await this.payments.provider.createCheckout({ orderId: created.orderId, amountVnd: split.amountVnd, description: "IELTS Water tutoring", returnUrl });
       await this.prisma.order.update({ where: { id: created.orderId }, data: { providerReference: checkout.reference } });
-      return { ...created, redirectUrl: checkout.redirectUrl, testMode: this.payments.provider.isTestMode, ...split, holdMinutes: this.settings.holdMinutes };
+      const expiresAt = new Date(now.getTime() + this.settings.holdMinutes * 60_000).toISOString();
+      return {
+        ...created,
+        redirectUrl: checkout.redirectUrl,
+        instruction: checkout.instruction ? { ...checkout.instruction, expiresAt } : null,
+        paymentProvider: this.payments.provider.name,
+        testMode: this.payments.provider.isTestMode,
+        ...split,
+        holdMinutes: this.settings.holdMinutes,
+      };
     } catch (error) {
       // No checkout, no hold: release the slot at once.
       await this.prisma.$transaction([
@@ -155,9 +169,20 @@ export class BookingsService {
   // ---- after booking ---------------------------------------------------------------
 
   async cancel(user: AuthenticatedUser, bookingId: string, reason: string | undefined) {
+    // A payment can land while we cancel: the booking update is conditional on the state we decided from; if it
+    // changed (paid, expired), look again and decide again.
+    const seen = { pending: false };
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const result = await this.tryCancel(user, bookingId, reason, seen);
+      if (result) return result;
+    }
+    throw new ConflictException({ code: "BOOKING_CHANGED", message: "This booking just changed. Please try again." });
+  }
+
+  private async tryCancel(user: AuthenticatedUser, bookingId: string, reason: string | undefined, seen: { pending: boolean }) {
     const booking = await this.prisma.booking.findUnique({
       where: { id: bookingId },
-      include: { order: { select: { id: true, status: true } }, tutorProfile: { select: { userId: true } } },
+      include: { order: { select: { id: true, status: true, provider: true } }, tutorProfile: { select: { userId: true } } },
     });
     if (!booking) throw new NotFoundException({ code: "BOOKING_NOT_FOUND", message: "Booking not found." });
     const by: CancelledBy | null = booking.learnerId === user.id ? "LEARNER" : booking.tutorProfile.userId === user.id ? "TUTOR" : user.role === "ADMIN" ? "ADMIN" : null;
@@ -166,16 +191,34 @@ export class BookingsService {
     const now = new Date();
     if (booking.startsAt <= now) throw new ConflictException({ code: "ALREADY_STARTED", message: "A lesson that has started cannot be cancelled." });
 
-    const refund = booking.status === "CONFIRMED" ? refundOnCancel(by, booking.startsAt, now, this.settings.fullRefundHours) : "NONE";
-    await this.prisma.booking.update({ where: { id: booking.id }, data: { status: "CANCELLED", cancelledAt: now, cancelledById: user.id, cancelReason: reason?.trim() || null } });
-    if (booking.order?.status === "PENDING") await this.prisma.order.update({ where: { id: booking.order.id }, data: { status: "CANCELLED" } });
-    if (refund === "FULL" && booking.order) await this.payments.refund(booking.order.id);
+    // A learner who cancelled an unpaid hold and lost the race to their own payment never had the lesson confirmed to them: full refund.
+    const wasPending = seen.pending;
+    if (booking.status === "PENDING_PAYMENT") seen.pending = true;
+    const refund = booking.status === "CONFIRMED" ? (wasPending ? "FULL" : refundOnCancel(by, booking.startsAt, now, this.settings.fullRefundHours)) : "NONE";
+    // Order first, then booking: the same lock order as the payment webhook, so the two cannot deadlock. A payment
+    // that lands first makes either update match nothing; then we look again (money that lands after finds the booking cancelled and is refunded).
+    const orderId = booking.order?.status === "PENDING" ? booking.order.id : null;
+    const changed = await this.prisma
+      .$transaction(async (tx) => {
+        if (orderId && (await tx.order.updateMany({ where: { id: orderId, status: "PENDING" }, data: { status: "CANCELLED" } })).count === 0) throw new BookingChanged();
+        const updated = await tx.booking.updateMany({ where: { id: booking.id, status: booking.status }, data: { status: "CANCELLED", cancelledAt: now, cancelledById: user.id, cancelReason: reason?.trim() || null } });
+        if (updated.count === 0) throw new BookingChanged();
+        // The refund is recorded in this same transaction (reversed at once for a bank transfer, flagged otherwise).
+        return refund === "FULL" && booking.order ? await this.payments.recordRefundInTransaction(tx, booking.order.id) : ("none" as const);
+      })
+      .catch((error: unknown) => {
+        if (error instanceof BookingChanged) return null;
+        throw error;
+      });
+    if (changed === null) return null;
+    if (booking.order) await this.payments.finishRefund(booking.order.id, changed);
 
     const other = by === "LEARNER" ? booking.tutorProfile.userId : booking.learnerId;
     if (booking.status === "CONFIRMED") {
       await this.notifications.notify({ userId: other, category: "REQUESTED", kind: "booking.cancelled", payload: { bookingId: booking.id, startsAt: booking.startsAt.toISOString(), by, refunded: refund === "FULL" } });
     }
-    return { status: "CANCELLED", refund };
+    // A bank transfer is sent back by hand by an admin: say so, so nobody waits for an automatic refund.
+    return { status: "CANCELLED", refund, refundManual: refund === "FULL" && !!booking.order && refundsByHand(booking.order.provider) };
   }
 
   private bookingView(row: {
@@ -215,6 +258,12 @@ export class BookingsService {
     };
   }
 
+  private pendingInstruction(status: string, order: { status: string; providerReference: string | null; amountVnd: number; provider: string; expiresAt: Date } | null) {
+    if (status !== "PENDING_PAYMENT" || !order || order.status !== "PENDING" || !order.providerReference || order.provider !== this.payments.provider.name) return null;
+    const instruction = this.payments.provider.instructionFor?.(order.providerReference, order.amountVnd);
+    return instruction ? { ...instruction, expiresAt: order.expiresAt.toISOString() } : null;
+  }
+
   async myBookings(user: AuthenticatedUser) {
     await this.payments.sweep();
     const rows = await this.prisma.booking.findMany({
@@ -227,6 +276,8 @@ export class BookingsService {
       ...this.bookingView(row),
       tutor: { profileId: row.tutorProfile.id, headline: row.tutorProfile.headline, ...toAuthor(row.tutorProfile.user) },
       paymentReference: row.status === "PENDING_PAYMENT" ? row.order?.providerReference ?? null : null,
+      // PAY-03: a pending bank transfer can be shown again (the QR is rebuilt from the order, nothing extra is stored).
+      paymentInstruction: this.pendingInstruction(row.status, row.order),
       refundPolicyHours: this.settings.fullRefundHours,
     }));
   }

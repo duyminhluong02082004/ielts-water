@@ -1,0 +1,119 @@
+/* PAY-03 — paying a lesson by bank transfer (VietQR). */
+
+.box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  border-radius: 18px;
+  border: 1px solid var(--color-border);
+  background: var(--surface);
+  padding: 1rem;
+}
+
+.trial {
+  border-radius: 12px;
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  padding: 0.6rem 0.85rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1.5;
+  color: #92400e;
+}
+
+.top {
+  display: grid;
+  gap: 1rem;
+  justify-items: center;
+}
+
+@media (min-width: 640px) {
+  .top {
+    grid-template-columns: 14rem minmax(0, 1fr);
+    justify-items: stretch;
+    align-items: start;
+  }
+}
+
+.qr {
+  width: 14rem;
+  max-width: 100%;
+  aspect-ratio: 1;
+  border-radius: 14px;
+  border: 1px solid var(--color-border);
+  background: #ffffff;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-radius: 12px;
+  background: var(--surface-muted);
+  padding: 0.5rem 0.75rem;
+}
+
+.rowLabel {
+  font-size: 0.72rem;
+  color: var(--color-text-faint);
+}
+
+.rowValue {
+  font-size: 0.95rem;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+}
+
+.copy {
+  flex: none;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--surface);
+  padding: 0.3rem 0.75rem;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--color-text);
+}
+
+.copy:hover {
+  border-color: #0f766e;
+  color: #0f766e;
+}
+
+.status {
+  border-radius: 12px;
+  padding: 0.6rem 0.85rem;
+  font-size: 0.9rem;
+  font-weight: 800;
+  text-align: center;
+}
+
+.waiting {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.paid {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.ended {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.steps {
+  font-size: 0.8rem;
+  line-height: 1.6;
+  color: var(--color-text-faint);
+}
