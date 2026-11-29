@@ -24,6 +24,8 @@ export function MyBookingsPage() {
   const [reviewing, setReviewing] = useState<LearnerBooking | null>(null);
   const [now, setNow] = useState(0);
   const [showTransfer, setShowTransfer] = useState<string | null>(null);
+  // PAY-04: payOS sends the learner back here with its own query (cancel=true when they backed out).
+  const [returned, setReturned] = useState<{ kind: "paid" | "cancelled"; orderCode: string | null } | null>(null);
 
   const load = useCallback(async () => {
     const result = await myBookings();
@@ -40,13 +42,32 @@ export function MyBookingsPage() {
       else setFailed(true);
     });
     const tick = setInterval(() => setNow(Date.now()), 30_000);
-    const first = setTimeout(() => setNow(Date.now()), 0);
+    const first = setTimeout(() => {
+      setNow(Date.now());
+      const query = new URLSearchParams(window.location.search);
+      // The address only says where the learner came from; whether money arrived is decided by the webhook, shown by the list.
+      const orderCode = query.get("orderCode");
+      if (query.get("cancel") === "true" || query.get("status") === "CANCELLED") setReturned({ kind: "cancelled", orderCode });
+      else if (orderCode) setReturned({ kind: "paid", orderCode });
+      // Read once: a refresh must not show the banner again.
+      if (query.has("orderCode") || query.has("cancel") || query.has("status")) window.history.replaceState(null, "", window.location.pathname);
+    }, 0);
     return () => {
       cancelled = true;
       clearInterval(tick);
       clearTimeout(first);
     };
   }, [signedIn]);
+
+  // A real-money checkout that is still waiting for the provider's webhook: look again every few seconds.
+  const waiting = rows?.some((row) => row.status === "PENDING_PAYMENT" && !row.paymentInstruction && row.order && !row.order.testMode) ?? false;
+  // The order payOS talks about, among the lessons still waiting for money (when the address names one).
+  const returnedPending = rows?.some((row) => row.status === "PENDING_PAYMENT" && !row.paymentInstruction && (!returned?.orderCode || row.paymentReference === returned.orderCode)) ?? false;
+  useEffect(() => {
+    if (!waiting) return;
+    const poll = setInterval(() => void load(), 5_000);
+    return () => clearInterval(poll);
+  }, [waiting, load]);
 
   const cancel = async (booking: LearnerBooking) => {
     const refunded = booking.status === "CONFIRMED" && new Date(booking.startsAt).getTime() - now >= booking.refundPolicyHours * 3_600_000;
@@ -77,6 +98,12 @@ export function MyBookingsPage() {
           {account.status === "signed-out" ? <p className={`${styles.notice} mt-4`}>Đăng nhập để xem buổi học của bạn.</p> : null}
           {failed ? <p className={`${styles.error} mt-4`}>Chưa tải được buổi học.</p> : null}
           {message ? <p className={`${styles.notice} mt-4`}>{message}</p> : null}
+          {returned?.kind === "cancelled" && rows ? <p className={`${styles.notice} mt-4`}>
+              {returnedPending
+                ? "Thanh toán chưa hoàn tất, và lịch học này sẽ không tự được xác nhận. Giờ học vẫn đang được giữ chỗ trong ít phút: hãy bấm “Huỷ” ở buổi học bên dưới rồi đặt lại, hoặc chọn giờ khác."
+                : "Thanh toán chưa hoàn tất. Chỗ đã được nhả – bạn có thể đặt lại khi muốn."}
+            </p> : null}
+          {returned?.kind === "paid" && returnedPending ? <p className={`${styles.notice} mt-4`}>Đang chờ xác nhận thanh toán. Trang sẽ tự cập nhật trong giây lát.</p> : null}
 
           {rows && rows.length === 0 ? (
             <div className={styles.empty}>
@@ -98,11 +125,14 @@ export function MyBookingsPage() {
                   <div className={styles.lessonMain}>
                     <p className={styles.lessonWhen}>{lessonTime(booking.startsAt)}</p>
                     <p className={styles.hint}>
-                      {booking.tutor.displayName} · {booking.status === "PENDING_PAYMENT" && booking.paymentInstruction ? "Chờ chuyển khoản" : BOOKING_LABELS[booking.status]}
+                      {booking.tutor.displayName} · {booking.status === "PENDING_PAYMENT" && booking.paymentInstruction ? "Chờ chuyển khoản" : booking.status === "PENDING_PAYMENT" && booking.order && !booking.order.testMode ? "Chờ xác nhận thanh toán" : BOOKING_LABELS[booking.status]}
                       {booking.order ? ` · ${formatVnd(booking.order.amountVnd)}` : ""}
                       {booking.order?.testMode ? " · 🧪 thử nghiệm" : ""}
                     </p>
                     {booking.status === "PENDING_PAYMENT" && now > 0 ? <p className={styles.hint}>Giữ chỗ thêm khoảng {holdLeft} phút.</p> : null}
+                    {booking.status === "PENDING_PAYMENT" && !booking.paymentInstruction && booking.order && !booking.order.testMode ? (
+                      <p className={styles.hint}>Nếu bạn vừa thanh toán, đợi một chút – lịch sẽ tự được xác nhận.</p>
+                    ) : null}
                   </div>
                   <div className={styles.lessonActions}>
                     {booking.status === "PENDING_PAYMENT" && booking.paymentInstruction ? (
@@ -110,7 +140,7 @@ export function MyBookingsPage() {
                         {showTransfer === booking.id ? "Ẩn mã QR" : "Xem mã QR chuyển khoản"}
                       </button>
                     ) : null}
-                    {booking.status === "PENDING_PAYMENT" && !booking.paymentInstruction && booking.paymentReference && booking.order ? (
+                    {booking.status === "PENDING_PAYMENT" && !booking.paymentInstruction && booking.paymentReference && booking.order?.testMode ? (
                       <Link href={`/payments/test?ref=${encodeURIComponent(booking.paymentReference)}&amount=${booking.order.amountVnd}`} className={styles.primary}>
                         Thanh toán
                       </Link>
