@@ -179,7 +179,11 @@ function BookingPanel({ profileId, tutorUserId }: { profileId: string; tutorUser
       const reference = redirectUrl ? paymentReferenceOf(redirectUrl) : null;
       // The simulated gateway is a screen of the app; a real gateway is a page the browser opens.
       if (result.data.testMode && reference) router.replace({ pathname: "/tutors/pay", params: { ref: reference, amount: String(result.data.amountVnd) } });
-      else if (redirectUrl) void Linking.openURL(redirectUrl);
+      else if (redirectUrl) {
+        // A real gateway (payOS) is a page the browser opens; the lesson is confirmed by its webhook, so wait for that on My lessons.
+        void Linking.openURL(redirectUrl);
+        router.replace("/tutors/bookings");
+      }
       return;
     }
     setState({ kind: "error", message: bookingErrorText(result.failure) });
@@ -246,7 +250,7 @@ function BookingPanel({ profileId, tutorUserId }: { profileId: string; tutorUser
               <Text style={type.small}>
                 Giờ học được giữ cho bạn trong 15 phút để thanh toán. Huỷ trước 24 giờ được hoàn tiền đầy đủ.
                 {open.testMode ? " 🧪 Môi trường phát triển: thanh toán là mô phỏng, không có tiền thật." : ""}
-                {open.paymentProvider === "sepay" ? ` ${TRIAL_BANNER}.` : ""}
+                {!open.testMode && open.paymentsAvailable ? (open.paymentProvider === "sepay" ? ` ${TRIAL_BANNER}.` : " Thanh toán thử nghiệm bằng tiền thật – chỉ dùng cho mục đích demo.") : ""}
               </Text>
             </View>
           ) : null}

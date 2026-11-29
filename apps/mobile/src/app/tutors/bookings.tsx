@@ -1,11 +1,9 @@
-import * as Linking from "expo-linking";
 import { router, Stack } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { AuthorAvatar } from "../../components/community";
 import { ReportLessonSheet, ReviewSheet, Stars } from "../../components/tutors";
 import { Button, Card, Loading, Notice } from "../../components/ui";
-import { WEB_BASE_URL } from "../../lib/api";
 import { confirmAction } from "../../lib/confirm";
 import { BOOKING_LABELS, cancelBooking, DISPUTE_STATUS_LABELS, formatVnd, lessonTime, myBookings, REPORT_WINDOW_HOURS, type LearnerBooking } from "../../lib/tutors";
 import { colors, radius, space, type } from "../../lib/theme";
@@ -42,6 +40,14 @@ export default function MyLessonsScreen() {
       clearInterval(tick);
     };
   }, [apply]);
+
+  // PAY-04: a checkout paid on the provider's own page is confirmed by its webhook; look again every few seconds meanwhile.
+  const waiting = rows?.some((row) => row.status === "PENDING_PAYMENT" && !row.paymentInstruction && row.order && !row.order.testMode) ?? false;
+  useEffect(() => {
+    if (!waiting) return;
+    const poll = setInterval(() => void load(), 5_000);
+    return () => clearInterval(poll);
+  }, [waiting, load]);
 
   const cancel = (booking: LearnerBooking) => {
     const at = Date.now();
@@ -106,7 +112,7 @@ export default function MyLessonsScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={styles.when}>{lessonTime(booking.startsAt)}</Text>
                 <Text style={type.small}>
-                  {booking.tutor.displayName} · {booking.status === "PENDING_PAYMENT" && booking.paymentInstruction ? "Chờ chuyển khoản" : BOOKING_LABELS[booking.status]}
+                  {booking.tutor.displayName} · {booking.status === "PENDING_PAYMENT" && booking.paymentInstruction ? "Chờ chuyển khoản" : booking.status === "PENDING_PAYMENT" && booking.order && !booking.order.testMode ? "Chờ xác nhận thanh toán" : BOOKING_LABELS[booking.status]}
                   {booking.order ? ` · ${formatVnd(booking.order.amountVnd)}` : ""}
                   {booking.order?.testMode ? " · 🧪 thử nghiệm" : ""}
                 </Text>
@@ -117,7 +123,7 @@ export default function MyLessonsScreen() {
             {canPay && !booking.paymentInstruction && booking.order?.testMode ? (
               <Button label="Thanh toán" onPress={() => router.push({ pathname: "/tutors/pay", params: { ref: booking.paymentReference as string, amount: String(booking.order?.amountVnd ?? 0) } })} />
             ) : null}
-            {canPay && !booking.paymentInstruction && !booking.order?.testMode ? <Button label="Thanh toán trên web" onPress={() => void Linking.openURL(`${WEB_BASE_URL}/bookings`)} /> : null}
+            {canPay && !booking.paymentInstruction && !booking.order?.testMode ? <Text style={type.small}>Nếu bạn vừa thanh toán, đợi một chút – lịch sẽ tự được xác nhận.</Text> : null}
             <View style={styles.actions}>
               <Button label="Trang tutor" variant="secondary" onPress={() => router.push({ pathname: "/tutors/[profileId]", params: { profileId: booking.tutor.profileId } })} />
               {booking.canDispute ? <Button label="Báo cáo sự cố" variant="secondary" onPress={() => setReporting(booking.id)} /> : null}

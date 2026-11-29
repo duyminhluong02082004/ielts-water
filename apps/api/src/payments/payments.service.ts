@@ -90,6 +90,12 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     return { status: outcome.status };
   }
 
+  /** PAY-04: stops an unpaid checkout from being paid, best-effort and in the background; a failure is only logged. */
+  cancelCheckout(providerName: string, reference: string | null | undefined): void {
+    if (!reference || providerName !== this.provider.name || !this.provider.cancelCheckout) return;
+    void this.provider.cancelCheckout(reference).catch((error: unknown) => this.log.warn(`Could not cancel the checkout of an ended hold: ${String(error)}`));
+  }
+
   /** A notification or a similar side effect after a commit: logged when it fails, never fatal. */
   private async tell(label: string, action: () => Promise<unknown>): Promise<void> {
     try {
@@ -235,9 +241,13 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   async sweep(now: Date = new Date()): Promise<void> {
     // One statement decides which holds ran out (still pending, still past their time), then their bookings follow.
     await this.prisma.$transaction(async (tx) => {
-      const expired = await tx.order.updateManyAndReturn({ where: { status: "PENDING", expiresAt: { lt: now } }, data: { status: "EXPIRED" }, select: { bookingId: true } });
+      const expired = await tx.order.updateManyAndReturn({ where: { status: "PENDING", expiresAt: { lt: now } }, data: { status: "EXPIRED" }, select: { bookingId: true, provider: true, providerReference: true } });
       const bookingIds = expired.map((order) => order.bookingId).filter((id): id is string => Boolean(id));
       if (bookingIds.length) await tx.booking.updateMany({ where: { id: { in: bookingIds }, status: "PENDING_PAYMENT" }, data: { status: "EXPIRED" } });
+      return expired;
+    }).then((expired) => {
+      // After the commit, and never in the way of the sweep.
+      for (const order of expired) this.cancelCheckout(order.provider, order.providerReference);
     });
     await this.prisma.booking.updateMany({ where: { status: "CONFIRMED", endsAt: { lt: now } }, data: { status: "COMPLETED" } });
     // PAY-02: a paid lesson that ended more than the hold ago, with no open dispute, releases the tutor’s earning.
@@ -305,14 +315,16 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     return {
       unapplied: unapplied.map((item) => {
         const body = (item.payload ?? {}) as Record<string, unknown>;
+        const payosData = (body.data && typeof body.data === "object" ? body.data : {}) as Record<string, unknown>;
         return {
           id: item.id,
           provider: item.provider,
           transactionId: item.eventId,
           orderId: item.orderId,
           reason: item.unappliedReason,
-          amountVnd: item.amountVnd ?? (typeof body.transferAmount === "number" ? body.transferAmount : null),
-          memo: typeof body.content === "string" ? body.content.slice(0, 300) : null,
+          amountVnd: item.amountVnd ?? (typeof body.transferAmount === "number" ? body.transferAmount : typeof payosData.amount === "number" ? payosData.amount : null),
+          // SePay keeps the memo in `content`; payOS in `data.description`.
+          memo: typeof body.content === "string" ? body.content.slice(0, 300) : typeof payosData.description === "string" ? payosData.description.slice(0, 300) : null,
           receivedAt: item.receivedAt.toISOString(),
           resolvedAt: item.resolvedAt?.toISOString() ?? null,
         };

@@ -159,7 +159,7 @@ export function BookingPanel({ profileId, tutorUserId }: { profileId: string; tu
               <p className={styles.hint}>
                 Giờ học được giữ cho bạn trong 15 phút để thanh toán. Huỷ trước 24 giờ được hoàn tiền đầy đủ.
                 {open.testMode ? " 🧪 Môi trường phát triển: thanh toán là mô phỏng, không có tiền thật." : ""}
-                {open.paymentProvider === "sepay" ? " Thanh toán thử nghiệm bằng chuyển khoản thật – chỉ dùng cho mục đích demo." : ""}
+                {!open.testMode && open.paymentsAvailable ? (open.paymentProvider === "sepay" ? " Thanh toán thử nghiệm bằng chuyển khoản thật – chỉ dùng cho mục đích demo." : " Thanh toán thử nghiệm bằng tiền thật – chỉ dùng cho mục đích demo.") : ""}
               </p>
               {state.kind === "error" ? <p className={styles.error}>{state.message}</p> : null}
             </div>

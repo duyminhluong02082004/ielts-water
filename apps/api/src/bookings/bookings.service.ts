@@ -2,7 +2,7 @@ import { ConflictException, ForbiddenException, Injectable, NotFoundException, S
 import type { AuthenticatedUser } from "../auth/current-user";
 import { toAuthor } from "../community/community.service";
 import { NotificationsService } from "../notifications/notifications.service";
-import { MockPaymentProvider, PaymentsUnavailableError, refundsByHand } from "../payments/payment-provider";
+import { MockPaymentProvider, PayosApiError, PaymentsUnavailableError, refundsByHand } from "../payments/payment-provider";
 import { canOpenDispute, paymentSettings, refundOnCancel, releaseAt, splitAmount, type CancelledBy, type PaymentSettings } from "../payments/payments.rules";
 import { PaymentsService } from "../payments/payments.service";
 import { PrismaService } from "../prisma/prisma.service";
@@ -77,7 +77,7 @@ export class BookingsService {
       hourlyRateVnd: profile.hourlyRateVnd,
       paymentsAvailable: this.payments.provider.available,
       testMode: this.payments.provider.isTestMode,
-      // PAY-03: "sepay" pays by bank transfer (a QR), the others redirect to a payment page.
+      // PAY-03: "sepay" pays by bank transfer (a QR), the others (mock, "payos") redirect to a payment page.
       paymentProvider: this.payments.provider.name,
       slots: slots.map((slot) => ({ startsAt: slot.startsAt.toISOString(), endsAt: slot.endsAt.toISOString() })),
     };
@@ -97,6 +97,7 @@ export class BookingsService {
     assertNoContactInfo({ note });
 
     const now = new Date();
+    const holdEndsAt = new Date(now.getTime() + this.settings.holdMinutes * 60_000);
     const open = (await this.slots(profileId, now)).slots.find((slot) => slot.startsAt === new Date(startsAtIso).toISOString());
     if (!open) throw new ConflictException({ code: "SLOT_UNAVAILABLE", message: "That time is no longer available." });
 
@@ -116,7 +117,7 @@ export class BookingsService {
             ...split,
             provider: this.payments.provider.name,
             testMode: this.payments.provider.isTestMode,
-            expiresAt: new Date(now.getTime() + this.settings.holdMinutes * 60_000),
+            expiresAt: holdEndsAt,
           },
           select: { id: true },
         });
@@ -128,9 +129,9 @@ export class BookingsService {
     }
 
     try {
-      const checkout = await this.payments.provider.createCheckout({ orderId: created.orderId, amountVnd: split.amountVnd, description: "IELTS Water tutoring", returnUrl });
+      const checkout = await this.payments.provider.createCheckout({ orderId: created.orderId, amountVnd: split.amountVnd, description: "IELTS Water tutoring", returnUrl, expiresAt: holdEndsAt });
       await this.prisma.order.update({ where: { id: created.orderId }, data: { providerReference: checkout.reference } });
-      const expiresAt = new Date(now.getTime() + this.settings.holdMinutes * 60_000).toISOString();
+      const expiresAt = holdEndsAt.toISOString();
       return {
         ...created,
         redirectUrl: checkout.redirectUrl,
@@ -146,7 +147,9 @@ export class BookingsService {
         this.prisma.order.update({ where: { id: created.orderId }, data: { status: "CANCELLED" } }),
         this.prisma.booking.update({ where: { id: created.bookingId }, data: { status: "CANCELLED", cancelledAt: new Date(), cancelReason: "checkout-failed" } }),
       ]);
-      if (error instanceof PaymentsUnavailableError) throw new ServiceUnavailableException({ code: "PAYMENTS_UNAVAILABLE", message: "Payments are not available yet." });
+      // An order code that collides with an earlier order (unique providerReference) is a failed checkout too.
+      const collided = (error as { code?: string }).code === "P2002";
+      if (error instanceof PaymentsUnavailableError || error instanceof PayosApiError || collided) throw new ServiceUnavailableException({ code: "PAYMENTS_UNAVAILABLE", message: "Payments are not available yet." });
       throw error;
     }
   }
@@ -182,7 +185,7 @@ export class BookingsService {
   private async tryCancel(user: AuthenticatedUser, bookingId: string, reason: string | undefined, seen: { pending: boolean }) {
     const booking = await this.prisma.booking.findUnique({
       where: { id: bookingId },
-      include: { order: { select: { id: true, status: true, provider: true } }, tutorProfile: { select: { userId: true } } },
+      include: { order: { select: { id: true, status: true, provider: true, providerReference: true } }, tutorProfile: { select: { userId: true } } },
     });
     if (!booking) throw new NotFoundException({ code: "BOOKING_NOT_FOUND", message: "Booking not found." });
     const by: CancelledBy | null = booking.learnerId === user.id ? "LEARNER" : booking.tutorProfile.userId === user.id ? "TUTOR" : user.role === "ADMIN" ? "ADMIN" : null;
@@ -212,6 +215,8 @@ export class BookingsService {
       });
     if (changed === null) return null;
     if (booking.order) await this.payments.finishRefund(booking.order.id, changed);
+    // An unpaid hold the learner gave up: the payment link is cancelled too (best-effort, in the background).
+    if (orderId && booking.order) this.payments.cancelCheckout(booking.order.provider, booking.order.providerReference);
 
     const other = by === "LEARNER" ? booking.tutorProfile.userId : booking.learnerId;
     if (booking.status === "CONFIRMED") {
