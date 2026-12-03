@@ -208,17 +208,6 @@ export type BookingOrder = {
   releasedAt: string | null;
   releaseDueAt: string;
 };
-/** PAY-03: how to pay by bank transfer; the QR is a VietQR image. */
-export type PaymentInstruction = {
-  kind: "BANK_TRANSFER";
-  amountVnd: number;
-  transferContent: string;
-  bankCode: string;
-  accountNumber: string;
-  accountName: string;
-  qrUrl: string;
-  expiresAt: string;
-};
 export type DisputeReason = "TUTOR_NO_SHOW" | "LESSON_CUT_SHORT" | "NOT_AS_DESCRIBED" | "OTHER";
 export type DisputeInfo = { status: "OPEN" | "REFUNDED" | "REJECTED"; reason: DisputeReason; resolution: string | null };
 
@@ -245,13 +234,12 @@ export type LearnerBooking = {
   canReview: boolean;
   tutor: { profileId: string; headline: string; id: string; displayName: string; avatarUrl: string | null };
   paymentReference: string | null;
-  paymentInstruction?: PaymentInstruction | null;
   refundPolicyHours: number;
 };
 
 export type TutorBooking = Omit<LearnerBooking, "tutor" | "paymentReference" | "refundPolicyHours" | "canReview"> & { learner: { id: string; displayName: string; avatarUrl: string | null } };
 
-export type BookResult = { bookingId: string; orderId: string; redirectUrl: string | null; instruction?: PaymentInstruction | null; paymentProvider?: string; testMode: boolean; amountVnd: number; commissionVnd: number; tutorEarningVnd: number; holdMinutes: number };
+export type BookResult = { bookingId: string; orderId: string; redirectUrl: string | null; paymentProvider?: string; testMode: boolean; amountVnd: number; commissionVnd: number; tutorEarningVnd: number; holdMinutes: number };
 
 export function getSlots(profileId: string): Promise<Result<OpenSlots>> {
   return request(`/tutors/${encodeURIComponent(profileId)}/slots`);
@@ -259,10 +247,6 @@ export function getSlots(profileId: string): Promise<Result<OpenSlots>> {
 
 export function bookSlot(profileId: string, startsAt: string, note?: string): Promise<Result<BookResult>> {
   return request(`/tutors/${encodeURIComponent(profileId)}/bookings`, json("POST", note ? { startsAt, note } : { startsAt }));
-}
-
-export function completeTestPayment(reference: string, outcome: "PAID" | "FAILED"): Promise<Result<{ status: string; bookingId: string | null }>> {
-  return request("/payments/test/complete", json("POST", { reference, outcome }));
 }
 
 export function myBookings(): Promise<Result<LearnerBooking[]>> {
@@ -338,7 +322,7 @@ export function resolveUnappliedPayment(eventId: string): Promise<Result<{ resol
   return request(`/admin/payments/events/${encodeURIComponent(eventId)}/resolve`, json("POST", {}));
 }
 
-/** PAY-03: the admin has sent a bank-transfer refund back by hand. */
+/** The admin has sent a refund back by hand (payOS has no refund API). */
 export function markManualRefundDone(orderId: string): Promise<Result<{ manualRefundDoneAt: string }>> {
   return request(`/admin/payments/${encodeURIComponent(orderId)}/manual-refund-done`, json("POST", {}));
 }

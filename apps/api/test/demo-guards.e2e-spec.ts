@@ -70,14 +70,18 @@ describe("QA-06 demo setup guards", () => {
     expect(() => resolveDemoTarget({ DEMO_DATABASE_URL: "postgresql://u:p@localhost/ielts_water" }, { requirePassword: false })).toThrow(DemoGuardError);
   });
 
-  it("switches real email off and the mock providers on", () => {
+  it("switches real email off and the mock identity provider on, and leaves the payment provider alone", () => {
     const env: Record<string, string | undefined> = { SMTP_HOST: "smtp.example.com", SMTP_PORT: "465", SMTP_USER: "u", SMTP_PASS: "p", MAIL_FROM: "x <x@example.com>" };
     applyDemoEnv(env, { databaseUrl: DEFAULT_DEMO_DATABASE_URL, password: "" });
     expect(env.SMTP_HOST).toBe("");
     expect(validateSmtpEnv(env)).toBeNull();
     expect(env.AUTH_EMAIL_VERIFICATION).toBe("optional");
-    expect(env.PAYMENT_PROVIDER).toBe("mock");
     expect(env.IDENTITY_PROVIDER).toBe("mock");
+    // PAY-06: no payment mock any more; the demo keeps what is configured (payos or none).
+    expect(env.PAYMENT_PROVIDER).toBeUndefined();
+    const configured: Record<string, string | undefined> = { PAYMENT_PROVIDER: "payos" };
+    applyDemoEnv(configured, { databaseUrl: DEFAULT_DEMO_DATABASE_URL, password: "" });
+    expect(configured.PAYMENT_PROVIDER).toBe("payos");
     expect(env.DATABASE_URL).toBe(DEFAULT_DEMO_DATABASE_URL);
   });
 

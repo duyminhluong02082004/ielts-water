@@ -52,7 +52,7 @@ import { DEMO_DATABASE_NAME, describeEndpoint } from "./demo-guards";
  *
  * Only ever touches `ielts_water_demo` on localhost (see demo-guards.ts).
  * Everything created is marked as a demo: display names end in "(demo)",
- * emails are @example.test, payments are mock/test mode. No Arena players or
+ * emails are @example.test, seeded payments are marked test mode (provider "seed"). No Arena players or
  * leaderboard history are created — Arena is shown live with two learners —
  * and no AI assessment is fabricated.
  *
@@ -510,24 +510,25 @@ async function seedTutors(s: Services, people: People): Promise<Record<string, s
 }
 
 /**
- * A lesson that already took place, paid in test mode: the booking, the order, the payment event and the
- * balanced ledger rows exactly as PaymentsService writes them when a signed webhook arrives. (The booking
- * API only offers future slots, so a past lesson cannot be created through it.)
+ * A paid lesson written directly to the database (PAY-06: the payment mock is gone, so no provider is involved):
+ * the booking, the order, the payment event and the balanced ledger rows exactly as PaymentsService writes them
+ * when a signed webhook arrives. Marked provider "seed" and test mode, so the money is never mistaken for real
+ * and the ledger keeps it apart. (The booking API only offers future slots and needs a live provider.)
  */
-async function pastPaidLesson(
+async function seedPaidLesson(
   s: Services,
-  input: { learner: Person; tutorProfileId: string; startsAt: Date; released: boolean; note?: string },
+  input: { learner: Person; tutorProfileId: string; startsAt: Date; released: boolean; status?: "COMPLETED" | "CONFIRMED"; paidAt?: Date; note?: string },
 ): Promise<string> {
   const settings = paymentSettings(process.env);
   const profile = await s.prisma.tutorProfile.findUniqueOrThrow({ where: { id: input.tutorProfileId }, select: { hourlyRateVnd: true } });
   if (!profile.hourlyRateVnd) throw new Error("A demo tutor has no hourly rate.");
   const split = splitAmount(profile.hourlyRateVnd, settings.commissionBps);
   const endsAt = new Date(input.startsAt.getTime() + HOUR);
-  const paidAt = new Date(input.startsAt.getTime() - 2 * DAY);
-  const reference = `mockpay_${randomUUID()}`;
+  const paidAt = input.paidAt ?? new Date(input.startsAt.getTime() - 2 * DAY);
+  const reference = `seed_${randomUUID()}`;
 
   const booking = await s.prisma.booking.create({
-    data: { tutorProfileId: input.tutorProfileId, learnerId: input.learner.id, startsAt: input.startsAt, endsAt, status: "COMPLETED", note: input.note ?? null, createdAt: new Date(paidAt.getTime() - 5 * 60_000) },
+    data: { tutorProfileId: input.tutorProfileId, learnerId: input.learner.id, startsAt: input.startsAt, endsAt, status: input.status ?? "COMPLETED", note: input.note ?? null, createdAt: new Date(paidAt.getTime() - 5 * 60_000) },
   });
   const order = await s.prisma.order.create({
     data: {
@@ -536,7 +537,7 @@ async function pastPaidLesson(
       tutorProfileId: input.tutorProfileId,
       ...split,
       status: "PAID",
-      provider: "mock",
+      provider: "seed",
       providerReference: reference,
       testMode: true,
       expiresAt: new Date(paidAt.getTime() + settings.holdMinutes * 60_000),
@@ -550,7 +551,7 @@ async function pastPaidLesson(
   });
   const eventId = `evt_${randomUUID()}`;
   await s.prisma.paymentEvent.create({
-    data: { provider: "mock", eventId, orderId: order.id, type: "PAID", payload: { eventId, reference, type: "PAID", amountVnd: split.amountVnd }, receivedAt: paidAt },
+    data: { provider: "seed", eventId, orderId: order.id, type: "PAID", payload: { eventId, reference, type: "PAID", amountVnd: split.amountVnd }, receivedAt: paidAt },
   });
   return booking.id;
 }
@@ -568,13 +569,13 @@ async function seedBookings(s: Services, people: People, profiles: Record<string
   const releasedDaysAgo = (days: number) => Math.max(days, Math.ceil(holdHours / 24) + 2);
 
   // 1. Finished, paid out, and reviewed.
-  const done = await pastPaidLesson(s, { learner, tutorProfileId: profiles.tutorWriting, startsAt: vnTime(releasedDaysAgo(3), 19), released: true, note: "Mình muốn được góp ý bài Writing Task 2 về chủ đề ứng dụng học ngoại ngữ." });
+  const done = await seedPaidLesson(s, { learner, tutorProfileId: profiles.tutorWriting, startsAt: vnTime(releasedDaysAgo(3), 19), released: true, note: "Mình muốn được góp ý bài Writing Task 2 về chủ đề ứng dụng học ngoại ngữ." });
   await reviewLesson(s, learner, done, 5, REVIEW_COMMENTS.tutorWritingByLearner);
-  const speaking = await pastPaidLesson(s, { learner: learner2, tutorProfileId: profiles.tutorSpeaking, startsAt: vnTime(releasedDaysAgo(5), 18), released: true });
+  const speaking = await seedPaidLesson(s, { learner: learner2, tutorProfileId: profiles.tutorSpeaking, startsAt: vnTime(releasedDaysAgo(5), 18), released: true });
   await reviewLesson(s, learner2, speaking, 5, REVIEW_COMMENTS.tutorSpeakingByLearner2);
-  const allround = await pastPaidLesson(s, { learner: learner2, tutorProfileId: profiles.tutorAllround, startsAt: vnTime(releasedDaysAgo(8), 20), released: true });
+  const allround = await seedPaidLesson(s, { learner: learner2, tutorProfileId: profiles.tutorAllround, startsAt: vnTime(releasedDaysAgo(8), 20), released: true });
   await reviewLesson(s, learner2, allround, 4, REVIEW_COMMENTS.tutorAllroundByLearner2);
-  const allround2 = await pastPaidLesson(s, { learner, tutorProfileId: profiles.tutorAllround, startsAt: vnTime(releasedDaysAgo(10), 20), released: true });
+  const allround2 = await seedPaidLesson(s, { learner, tutorProfileId: profiles.tutorAllround, startsAt: vnTime(releasedDaysAgo(10), 20), released: true });
   await reviewLesson(s, learner, allround2, 5, REVIEW_COMMENTS.tutorAllroundByLearner);
 
   // The lesson ended a few hours ago, but always inside the report window (end + hold), however short the hold is.
@@ -582,17 +583,19 @@ async function seedBookings(s: Services, people: People, profiles: Record<string
   const disputeStart = new Date(Math.floor((now.getTime() - endedAgo - HOUR) / (15 * 60_000)) * 15 * 60_000);
 
   // 2. A lesson that ended a few hours ago, paid, with the learner's report waiting for an admin.
-  const cutShort = await pastPaidLesson(s, { learner, tutorProfileId: profiles.tutorSpeaking, startsAt: disputeStart, released: false, note: "Luyện Speaking Part 2 và Part 3." });
+  const cutShort = await seedPaidLesson(s, { learner, tutorProfileId: profiles.tutorSpeaking, startsAt: disputeStart, released: false, note: "Luyện Speaking Part 2 và Part 3." });
   await s.disputes.open(learner.authUser, cutShort, "LESSON_CUT_SHORT", "Buổi học kết thúc sau khoảng 35 phút thay vì 60 phút như đã đặt. Mình muốn được xem xét hoàn tiền phần thời gian còn thiếu.");
 
-  // 3. An upcoming lesson, booked and paid through the real booking flow (mock provider).
+  // 3. An upcoming lesson, confirmed and paid (seeded directly: a live payment needs payOS, see docs/demo/README.md).
   const open = await s.bookings.slots(profiles.tutorWriting);
   const slot = open.slots.find((candidate) => new Date(candidate.startsAt).getTime() >= now.getTime() + 26 * HOUR);
   if (!slot) throw new Error("The Writing tutor has no open slot more than 26 hours ahead; check the availability.");
-  const booked = await s.bookings.book(learner.authUser, profiles.tutorWriting, slot.startsAt, "Mình muốn được góp ý bài Writing Task 1 (biểu đồ tròn).", "http://localhost:3000/bookings");
-  const order = await s.prisma.order.findUniqueOrThrow({ where: { id: booked.orderId }, select: { providerReference: true } });
-  if (!order.providerReference) throw new Error("The booking has no payment reference.");
-  await s.bookings.completeTestPayment(learner.authUser, order.providerReference, "PAID");
+  const upcomingId = await seedPaidLesson(s, { learner, tutorProfileId: profiles.tutorWriting, startsAt: new Date(slot.startsAt), released: false, status: "CONFIRMED", paidAt: new Date(now.getTime() - HOUR), note: "Mình muốn được góp ý bài Writing Task 1 (biểu đồ tròn)." });
+  // The same two notifications the real confirmation sends.
+  const tutorOwner = await s.prisma.tutorProfile.findUniqueOrThrow({ where: { id: profiles.tutorWriting }, select: { userId: true } });
+  const confirmed = { bookingId: upcomingId, startsAt: slot.startsAt };
+  await s.notifications.notify({ userId: learner.id, category: "REQUESTED", kind: "booking.confirmed", payload: { ...confirmed, role: "LEARNER" } });
+  await s.notifications.notify({ userId: tutorOwner.userId, category: "REQUESTED", kind: "booking.confirmed", payload: { ...confirmed, role: "TUTOR" } });
   log(`  bookings: 4 finished and reviewed lessons, 1 upcoming confirmed lesson (${slot.startsAt}), 1 finished lesson with an open report`);
 }
 

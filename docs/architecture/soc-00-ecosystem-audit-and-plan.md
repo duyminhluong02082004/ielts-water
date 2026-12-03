@@ -36,7 +36,7 @@ This record has three parts:
 4. **Realtime for the Arena: `@nestjs/websockets` with `socket.io`.** Both are first-party for NestJS. The server is authoritative for questions, deadlines, answers and scores. This dependency is added in Phase 4, not before.
 5. **Payments behind an adapter.** The interface covers initiate, webhook verify (signature checked), refund and reconcile.
    - Production needs a merchant account with a Vietnamese provider (PayOS, VNPay or MoMo); this is a product-owner decision.
-   - Until then a development-only mock provider is used. In production it refuses to run.
+   - Until then a development-only mock provider is used. In production it refuses to run. (Superseded: PAY-06 removed the payment mock; payOS is the provider and tests use a fake of their own. The identity mock remains.)
    - Money is stored as integer minor units (VND has no fraction).
    - The commission rate is stored on each order when the order is placed.
 6. **No bots and no fake activity.**

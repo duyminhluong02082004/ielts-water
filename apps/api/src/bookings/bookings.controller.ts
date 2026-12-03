@@ -24,7 +24,6 @@ const DisputeSchema = z.object({ reason: z.enum(["TUTOR_NO_SHOW", "LESSON_CUT_SH
 const DisputeQuerySchema = z.object({ status: z.enum(["OPEN", "REFUNDED", "REJECTED"]).default("OPEN") }).strict();
 const ResolveSchema = z.object({ decision: z.enum(["REFUND", "REJECT"]), note: z.string().trim().min(3).max(1000) }).strict();
 const ReviewSchema = z.object({ rating: z.number().int().min(1).max(5), comment: z.string().trim().max(1000).optional() }).strict();
-const TestPaymentSchema = z.object({ reference: z.string().min(1).max(120), outcome: z.enum(["PAID", "FAILED"]) }).strict();
 
 /**
  * TUT-02 — availability, slots, booking and cancelling. The price, the
@@ -110,14 +109,6 @@ export class BookingsController {
   @UseGuards(AuthenticatedUserGuard)
   cancel(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Body(new ZodBodyPipe(CancelSchema)) body: z.infer<typeof CancelSchema>) {
     return this.bookings.cancel(user, id, body.reason);
-  }
-
-  /** Development payment provider only (refused otherwise): the simulated gateway's answer. */
-  @Post("payments/test/complete")
-  @HttpCode(200)
-  @UseGuards(AuthenticatedUserGuard)
-  testPayment(@CurrentUser() user: AuthenticatedUser, @Body(new ZodBodyPipe(TestPaymentSchema)) body: z.infer<typeof TestPaymentSchema>) {
-    return this.bookings.completeTestPayment(user, body.reference, body.outcome);
   }
 }
 

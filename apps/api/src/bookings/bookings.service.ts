@@ -2,7 +2,7 @@ import { ConflictException, ForbiddenException, Injectable, NotFoundException, S
 import type { AuthenticatedUser } from "../auth/current-user";
 import { toAuthor } from "../community/community.service";
 import { NotificationsService } from "../notifications/notifications.service";
-import { MockPaymentProvider, PayosApiError, PaymentsUnavailableError, refundsByHand } from "../payments/payment-provider";
+import { PayosApiError, PaymentsUnavailableError, refundsByHand } from "../payments/payment-provider";
 import { canOpenDispute, paymentSettings, refundOnCancel, releaseAt, splitAmount, type CancelledBy, type PaymentSettings } from "../payments/payments.rules";
 import { PaymentsService } from "../payments/payments.service";
 import { PrismaService } from "../prisma/prisma.service";
@@ -77,7 +77,6 @@ export class BookingsService {
       hourlyRateVnd: profile.hourlyRateVnd,
       paymentsAvailable: this.payments.provider.available,
       testMode: this.payments.provider.isTestMode,
-      // PAY-03: "sepay" pays by bank transfer (a QR), the others (mock, "payos") redirect to a payment page.
       paymentProvider: this.payments.provider.name,
       slots: slots.map((slot) => ({ startsAt: slot.startsAt.toISOString(), endsAt: slot.endsAt.toISOString() })),
     };
@@ -131,11 +130,9 @@ export class BookingsService {
     try {
       const checkout = await this.payments.provider.createCheckout({ orderId: created.orderId, amountVnd: split.amountVnd, description: "IELTS Water tutoring", returnUrl, expiresAt: holdEndsAt });
       await this.prisma.order.update({ where: { id: created.orderId }, data: { providerReference: checkout.reference } });
-      const expiresAt = holdEndsAt.toISOString();
       return {
         ...created,
         redirectUrl: checkout.redirectUrl,
-        instruction: checkout.instruction ? { ...checkout.instruction, expiresAt } : null,
         paymentProvider: this.payments.provider.name,
         testMode: this.payments.provider.isTestMode,
         ...split,
@@ -152,21 +149,6 @@ export class BookingsService {
       if (error instanceof PaymentsUnavailableError || error instanceof PayosApiError || collided) throw new ServiceUnavailableException({ code: "PAYMENTS_UNAVAILABLE", message: "Payments are not available yet." });
       throw error;
     }
-  }
-
-  /**
-   * The development payment page's outcome, sent through the same signed
-   * webhook path a real provider uses. Refused unless the server runs the
-   * mock provider (which cannot start in production).
-   */
-  async completeTestPayment(user: AuthenticatedUser, reference: string, outcome: "PAID" | "FAILED") {
-    const provider = this.payments.provider;
-    if (!(provider instanceof MockPaymentProvider)) throw new ForbiddenException({ code: "NOT_TEST_MODE", message: "Only available with the development payment provider." });
-    const order = await this.prisma.order.findUnique({ where: { providerReference: reference }, select: { learnerId: true, amountVnd: true, bookingId: true } });
-    if (!order || order.learnerId !== user.id) throw new NotFoundException({ code: "ORDER_NOT_FOUND", message: "No such payment." });
-    const { rawBody, signature } = provider.simulate(reference, outcome, order.amountVnd);
-    const result = await this.payments.handleWebhook({ "x-mock-signature": signature }, rawBody);
-    return { ...result, bookingId: order.bookingId };
   }
 
   // ---- after booking ---------------------------------------------------------------
@@ -263,12 +245,6 @@ export class BookingsService {
     };
   }
 
-  private pendingInstruction(status: string, order: { status: string; providerReference: string | null; amountVnd: number; provider: string; expiresAt: Date } | null) {
-    if (status !== "PENDING_PAYMENT" || !order || order.status !== "PENDING" || !order.providerReference || order.provider !== this.payments.provider.name) return null;
-    const instruction = this.payments.provider.instructionFor?.(order.providerReference, order.amountVnd);
-    return instruction ? { ...instruction, expiresAt: order.expiresAt.toISOString() } : null;
-  }
-
   async myBookings(user: AuthenticatedUser) {
     await this.payments.sweep();
     const rows = await this.prisma.booking.findMany({
@@ -280,9 +256,8 @@ export class BookingsService {
     return rows.map((row) => ({
       ...this.bookingView(row),
       tutor: { profileId: row.tutorProfile.id, headline: row.tutorProfile.headline, ...toAuthor(row.tutorProfile.user) },
+      // The provider's order code: payOS names it in the address it sends the learner back to, so the page can match the lesson.
       paymentReference: row.status === "PENDING_PAYMENT" ? row.order?.providerReference ?? null : null,
-      // PAY-03: a pending bank transfer can be shown again (the QR is rebuilt from the order, nothing extra is stored).
-      paymentInstruction: this.pendingInstruction(row.status, row.order),
       refundPolicyHours: this.settings.fullRefundHours,
     }));
   }

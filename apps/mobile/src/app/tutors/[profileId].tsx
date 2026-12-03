@@ -14,10 +14,8 @@ import {
   formatVnd,
   getSlots,
   getTutor,
-  paymentReferenceOf,
   SKILL_LABELS,
   timeLabel,
-  TRIAL_BANNER,
   tutorReviews,
   type OpenSlots,
   type TutorCard,
@@ -170,17 +168,9 @@ function BookingPanel({ profileId, tutorUserId }: { profileId: string; tutorUser
     const result = await bookSlot(profileId, picked, note.trim() || undefined);
     if (result.ok) {
       setState({ kind: "idle" });
-      // A bank transfer (PAY-03) has no gateway page: the app shows the QR itself.
-      if (result.data.instruction) {
-        router.replace({ pathname: "/tutors/transfer", params: { id: result.data.bookingId } });
-        return;
-      }
       const redirectUrl = result.data.redirectUrl;
-      const reference = redirectUrl ? paymentReferenceOf(redirectUrl) : null;
-      // The simulated gateway is a screen of the app; a real gateway is a page the browser opens.
-      if (result.data.testMode && reference) router.replace({ pathname: "/tutors/pay", params: { ref: reference, amount: String(result.data.amountVnd) } });
-      else if (redirectUrl) {
-        // A real gateway (payOS) is a page the browser opens; the lesson is confirmed by its webhook, so wait for that on My lessons.
+      if (redirectUrl) {
+        // payOS is a page the browser opens; the lesson is confirmed by its webhook, so wait for that on My lessons.
         void Linking.openURL(redirectUrl);
         router.replace("/tutors/bookings");
       }
@@ -249,8 +239,7 @@ function BookingPanel({ profileId, tutorUserId }: { profileId: string; tutorUser
               <Button label="Giữ chỗ và thanh toán" onPress={confirm} loading={state.kind === "sending"} />
               <Text style={type.small}>
                 Giờ học được giữ cho bạn trong 15 phút để thanh toán. Huỷ trước 24 giờ được hoàn tiền đầy đủ.
-                {open.testMode ? " 🧪 Môi trường phát triển: thanh toán là mô phỏng, không có tiền thật." : ""}
-                {!open.testMode && open.paymentsAvailable ? (open.paymentProvider === "sepay" ? ` ${TRIAL_BANNER}.` : " Thanh toán thử nghiệm bằng tiền thật – chỉ dùng cho mục đích demo.") : ""}
+                {open.paymentsAvailable ? " Thanh toán thử nghiệm bằng tiền thật qua payOS – chỉ dùng cho mục đích demo." : ""}
               </Text>
             </View>
           ) : null}

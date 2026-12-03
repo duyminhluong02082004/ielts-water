@@ -1,6 +1,8 @@
 # PAY-04: payOS as a third payment provider
 
-**Purpose.** SePay (PAY-03) shows a bank transfer the learner must type correctly. payOS (payos.vn) gives a hosted payment page with a VietQR and a signed webhook, so the learner is redirected, pays, and comes back. `PAYMENT_PROVIDER=payos` sits next to `sepay` and `mock`; nothing of those two changes.
+> PAY-06 note: references below to SePay and the mock describe the state at PAY-04 time; both providers are gone now. The shared machinery (reconciliation, manual refunds, atomic apply) stayed and is tested through payOS.
+
+**Purpose.** SePay (PAY-03) shows a bank transfer the learner must type correctly. payOS (payos.vn) gives a hosted payment page with a VietQR and a signed webhook, so the learner is redirected, pays, and comes back. `PAYMENT_PROVIDER=payos` first sat next to `sepay` and `mock`; both were removed in PAY-06 (see `pay-06-remove-mock-sepay.md`), so payOS is now the only real provider.
 
 **Out of scope.** Paying tutors out, any automatic refund (payOS has **no refund API**, so a refund is by hand exactly like SePay), and a "pay again" button for an open order (see Limits).
 
@@ -33,7 +35,7 @@
 | `PAYOS_CHECKSUM_KEY` | The channel's Checksum Key, used for every HMAC. Never logged. |
 | `PAYOS_API_BASE` | Optional, default `https://api-merchant.payos.vn`. Must be https. |
 
-The server refuses to start with `PAYMENT_PROVIDER=payos` when any of the first three is missing and names each missing variable, never a value. `npm run demo:start` still forces the mock.
+The server refuses to start with `PAYMENT_PROVIDER=payos` when any of the first three is missing and names each missing variable, never a value. `npm run demo:start` no longer forces a payment provider (PAY-06): it leaves `PAYMENT_PROVIDER` as configured.
 
 ## Order code
 

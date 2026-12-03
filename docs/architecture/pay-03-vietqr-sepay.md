@@ -1,5 +1,7 @@
 # PAY-03: VietQR bank transfer confirmed by SePay (trial)
 
+> **Superseded by PAY-06.** SePay and the development payment mock were removed; payOS (PAY-04) is the only real payment provider. This file is kept as history. See `pay-06-remove-mock-sepay.md`.
+
 **Purpose.** A real, if small, payment path for the tutor marketplace demo: the learner scans a VietQR code, the money goes to the **project owner's own bank account**, and SePay (sepay.vn) tells the server by webhook when the transfer arrives. The UI says it is a trial on every payment screen: "Thanh toán thử nghiệm bằng chuyển khoản thật – chỉ dùng cho mục đích demo".
 
 **Out of scope.** Paying tutors out (the ledger still records the tutor's share, but nothing is sent to anyone), automatic refunds, and any bank or SePay API call from our side. The server only *receives* a webhook.

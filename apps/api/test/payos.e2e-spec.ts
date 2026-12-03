@@ -4,7 +4,8 @@ import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
 import { HttpExceptionFilter } from "../src/common/filters/http-exception.filter";
 import { EMAIL_PROVIDER, type EmailProvider } from "../src/messaging/email-provider";
-import { createPaymentProvider, InvalidSignatureError, PAYMENT_PROVIDER, PayosApiError, PayosPaymentProvider, payosConfigFromEnv, refundsByHand, type PayosConfig } from "../src/payments/payment-provider";
+import { createPaymentProvider, InvalidSignatureError, PAYMENT_PROVIDER, PayosApiError, PayosPaymentProvider, UnavailablePaymentProvider, payosConfigFromEnv, refundsByHand, type PayosConfig } from "../src/payments/payment-provider";
+import { paymentRows, splitAmount } from "../src/payments/payments.rules";
 import { createRequestSignatureString, descriptionFor, generateOrderCode, isOurOrderCode, ORDER_CODE_MAX, ORDER_CODE_MIN, parsePayosWebhook, payosSignatureString, signPayos } from "../src/payments/payos.rules";
 
 const CONFIG: PayosConfig = { clientId: "test-client-id", apiKey: "test-payos-api-key-0123456789", checksumKey: "test-payos-checksum-key-abcdef0123456789", apiBase: "https://api-merchant.payos.test" };
@@ -144,8 +145,10 @@ describe("payOS provider (PAY-04)", () => {
   it("has no refund API: a refund is by hand", async () => {
     expect(provider).toMatchObject({ name: "payos", isTestMode: false, available: true, manualRefund: true });
     expect(refundsByHand("payos")).toBe(true);
+    // Old PAY-03 orders (SePay, removed in PAY-06) are still sent back by hand; a test fake or an unknown name is not.
     expect(refundsByHand("sepay")).toBe(true);
-    expect(refundsByHand("mock")).toBe(false);
+    expect(refundsByHand("fake")).toBe(false);
+    expect(refundsByHand("seed")).toBe(false);
     await expect(provider.refund()).rejects.toThrow(/by hand|manual/i);
   });
 
@@ -248,9 +251,10 @@ describe("payOS provider (PAY-04)", () => {
     expect(payosConfigFromEnv(ENV)).toMatchObject({ apiBase: "https://api-merchant.payos.vn" });
   });
 
-  it("is allowed in production (real money) while the mock still is not", () => {
+  it("is allowed in production (real money); the removed mock and SePay are refused as unknown", () => {
     expect(createPaymentProvider({ ...ENV, NODE_ENV: "production", PAYMENT_PROVIDER: "payos" })).toMatchObject({ name: "payos", available: true, isTestMode: false, manualRefund: true });
     expect(() => createPaymentProvider({ PAYMENT_PROVIDER: "paypal" })).toThrow(/payos/);
+    for (const removed of ["mock", "sepay"]) expect(() => createPaymentProvider({ ...ENV, NODE_ENV: "production", PAYMENT_PROVIDER: removed })).toThrow(/Unknown PAYMENT_PROVIDER.*Supported: payos, none/);
   });
 });
 
@@ -361,7 +365,8 @@ describe.skipIf(!DATABASE_URL)("paying through payOS (PAY-04, real database)", (
     expect((await http().get(`/api/v1/tutors/${profileId}/slots`).expect(200)).body).toMatchObject({ paymentsAvailable: true, testMode: false, paymentProvider: "payos" });
     const before = Date.now();
     const held = await book(slots[3].startsAt).expect(201);
-    expect(held.body).toMatchObject({ amountVnd: 350_000, paymentProvider: "payos", testMode: false, holdMinutes: 15, instruction: null, redirectUrl: expect.stringMatching(/^https:\/\/pay\.payos\.vn\/web\//) });
+    expect(held.body).toMatchObject({ amountVnd: 350_000, paymentProvider: "payos", testMode: false, holdMinutes: 15, redirectUrl: expect.stringMatching(/^https:\/\/pay\.payos\.vn\/web\//) });
+    expect(held.body).not.toHaveProperty("instruction");
     expect(JSON.stringify(held.body)).not.toContain(CONFIG.checksumKey);
     const call = sent[sent.length - 1].body;
     expect(call).toMatchObject({ amount: 350_000, returnUrl: expect.stringMatching(/\/bookings$/) });
@@ -370,8 +375,10 @@ describe.skipIf(!DATABASE_URL)("paying through payOS (PAY-04, real database)", (
     const order = await prisma.order.findUniqueOrThrow({ where: { id: held.body.orderId } });
     expect(order).toMatchObject({ provider: "payos", testMode: false, providerReference: String(call.orderCode) });
     const mine = (await as("a").get("/api/v1/bookings/mine").expect(200)).body.find((row: { id: string }) => row.id === held.body.bookingId);
-    expect(mine).toMatchObject({ status: "PENDING_PAYMENT", paymentInstruction: null, paymentReference: String(call.orderCode) });
-    await as("a").post("/api/v1/payments/test/complete").send({ reference: order.providerReference, outcome: "PAID" }).expect(403);
+    expect(mine).toMatchObject({ status: "PENDING_PAYMENT", paymentReference: String(call.orderCode) });
+    expect(mine).not.toHaveProperty("paymentInstruction");
+    // PAY-06: there is no simulated-payment endpoint any more.
+    await as("a").post("/api/v1/payments/test/complete").send({ reference: order.providerReference, outcome: "PAID" }).expect(404);
   });
 
   it("releases the hold at once when payOS cannot make the link, or says the order code exists", async () => {
@@ -539,5 +546,217 @@ describe.skipIf(!DATABASE_URL)("paying through payOS (PAY-04, real database)", (
     } finally {
       service.provider = real;
     }
+  });
+
+  // ---- the shared machinery (reconciliation, manual refunds, atomic apply, races), moved here from the removed SePay suite (PAY-06) ----
+
+  describe("manual refunds, reconciliation and races", () => {
+    const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    const codeOf = async (orderId: string) => (await prisma.order.findUniqueOrThrow({ where: { id: orderId } })).providerReference as string;
+    const unappliedOf = (orderId: string) => prisma.paymentEvent.findMany({ where: { orderId, unappliedReason: { not: null } }, orderBy: { receivedAt: "asc" } });
+    // A payment body that can be sent more than once (the same bytes, as payOS retries do).
+    const payment = (orderCode: string, name: string, over: Record<string, unknown> = {}) => {
+      const paymentLinkId = `po-${stamp}-${name}`;
+      linkIds.push(`payos:${paymentLinkId}:${webhookData().reference}`);
+      const body = signed(webhookData({ orderCode: Number(orderCode), paymentLinkId, ...over }));
+      return { body, send: () => hook(body), eventId: `payos:${paymentLinkId}:${webhookData().reference}` };
+    };
+    // Holds the order row's lock while the requests start, so they are in flight together and every one of them has to
+    // wait for it; then lets them go. `during` runs inside the held transaction (it can do what a payment would have done).
+    const whileLocked = async (orderId: string, starts: (() => Promise<unknown>)[], during?: (tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0]) => Promise<void>) => {
+      const running: Promise<unknown>[] = [];
+      await prisma.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${orderId}::uuid FOR UPDATE`;
+          for (const start of starts) running.push(start());
+          // Long enough for each request to read its state and reach the lock; short enough for Prisma's 5 s transaction limit.
+          await sleep(1500);
+          await during?.(tx);
+        },
+        { timeout: 30_000 },
+      );
+      return Promise.all(running);
+    };
+    const expectReturnedByHand = async (held: { orderId: string; bookingId: string }) => {
+      expect(await prisma.order.findUniqueOrThrow({ where: { id: held.orderId } })).toMatchObject({ status: "REFUNDED", manualRefundDueAt: expect.any(Date), refundPendingAt: null });
+      expect((await prisma.booking.findUniqueOrThrow({ where: { id: held.bookingId } })).status).toBe("CANCELLED");
+      const rows = await ledgerOf(held.orderId);
+      expect(rows.map((row) => row.type).sort()).toEqual(["CHARGE", "COMMISSION", "COMMISSION_REVERSAL", "EARNING_REVERSAL", "REFUND", "TUTOR_EARNING"]);
+      expect(rows.reduce((sum, row) => sum + row.amountVnd, 0)).toBe(0);
+    };
+
+    it("tells the learner and the admin about late money, and the admin records the manual refund once, audited", async () => {
+      const held = await heldAt(13);
+      await prisma.order.update({ where: { id: held.orderId }, data: { expiresAt: new Date(Date.now() - 1000) } });
+      await paymentsService.sweep();
+      await pay(await codeOf(held.orderId)).expect(200);
+      expect((await as("a").get("/api/v1/notifications").expect(200)).body.items[0].title).toBe("Khoản chuyển khoản sẽ được hoàn lại");
+      expect((await as("admin").get("/api/v1/notifications").expect(200)).body.items[0]).toMatchObject({ title: "Cần hoàn tiền thủ công", href: "/admin/payments" });
+      await as("a").post(`/api/v1/admin/payments/${held.orderId}/manual-refund-done`).send({}).expect(403);
+      const done = await as("admin").post(`/api/v1/admin/payments/${held.orderId}/manual-refund-done`).send({}).expect(200);
+      const again = await as("admin").post(`/api/v1/admin/payments/${held.orderId}/manual-refund-done`).send({}).expect(200);
+      expect(again.body.manualRefundDoneAt).toBe(done.body.manualRefundDoneAt);
+      const overview = (await as("admin").get("/api/v1/admin/payments").expect(200)).body;
+      expect(overview.orders.find((row: { id: string }) => row.id === held.orderId)).toMatchObject({ status: "REFUNDED", manualRefundDueAt: expect.any(String), manualRefundDoneAt: done.body.manualRefundDoneAt });
+      expect((await prisma.order.findUniqueOrThrow({ where: { id: held.orderId } })).manualRefundDoneById).toBe(ids.admin);
+      expect(await prisma.auditLog.count({ where: { actorId: ids.admin, action: "payment.manual_refund_done", targetId: held.orderId } })).toBe(1);
+      await as("admin").post("/api/v1/admin/payments/0190b0a0-0000-7000-8000-000000000000/manual-refund-done").send({}).expect(404);
+    });
+
+    it("marks a refunded cancellation for a manual refund too, and refuses an order that needs none", async () => {
+      const far = slots.find((slot, index) => (new Date(slot.startsAt).getTime() - Date.now()) / 3_600_000 > 30 && index > 12 && index < slots.length - 24) as { startsAt: string };
+      const held = await book(far.startsAt).expect(201);
+      await pay(await codeOf(held.body.orderId)).expect(200);
+      expect((await as("a").post(`/api/v1/bookings/${held.body.bookingId}/cancel`).send({ reason: "Bận" }).expect(200)).body).toMatchObject({ refund: "FULL", refundManual: true });
+      const order = await prisma.order.findUniqueOrThrow({ where: { id: held.body.orderId } });
+      expect(order.status).toBe("REFUNDED");
+      expect(order.manualRefundDueAt).not.toBeNull();
+      expect((await ledgerOf(held.body.orderId)).reduce((sum, row) => sum + row.amountVnd, 0)).toBe(0);
+
+      const paid = await prisma.order.findFirstOrThrow({ where: { tutorProfileId: profileId, status: "PAID" } });
+      await as("admin").post(`/api/v1/admin/payments/${paid.id}/manual-refund-done`).send({}).expect(404);
+    });
+
+    it("lets an admin resolve a kept payment once, audited, and only a kept one", async () => {
+      const held = await heldAt(14);
+      const code = await codeOf(held.orderId);
+      await pay(code).expect(200);
+      await pay(code).expect(200);
+      const items = await unappliedOf(held.orderId);
+      expect(items.map((item) => item.unappliedReason)).toEqual(["ALREADY_SETTLED"]);
+      expect((await as("admin").get("/api/v1/notifications").expect(200)).body.items[0].title).toBe("Có khoản chuyển khoản cần xử lý");
+      expect((await as("a").get("/api/v1/notifications").expect(200)).body.items[0].title).toBe("Khoản chuyển khoản của bạn chưa được ghi nhận");
+      await as("a").post(`/api/v1/admin/payments/events/${items[0].id}/resolve`).send({}).expect(403);
+      await as("admin").post("/api/v1/admin/payments/events/0190b0a0-0000-7000-8000-000000000000/resolve").send({}).expect(404);
+      const first = await as("admin").post(`/api/v1/admin/payments/events/${items[0].id}/resolve`).send({}).expect(200);
+      const again = await as("admin").post(`/api/v1/admin/payments/events/${items[0].id}/resolve`).send({}).expect(200);
+      expect(again.body.resolvedAt).toBe(first.body.resolvedAt);
+      expect(await prisma.auditLog.count({ where: { actorId: ids.admin, action: "payment.unapplied_resolved", targetId: items[0].id } })).toBe(1);
+      expect((await prisma.paymentEvent.findUniqueOrThrow({ where: { id: items[0].id } })).resolvedById).toBe(ids.admin);
+      const applied = await prisma.paymentEvent.findFirstOrThrow({ where: { orderId: held.orderId, unappliedReason: null } });
+      await as("admin").post(`/api/v1/admin/payments/events/${applied.id}/resolve`).send({}).expect(404);
+    });
+
+    it("keeps a payment whose amount it cannot read, and the right payment afterwards still confirms the order", async () => {
+      const held = await heldAt(15);
+      const code = await codeOf(held.orderId);
+      await pay(code, { amount: "lots" }).expect(200);
+      const kept = await prisma.paymentEvent.findFirstOrThrow({ where: { provider: "payos", eventId: linkIds[linkIds.length - 1] } });
+      expect(kept.unappliedReason).toBe("UNREADABLE");
+      expect((await prisma.order.findUniqueOrThrow({ where: { id: held.orderId } })).status).toBe("PENDING");
+      await pay(code).expect(200);
+      expect((await prisma.order.findUniqueOrThrow({ where: { id: held.orderId } })).status).toBe("PAID");
+    });
+
+    it("applies two simultaneous payments for one order once, and keeps the other for an admin", async () => {
+      const held = await heldAt(16);
+      const code = await codeOf(held.orderId);
+      const first = payment(code, "race-a");
+      const second = payment(code, "race-b");
+      const results = (await whileLocked(held.orderId, [() => first.send().then((r) => r), () => second.send().then((r) => r)])) as { status: number }[];
+      expect(results.map((response) => response.status)).toEqual([200, 200]);
+      expect((await prisma.order.findUniqueOrThrow({ where: { id: held.orderId } })).status).toBe("PAID");
+      expect((await prisma.booking.findUniqueOrThrow({ where: { id: held.bookingId } })).status).toBe("CONFIRMED");
+      expect(await ledgerOf(held.orderId)).toHaveLength(3);
+      // One payment was applied, the other kept for an admin: whichever got the order first.
+      const kept = await unappliedOf(held.orderId);
+      expect(kept.map((item) => item.unappliedReason)).toEqual(["ALREADY_SETTLED"]);
+      const applied = await prisma.paymentEvent.findMany({ where: { orderId: held.orderId, unappliedReason: null } });
+      expect([...applied.map((event) => event.eventId), ...kept.map((item) => item.eventId)].sort()).toEqual([first.eventId, second.eventId].sort());
+    });
+
+    it("rolls the event back when applying fails, so payOS's retry applies it once", async () => {
+      const held = await heldAt(17);
+      const attempt = payment(await codeOf(held.orderId), "rollback");
+      const service = paymentsService as unknown as { rowsFor: (...args: unknown[]) => unknown };
+      const real = service.rowsFor;
+      service.rowsFor = () => {
+        throw new Error("simulated failure while applying");
+      };
+      try {
+        expect((await attempt.send()).status).toBe(500);
+      } finally {
+        service.rowsFor = real;
+      }
+      expect(await prisma.paymentEvent.count({ where: { provider: "payos", eventId: attempt.eventId } })).toBe(0);
+      expect((await prisma.order.findUniqueOrThrow({ where: { id: held.orderId } })).status).toBe("PENDING");
+      expect((await attempt.send().expect(200)).body).toEqual({ success: true });
+      expect((await prisma.order.findUniqueOrThrow({ where: { id: held.orderId } })).status).toBe("PAID");
+      expect(await ledgerOf(held.orderId)).toHaveLength(3);
+      // A true duplicate is still a success and changes nothing.
+      expect((await attempt.send().expect(200)).body).toEqual({ success: true });
+      expect(await ledgerOf(held.orderId)).toHaveLength(3);
+      expect(await prisma.paymentEvent.count({ where: { provider: "payos", eventId: attempt.eventId } })).toBe(1);
+    });
+
+    it("never loses a payment that races a cancellation, in either order", async () => {
+      // Cancelled long before the money: it is taken in and marked for return.
+      const early = await heldAt(18);
+      expect((await as("a").post(`/api/v1/bookings/${early.bookingId}/cancel`).send({}).expect(200)).body).toMatchObject({ refund: "NONE", refundManual: false });
+      await pay(await codeOf(early.orderId)).expect(200);
+      await expectReturnedByHand(early);
+
+      // The payment lands between the learner's cancel reading the hold and writing the cancellation (done here, inside the
+      // held lock, exactly as the webhook does it). The cancel finds the lesson paid and confirmed and gives the full
+      // refund, however close the lesson is: they cancelled an unpaid hold.
+      const paidFirst = await heldAt(19);
+      const soon = new Date(Date.now() + 3 * 3_600_000);
+      await prisma.booking.update({ where: { id: paidFirst.bookingId }, data: { startsAt: soon, endsAt: new Date(soon.getTime() + 3_600_000) } });
+      const [cancelled] = (await whileLocked(paidFirst.orderId, [() => as("a").post(`/api/v1/bookings/${paidFirst.bookingId}/cancel`).send({}).then((r) => r)], async (tx) => {
+        const order = await tx.order.update({ where: { id: paidFirst.orderId }, data: { status: "PAID", paidAt: new Date() } });
+        await tx.booking.update({ where: { id: paidFirst.bookingId }, data: { status: "CONFIRMED" } });
+        await tx.ledgerEntry.createMany({ data: paymentRows(splitAmount(order.amountVnd, order.commissionBps)).map((row) => ({ orderId: order.id, account: row.account, type: row.type, amountVnd: row.amountVnd, tutorProfileId: order.tutorProfileId, testMode: false })) });
+      })) as { status: number; body: unknown }[];
+      expect(cancelled).toMatchObject({ status: 200, body: { refund: "FULL", refundManual: true } });
+      await expectReturnedByHand(paidFirst);
+
+      // A real payment and a real cancel at the same moment: whoever gets the order first, the end is the same.
+      const together = await heldAt(20);
+      const code = await codeOf(together.orderId);
+      await whileLocked(together.orderId, [() => as("a").post(`/api/v1/bookings/${together.bookingId}/cancel`).send({}).then((r) => r), () => pay(code).then((r) => r)]);
+      await expectReturnedByHand(together);
+    });
+
+    it("answers the webhook even when a notification fails after the commit", async () => {
+      const held = await heldAt(21);
+      await prisma.order.update({ where: { id: held.orderId }, data: { expiresAt: new Date(Date.now() - 1000) } });
+      await paymentsService.sweep();
+      const service = paymentsService as unknown as { notifyAdmins: (...args: unknown[]) => Promise<unknown> };
+      const real = service.notifyAdmins;
+      service.notifyAdmins = () => Promise.reject(new Error("notification store down"));
+      try {
+        expect((await pay(await codeOf(held.orderId)).expect(200)).body).toEqual({ success: true });
+      } finally {
+        service.notifyAdmins = real;
+      }
+      // The reversal was part of the payment's own transaction, so the order is already marked for return.
+      expect(await prisma.order.findUniqueOrThrow({ where: { id: held.orderId } })).toMatchObject({ status: "REFUNDED", manualRefundDueAt: expect.any(Date), refundPendingAt: null });
+      expect(await ledgerOf(held.orderId)).toHaveLength(6);
+    });
+
+    it("refunds a disputed lesson by hand, and says so to a cancelling learner even if the server now runs another provider", async () => {
+      const held = await heldAt(22);
+      await pay(await codeOf(held.orderId)).expect(200);
+      const endsAt = new Date(Date.now() - 3_600_000);
+      await prisma.booking.update({ where: { id: held.bookingId }, data: { startsAt: new Date(endsAt.getTime() - 3_600_000), endsAt } });
+      await as("a").post(`/api/v1/bookings/${held.bookingId}/dispute`).send({ reason: "TUTOR_NO_SHOW" }).expect(201);
+      const dispute = await prisma.dispute.findUniqueOrThrow({ where: { bookingId: held.bookingId } });
+      await as("admin").post(`/api/v1/admin/disputes/${dispute.id}/resolve`).send({ decision: "REFUND", note: "Tutor vắng mặt." }).expect(200);
+      expect(await prisma.order.findUniqueOrThrow({ where: { id: held.orderId } })).toMatchObject({ status: "REFUNDED", manualRefundDueAt: expect.any(Date), manualRefundDoneAt: null });
+      const overview = (await as("admin").get("/api/v1/admin/payments").expect(200)).body;
+      expect(overview.orders.find((order: { id: string }) => order.id === held.orderId)).toMatchObject({ manualRefundDueAt: expect.any(String), manualRefundDoneAt: null });
+
+      const other = await heldAt(23);
+      await pay(await codeOf(other.orderId)).expect(200);
+      const service = paymentsService as unknown as { provider: unknown };
+      const real = service.provider;
+      service.provider = new UnavailablePaymentProvider();
+      try {
+        expect((await as("a").post(`/api/v1/bookings/${other.bookingId}/cancel`).send({}).expect(200)).body).toMatchObject({ refund: "FULL", refundManual: true });
+      } finally {
+        service.provider = real;
+      }
+      expect(await prisma.order.findUniqueOrThrow({ where: { id: other.orderId } })).toMatchObject({ status: "REFUNDED", manualRefundDueAt: expect.any(Date) });
+    });
   });
 });
