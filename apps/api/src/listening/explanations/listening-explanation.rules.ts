@@ -184,6 +184,12 @@ export function validateListeningExplanation(
     if (!VIETNAMESE_LETTER.test(text)) throw new AiError("MALFORMED_OUTPUT", "Explanation text is not in Vietnamese");
   }
 
+  // errorReason is shown under "Loại lỗi" unless the type is UNKNOWN (then it
+  // is dropped), so it gets the same Vietnamese check when it will be shown.
+  if (output.errorType !== "UNKNOWN" && output.errorReason?.trim() && !VIETNAMESE_LETTER.test(output.errorReason)) {
+    throw new AiError("MALFORMED_OUTPUT", "Error reason is not in Vietnamese");
+  }
+
   // "Spelling error" is checkable, so it is checked: only a real near miss
   // of the key earns it. Anything else claimed as spelling is not shown.
   const errorType = output.errorType === "SPELLING_ERROR" && !isNearMiss(learnerAnswer, context) ? "UNKNOWN" : output.errorType;

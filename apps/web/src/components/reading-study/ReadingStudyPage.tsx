@@ -1759,29 +1759,55 @@ function renderParagraphSupport({
   );
 }
 
+/** "Phạm vi đang học: Bài đọc 2 · Câu 14–26", in learner wording (the config's own label is English). */
+function describeCurrentScope(scopeConfig: { scopeKind: string; passageNumbers: number[]; questionIds: number[] }): string {
+  const numbers = [...new Set(scopeConfig.questionIds.filter((id) => typeof id === "number"))].sort((a, b) => a - b);
+  // Consecutive numbers share one range ("14–26"); a gap starts another ("1–5, 14–20").
+  const ranges: string[] = [];
+  for (let index = 0; index < numbers.length; ) {
+    let end = index;
+    while (end + 1 < numbers.length && numbers[end + 1] === numbers[end] + 1) end += 1;
+    ranges.push(end > index ? `${numbers[index]}–${numbers[end]}` : String(numbers[index]));
+    index = end + 1;
+  }
+  const questions = ranges.length ? `Câu ${ranges.join(", ")}` : "";
+  const where = scopeConfig.scopeKind === "passage" && scopeConfig.passageNumbers.length === 1 ? `Bài đọc ${scopeConfig.passageNumbers[0]}` : "Nhóm câu hỏi đã chọn";
+  return `Phạm vi đang học: ${[where, questions].filter(Boolean).join(" · ")}`;
+}
+
 function PracticeLauncherModal({
   isOpen,
   onClose,
   lessonId,
   passageNumbers,
+  currentScope,
+  currentScopeLabel,
   onRequestStart,
 }: {
   isOpen: boolean;
   onClose: () => void;
   lessonId: string;
   passageNumbers: number[];
+  /** Scope param the learner is currently studying ("full", "passage:2", ...). */
+  currentScope: string;
+  currentScopeLabel: string;
   /** Return true to intercept navigation (e.g. to show a prompt first). */
   onRequestStart: (href: string) => boolean;
 }) {
-  const [scope, setScope] = useState("full");
+  const [scope, setScope] = useState(currentScope);
   const [minutes, setMinutes] = useState<number>(DEFAULT_PRACTICE_MINUTES);
 
   useEffect(() => {
     if (isOpen) {
-      setScope("full");
+      setScope(currentScope);
       setMinutes(DEFAULT_PRACTICE_MINUTES);
     }
-  }, [isOpen]);
+  }, [isOpen, currentScope]);
+
+  const passageScopeParams = passageNumbers.map((n) => `passage:${n}`);
+  const showCurrentScopeOption =
+    currentScope !== "full" &&
+    !(passageNumbers.length > 1 && passageScopeParams.includes(currentScope));
 
   useEffect(() => {
     if (!isOpen) return;
@@ -1840,6 +1866,18 @@ function PracticeLauncherModal({
             >
               Toàn bộ nội dung
             </button>
+
+            {showCurrentScopeOption ? (
+              <button
+                type="button"
+                className={`${styles.modalOptionButton} ${
+                  scope === currentScope ? styles.modalOptionButtonActive : ""
+                }`}
+                onClick={() => setScope(currentScope)}
+              >
+                {currentScopeLabel}
+              </button>
+            ) : null}
 
             {passageNumbers.length > 1
               ? passageNumbers.map((passageNumber) => (
@@ -3477,6 +3515,8 @@ const getActiveParagraphLabel = (paragraphId: string) =>
         onClose={() => setIsPracticeModalOpen(false)}
         lessonId={lesson.testId}
         passageNumbers={passageNumbers}
+        currentScope={scopeResolution.scopeConfig.questionIds.length >= lesson.questions.length ? "full" : getScopeParamFromScopeConfig(scopeResolution.scopeConfig)}
+        currentScopeLabel={describeCurrentScope(scopeResolution.scopeConfig)}
         onRequestStart={handleRequestStartPractice}
       />
 

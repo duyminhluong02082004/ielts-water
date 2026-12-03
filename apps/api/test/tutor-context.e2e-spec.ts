@@ -64,6 +64,19 @@ describe("AI tutor page context (rules)", () => {
     expect(prompt.indexOf("CONTEXT-BODY")).toBeLessThan(prompt.indexOf("earlier"));
     expect(prompt).toContain('Page context — "Kakapo"');
   });
+
+  it("restates, after an old conversation, that the learner has now submitted (QA8-011)", () => {
+    const history = [
+      { role: "USER" as const, content: "Đáp án câu 9 là gì?" },
+      { role: "ASSISTANT" as const, content: "Mình không thể cho bạn biết đáp án khi chưa nộp bài." },
+    ];
+    const submitted = buildTutorPrompt(history, "Đáp án câu 9 là gì và vì sao?", "READING", { label: "Urban", text: "CTX", withAttempt: true, skill: "READING" });
+    expect(submitted).toContain("HAS SUBMITTED");
+    expect(submitted.indexOf("HAS SUBMITTED")).toBeGreaterThan(submitted.indexOf("Mình không thể"));
+    expect(submitted.indexOf("HAS SUBMITTED")).toBeLessThan(submitted.indexOf("Learner: Đáp án câu 9 là gì và vì sao?"));
+    expect(buildTutorPrompt(history, "x", "READING", { label: "Urban", text: "CTX", withAttempt: false, skill: "READING" })).not.toContain("HAS SUBMITTED");
+    expect(buildTutorPrompt(history, "x", "WRITING", { label: "Essay", text: "CTX", withAttempt: true, skill: "WRITING" })).not.toContain("HAS SUBMITTED");
+  });
 });
 
 describe("AI tutor answer-guard keys (AI-08, fake database)", () => {
@@ -93,7 +106,7 @@ describe("AI tutor answer-guard keys (AI-08, fake database)", () => {
 
   it("holds Listening keys including accepted answers, never in the prompt text", async () => {
     const resolved = (await new TutorContextService(fakePrisma(null)).resolve("u", { skill: "LISTENING", lessonSlug: "t" }))!;
-    expect(resolved.guard).toEqual([{ questionNumber: 1, keys: ["Smith", "Smyth"] }]);
+    expect(resolved.guard).toEqual([{ questionNumber: 1, keys: ["Smith", "Smyth"], completion: false, stem: "Name?", source: "My name is Smith", title: "T" }]);
     expect(resolved.text).not.toContain("Smith");
     expect(resolved.text).not.toContain("Smyth");
   });

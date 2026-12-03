@@ -173,6 +173,18 @@ describe.skipIf(!DATABASE_URL)("community (SOC-01, real database)", () => {
     expect(readerBell.body.items.some((item: { title: string }) => item.title.includes("trả lời"))).toBe(true);
   });
 
+  it("refuses contact details in posts and comments, on create and on edit (422 CONTACT_INFO)", async () => {
+    const refused = await as("author").post("/api/v1/community/posts").send({ type: "STATUS", body: "liên hệ zalo 0912 345 678" }).expect(422);
+    expect(refused.body.error).toMatchObject({ code: "CONTACT_INFO", details: { field: "body" } });
+    await as("author").post("/api/v1/community/posts").send({ type: "QUESTION", title: "Email me a@b.com", body: "fine" }).expect(422);
+    await as("author").patch(`/api/v1/community/posts/${postId}`).send({ body: "gọi 0912345678 nhé" }).expect(422);
+    const retitled = await as("author").patch(`/api/v1/community/posts/${postId}`).send({ title: "Liên hệ zalo 0912 345 678" }).expect(422);
+    expect(retitled.body.error).toMatchObject({ code: "CONTACT_INFO", details: { field: "title" } });
+    await as("reader").post(`/api/v1/community/posts/${postId}/comments`).send({ body: "nhắn mình qua zalo 0912 345 678 nhé" }).expect(422);
+    await as("reader").post(`/api/v1/community/posts/${postId}/comments`).send({ body: "Mình học qua Telegram group, xem https://www.ielts.org nhé" }).expect(201);
+    await as("reader").patch(`/api/v1/community/comments/${commentId}`).send({ body: "fb.com/abc" }).expect(422);
+  });
+
   it("saves a post to the viewer's own list", async () => {
     await as("reader").put(`/api/v1/community/posts/${postId}/bookmark`).send({ saved: true }).expect(200);
     const saved = await as("reader").get("/api/v1/community/posts?saved=true").expect(200);

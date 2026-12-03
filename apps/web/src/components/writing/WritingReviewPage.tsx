@@ -38,7 +38,7 @@ import { getCategoryLabel, getTaskLabel } from "./writingLabels";
  * (TIMED/UNTIMED) rides in `scopeConfig`, the one Attempt field that
  * survives submit — see attemptsClient.ts's startAttempt call in
  * WritingWorkspacePage. */
-function attemptToWritingSubmission(attempt: AttemptResource, prompt: WritingPrompt): WritingSubmission {
+export function attemptToWritingSubmission(attempt: AttemptResource, prompt: WritingPrompt): WritingSubmission {
   const essay = attempt.responses.find((response) => response.responseType === "ESSAY");
   const text = essay?.userAnswer ?? "";
   const scopeConfig = attempt.scopeConfig as { mode?: string } | null;

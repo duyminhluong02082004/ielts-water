@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   deleteVocabularyLibraryItem,
+  getContextLabel,
   type UnifiedVocabularyItem,
 } from "../../lib/vocabulary/vocabularyData";
 import { speakEntryText } from "../../lib/reading-study/speech";
@@ -272,10 +273,19 @@ export function VocabularyCard({
         {/* Context Sentence */}
         {item.contextSentence && (
           <div className="bg-slate-50 rounded-xl p-3 border border-slate-100 text-xs text-slate-700 mb-3">
-            <div className="font-medium text-slate-500 mb-1">Ngữ cảnh bài đọc:</div>
-            <p className="italic text-slate-800 leading-relaxed">
-              &quot;{item.contextSentence}&quot;
-            </p>
+            {getContextLabel(item).isNote ? (
+              <>
+                <div className="font-medium text-slate-500 mb-1">{getContextLabel(item).label}:</div>
+                <p className="text-slate-800 leading-relaxed">{item.contextSentence}</p>
+              </>
+            ) : (
+              <>
+                <div className="font-medium text-slate-500 mb-1">{getContextLabel(item).label}:</div>
+                <p className="italic text-slate-800 leading-relaxed">
+                  &quot;{item.contextSentence}&quot;
+                </p>
+              </>
+            )}
             {item.contextMeaningVi && (
               <p className="text-slate-500 mt-1 border-t border-slate-200/60 pt-1">
                 {item.contextMeaningVi}

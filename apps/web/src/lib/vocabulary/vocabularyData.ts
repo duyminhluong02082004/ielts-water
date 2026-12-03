@@ -76,6 +76,8 @@ export type UnifiedVocabularyItem = {
     adverb?: string[];
   };
   sourceKind: VocabularySourceKind;
+  /** Which skill the saved word came from; absent means Reading (teacher lexicon, manual selections). */
+  skill?: VocabularyProvenance["skill"];
   lessonId: string;
   lessonTitle: string;
   savedAt: string;
@@ -137,6 +139,19 @@ const SKILL_LESSON_FALLBACK: Record<VocabularyProvenance["skill"], string> = {
   writing: "Bài Writing",
   speaking: "Bài Speaking",
 };
+
+const CONTEXT_LABELS: Record<VocabularyProvenance["skill"], string> = {
+  reading: "Ngữ cảnh bài đọc",
+  listening: "Ngữ cảnh bài nghe",
+  writing: "Ngữ cảnh bài viết",
+  speaking: "Ngữ cảnh bài nói",
+};
+
+/** How to introduce `contextSentence`: an AI/mistake note is a note; real context is named after its skill. */
+export function getContextLabel(item: Pick<UnifiedVocabularyItem, "sourceKind" | "skill">): { label: string; isNote: boolean } {
+  if (item.sourceKind === "mistake") return { label: "Ghi chú", isNote: true };
+  return { label: CONTEXT_LABELS[item.skill ?? "reading"], isNote: false };
+}
 
 function normalizeString(str: string): string {
   return str.trim().toLowerCase();
@@ -330,6 +345,7 @@ export function loadAllSavedVocabularyItems(): UnifiedVocabularyItem[] {
         synonyms: [],
         antonyms: [],
         sourceKind: provenance.sourceKind,
+        skill: provenance.skill,
         lessonId: provenance.sourceRef,
         // Never the raw lesson id: a learner-facing fallback instead.
         lessonTitle:

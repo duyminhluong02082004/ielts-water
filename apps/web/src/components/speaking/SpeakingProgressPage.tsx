@@ -34,7 +34,7 @@ export function SpeakingProgressPage() {
         <div className="mt-4">
           <SpeakingPageHeader
             title="Tiến độ Speaking"
-            description="Những gì bạn đã luyện — không phải điểm số. Speaking chưa có chấm điểm tự động, nên ở đây chỉ có số liệu khách quan."
+            description="Những gì bạn đã luyện, không phải điểm số. Ở đây chỉ có số liệu về việc luyện tập; nhận xét và band ước tính từ AI cho từng bài nằm ở trang xem lại của bài đó."
             actions={
               <Link
                 href="/speaking/history"

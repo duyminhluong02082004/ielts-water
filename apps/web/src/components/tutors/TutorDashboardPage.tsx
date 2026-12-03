@@ -10,6 +10,7 @@ import styles from "./Tutors.module.css";
 
 const WEEKDAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 const HOURS = Array.from({ length: 17 }, (_, index) => index + 6); // 06:00 … 22:00
+const formatMinute = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
 const key = (weekday: number, hour: number) => `${weekday}:${hour}`;
 
 /**
@@ -24,6 +25,9 @@ export function TutorDashboardPage() {
   const [lessons, setLessons] = useState<TutorBooking[] | null>(null);
   const [money, setMoney] = useState<Earnings | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // Slots the hour grid cannot show (not on the hour, or not 60 minutes). They
+  // are kept on save and listed so the tutor can see and remove them.
+  const [extraSlots, setExtraSlots] = useState<WeeklySlot[]>([]);
   const [timeZone, setTimeZone] = useState("Asia/Ho_Chi_Minh");
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
@@ -44,7 +48,9 @@ export function TutorDashboardPage() {
       }
       if (availability.ok) {
         setTimeZone(availability.data.timeZone);
-        setSelected(new Set(availability.data.slots.filter((slot) => slot.startMinute % 60 === 0 && slot.durationMinutes === 60).map((slot) => key(slot.weekday, slot.startMinute / 60))));
+        const onGrid = (slot: WeeklySlot) => slot.startMinute % 60 === 0 && slot.durationMinutes === 60 && HOURS.includes(slot.startMinute / 60);
+        setSelected(new Set(availability.data.slots.filter(onGrid).map((slot) => key(slot.weekday, slot.startMinute / 60))));
+        setExtraSlots(availability.data.slots.filter((slot) => !onGrid(slot)));
       }
       if (bookings.ok) setLessons(bookings.data);
       if (earnings.ok) setMoney(earnings.data);
@@ -53,6 +59,10 @@ export function TutorDashboardPage() {
       cancelled = true;
     };
   }, [signedIn]);
+
+  // A grid cell that overlaps one of the extra slots cannot be ticked (the server refuses overlapping slots).
+  const clashingExtra = (weekday: number, hour: number) =>
+    extraSlots.find((slot) => slot.weekday === weekday && slot.startMinute < (hour + 1) * 60 && slot.startMinute + slot.durationMinutes > hour * 60);
 
   const toggle = (weekday: number, hour: number) =>
     setSelected((current) => {
@@ -65,13 +75,21 @@ export function TutorDashboardPage() {
 
   const save = async () => {
     setSaving(true);
-    const slots: WeeklySlot[] = [...selected].map((id) => {
-      const [weekday, hour] = id.split(":").map(Number);
-      return { weekday, startMinute: hour * 60, durationMinutes: 60 };
-    });
-    const result = await saveAvailability(slots.slice(0, 40));
+    const slots: WeeklySlot[] = [
+      ...[...selected].map((id) => {
+        const [weekday, hour] = id.split(":").map(Number);
+        return { weekday, startMinute: hour * 60, durationMinutes: 60 };
+      }),
+      ...extraSlots,
+    ];
+    if (slots.length > 40) {
+      setSaving(false);
+      setMessage({ tone: "error", text: "Tối đa 40 khung giờ mỗi tuần. Hãy bỏ bớt vài khung giờ rồi lưu lại." });
+      return;
+    }
+    const result = await saveAvailability(slots);
     setSaving(false);
-    setMessage(result.ok ? { tone: "ok", text: `Đã lưu ${result.data.slots.length} giờ dạy mỗi tuần.` } : { tone: "error", text: slots.length > 40 ? "Tối đa 40 giờ mỗi tuần." : "Chưa lưu được lịch." });
+    setMessage(result.ok ? { tone: "ok", text: `Đã lưu ${result.data.slots.length} khung giờ dạy mỗi tuần.` } : { tone: "error", text: result.code === "OVERLAPPING_SLOTS" ? "Có hai khung giờ trong cùng một ngày bị trùng nhau. Hãy bỏ bớt một khung giờ trong danh sách “Giờ dạy khác” rồi lưu lại." : "Chưa lưu được lịch." });
   };
 
   const cancel = async (lesson: TutorBooking) => {
@@ -200,16 +218,40 @@ export function TutorDashboardPage() {
                   <div key={hour} style={{ display: "contents" }}>
                     <span className={styles.weekHour}>{String(hour).padStart(2, "0")}:00</span>
                     {WEEKDAYS.map((day, weekday) => (
-                      <button key={day} type="button" className={styles.weekCell} aria-pressed={selected.has(key(weekday, hour))} aria-label={`${day} ${hour}:00`} onClick={() => toggle(weekday, hour)} />
+                      <button
+                        key={day}
+                        type="button"
+                        className={styles.weekCell}
+                        aria-pressed={selected.has(key(weekday, hour))}
+                        aria-label={`${day} ${hour}:00`}
+                        disabled={Boolean(clashingExtra(weekday, hour)) && !selected.has(key(weekday, hour))}
+                        title={clashingExtra(weekday, hour) ? "Trùng với một giờ dạy khác bên dưới. Bỏ giờ đó trước nếu muốn chọn ô này." : undefined}
+                        onClick={() => toggle(weekday, hour)}
+                      />
                     ))}
                   </div>
                 ))}
               </div>
+              {extraSlots.length > 0 ? (
+                <div className="mt-4">
+                  <p className={styles.hint}>Giờ dạy khác (không nằm tròn giờ trên lưới), vẫn được giữ khi lưu:</p>
+                  <ul className="mt-2 flex flex-wrap gap-2">
+                    {extraSlots.map((slot) => (
+                      <li key={`${slot.weekday}:${slot.startMinute}:${slot.durationMinutes}`} className={styles.badge}>
+                        {WEEKDAYS[slot.weekday]} {formatMinute(slot.startMinute)}–{formatMinute(slot.startMinute + slot.durationMinutes)}{" "}
+                        <button type="button" aria-label={`Bỏ giờ ${WEEKDAYS[slot.weekday]} ${formatMinute(slot.startMinute)}`} onClick={() => setExtraSlots((current) => current.filter((item) => item !== slot))}>
+                          ✕
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
               <div className="mt-4 flex flex-wrap items-center gap-3">
                 <button type="button" className={styles.primary} disabled={saving} onClick={save}>
                   {saving ? "Đang lưu…" : "Lưu giờ dạy"}
                 </button>
-                <span className={styles.hint}>{selected.size} giờ mỗi tuần · học viên đặt được từ 2 giờ trước, trong 2 tuần tới.</span>
+                <span className={styles.hint}>{selected.size + extraSlots.length} khung giờ mỗi tuần · học viên đặt được từ 2 giờ trước, trong 2 tuần tới.</span>
               </div>
             </section>
           ) : null}

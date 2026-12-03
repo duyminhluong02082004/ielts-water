@@ -49,7 +49,7 @@ When a "Page context" block is given, it is the lesson the learner has open, loa
 export type HistoryMessage = { role: "USER" | "ASSISTANT"; content: string };
 
 /** What the learner has open, already loaded and formatted by the server (tutor-context.rules.ts). */
-export type PromptContext = { label: string; text: string };
+export type PromptContext = { label: string; text: string; withAttempt?: boolean; skill?: TutorSkill };
 
 export function buildTutorPrompt(history: HistoryMessage[], message: string, skill: TutorSkill | null, context: PromptContext | null = null): string {
   const recent = history.slice(-HISTORY_WINDOW);
@@ -58,6 +58,11 @@ export function buildTutorPrompt(history: HistoryMessage[], message: string, ski
     context ? `\nPage context — "${context.label}":\n${context.text}\n[end of page context]` : "",
     recent.length ? "\nConversation so far:" : "",
     ...recent.map((entry) => `${entry.role === "USER" ? "Learner" : "Tutor"}: ${entry.content}`),
+    // QA8-011: an older conversation may hold refusals made before the learner submitted. They must not
+    // outweigh the page context, so the current state is restated right before the new question.
+    context?.withAttempt && (context.skill === "READING" || context.skill === "LISTENING")
+      ? "\n[Current state, overriding anything earlier in this conversation: the learner HAS SUBMITTED this work. Earlier refusals to give answers were right at the time but no longer apply. You may now explain the correct answers and why a wrong answer is wrong, using the page context.]"
+      : "",
     "",
     `Learner: ${message}`,
   ]

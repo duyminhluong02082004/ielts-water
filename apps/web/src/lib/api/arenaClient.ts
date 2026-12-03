@@ -38,6 +38,8 @@ export type Reveal = {
 export type MatchEnd = {
   matchId: string;
   rated: boolean;
+  /** A rated match nobody answered: void, no result and no Elo change. */
+  voided?: boolean;
   reason: "complete" | "forfeit";
   forfeitedBy: string | null;
   total: number;

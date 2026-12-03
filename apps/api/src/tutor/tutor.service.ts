@@ -2,7 +2,7 @@ import { HttpException, Logger, HttpStatus, Injectable, NotFoundException, Servi
 import { AiService } from "../ai/ai.service";
 import { AiError } from "../ai/ai.types";
 import { PrismaService } from "../prisma/prisma.service";
-import { answerGuardReply, detectAnswerLeak } from "./answer-guard.rules";
+import { answerGuardReply, detectAnswerLeak, detectCompletionKeyLeak, mergeLeaks } from "./answer-guard.rules";
 import { TutorContextService } from "./tutor-context.service";
 import type { TutorPageContext } from "./tutor-context.rules";
 import {
@@ -132,9 +132,16 @@ export class TutorService {
     // AI-08: before submission the tutor must not state an answer, whatever the learner asked for.
     if (context && !context.withAttempt && (context.skill === "READING" || context.skill === "LISTENING")) {
       const learnerText = [...conversation.messages.filter((entry) => entry.role === "USER").slice(-1).map((entry) => entry.content), text].join(" | ");
-      const leak = detectAnswerLeak({ reply: replyText, learnerText, questions: context.guard });
+      const leak = mergeLeaks(
+        detectAnswerLeak({ reply: replyText, learnerText, questions: context.guard }),
+        detectCompletionKeyLeak({ reply: replyText, learnerText, questions: context.guard }),
+      );
       // Suggested follow-ups are phrased as questions ("Why is question 5 FALSE?"): drop any that give an answer away.
-      suggestions = suggestions.filter((suggestion) => !detectAnswerLeak({ reply: suggestion, learnerText, questions: context.guard, includeQuestions: true }));
+      suggestions = suggestions.filter(
+        (suggestion) =>
+          !detectAnswerLeak({ reply: suggestion, learnerText, questions: context.guard, includeQuestions: true }) &&
+          !detectCompletionKeyLeak({ reply: suggestion, learnerText, questions: context.guard }),
+      );
       if (leak) {
         // Counts only: neither the learner's text nor the model's reply is logged.
         this.logger.warn(`answer guard replaced a reply: skill=${context.skill} questions=${leak.questionNumbers.join(",")} model=${generated.model}`);

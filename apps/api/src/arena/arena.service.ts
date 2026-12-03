@@ -40,6 +40,8 @@ type Runtime = {
   /** Milliseconds spent on right answers: the tie-break between equal scores. */
   correctMs: Map<string, number>;
   answered: Map<string, { choice: number; correct: boolean; points: number }>;
+  /** Answers given by anyone in the whole match: a rated match with none is void. */
+  answerCount: number;
   timer: ReturnType<typeof setTimeout> | null;
   forfeitTimers: Map<string, ReturnType<typeof setTimeout>>;
 };
@@ -236,6 +238,7 @@ export class ArenaService implements OnModuleInit, OnModuleDestroy {
       correct: new Map(userIds.map((id) => [id, 0])),
       correctMs: new Map(userIds.map((id) => [id, 0])),
       answered: new Map(),
+      answerCount: 0,
       timer: null,
       forfeitTimers: new Map(),
     };
@@ -272,6 +275,7 @@ export class ArenaService implements OnModuleInit, OnModuleDestroy {
     const correct = choice === question.answer;
     const points = pointsFor(correct, ms);
     match.answered.set(userId, { choice, correct, points });
+    match.answerCount += 1;
     match.scores.set(userId, (match.scores.get(userId) ?? 0) + points);
     if (correct) {
       match.correct.set(userId, (match.correct.get(userId) ?? 0) + 1);
@@ -316,8 +320,14 @@ export class ArenaService implements OnModuleInit, OnModuleDestroy {
     for (const timer of match.forfeitTimers.values()) clearTimeout(timer);
 
     const [first, second] = match.players;
+    // A rated match that ran to its natural end with nobody answering anything says nothing about skill: no
+    // result, no Elo, and it does not use up the pair's daily rated matches (pairGamesToday counts rated matches
+    // only, so it is made unrated). Leaving, or being dropped for being away, is never void: otherwise leaving
+    // at once would be a free way to dodge a loss.
+    const voided = match.rated && Boolean(second) && forfeitedBy === null && match.answerCount === 0;
+    if (voided) match.rated = false;
     const results = new Map<string, "WIN" | "LOSS" | "DRAW">();
-    if (second) {
+    if (second && !voided) {
       const tally = (id: string) => ({ correct: match.correct.get(id) ?? 0, correctMs: match.correctMs.get(id) ?? 0 });
       // More right answers wins; with as many, less time on them wins (decideResult).
       const firstResult = forfeitedBy ? (forfeitedBy === first.id ? "LOSS" : "WIN") : decideResult(tally(first.id), tally(second.id));
@@ -365,7 +375,7 @@ export class ArenaService implements OnModuleInit, OnModuleDestroy {
             },
           });
         }
-        await tx.arenaMatch.update({ where: { id: match.id }, data: { status: "FINISHED", endedAt: new Date(), endReason: forfeitedBy ? "forfeit" : null } });
+        await tx.arenaMatch.update({ where: { id: match.id }, data: { status: "FINISHED", endedAt: new Date(), endReason: voided ? "no_answers" : forfeitedBy ? "forfeit" : null, ...(voided ? { rated: false } : {}) } });
       });
     } catch (error) {
       this.log.error(`Could not record match ${match.id}: ${String(error)}`);
@@ -374,6 +384,7 @@ export class ArenaService implements OnModuleInit, OnModuleDestroy {
     this.emitter?.toMatch(match.id, "match:end", {
       matchId: match.id,
       rated: match.rated,
+      voided,
       reason: forfeitedBy ? "forfeit" : "complete",
       forfeitedBy,
       players: match.players.map((player) => ({

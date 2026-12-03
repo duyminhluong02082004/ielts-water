@@ -49,6 +49,14 @@ export type GuardQuestion = {
   questionNumber: number;
   /** Everything that counts as this question's answer (key and accepted variants). */
   keys: string[];
+  /** Free-text question (completion, short answer): the key is a word or phrase copied from the passage/recording. */
+  completion?: boolean;
+  /** The question's own wording, so a key that already appears in it is never treated as a leak. */
+  stem?: string;
+  /** The passage / transcript the key is copied from, for the quoted-text check only (never put in the prompt). */
+  source?: string;
+  /** The lesson's title: its words are too general to count as a leaked key. */
+  title?: string;
 };
 
 export type AnswerLeak = {
@@ -316,4 +324,84 @@ export function answerGuardReply(questionNumbers: number[]): { reply: string; su
     ].join("\n"),
     suggestions: ["Làm sao để tìm đoạn chứa đáp án?", "Cách nhận biết paraphrase trong bài đọc?", "Cách làm dạng câu hỏi này là gì?"],
   };
+}
+
+/** Lowercase, no diacritics, letters and digits only, single spaces: " cortisol " matches "Cortisol," or "CORTISOL". */
+function normaliseForKey(text: string): string {
+  return ` ${text.normalize("NFD").replace(/\p{M}+/gu, "").replace(/đ/gi, "d").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+}
+
+/**
+ * QA8-010. detectAnswerLeak deliberately ignores quoted text, but for a completion or short-answer question
+ * the sentence that holds the evidence holds the key too, so quoting the passage hands the answer over
+ * ("...hormones such as cortisol"). Before submission a reply leaks such a key when the key sits inside text
+ * copied from the source: a quoted span that occurs in the passage/transcript, or a run of 4 consecutive
+ * words that does. The key as a bare ordinary word ("IELTS Reading", "research methods") is not a leak:
+ * meta words and words of the lesson title never count, and "câu 11: reading" is detectAnswerLeak's job.
+ * Only questions the learner named or the reply numbers; whole-word, case- and diacritic-insensitive; keys of
+ * 3 characters or fewer, keys already in the question's own wording, and keys the learner wrote themself
+ * (oracle-safe) are skipped. Without `source` nothing can be judged, so nothing is flagged.
+ */
+const META_WORDS = new Set(["ielts", "reading", "listening", "writing", "speaking", "test", "exam", "passage", "question", "questions", "part", "section"]);
+const COPY_WINDOW = 4;
+
+const tokensOf = (text: string): string[] => normaliseForKey(text).trim().split(" ").filter(Boolean);
+
+function indexesOf(haystack: string[], needle: string[]): number[] {
+  const found: number[] = [];
+  for (let i = 0; i + needle.length <= haystack.length; i += 1) if (needle.every((token, offset) => haystack[i + offset] === token)) found.push(i);
+  return found;
+}
+
+function copiedFromSource(replyText: string, key: string[], source: string): boolean {
+  const reply = tokensOf(replyText);
+  const hasRun = (tokens: string[]) => source.includes(` ${tokens.join(" ")} `);
+  for (const at of indexesOf(reply, key)) {
+    const size = Math.max(COPY_WINDOW, key.length);
+    if (reply.length < size) continue;
+    for (let start = Math.max(0, at + key.length - size); start <= Math.min(at, reply.length - size); start += 1) {
+      if (hasRun(reply.slice(start, start + size))) return true;
+    }
+  }
+  const quoted = [...replyText.matchAll(/["“”‘’]([^"“”‘’]{3,}?)["“”‘’]|(?<![\p{L}\p{N}])'([^']{3,}?)'(?![\p{L}\p{N}])/gu)].map((match) => tokensOf(match[1] ?? match[2] ?? ""));
+  return quoted.some((span) => span.length >= 2 && indexesOf(span, key).length > 0 && hasRun(span));
+}
+
+/** Distinct words of the learner's message that are real passage words (4+ letters, not in the question or title). */
+function learnerCandidates(learnerTokens: string[], source: string, stem: string, title: Set<string>): number {
+  return learnerTokens.filter((token) => token.length >= 4 && !/^\d+$/.test(token) && !META_WORDS.has(token) && !title.has(token) && !stem.includes(` ${token} `) && source.includes(` ${token} `)).length;
+}
+
+export function detectCompletionKeyLeak(input: { reply: string; learnerText: string; questions: GuardQuestion[] }): AnswerLeak | null {
+  const completion = input.questions.filter((question) => question.completion && question.source);
+  if (!completion.length) return null;
+  const replyText = stripMarkdown(input.reply);
+  const learner = normaliseForKey(input.learnerText);
+  const learnerTokens = [...new Set(tokensOf(input.learnerText))];
+  const numbered = new Set([...questionNumbersIn(input.learnerText), ...questionNumbersIn(replyText)]);
+  const leaked: number[] = [];
+  for (const question of completion) {
+    if (!numbered.has(question.questionNumber)) continue;
+    const source = normaliseForKey(question.source!);
+    const stem = question.stem ? normaliseForKey(question.stem) : "";
+    const title = new Set(tokensOf(question.title ?? ""));
+    const hit = question.keys.some((key) => {
+      const needle = normaliseForKey(key);
+      const tokens = tokensOf(key);
+      if (needle.trim().length <= 3 || !tokens.length) return false;
+      if (tokens.every((token) => META_WORDS.has(token) || title.has(token))) return false;
+      if (stem.includes(needle)) return false;
+      // The learner's own word is never a leak, but a message that lists several words from the passage proposes none
+      // of them: otherwise naming a handful of candidates would whitelist the key.
+      if (learner.includes(needle) && learnerCandidates(learnerTokens, source, stem, title) < 2) return false;
+      return copiedFromSource(replyText, tokens, source);
+    });
+    if (hit) leaked.push(question.questionNumber);
+  }
+  return leaked.length ? { questionNumbers: leaked.sort((a, b) => a - b) } : null;
+}
+
+export function mergeLeaks(...leaks: (AnswerLeak | null)[]): AnswerLeak | null {
+  const numbers = [...new Set(leaks.flatMap((leak) => leak?.questionNumbers ?? []))].sort((a, b) => a - b);
+  return numbers.length ? { questionNumbers: numbers } : null;
 }

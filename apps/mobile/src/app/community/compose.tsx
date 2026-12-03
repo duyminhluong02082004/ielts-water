@@ -4,6 +4,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Swit
 import { Chip, VerifiedBlock } from "../../components/community";
 import { Button, Notice } from "../../components/ui";
 import {
+  communityContactText,
   createPost,
   getJournalSummary,
   listTags,
@@ -85,7 +86,9 @@ export default function ComposeScreen() {
     }
     const failure = result.failure;
     setError(
-      failure.kind === "http" && failure.status === 429
+      failure.kind === "http" && failure.code === "CONTACT_INFO"
+        ? communityContactText(failure.details)
+        : failure.kind === "http" && failure.status === 429
         ? "Bạn đăng bài hơi nhanh. Hãy đợi một lúc rồi đăng tiếp."
         : failure.kind === "http" && failure.status === 400 && title.trim() && title.trim().length < 3
           ? "Tiêu đề cần ít nhất 3 ký tự."

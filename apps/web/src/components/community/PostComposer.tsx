@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { createPost, getJournalSummary, localDay, postJournal, type JournalSummary, type Post, type Tag, type WritablePostType } from "../../lib/api/communityClient";
+import { communityContactText, createPost, getJournalSummary, localDay, postJournal, type JournalSummary, type Post, type Tag, type WritablePostType } from "../../lib/api/communityClient";
 import { VerifiedAttachment } from "./VerifiedAttachment";
 import { POST_TYPE_LABELS, TYPE_HINTS, WRITABLE_TYPES } from "./communityLabels";
 import styles from "./Community.module.css";
@@ -62,6 +62,8 @@ export function PostComposer({
     if (result.ok) {
       onPosted(result.data);
       reset();
+    } else if (result.code === "CONTACT_INFO") {
+      setState({ kind: "error", message: communityContactText(result.details) });
     } else if (result.status === 429) {
       setState({ kind: "error", message: "Bạn đăng bài hơi nhanh. Hãy đợi một lúc rồi đăng tiếp." });
     } else if (result.status === 400 && title.trim() && title.trim().length < 3) {

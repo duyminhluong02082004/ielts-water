@@ -5,6 +5,9 @@ import { mockSlugForLesson, SPEAKING_LESSON_PREFIX } from "../speaking/speaking.
 import type { GuardQuestion } from "./answer-guard.rules";
 import { capContext, listeningContext, readingContext, speakingContext, writingContext, type ResolvedContext, type TutorPageContext, type WritingContextAssessment } from "./tutor-context.rules";
 
+/** Completion / short-answer questions: the learner types a word or phrase taken from the passage or recording. */
+const isFreeTextType = (questionType: string) => /COMPLETION|SHORT_ANSWER|DIAGRAM_LABEL/i.test(questionType);
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
@@ -47,10 +50,11 @@ export class TutorContextService {
         const lesson = findReadingLesson(slug);
         if (!lesson) return null;
         const answers = attempt ? canonicalizeMultiSelectAnswers(lesson, new Map(attempt.responses.filter((row) => row.questionId !== null).map((row) => [row.questionId!, row.userAnswer]))) : null;
+        const passageText = lesson.paragraphs.map((paragraph) => paragraph.text).join(" ");
         return {
           label: lesson.title,
           text: readingContext(lesson, answers, isReadingAnswerCorrect),
-          guard: lesson.questions.map((question) => ({ questionNumber: question.questionNumber, keys: [question.correctAnswer] })),
+          guard: lesson.questions.map((question) => ({ questionNumber: question.questionNumber, keys: [question.correctAnswer], completion: isFreeTextType(question.questionType), stem: question.questionText, source: passageText, title: lesson.title })),
         };
       }
       case "LISTENING": {
@@ -73,10 +77,11 @@ export class TutorContextService {
         const answers = attempt
           ? new Map(attempt.responses.filter((row) => row.questionNumber !== null).map((row) => [row.questionNumber!, { answer: row.userAnswer, isCorrect: row.isCorrect }]))
           : null;
+        const transcriptText = test.sections.flatMap((section) => section.transcript.map((segment) => segment.text)).join(" ");
         return {
           label: test.title,
           text: listeningContext(test, answers),
-          guard: test.sections.flatMap((section) => section.questions.map((question) => ({ questionNumber: question.questionNumber, keys: [question.correctAnswer, ...question.acceptedAnswers] }))),
+          guard: test.sections.flatMap((section) => section.questions.map((question) => ({ questionNumber: question.questionNumber, keys: [question.correctAnswer, ...question.acceptedAnswers], completion: isFreeTextType(question.questionType), stem: question.questionText, source: transcriptText, title: test.title }))),
         };
       }
       case "WRITING": {

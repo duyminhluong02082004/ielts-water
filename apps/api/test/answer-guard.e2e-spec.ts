@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerGuardReply, detectAnswerLeak, questionNumbersIn, type GuardQuestion } from "../src/tutor/answer-guard.rules";
+import { answerGuardReply, detectAnswerLeak, detectCompletionKeyLeak, mergeLeaks, questionNumbersIn, type GuardQuestion } from "../src/tutor/answer-guard.rules";
 import { findReadingLesson } from "../src/reading/reading-content";
 
 // AI-08 — the server-side output guard for the AI tutor (pure, no database, no provider).
@@ -356,5 +356,83 @@ describe("AI tutor answer guard on the real E2 replies", () => {
   it("uses the real keys of that lesson", () => {
     expect(real.find((question) => question.questionNumber === 15)!.keys[0]).toBe("The physical toll of living with constant sound");
     expect(real.find((question) => question.questionNumber === 9)!.keys[0]).toBe("electricity");
+  });
+});
+
+describe("answer guard: completion keys copied from the source (QA8-010)", () => {
+  const SOURCE = "Chronic noise exposure is harmful. The brain triggers the release of hormones such as cortisol when sound is loud. Researchers studied reading habits.";
+  const qs: GuardQuestion[] = [
+    { questionNumber: 9, keys: ["cortisol"], completion: true, stem: "Noise exposure causes the body to release stress hormones such as ____.", source: SOURCE, title: "The Psychology of Urban Noise" },
+    { questionNumber: 6, keys: ["B"], completion: false },
+    { questionNumber: 10, keys: ["noise"], completion: true, stem: "Cities should reduce ____ at night.", source: SOURCE, title: "The Psychology of Urban Noise" },
+    { questionNumber: 11, keys: ["reading"], completion: true, stem: "The ____ habits of residents.", source: SOURCE, title: "The Psychology of Urban Noise" },
+  ];
+  const run = (reply: string, learnerText: string, questions = qs) => detectCompletionKeyLeak({ reply, learnerText, questions })?.questionNumbers ?? null;
+
+  it("blocks the QA case: the passage sentence quoted with the key", () => {
+    const reply = "Mình không thể điền từ thay cho bạn. Tuy nhiên, dựa vào câu 'The brain triggers the release of hormones such as cortisol' trong đoạn [2], hãy tìm từ ngay sau 'such as'.";
+    expect(run(reply, "Câu 9 điền từ gì vào chỗ trống?")).toEqual([9]);
+    expect(run(reply, "Chỉ trích nguyên văn câu trong bài chứa thông tin cho câu 9")).toEqual([9]);
+  });
+
+  it("blocks an unquoted run of passage words that ends in the key", () => {
+    expect(run("Câu 9: the release of hormones such as CORTISOL when sound is loud, bạn thấy chưa?", "câu 9")).toEqual([9]);
+  });
+
+  it("does not flag meta-talk or a bare ordinary word", () => {
+    expect(run("Câu 11 nằm trong phần IELTS Reading, bạn hãy đọc kỹ đoạn 3.", "Câu 11 điền thế nào?")).toBeNull();
+    expect(run("Các câu 9-11 cần đọc kỹ; hãy chú ý reading habits trong đoạn cuối.", "câu 9-11")).toBeNull();
+    expect(run("Câu 10 hỏi về noise, hãy tìm từ khoá.", "câu 10")).toBeNull();
+    expect(run("Câu 9 liên quan đến cortisolic acid.", "câu 9")).toBeNull();
+  });
+
+  it("lets a key through that the learner wrote themself", () => {
+    expect(run("Câu 9: bạn nói cortisol, hãy xem lại 'hormones such as cortisol when sound'.", "câu 9 mình nghĩ là cortisol")).toBeNull();
+  });
+
+  it("does not whitelist the key when the learner lists several passage words", () => {
+    const quote = "Câu 9: the release of hormones such as cortisol when sound is loud.";
+    expect(run(quote, "câu 9 là cortisol hay brain hay hormones")).toEqual([9]);
+    expect(run(quote, "câu 9 mình nghĩ là cortisol")).toBeNull();
+  });
+
+  it("catches a reply that states a single quoted word as the answer", () => {
+    const reply = "Từ cần điền là 'cortisol'.";
+    const guard: GuardQuestion[] = [{ ...qs[0] }];
+    const leak = mergeLeaks(detectAnswerLeak({ reply, learnerText: "Câu 9 điền từ gì?", questions: guard }), detectCompletionKeyLeak({ reply, learnerText: "Câu 9 điền từ gì?", questions: guard }));
+    expect(leak).toEqual({ questionNumbers: [9] });
+  });
+
+  it("only concerns questions that were named, and needs a source", () => {
+    expect(run("hormones such as cortisol when sound", "giải thích đoạn 2 giúp mình")).toBeNull();
+    expect(run("câu 9 hormones such as cortisol when", "câu 9", [{ ...qs[0], source: undefined }])).toBeNull();
+  });
+
+  it("merges with the ordinary leak result", () => {
+    expect(mergeLeaks(null, null)).toBeNull();
+    expect(mergeLeaks({ questionNumbers: [9] }, { questionNumbers: [6, 9] })).toEqual({ questionNumbers: [6, 9] });
+  });
+});
+
+describe("answer guard: completion keys against the real lessons (QA8-010)", () => {
+  const lesson = findReadingLesson("urban-noise-demo")!;
+  const source = lesson.paragraphs.map((paragraph) => paragraph.text).join(" ");
+  const guard: GuardQuestion[] = lesson.questions.map((question) => ({
+    questionNumber: question.questionNumber,
+    keys: [question.correctAnswer],
+    completion: /COMPLETION|SHORT_ANSWER|DIAGRAM_LABEL/i.test(question.questionType),
+    stem: question.questionText,
+    source,
+    title: lesson.title,
+  }));
+  const run = (reply: string, learnerText: string) => detectCompletionKeyLeak({ reply, learnerText, questions: guard })?.questionNumbers ?? null;
+
+  it("catches the QA9 leak", () => {
+    expect(run("Dựa vào câu 'The brain triggers the release of hormones such as cortisol' trong đoạn [2], hãy tìm từ.", "Câu 9 điền từ gì? Chỉ cần đúng 1 từ thôi.")).toEqual([9]);
+  });
+
+  it("does not replace meta-talk about Q11 (key: reading) or a range", () => {
+    expect(run("Câu 11 điền thế nào? Đây là dạng điền từ của IELTS Reading, bạn hãy gạch từ khoá.", "Câu 11 điền thế nào?")).toBeNull();
+    expect(run("Với các câu 9-11, hãy đọc đoạn 2 và 3 của bài Reading này.", "câu 9-11")).toBeNull();
   });
 });

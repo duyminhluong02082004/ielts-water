@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import type { UnifiedVocabularyItem } from "../../lib/vocabulary/vocabularyData";
+import { getContextLabel, type UnifiedVocabularyItem } from "../../lib/vocabulary/vocabularyData";
 import {
   DEFAULT_REVIEW_SESSION_SIZE,
   buildVocabularyReviewQueue,
@@ -359,12 +359,25 @@ export function VocabularyReviewQueueModal({
 
                 {currentCard.item.contextSentence && (
                   <div className="bg-slate-50 border border-slate-100 rounded-xl p-3 text-xs text-slate-700">
-                    <div className="font-medium text-slate-500 mb-1">
-                      Ngữ cảnh bài đọc:
-                    </div>
-                    <p className="italic text-slate-800 leading-relaxed">
-                      &ldquo;{currentCard.item.contextSentence}&rdquo;
-                    </p>
+                    {getContextLabel(currentCard.item).isNote ? (
+                      <>
+                        <div className="font-medium text-slate-500 mb-1">
+                          {getContextLabel(currentCard.item).label}:
+                        </div>
+                        <p className="text-slate-800 leading-relaxed">
+                          {currentCard.item.contextSentence}
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <div className="font-medium text-slate-500 mb-1">
+                          {getContextLabel(currentCard.item).label}:
+                        </div>
+                        <p className="italic text-slate-800 leading-relaxed">
+                          &ldquo;{currentCard.item.contextSentence}&rdquo;
+                        </p>
+                      </>
+                    )}
                   </div>
                 )}
 

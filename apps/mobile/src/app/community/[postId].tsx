@@ -4,7 +4,7 @@ import { Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, Scrol
 import { AuthorAvatar, PostCard, ReportSheet, VoteColumn } from "../../components/community";
 import { Icon } from "../../components/Icon";
 import { Loading, Notice } from "../../components/ui";
-import { createComment, deleteComment, deletePost, getPost, listComments, markFeedStale, voteComment, type Comment, type Post } from "../../lib/community";
+import { communityContactText, createComment, deleteComment, deletePost, getPost, listComments, markFeedStale, voteComment, type Comment, type Post } from "../../lib/community";
 import { timeAgo } from "../../lib/notifications";
 import { colors, radius, space, type } from "../../lib/theme";
 
@@ -52,7 +52,7 @@ export default function PostScreen() {
       return;
     }
     const failure = result.failure;
-    setError(failure.kind === "http" && failure.status === 429 ? "Bạn bình luận hơi nhanh. Hãy đợi một lúc." : failure.kind === "http" && failure.status === 403 ? "Bạn không thể bình luận bài này." : "Chưa gửi được bình luận.");
+    setError(failure.kind === "http" && failure.code === "CONTACT_INFO" ? communityContactText(failure.details) : failure.kind === "http" && failure.status === 429 ? "Bạn bình luận hơi nhanh. Hãy đợi một lúc." : failure.kind === "http" && failure.status === 403 ? "Bạn không thể bình luận bài này." : "Chưa gửi được bình luận.");
   };
 
   const removePost = () =>
