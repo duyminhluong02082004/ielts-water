@@ -2,7 +2,7 @@
 
 Hướng dẫn dựng một môi trường demo sạch, lặp lại được, chạy hoàn toàn trên máy cá nhân (Windows, 8 GB RAM). Demo dùng một database riêng tên `ielts_water_demo`, **không đụng tới** database phát triển `ielts_water`.
 
-Mọi dữ liệu demo đều được đánh dấu rõ: tên hiển thị kết thúc bằng "(demo)", email dạng `*@example.test`, thanh toán ở chế độ mô phỏng (test mode). Không có tài khoản Arena giả hay bảng xếp hạng giả: Arena được trình diễn trực tiếp bằng hai học viên. Không có điểm AI giả: chấm Writing/Speaking bằng AI để dành cho phần demo trực tiếp.
+Mọi dữ liệu demo đều được đánh dấu rõ: tên hiển thị kết thúc bằng "(demo)", email dạng `*@example.test`, các khoản thanh toán đã seed được đánh dấu test mode (provider `seed`). Không có tài khoản Arena giả hay bảng xếp hạng giả: Arena được trình diễn trực tiếp bằng hai học viên. Không có điểm AI giả: chấm Writing/Speaking bằng AI để dành cho phần demo trực tiếp.
 
 ## 1. Cần có trước
 
@@ -68,13 +68,14 @@ npm run demo:start     # build rồi lắng nghe cổng 3001
 
 - Database là `ielts_water_demo`. **Một địa chỉ duy nhất điều khiển cả hai lệnh**: `DEMO_DATABASE_URL` (mặc định là Postgres local ở bước 2). Nếu bạn đổi nó, đặt cùng giá trị trước khi chạy cả `demo:setup` và `demo:start`; không cần đặt `DATABASE_URL` bằng tay.
 - Email đi ra **console**, không gửi mail thật, kể cả khi `.env` có SMTP: mã xác minh và mã đặt lại mật khẩu được in trong log của terminal này. `AUTH_EMAIL_VERIFICATION=optional`, nên tài khoản đăng ký mới đăng nhập được ngay.
-- `PAYMENT_PROVIDER=mock`, `IDENTITY_PROVIDER=mock`: các trang mô phỏng thanh toán và xác minh danh tính (có nhãn rõ là mô phỏng, không chạy được ở production).
+- `IDENTITY_PROVIDER=mock`: trang mô phỏng xác minh danh tính (có nhãn rõ là mô phỏng, không chạy được ở production).
+- `PAYMENT_PROVIDER` **giữ nguyên theo `apps/api/.env`** (`payos` hoặc `none`; từ PAY-06 không còn thanh toán mô phỏng). Với `none`, trang đặt lịch báo thanh toán chưa sẵn sàng. Muốn đặt lịch có trả tiền khi demo, cần payOS (`PAYMENT_PROVIDER=payos` cùng ba khoá `PAYOS_*`) và một địa chỉ HTTPS công khai (tunnel / launcher chia sẻ) trỏ về API để payOS gọi webhook `/api/v1/payments/webhook/payos`: chạy local thuần tuý vẫn xem tutor và đặt giờ được, nhưng xác nhận thanh toán thì không. Các buổi học đã seed (đã xong, đánh giá, thu nhập, khiếu nại, buổi sắp tới) không cần payOS, và huỷ/hoàn tiền chúng hoạt động bình thường (hoàn ngay trong sổ cái, không gọi cổng thanh toán). **Lưu ý:** nếu `.env` còn `PAYMENT_PROVIDER=mock` hoặc `sepay` (đã bị gỡ ở PAY-06), server sẽ không khởi động: đổi thành `payos` hoặc `none`. Xem `docs/architecture/pay-06-remove-mock-sepay.md`.
 - Khi khởi động, script in ra cấu hình đang bật (không in khoá hay mật khẩu). Hãy kiểm tra dòng `email    : console` trước khi demo. Ví dụ:
 
   ```
   database : ielts_water_demo (localhost)
   email    : console (codes are printed in this log, nothing is sent)
-  payments : mock (test mode)
+  payments : none (paid bookings unavailable)   # hoặc: payos (REAL money: payOS)
   identity : mock (simulated)
   storage  : s3 (http://localhost:19000, bucket ielts-water-audio)
   speech   : off (no pronunciation scoring)
@@ -111,7 +112,7 @@ Tất cả dùng chung mật khẩu `DEMO_PASSWORD` bạn đã đặt (không gh
 - **Học viên chính**: chuỗi ngày học liên tục (khoảng 12 ngày, mỗi ngày một hoạt động); 4 bài Reading, 6 bài Listening (2 đề đầy đủ, 4 phần luyện), 2 bài Writing có bài viết thật, 2 phiên Speaking (không có file ghi âm); 14 từ vựng đã lưu (6 từ đến hạn ôn); vài thông báo (từ vựng đến hạn, đặt lịch thành công, bình luận mới).
 - **Cộng đồng**: 6 bài viết tiếng Việt về việc học IELTS, kèm 14 bình luận, lượt bình chọn và thẻ.
 - **Gia sư**: 3 gia sư đã duyệt, có tiêu đề, giới thiệu, band, mức giá, lịch rảnh hằng tuần và ảnh đại diện (hình tạo tự động với chữ cái đầu, lưu trong MinIO).
-- **Đặt lịch và thanh toán (test mode)**: 4 buổi học đã xong và có đánh giá (đã chuyển tiền cho gia sư), 1 buổi sắp tới đã xác nhận (đặt qua luồng thanh toán mô phỏng thật), 1 buổi học đã xong có báo cáo sự cố đang mở. Sổ cái cân bằng (tổng bằng 0).
+- **Đặt lịch và thanh toán (test mode)**: 4 buổi học đã xong và có đánh giá (đã chuyển tiền cho gia sư), 1 buổi sắp tới đã xác nhận (seed trực tiếp, provider `seed`; thanh toán mới cần payOS), 1 buổi học đã xong có báo cáo sự cố đang mở. Sổ cái cân bằng (tổng bằng 0).
 - **Trang `/admin/disputes`** có đúng 1 khiếu nại đang mở; hàng chờ duyệt gia sư có 1 hồ sơ.
 
 ### Lưu ý về những gì hiển thị

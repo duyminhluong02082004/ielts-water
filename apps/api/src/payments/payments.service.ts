@@ -14,7 +14,7 @@ type Outcome = {
   status: "applied" | "ignored";
   unapplied?: { reason: string; amountVnd: number; learnerId: string | null };
   confirmed?: { bookingId: string; startsAt: string; learnerId: string; tutorUserId: string };
-  refund?: { orderId: string; learnerId: string | null; amountVnd: number; stage: "reversed" | "pending" | "none" };
+  refund?: { orderId: string; learnerId: string | null; amountVnd: number; stage: "reversed" | "settled" | "pending" | "none" };
 };
 
 const splitOf = (order: OrderRow): Split => ({ amountVnd: order.amountVnd, commissionBps: order.commissionBps, commissionVnd: order.commissionVnd, tutorEarningVnd: order.tutorEarningVnd });
@@ -105,14 +105,26 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /** A test-mode order of a provider that is not the running one (seed, old mock): nothing to call and no real money to return. */
+  private isLocalTestOrder(order: { testMode: boolean; provider: string }): boolean {
+    return order.testMode && !refundsByHand(order.provider) && order.provider !== this.provider.name;
+  }
+
   /**
    * The refund bookkeeping, inside the caller's transaction (so it is atomic with the payment or the cancellation).
    * A bank transfer is reversed at once and marked for an admin to send back (manualRefundDueAt); any other provider
    * is flagged (refundPendingAt) until the provider refund succeeds, so a crash cannot leave it forgotten.
    */
-  async recordRefundInTransaction(tx: Tx, orderId: string): Promise<"reversed" | "pending" | "none"> {
+  async recordRefundInTransaction(tx: Tx, orderId: string): Promise<"reversed" | "settled" | "pending" | "none"> {
     const order = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
     const now = new Date();
+    if (this.isLocalTestOrder(order)) {
+      // Test money from a provider that is not running (demo seed, old dev mock): no gateway, no real money. Reverse at once.
+      const claimed = await tx.order.updateMany({ where: { id: order.id, status: "PAID", releasedAt: null }, data: { status: "REFUNDED", refundedAt: now, refundPendingAt: null } });
+      if (claimed.count === 0) return "none";
+      await tx.ledgerEntry.createMany({ data: this.rowsFor(order, refundRows(splitOf(order))) });
+      return "settled";
+    }
     if (refundsByHand(order.provider)) {
       const claimed = await tx.order.updateMany({ where: { id: order.id, status: "PAID", releasedAt: null }, data: { status: "REFUNDED", refundedAt: now, manualRefundDueAt: now } });
       if (claimed.count === 0) return "none";
@@ -124,7 +136,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** After the commit of recordRefundInTransaction: tell the admins of a manual refund, or make the provider refund (retried by the sweep if it fails). */
-  async finishRefund(orderId: string, stage: "reversed" | "pending" | "none"): Promise<void> {
+  async finishRefund(orderId: string, stage: "reversed" | "settled" | "pending" | "none"): Promise<void> {
     if (stage === "reversed") {
       const order = await this.prisma.order.findUnique({ where: { id: orderId }, select: { amountVnd: true } });
       this.log.warn(`Order ${orderId} needs a manual bank refund.`);
@@ -197,7 +209,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     if (order.status !== "PAID" || !order.providerReference || order.releasedAt) return false;
     const now = new Date();
     const manual = refundsByHand(order.provider);
-    if (!manual) await this.provider.refund({ reference: order.providerReference, amountVnd: order.amountVnd });
+    if (!manual && !this.isLocalTestOrder(order)) await this.provider.refund({ reference: order.providerReference, amountVnd: order.amountVnd });
     const done = await this.prisma.$transaction(async (tx) => {
       const claimed = await tx.order.updateMany({ where: { id: order.id, status: "PAID", releasedAt: null }, data: { status: "REFUNDED", refundedAt: now, refundPendingAt: null, ...(manual ? { manualRefundDueAt: now } : {}) } });
       if (claimed.count === 0) return false;
@@ -299,7 +311,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           manualRefundDueAt: true,
           manualRefundDoneAt: true,
           refundPendingAt: true,
-          // PAY-03: the bank's transaction id (SePay's), for matching against the bank statement.
+          // The provider's transaction id, for matching against the bank statement.
           events: { select: { eventId: true }, orderBy: { receivedAt: "desc" }, take: 1 },
           booking: { select: { startsAt: true, status: true } },
         },
@@ -323,7 +335,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           orderId: item.orderId,
           reason: item.unappliedReason,
           amountVnd: item.amountVnd ?? (typeof body.transferAmount === "number" ? body.transferAmount : typeof payosData.amount === "number" ? payosData.amount : null),
-          // SePay keeps the memo in `content`; payOS in `data.description`.
+          // payOS keeps the memo in `data.description`; `content` and `transferAmount` are how old PAY-03 (SePay) rows were stored.
           memo: typeof body.content === "string" ? body.content.slice(0, 300) : typeof payosData.description === "string" ? payosData.description.slice(0, 300) : null,
           receivedAt: item.receivedAt.toISOString(),
           resolvedAt: item.resolvedAt?.toISOString() ?? null,

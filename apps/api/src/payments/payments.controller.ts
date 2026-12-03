@@ -20,8 +20,8 @@ export class PaymentsController {
     if (provider !== this.payments.provider.name || !this.payments.provider.available) throw new NotFoundException({ code: "UNKNOWN_PROVIDER", message: "Unknown payment provider." });
     try {
       const result = await this.payments.handleWebhook(request.headers, request.rawBody?.toString("utf8") ?? "");
-      // SePay counts a delivery as done only for exactly {"success": true} (developer.sepay.vn, "Valid response"); payOS wants any 2XX.
-      return provider === "sepay" || provider === "payos" ? { success: true } : result;
+      // payOS wants any 2XX; the reply keeps the same shape it has always had. Other (test) providers get the outcome back.
+      return provider === "payos" ? { success: true } : result;
     } catch (error) {
       if (error instanceof InvalidSignatureError || error instanceof SyntaxError) throw new UnauthorizedException({ code: "BAD_SIGNATURE", message: "The webhook could not be verified." });
       throw error;
@@ -41,14 +41,14 @@ export class AdminPaymentsController {
     return this.payments.overview();
   }
 
-  /** PAY-03: the admin has sent a bank-transfer refund back by hand. */
+  /** The admin has sent a bank-transfer refund back by hand. */
   @Post(":id/manual-refund-done")
   @HttpCode(200)
   manualRefundDone(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string) {
     return this.payments.markManualRefundDone(user.id, id);
   }
 
-  /** PAY-03: the admin has dealt with money that arrived and could not be applied to an order. */
+  /** The admin has dealt with money that arrived and could not be applied to an order. */
   @Post("events/:id/resolve")
   @HttpCode(200)
   resolveUnapplied(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string) {

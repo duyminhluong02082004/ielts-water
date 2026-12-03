@@ -42,7 +42,7 @@ export default function MyLessonsScreen() {
   }, [apply]);
 
   // PAY-04: a checkout paid on the provider's own page is confirmed by its webhook; look again every few seconds meanwhile.
-  const waiting = rows?.some((row) => row.status === "PENDING_PAYMENT" && !row.paymentInstruction && row.order && !row.order.testMode) ?? false;
+  const waiting = rows?.some((row) => row.status === "PENDING_PAYMENT" && row.order) ?? false;
   useEffect(() => {
     if (!waiting) return;
     const poll = setInterval(() => void load(), 5_000);
@@ -112,18 +112,14 @@ export default function MyLessonsScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={styles.when}>{lessonTime(booking.startsAt)}</Text>
                 <Text style={type.small}>
-                  {booking.tutor.displayName} · {booking.status === "PENDING_PAYMENT" && booking.paymentInstruction ? "Chờ chuyển khoản" : booking.status === "PENDING_PAYMENT" && booking.order && !booking.order.testMode ? "Chờ xác nhận thanh toán" : BOOKING_LABELS[booking.status]}
+                  {booking.tutor.displayName} · {booking.status === "PENDING_PAYMENT" && booking.order ? "Chờ xác nhận thanh toán" : BOOKING_LABELS[booking.status]}
                   {booking.order ? ` · ${formatVnd(booking.order.amountVnd)}` : ""}
                   {booking.order?.testMode ? " · 🧪 thử nghiệm" : ""}
                 </Text>
                 {booking.status === "PENDING_PAYMENT" ? <Text style={type.small}>Giữ chỗ thêm khoảng {holdLeft} phút.</Text> : null}
               </View>
             </View>
-            {booking.status === "PENDING_PAYMENT" && booking.paymentInstruction ? <Button label="Xem mã QR chuyển khoản" onPress={() => router.push({ pathname: "/tutors/transfer", params: { id: booking.id } })} /> : null}
-            {canPay && !booking.paymentInstruction && booking.order?.testMode ? (
-              <Button label="Thanh toán" onPress={() => router.push({ pathname: "/tutors/pay", params: { ref: booking.paymentReference as string, amount: String(booking.order?.amountVnd ?? 0) } })} />
-            ) : null}
-            {canPay && !booking.paymentInstruction && !booking.order?.testMode ? <Text style={type.small}>Nếu bạn vừa thanh toán, đợi một chút – lịch sẽ tự được xác nhận.</Text> : null}
+            {canPay ? <Text style={type.small}>Nếu bạn vừa thanh toán, đợi một chút – lịch sẽ tự được xác nhận.</Text> : null}
             <View style={styles.actions}>
               <Button label="Trang tutor" variant="secondary" onPress={() => router.push({ pathname: "/tutors/[profileId]", params: { profileId: booking.tutor.profileId } })} />
               {booking.canDispute ? <Button label="Báo cáo sự cố" variant="secondary" onPress={() => setReporting(booking.id)} /> : null}

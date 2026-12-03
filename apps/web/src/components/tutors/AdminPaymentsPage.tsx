@@ -27,7 +27,7 @@ export function AdminPaymentsPage() {
     if (refreshed.ok) setData(refreshed.data);
   };
 
-  // PAY-03: the admin has sent a bank-transfer refund back by hand.
+  // The admin has sent a refund back by hand (payOS has no refund API).
   const refundDone = async (orderId: string) => {
     if (!window.confirm("Bạn đã chuyển khoản hoàn tiền cho học viên chưa?")) return;
     const result = await markManualRefundDone(orderId);

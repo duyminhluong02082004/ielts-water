@@ -67,13 +67,14 @@ export function resolveDemoTarget(env: Record<string, string | undefined>, optio
  * process environment wins over the file, so an empty value here switches a setting off).
  * - No SMTP: emails (verification and reset codes) go to the console, never to a real inbox.
  * - Email verification optional, because without SMTP nobody could receive a code.
- * - Mock payment and identity providers: the simulated, clearly labelled pages.
+ * - The mock identity provider: the simulated, clearly labelled page.
+ * - PAYMENT_PROVIDER is left as configured (payos or none; PAY-06 removed the payment mock): paid bookings
+ *   need payOS and a public URL, see docs/demo/README.md.
  */
 export function applyDemoEnv(env: Record<string, string | undefined>, target: DemoTarget): void {
   env.DATABASE_URL = target.databaseUrl;
   for (const key of ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "MAIL_FROM"]) env[key] = "";
   env.AUTH_EMAIL_VERIFICATION = "optional";
-  env.PAYMENT_PROVIDER = "mock";
   env.IDENTITY_PROVIDER = "mock";
 }
 

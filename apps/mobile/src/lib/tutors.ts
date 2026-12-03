@@ -28,20 +28,6 @@ export type TutorCard = {
 
 export type OpenSlots = { timeZone: string; hourlyRateVnd: number | null; paymentsAvailable: boolean; testMode: boolean; paymentProvider?: string; slots: { startsAt: string; endsAt: string }[] };
 
-/** PAY-03: how to pay by bank transfer; the QR is a VietQR image. */
-export type PaymentInstruction = {
-  kind: "BANK_TRANSFER";
-  amountVnd: number;
-  transferContent: string;
-  bankCode: string;
-  accountNumber: string;
-  accountName: string;
-  qrUrl: string;
-  expiresAt: string;
-};
-
-export const TRIAL_BANNER = "Thanh toán thử nghiệm bằng chuyển khoản thật – chỉ dùng cho mục đích demo";
-
 export type BookingStatus = "PENDING_PAYMENT" | "CONFIRMED" | "CANCELLED" | "EXPIRED" | "COMPLETED";
 export type DisputeReason = "TUTOR_NO_SHOW" | "LESSON_CUT_SHORT" | "NOT_AS_DESCRIBED" | "OTHER";
 export type DisputeInfo = { status: "OPEN" | "REFUNDED" | "REJECTED"; reason: DisputeReason; resolution: string | null };
@@ -60,11 +46,10 @@ export type LearnerBooking = {
   canReview: boolean;
   tutor: { profileId: string; headline: string; id: string; displayName: string; avatarUrl: string | null };
   paymentReference: string | null;
-  paymentInstruction?: PaymentInstruction | null;
   refundPolicyHours: number;
 };
 
-export type BookResult = { bookingId: string; orderId: string; redirectUrl: string | null; instruction?: PaymentInstruction | null; paymentProvider?: string; testMode: boolean; amountVnd: number; commissionVnd: number; tutorEarningVnd: number; holdMinutes: number };
+export type BookResult = { bookingId: string; orderId: string; redirectUrl: string | null; paymentProvider?: string; testMode: boolean; amountVnd: number; commissionVnd: number; tutorEarningVnd: number; holdMinutes: number };
 
 export type TutorReviews = {
   average: number | null;
@@ -135,13 +120,6 @@ export const myBookings = (): Promise<ApiResult<LearnerBooking[]>> => api("/book
 export const cancelBooking = (bookingId: string): Promise<ApiResult<{ status: string; refund: "FULL" | "NONE"; refundManual?: boolean }>> => api(`/bookings/${id(bookingId)}/cancel`, { body: {} });
 export const reviewLesson = (bookingId: string, rating: number, comment?: string): Promise<ApiResult<{ id: string }>> => api(`/bookings/${id(bookingId)}/review`, { body: comment ? { rating, comment } : { rating } });
 export const reportLesson = (bookingId: string, reason: DisputeReason, details?: string): Promise<ApiResult<{ id: string; status: string }>> => api(`/bookings/${id(bookingId)}/dispute`, { body: details ? { reason, details } : { reason } });
-export const completeTestPayment = (reference: string, outcome: "PAID" | "FAILED"): Promise<ApiResult<{ status: string; bookingId: string | null }>> => api("/payments/test/complete", { body: { reference, outcome } });
-
-/** The `ref` of a checkout address (the mock provider puts the payment reference there). */
-export function paymentReferenceOf(redirectUrl: string): string | null {
-  const match = /[?&]ref=([^&#]+)/.exec(redirectUrl);
-  return match ? decodeURIComponent(match[1]) : null;
-}
 
 // ---- times, in the viewer's own time zone ----------------------------------------
 
@@ -222,11 +200,4 @@ export function reportErrorText(failure: ApiFailure): string {
     default:
       return "Chưa gửi được. Hãy thử lại.";
   }
-}
-
-export function paymentErrorText(failure: ApiFailure): string {
-  if (failure.kind === "network") return networkOrGeneric(failure, "");
-  if (failure.code === "NOT_TEST_MODE" || failure.code === "UNKNOWN_PROVIDER") return "Máy chủ này không dùng cổng thanh toán mô phỏng.";
-  if (failure.code === "ORDER_NOT_FOUND") return "Không tìm thấy đơn thanh toán này.";
-  return "Chưa hoàn tất được. Hãy thử lại.";
 }

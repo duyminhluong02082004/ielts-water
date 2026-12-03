@@ -4,10 +4,11 @@ import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
 import { HttpExceptionFilter } from "../src/common/filters/http-exception.filter";
 import { EMAIL_PROVIDER, type EmailProvider } from "../src/messaging/email-provider";
-import { createPaymentProvider, InvalidSignatureError, MockPaymentProvider, PAYMENT_PROVIDER } from "../src/payments/payment-provider";
+import { createPaymentProvider, InvalidSignatureError, PAYMENT_PROVIDER } from "../src/payments/payment-provider";
 import { paymentRows, paymentSettings, refundOnCancel, refundRows, splitAmount, sumRows } from "../src/payments/payments.rules";
 import { localDate, overlapping, upcomingSlots, zonedToUtc } from "../src/bookings/slots.rules";
 import { findContactInfo } from "../src/tutors/contact-guard";
+import { FAKE_SIGNATURE_HEADER, FakePaymentProvider } from "./support/fake-payment-provider";
 
 const VN = "Asia/Ho_Chi_Minh";
 
@@ -41,14 +42,24 @@ describe("money rules (PAY-01)", () => {
     expect(() => paymentSettings({ COMMISSION_RATE_BPS: "20000" })).toThrow();
   });
 
-  it("never runs the payment mock in production, and checks signatures", () => {
-    expect(() => createPaymentProvider({ NODE_ENV: "production", PAYMENT_PROVIDER: "mock" })).toThrow(/cannot run in production/);
+  it("accepts only payos or none as a payment provider (the mock and SePay were removed in PAY-06)", () => {
+    expect(createPaymentProvider({}).available).toBe(false);
     expect(createPaymentProvider({ NODE_ENV: "production" }).available).toBe(false);
-    const mock = new MockPaymentProvider("http://localhost:3000", "secret");
-    const { rawBody, signature } = mock.simulate("ref", "PAID", 1000);
-    expect(mock.verifyWebhook({ "x-mock-signature": signature }, rawBody)).toMatchObject({ reference: "ref", type: "PAID", amountVnd: 1000 });
-    expect(() => mock.verifyWebhook({ "x-mock-signature": signature }, rawBody.replace("1000", "1"))).toThrow(InvalidSignatureError);
-    expect(() => mock.verifyWebhook({}, rawBody)).toThrow(InvalidSignatureError);
+    expect(createPaymentProvider({ PAYMENT_PROVIDER: "none" }).name).toBe("none");
+    for (const choice of ["mock", "sepay", "paypal"]) {
+      for (const NODE_ENV of ["development", "production"]) {
+        expect(() => createPaymentProvider({ NODE_ENV, PAYMENT_PROVIDER: choice })).toThrow(/Supported: payos, none/);
+      }
+    }
+    expect(() => createPaymentProvider({ PAYMENT_PROVIDER: "mock" })).toThrow(/removed.*inject/);
+  });
+
+  it("checks the test fake's signatures (the fake lives in test/support, never in the app)", () => {
+    const fake = new FakePaymentProvider("secret");
+    const { rawBody, signature } = fake.simulate("ref", "PAID", 1000);
+    expect(fake.verifyWebhook({ [FAKE_SIGNATURE_HEADER]: signature }, rawBody)).toMatchObject({ reference: "ref", type: "PAID", amountVnd: 1000 });
+    expect(() => fake.verifyWebhook({ [FAKE_SIGNATURE_HEADER]: signature }, rawBody.replace("1000", "1"))).toThrow(InvalidSignatureError);
+    expect(() => fake.verifyWebhook({}, rawBody)).toThrow(InvalidSignatureError);
   });
 });
 
@@ -105,7 +116,7 @@ const DATABASE_URL = process.env.TEST_DATABASE_URL;
 
 describe.skipIf(!DATABASE_URL)("booking and paying for a tutor (TUT-02 / PAY-01, real database)", () => {
   const provider: EmailProvider = { send: async () => undefined };
-  const payments = new MockPaymentProvider("http://localhost:3000", "test-webhook-secret");
+  const payments = new FakePaymentProvider("test-webhook-secret");
   let app: INestApplication;
   let prisma: import("../src/prisma/prisma.service").PrismaService;
   let paymentsService: import("../src/payments/payments.service").PaymentsService;
@@ -125,8 +136,12 @@ describe.skipIf(!DATABASE_URL)("booking and paying for a tutor (TUT-02 / PAY-01,
     patch: (path: string) => http().patch(path).set("Cookie", cookies[who]).set("Origin", "http://localhost:3000"),
   });
   const book = (who: keyof typeof emails, startsAt: string) => as(who).post(`/api/v1/tutors/${profileId}/bookings`).send({ startsAt, note: "Writing Task 2" });
-  const pay = (who: keyof typeof emails, redirectUrl: string, outcome: "PAID" | "FAILED" = "PAID") =>
-    as(who).post("/api/v1/payments/test/complete").send({ reference: new URL(redirectUrl).searchParams.get("ref"), outcome });
+  // The fake gateway's answer, signed and sent through the real webhook route; the amount is the one the checkout address carries.
+  const pay = (_who: keyof typeof emails, redirectUrl: string, outcome: "PAID" | "FAILED" = "PAID") => {
+    const url = new URL(redirectUrl);
+    const { rawBody, signature } = payments.simulate(url.searchParams.get("ref") as string, outcome, Number(url.searchParams.get("amount")));
+    return http().post("/api/v1/payments/webhook/fake").set(FAKE_SIGNATURE_HEADER, signature).set("Content-Type", "application/json").send(rawBody);
+  };
   const ledgerOf = (orderId: string) => prisma.ledgerEntry.findMany({ where: { orderId }, orderBy: { createdAt: "asc" } });
   const hoursAhead = (iso: string) => (new Date(iso).getTime() - Date.now()) / 3_600_000;
 
@@ -192,7 +207,7 @@ describe.skipIf(!DATABASE_URL)("booking and paying for a tutor (TUT-02 / PAY-01,
   it("holds a slot for one learner; a race lets exactly one through", async () => {
     await book("tutor", slots[5].startsAt).expect(403);
     const held = await book("a", slots[5].startsAt).expect(201);
-    expect(held.body).toMatchObject({ amountVnd: 350_000, commissionVnd: 70_000, tutorEarningVnd: 280_000, testMode: true, redirectUrl: expect.stringContaining("/payments/test?ref=mockpay_") });
+    expect(held.body).toMatchObject({ amountVnd: 350_000, commissionVnd: 70_000, tutorEarningVnd: 280_000, testMode: true, redirectUrl: expect.stringContaining("?ref=fakepay_") });
     expect((await book("b", slots[5].startsAt).expect(409)).body.error.code).toBe("SLOT_UNAVAILABLE");
     expect((await http().get(`/api/v1/tutors/${profileId}/slots`)).body.slots.map((slot: { startsAt: string }) => slot.startsAt)).not.toContain(slots[5].startsAt);
 
@@ -204,13 +219,13 @@ describe.skipIf(!DATABASE_URL)("booking and paying for a tutor (TUT-02 / PAY-01,
     const held = await book("a", slots[10].startsAt).expect(201);
     const reference = new URL(held.body.redirectUrl).searchParams.get("ref") as string;
     const { rawBody, signature } = payments.simulate(reference, "PAID", 350_000);
-    await http().post("/api/v1/payments/webhook/mock").set("x-mock-signature", "0".repeat(64)).set("Content-Type", "application/json").send(rawBody).expect(401);
+    await http().post("/api/v1/payments/webhook/fake").set(FAKE_SIGNATURE_HEADER, "0".repeat(64)).set("Content-Type", "application/json").send(rawBody).expect(401);
     // A webhook claiming a different amount is recorded but changes nothing.
     const wrong = payments.simulate(reference, "PAID", 1);
-    expect((await http().post("/api/v1/payments/webhook/mock").set("x-mock-signature", wrong.signature).set("Content-Type", "application/json").send(wrong.rawBody).expect(200)).body.status).toBe("ignored");
+    expect((await http().post("/api/v1/payments/webhook/fake").set(FAKE_SIGNATURE_HEADER, wrong.signature).set("Content-Type", "application/json").send(wrong.rawBody).expect(200)).body.status).toBe("ignored");
 
-    expect((await http().post("/api/v1/payments/webhook/mock").set("x-mock-signature", signature).set("Content-Type", "application/json").send(rawBody).expect(200)).body.status).toBe("applied");
-    expect((await http().post("/api/v1/payments/webhook/mock").set("x-mock-signature", signature).set("Content-Type", "application/json").send(rawBody).expect(200)).body.status).toBe("duplicate");
+    expect((await http().post("/api/v1/payments/webhook/fake").set(FAKE_SIGNATURE_HEADER, signature).set("Content-Type", "application/json").send(rawBody).expect(200)).body.status).toBe("applied");
+    expect((await http().post("/api/v1/payments/webhook/fake").set(FAKE_SIGNATURE_HEADER, signature).set("Content-Type", "application/json").send(rawBody).expect(200)).body.status).toBe("duplicate");
 
     const booking = await prisma.booking.findUniqueOrThrow({ where: { id: held.body.bookingId }, include: { order: true } });
     expect(booking.status).toBe("CONFIRMED");
@@ -302,7 +317,6 @@ describe.skipIf(!DATABASE_URL)("booking and paying for a tutor (TUT-02 / PAY-01,
     const held = await book("a", slots[14].startsAt).expect(201);
     await pay("a", held.body.redirectUrl, "FAILED").expect(200);
     expect((await prisma.booking.findUniqueOrThrow({ where: { id: held.body.bookingId } })).status).toBe("CANCELLED");
-    await pay("b", held.body.redirectUrl).expect(404);
   });
 
   it("shows each side their own lessons and money; the overview is for admins", async () => {
@@ -361,6 +375,38 @@ describe.skipIf(!DATABASE_URL)("booking and paying for a tutor (TUT-02 / PAY-01,
       expect(rows.filter((row) => row.account === "TUTOR").reduce((sum, row) => sum + row.amountVnd, 0)).toBe(0);
       expect((await as("a").get("/api/v1/notifications").expect(200)).body.items[0].title).toBe("Khiếu nại được chấp nhận: bạn đã được hoàn tiền");
       expect(await prisma.auditLog.count({ where: { actorId: ids.admin, action: "dispute.refund" } })).toBe(1);
+    });
+
+    it("refunds a seeded test order (provider not running) at once: dispute refund and cancellation, no gateway call", async () => {
+      // A test-mode order from a provider that is not the running one, as the demo seed (and an old dev mock) leaves it.
+      const seeded = async (slot: { startsAt: string }, endedHoursAgo?: number) => {
+        const held = await book("a", slot.startsAt).expect(201);
+        await pay("a", held.body.redirectUrl).expect(200);
+        await prisma.order.update({ where: { id: held.body.orderId }, data: { provider: "seed" } });
+        if (endedHoursAgo !== undefined) {
+          const endsAt = new Date(Date.now() - endedHoursAgo * 3_600_000);
+          await prisma.booking.update({ where: { id: held.body.bookingId }, data: { startsAt: new Date(endsAt.getTime() - 3_600_000), endsAt } });
+        }
+        return held.body as { bookingId: string; orderId: string };
+      };
+      const gateway = vi.spyOn(payments, "refund");
+      try {
+        const disputed = await seeded(freeSlot(8), 1);
+        await as("a").post(`/api/v1/bookings/${disputed.bookingId}/dispute`).send({ reason: "TUTOR_NO_SHOW" }).expect(201);
+        const dispute = await prisma.dispute.findUniqueOrThrow({ where: { bookingId: disputed.bookingId } });
+        await as("admin").post(`/api/v1/admin/disputes/${dispute.id}/resolve`).send({ decision: "REFUND", note: "Tutor vắng mặt." }).expect(200);
+        expect(await prisma.order.findUniqueOrThrow({ where: { id: disputed.orderId } })).toMatchObject({ status: "REFUNDED", refundPendingAt: null, manualRefundDueAt: null });
+        expect((await ledgerOf(disputed.orderId)).reduce((sum, row) => sum + row.amountVnd, 0)).toBe(0);
+
+        const upcoming = await seeded(freeSlot(9));
+        const cancelled = await as("a").post(`/api/v1/bookings/${upcoming.bookingId}/cancel`).send({}).expect(200);
+        expect(cancelled.body).toMatchObject({ refund: "FULL", refundManual: false });
+        expect(await prisma.order.findUniqueOrThrow({ where: { id: upcoming.orderId } })).toMatchObject({ status: "REFUNDED", refundPendingAt: null, manualRefundDueAt: null });
+        expect((await ledgerOf(upcoming.orderId)).reduce((sum, row) => sum + row.amountVnd, 0)).toBe(0);
+        expect(gateway).not.toHaveBeenCalled();
+      } finally {
+        gateway.mockRestore();
+      }
     });
 
     it("releases the earning after a rejected report, and after the hold without one", async () => {
