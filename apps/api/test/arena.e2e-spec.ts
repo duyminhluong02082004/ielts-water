@@ -273,6 +273,71 @@ describe.skipIf(!DATABASE_URL)("arena match (ARN-01, real database)", () => {
     expect(row).toMatchObject({ status: "ABANDONED", rated: false });
     expect(await prisma.ratingHistory.count({ where: { matchId: started.matchId } })).toBe(0);
   });
+  it("a rated match that ends with nobody answering is void; leaving is not", async () => {
+    const c = await connect(cookies.c);
+    const d = await connect(cookies.d);
+    type End = { rated: boolean; voided: boolean; players: { id: string; result: string | null; ratingBefore: number | null; ratingAfter: number | null }[] };
+    // Short rounds so a match nobody answers runs out in a couple of seconds.
+    Object.assign(ARENA, { roundMs: 100 });
+    try {
+
+      // Two natural zero-answer matches: void, no Elo, and neither uses the pair's limit of 3 rated matches a day.
+      for (let round = 0; round < 2; round += 1) {
+        await emit(c, "queue:join", { mode: "VOCAB_DUEL" });
+        const foundC = nextEvent<{ matchId: string; rated: boolean }>(c, "match:found");
+        const end = nextEvent<End>(c, "match:end", 30_000);
+        await emit(d, "queue:join", { mode: "VOCAB_DUEL" });
+        const found = await foundC;
+        expect(found.rated).toBe(true);
+        const result = await end;
+        expect(result).toMatchObject({ rated: false, voided: true });
+        for (const player of result.players) expect(player).toMatchObject({ result: null, ratingBefore: null, ratingAfter: null });
+        expect(await prisma.arenaMatch.findUniqueOrThrow({ where: { id: found.matchId }, select: { rated: true, endReason: true } })).toEqual({ rated: false, endReason: "no_answers" });
+        expect(await prisma.ratingHistory.count({ where: { matchId: found.matchId } })).toBe(0);
+      }
+      expect(await prisma.playerRating.count({ where: { userId: { in: [ids.c, ids.d] } } })).toBe(0);
+
+      // Leaving at once with zero answers is NOT void: rated, the leaver loses, and it uses up one of the pair's matches.
+      await emit(c, "queue:join", { mode: "VOCAB_DUEL" });
+      const foundC = nextEvent<{ matchId: string; rated: boolean }>(c, "match:found");
+      await emit(d, "queue:join", { mode: "VOCAB_DUEL" });
+      const found = await foundC;
+      expect(found.rated).toBe(true);
+      const end = nextEvent<End>(c, "match:end");
+      await emit(c, "match:forfeit", { matchId: found.matchId });
+      const result = await end;
+      expect(result).toMatchObject({ rated: true, voided: false });
+      const byId = new Map(result.players.map((player) => [player.id, player]));
+      expect(byId.get(ids.d)).toMatchObject({ result: "WIN", ratingAfter: 1220 });
+      expect(byId.get(ids.c)).toMatchObject({ result: "LOSS", ratingAfter: 1180 });
+      expect(await prisma.arenaMatch.findUniqueOrThrow({ where: { id: found.matchId }, select: { rated: true } })).toEqual({ rated: true });
+      const ratedToday = await prisma.arenaMatch.count({
+        where: { rated: true, status: "FINISHED", AND: [{ participants: { some: { userId: ids.c } } }, { participants: { some: { userId: ids.d } } }] },
+      });
+      expect(ratedToday).toBe(1);
+
+      // One answer then a forfeit: rated as before.
+      Object.assign(ARENA, { roundMs: timing.roundMs });
+      await emit(c, "queue:join", { mode: "VOCAB_DUEL" });
+      const foundC2 = nextEvent<{ matchId: string; rated: boolean }>(c, "match:found");
+      const firstQuestion = nextEvent(d, "match:question");
+      await emit(d, "queue:join", { mode: "VOCAB_DUEL" });
+      const second = await foundC2;
+      expect(second.rated).toBe(true);
+      const stored = await prisma.arenaMatch.findUniqueOrThrow({ where: { id: second.matchId }, select: { questions: true } });
+      const answers = (stored.questions as { answer: number }[]).map((question) => question.answer);
+      await firstQuestion;
+      await emit(d, "match:answer", { matchId: second.matchId, index: 0, choice: answers[0] });
+      const end2 = nextEvent<End>(d, "match:end");
+      await emit(c, "match:forfeit", { matchId: second.matchId });
+      const result2 = await end2;
+      expect(result2).toMatchObject({ rated: true, voided: false });
+      expect(new Map(result2.players.map((player) => [player.id, player])).get(ids.d)).toMatchObject({ result: "WIN" });
+    } finally {
+      Object.assign(ARENA, { roundMs: timing.roundMs });
+    }
+  }, 90_000);
+
   it("with as many right answers, the one who answered sooner wins", async () => {
     const a = await connect(cookies.a);
     const b = await connect(cookies.b);

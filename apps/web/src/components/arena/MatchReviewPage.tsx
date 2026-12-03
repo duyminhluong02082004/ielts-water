@@ -54,6 +54,7 @@ export function MatchReviewPage({ matchId }: { matchId: string }) {
                 ) : null}
                 {mine.delta !== null ? <> · Elo {mine.delta >= 0 ? `+${mine.delta}` : mine.delta}</> : null}
               </p>
+              {review.endReason === "no_answers" ? <p className={`${styles.notice} mt-3`}>Không tính xếp hạng: không ai trả lời câu nào nên Elo không đổi.</p> : null}
               <div className="mt-6 flex flex-col gap-3">
                 {review.questions.map((question) => (
                   <div key={question.index} className={styles.card}>

@@ -37,7 +37,7 @@ export type Reveal = {
 
 export type Tally = { id: string; score: number; correct: number; correctMs: number; result: MatchResult | null; ratingBefore: number | null; ratingAfter: number | null };
 
-export type MatchEnd = { matchId: string; rated: boolean; reason: "complete" | "forfeit"; forfeitedBy: string | null; total: number; players: Tally[] };
+export type MatchEnd = { matchId: string; rated: boolean; voided?: boolean; reason: "complete" | "forfeit"; forfeitedBy: string | null; total: number; players: Tally[] };
 
 export type Ack = { ok: true; [key: string]: unknown } | { ok: false; code: string; message: string };
 

@@ -23,11 +23,11 @@ import { colors, radius, space, type } from "../lib/theme";
 type Scored = MatchSnapshot["players"][number];
 const MODES = Object.keys(MODE_LABELS) as ArenaMode[];
 
-export function ResultBadge({ result }: { result: MatchResult | null }) {
+export function ResultBadge({ result, voided = false }: { result: MatchResult | null; voided?: boolean }) {
   const tone = result === "WIN" ? [colors.successSoft, colors.success] : result === "LOSS" ? [colors.dangerSoft, colors.danger] : ["#f1f5f9", colors.textMuted];
   return (
     <View style={[styles.badge, { backgroundColor: tone[0] }]}>
-      <Text style={{ fontSize: 12, fontWeight: "800", color: tone[1] }}>{result === "WIN" ? "Thắng" : result === "LOSS" ? "Thua" : result === "DRAW" ? "Hoà" : "Luyện tập"}</Text>
+      <Text style={{ fontSize: 12, fontWeight: "800", color: tone[1] }}>{voided ? "Không tính xếp hạng" : result === "WIN" ? "Thắng" : result === "LOSS" ? "Thua" : result === "DRAW" ? "Hoà" : "Luyện tập"}</Text>
     </View>
   );
 }
@@ -88,7 +88,7 @@ export function RecentMatches({ me }: { me: MyArena | null }) {
       <Text style={type.heading}>Trận gần đây</Text>
       {me.recent.map((match) => (
         <Pressable key={match.matchId} accessibilityRole="button" onPress={() => router.push({ pathname: "/arena/matches/[matchId]", params: { matchId: match.matchId } })} style={styles.recent}>
-          <ResultBadge result={match.result} />
+          <ResultBadge result={match.result} voided={match.endReason === "no_answers"} />
           <View style={{ flex: 1 }}>
             <Text style={styles.recentTitle} numberOfLines={2}>
               {match.opponent ? `vs ${match.opponent.displayName}` : "Luyện tập"} · {match.score} điểm
@@ -308,13 +308,14 @@ export function ResultView({ end, players, me, onAgain }: { end: MatchEnd; playe
   return (
     <Card style={{ alignItems: "center", gap: space.sm }}>
       <Text style={type.eyebrow}>Kết thúc trận</Text>
-      <Text style={{ fontSize: 30, fontWeight: "800", color: tone }}>{result ? RESULT_TEXT[result] : "Hoàn thành luyện tập"}</Text>
-      {end.reason === "forfeit" ? <Text style={type.small}>{end.forfeitedBy === me ? "Bạn đã rời trận." : "Đối thủ đã rời trận."}</Text> : null}
+      <Text style={{ fontSize: 30, fontWeight: "800", color: tone }}>{end.voided ? "Trận không tính xếp hạng" : result ? RESULT_TEXT[result] : "Hoàn thành luyện tập"}</Text>
+      {end.voided ? <Text style={[type.small, { textAlign: "center" }]}>Trận không tính xếp hạng vì không ai trả lời câu nào. Elo của hai bạn không đổi và trận này không tính vào số trận xếp hạng hôm nay.</Text> : null}
+      {end.reason === "forfeit" && !end.voided ? <Text style={type.small}>{end.forfeitedBy === me ? "Bạn đã rời trận." : "Đối thủ đã rời trận."}</Text> : null}
       <View style={{ flexDirection: "row", gap: space.sm, alignSelf: "stretch" }}>
         {mine ? <TallyColumn label="Bạn" tally={mine} total={end.total} winner={result === "WIN"} /> : null}
         {opponent && opponentInfo ? <TallyColumn label={opponentInfo.displayName} tally={opponent} total={end.total} winner={opponent.result === "WIN"} /> : null}
       </View>
-      {mine && opponent && end.reason === "complete" ? <Text style={[type.small, { textAlign: "center" }]}>{decisionLine(mine, opponent, opponentInfo?.displayName ?? "Đối thủ")}</Text> : null}
+      {mine && opponent && end.reason === "complete" && !end.voided ? <Text style={[type.small, { textAlign: "center" }]}>{decisionLine(mine, opponent, opponentInfo?.displayName ?? "Đối thủ")}</Text> : null}
       {delta !== null ? (
         <Text style={{ fontSize: 17, fontWeight: "800", color: delta >= 0 ? colors.success : colors.danger }}>
           Elo {mine?.ratingBefore} → {mine?.ratingAfter} ({delta >= 0 ? `+${delta}` : delta})

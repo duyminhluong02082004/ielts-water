@@ -40,8 +40,8 @@ export function WritingProgressPage() {
           <p className="text-sm font-black uppercase tracking-[0.22em] text-cyan-700">IELTS Water Writing</p>
           <h1 className="mt-3 text-4xl font-black tracking-tight text-slate-950 md:text-5xl">Tiến độ luyện viết</h1>
           <p className="mt-4 max-w-2xl text-lg leading-8 text-slate-600">
-            Những gì bạn đã làm — không phải điểm số. Bài viết cần người chấm mới đánh giá được, nên ở
-            đây chỉ có số liệu khách quan.
+            Những gì bạn đã làm, không phải điểm số. Ở đây chỉ có số liệu về việc luyện tập; nhận xét
+            và band ước tính từ AI cho từng bài nằm ở trang xem lại của bài đó.
           </p>
         </header>
 

@@ -40,7 +40,7 @@ export default function MatchReviewScreen() {
           <Text style={type.title}>{MODE_LABELS[review.mode].title}</Text>
           <Card>
             <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-              <ResultBadge result={mine.result} />
+              <ResultBadge result={mine.result} voided={review.endReason === "no_answers"} />
               <Text style={[type.body, { flex: 1 }]}>
                 Bạn: <Text style={styles.strong}>{mine.score}</Text> điểm, {mine.correct}/{review.questions.length} câu đúng
               </Text>
@@ -54,6 +54,7 @@ export default function MatchReviewScreen() {
               <Text style={type.small}>Luyện tập một mình — không tính Elo.</Text>
             )}
           </Card>
+          {review.endReason === "no_answers" ? <Notice>Không tính xếp hạng: không ai trả lời câu nào nên Elo không đổi.</Notice> : null}
           {review.questions.map((question) => (
             <Card key={question.index}>
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>

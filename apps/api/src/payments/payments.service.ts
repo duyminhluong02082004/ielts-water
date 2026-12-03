@@ -93,7 +93,10 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   /** PAY-04: stops an unpaid checkout from being paid, best-effort and in the background; a failure is only logged. */
   cancelCheckout(providerName: string, reference: string | null | undefined): void {
     if (!reference || providerName !== this.provider.name || !this.provider.cancelCheckout) return;
-    void this.provider.cancelCheckout(reference).catch((error: unknown) => this.log.warn(`Could not cancel the checkout of an ended hold: ${String(error)}`));
+    void this.provider
+      .cancelCheckout(reference)
+      .then(() => this.log.log(`Cancelled the ${providerName} payment link of an ended hold (reference ${reference})`))
+      .catch((error: unknown) => this.log.warn(`Could not cancel the checkout of an ended hold: ${String(error)}`));
   }
 
   /** A notification or a similar side effect after a commit: logged when it fails, never fatal. */

@@ -3,6 +3,7 @@ import type { Prisma } from "../generated/prisma/client";
 import { NotificationsService } from "../notifications/notifications.service";
 import { PrismaService } from "../prisma/prisma.service";
 import type { AuthenticatedUser } from "../auth/current-user";
+import { assertNoContactInfo } from "../tutors/contact-guard";
 import { COMMENT_MAX, type CreateComment, type CreatePost, type ListPostsQuery, type UpdatePost } from "./community.schema";
 import { DAY_MS, decodeCursor, encodeCursor, excerpt, normaliseBody, overLimit, TEN_MINUTES_MS, topSince, WRITE_LIMITS } from "./community.rules";
 
@@ -153,6 +154,7 @@ export class CommunityService {
     ]);
     if (overLimit({ recent, daily }, { recent: WRITE_LIMITS.postsPer10Min, daily: WRITE_LIMITS.postsPerDay })) throw tooMany("Bạn đăng bài hơi nhanh. Hãy đợi một lúc rồi đăng tiếp.");
     if (input.type === "BLOG" && !input.title) throw new UnprocessableEntityException({ code: "TITLE_REQUIRED", message: "A blog post needs a title." });
+    assertNoContactInfo({ title: input.title, body: input.body }, "community");
 
     const tagIds = await this.tagIds(input.tags);
     const row = await this.prisma.post.create({
@@ -175,6 +177,7 @@ export class CommunityService {
     if (post.type === "BLOG" && input.title === null) throw new UnprocessableEntityException({ code: "TITLE_REQUIRED", message: "A blog post needs a title." });
     // An achievement's title names what was verified; only the learner's words are theirs to change.
     if (post.type === "ACHIEVEMENT" && input.title !== undefined) throw new UnprocessableEntityException({ code: "VERIFIED_TITLE", message: "An achievement's title cannot be changed." });
+    assertNoContactInfo({ title: input.title, body: input.body }, "community");
     const tagIds = input.tags ? await this.tagIds(input.tags) : null;
     const row = await this.prisma.post.update({
       where: { id },
@@ -278,6 +281,7 @@ export class CommunityService {
     // Someone the post's author blocked cannot reply to them.
     if (post.authorId !== user.id && (await this.isBlocked(post.authorId, user.id))) throw new ForbiddenException({ code: "BLOCKED", message: "You cannot comment on this post." });
 
+    assertNoContactInfo({ body: input.body }, "community");
     const recent = await this.prisma.comment.count({ where: { authorId: user.id, createdAt: { gte: new Date(Date.now() - TEN_MINUTES_MS) } } });
     if (overLimit({ recent }, { recent: WRITE_LIMITS.commentsPer10Min })) throw tooMany("Bạn bình luận hơi nhanh. Hãy đợi một lúc.");
 
@@ -325,6 +329,7 @@ export class CommunityService {
   async updateComment(user: AuthenticatedUser, id: string, body: string) {
     const comment = await this.prisma.comment.findUnique({ where: { id }, select: { authorId: true, deletedAt: true } });
     if (!comment || comment.deletedAt || comment.authorId !== user.id) throw commentNotFound();
+    assertNoContactInfo({ body }, "community");
     await this.prisma.comment.update({ where: { id }, data: { body: normaliseBody(body), editedAt: new Date() } });
     return { id, body: normaliseBody(body) };
   }

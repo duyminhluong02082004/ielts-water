@@ -138,6 +138,11 @@ describe("listening explanation checks on content and language", () => {
   it("retries an explanation written in English instead of Vietnamese", () => {
     expect(codeOf(() => validateListeningExplanation(spelled({ whyCorrect: "The caller spells the name." }), surname, "Fenwik"))).toBe("MALFORMED_OUTPUT");
   });
+
+  it("retries an English error reason shown under the error type", () => {
+    const english = spelled({ errorReason: "Learner wrote a completely different name." });
+    expect(codeOf(() => validateListeningExplanation(english, surname, "Fenwik"))).toBe("MALFORMED_OUTPUT");
+  });
 });
 
 describe("listening explanation inputs", () => {

@@ -10,7 +10,9 @@ import {
   type WritingSubmission,
 } from "../../storage/writing/writingSubmissionStorage";
 import { formatTimer } from "../../lib/reading-exam/timerUtils";
-import { formatSubmittedAt } from "./WritingReviewPage";
+import { attemptToWritingSubmission, formatSubmittedAt } from "./WritingReviewPage";
+import { useAccount } from "../auth/AccountProvider";
+import { listAttempts } from "../../lib/api/attemptsClient";
 import { getCategoryLabel, getTaskLabel } from "./writingLabels";
 
 type WritingSubmissionsPageProps = {
@@ -31,11 +33,66 @@ type WritingSubmissionsPageProps = {
 // any notes.
 export function WritingSubmissionsPage({ prompt }: WritingSubmissionsPageProps) {
   const [loaded, setLoaded] = useState(false);
-  const [submissions, setSubmissions] = useState<WritingSubmission[]>([]);
+  const [localSubmissions, setLocalSubmissions] = useState<WritingSubmission[]>([]);
+  const [accountLoad, setAccountLoad] = useState<{ userId: string; promptId: string; items: WritingSubmission[]; failed: boolean } | null>(null);
+  const { state: accountState } = useAccount();
+  const signedIn = accountState.status === "signed-in";
+  const userId = accountState.status === "signed-in" ? accountState.account.id : null;
+  // Account entries only count while signed in; "loading" lasts until the account list for this prompt arrived.
+  const accountReady = userId !== null && accountLoad?.userId === userId && accountLoad.promptId === prompt.id;
+  const accountSubmissions = accountReady ? accountLoad.items : [];
+  const accountFailed = accountReady && accountLoad.failed;
+  const accountLoading = accountState.status === "loading" || (signedIn && !accountReady);
+
+  useEffect(() => {
+    if (!userId) return;
+
+    let cancelled = false;
+    void (async () => {
+      const found: WritingSubmission[] = [];
+      let cursor: string | undefined;
+      let failed = false;
+      // The list endpoint has no per-prompt filter, so page through the
+      // learner's submitted Writing attempts and keep this prompt's.
+      for (let page = 0; page < 10; page += 1) {
+        const result = await listAttempts({ skill: "WRITING", status: "SUBMITTED", cursor, limit: 50 });
+        if (!result.ok) {
+          failed = true;
+          break;
+        }
+        for (const attempt of result.items) {
+          if (attempt.contentRef.lessonId === prompt.id) found.push(attemptToWritingSubmission(attempt, prompt));
+        }
+        if (!result.nextCursor) break;
+        cursor = result.nextCursor;
+      }
+      if (!cancelled) setAccountLoad({ userId, promptId: prompt.id, items: found, failed });
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, prompt]);
+
+  // Account copies win; a local entry is dropped when it is the same
+  // sitting (same word count, submitted within a few seconds).
+  const accountIds = new Set(accountSubmissions.map((s) => s.id));
+  const submissions = [
+    ...accountSubmissions,
+    ...localSubmissions.filter(
+      (local) =>
+        !accountIds.has(local.id) &&
+        !accountSubmissions.some(
+          (remote) =>
+            remote.wordCount === local.wordCount &&
+            Math.abs(Date.parse(remote.submittedAt) - Date.parse(local.submittedAt)) < 10_000,
+        ),
+    ),
+  ].sort((a, b) => Date.parse(b.submittedAt) - Date.parse(a.submittedAt));
 
   useEffect(() => {
     const read = () => {
-      setSubmissions(listWritingSubmissionsForPrompt(prompt.id));
+      setLocalSubmissions(listWritingSubmissionsForPrompt(prompt.id));
       setLoaded(true);
     };
 
@@ -70,10 +127,18 @@ export function WritingSubmissionsPage({ prompt }: WritingSubmissionsPageProps) 
       <main className="mx-auto max-w-4xl px-4 py-6">
         <h2 className="text-lg font-semibold text-slate-900">Các lần bạn đã nộp</h2>
         <p className="mt-1 text-sm text-slate-500">
-          Bài đã nộp được lưu trong máy của bạn. Đồng bộ giữa các thiết bị chưa có.
+          {signedIn
+            ? "Gồm các bài đã lưu trên tài khoản của bạn và bài lưu trong máy này."
+            : "Bài đã nộp được lưu trong máy của bạn. Đăng nhập để lưu bài trên tài khoản."}
         </p>
 
-        {!loaded ? (
+        {accountFailed ? (
+          <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            Chưa tải được các bài đã lưu trên tài khoản. Danh sách dưới đây chỉ gồm bài lưu trong máy này; hãy tải lại trang để thử lại.
+          </p>
+        ) : null}
+
+        {!loaded || accountLoading ? (
           <div className="mt-6 h-24" aria-busy="true" />
         ) : submissions.length === 0 ? (
           <div className="mt-6 rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center">

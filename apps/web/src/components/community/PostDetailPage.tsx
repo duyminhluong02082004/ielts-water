@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ProductShell } from "../layout/ProductShell";
 import { useAccount } from "../auth/AccountProvider";
 import { formatRelativeTime } from "../progress/progressLabels";
-import { createComment, deleteComment, deletePost, getPost, listComments, voteComment, type Comment, type Post } from "../../lib/api/communityClient";
+import { communityContactText, createComment, deleteComment, deletePost, getPost, listComments, voteComment, type Comment, type Post } from "../../lib/api/communityClient";
 import { AuthorAvatar, PostCard, ReportDialog, VoteControl } from "./PostParts";
 import styles from "./Community.module.css";
 
@@ -121,7 +121,7 @@ function CommentForm({ postId, parentId, onPosted, onCancel }: { postId: string;
     } else {
       setState({
         kind: "error",
-        message: result.status === 429 ? "Bạn bình luận hơi nhanh. Hãy đợi một lúc." : result.status === 403 ? "Bạn không thể bình luận bài này." : "Chưa gửi được bình luận. Hãy thử lại.",
+        message: result.code === "CONTACT_INFO" ? communityContactText(result.details) : result.status === 429 ? "Bạn bình luận hơi nhanh. Hãy đợi một lúc." : result.status === 403 ? "Bạn không thể bình luận bài này." : "Chưa gửi được bình luận. Hãy thử lại.",
       });
     }
   };

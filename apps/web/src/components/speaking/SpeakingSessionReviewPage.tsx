@@ -213,8 +213,8 @@ function Review({ attemptId }: { attemptId: string }) {
         />
       ) : (
         <p className="rounded-2xl bg-slate-100 px-4 py-3 text-sm text-slate-700">
-          Speaking chưa có chấm điểm tự động, nên ở đây không có band. Hãy nghe lại, so với câu trả lời mẫu và tự
-          đánh giá ở cuối trang.
+          Buổi này chưa có nhận xét và band từ AI. Trong lúc chờ, hãy nghe lại, so với câu trả lời mẫu và tự đánh
+          giá ở cuối trang.
         </p>
       )}
 

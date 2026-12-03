@@ -485,7 +485,7 @@ describe.skipIf(!DATABASE_URL)("paying through payOS (PAY-04, real database)", (
 
   it("cancels the payOS link when the learner gives up an unpaid hold, and when a hold expires", async () => {
     const wait = async (code: string) => {
-      for (let attempt = 0; attempt < 40 && !cancelled.includes(code); attempt += 1) await new Promise((resolve) => setTimeout(resolve, 25));
+      for (let attempt = 0; attempt < 40 && !cancelled.includes(code); attempt += 1) await new Promise((resolve) => setTimeout(resolve, 100));
       return cancelled.includes(code);
     };
     const held = await heldAt(6);

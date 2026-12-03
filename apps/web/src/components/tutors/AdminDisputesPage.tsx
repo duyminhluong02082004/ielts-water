@@ -129,7 +129,8 @@ function DisputeCard({ item, onDone }: { item: DisputeItem; onDone: () => void }
       </div>
       {item.booking.order ? (
         <p className={styles.hint}>
-          Học viên đã trả {formatVnd(item.booking.order.amountVnd)} · tutor nhận {formatVnd(item.booking.order.tutorEarningVnd)} (đang giữ)
+          Học viên đã trả {formatVnd(item.booking.order.amountVnd)} · tutor nhận {formatVnd(item.booking.order.tutorEarningVnd)}{" "}
+          {item.status === "OPEN" ? "(đang giữ)" : item.status === "REFUNDED" ? "(đã hoàn lại cho học viên)" : "(đã chuyển cho tutor)"}
           {item.booking.order.testMode ? " · 🧪 thử nghiệm" : ""}
         </p>
       ) : null}

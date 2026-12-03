@@ -59,7 +59,7 @@ export type QueueItem = {
 
 export type PublicProfile = Author & { joinedAt: string; posts: number };
 
-export type Result<T> = { ok: true; data: T } | { ok: false; status: number | null; code?: string; message?: string };
+export type Result<T> = { ok: true; data: T } | { ok: false; status: number | null; code?: string; message?: string; details?: Record<string, unknown> };
 
 async function request<T>(path: string, init?: RequestInit): Promise<Result<T>> {
   try {
@@ -69,8 +69,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<Result<T>> 
       headers: init?.body ? { "Content-Type": "application/json" } : undefined,
     });
     if (!response.ok) {
-      const body = (await response.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null;
-      return { ok: false, status: response.status, code: body?.error?.code, message: body?.error?.message };
+      const body = (await response.json().catch(() => null)) as { error?: { code?: string; message?: string; details?: Record<string, unknown> } } | null;
+      return { ok: false, status: response.status, code: body?.error?.code, message: body?.error?.message, details: body?.error?.details };
     }
     if (response.status === 204) return { ok: true, data: undefined as T };
     return { ok: true, data: (await response.json()) as T };
@@ -228,4 +228,12 @@ export function postJournal(input: { date: string; body: string; tags: string[];
 /** YYYY-MM-DD in the viewer's own zone, `daysAgo` days back. */
 export function localDay(daysAgo = 0): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: viewerTimeZone(), year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() - daysAgo * 86_400_000));
+}
+
+const CONTACT_KINDS: Record<string, string> = { phone: "số điện thoại", email: "email", link: "đường link tới Zalo, Telegram, Facebook hay ứng dụng nhắn tin", handle: "tài khoản Zalo, Telegram hay ứng dụng nhắn tin" };
+
+/** The CONTACT_INFO refusal for a post or comment, in words. */
+export function communityContactText(details?: Record<string, unknown>): string {
+  const kind = typeof details?.kind === "string" ? CONTACT_KINDS[details.kind] : undefined;
+  return `Vui lòng không đăng ${kind ?? "thông tin liên hệ"} trong cộng đồng. Hãy trao đổi ngay tại đây để mọi người cùng được bảo vệ khỏi lừa đảo.`;
 }

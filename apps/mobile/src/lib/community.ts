@@ -230,3 +230,11 @@ export function takeFeedStale(): boolean {
   feedStale = false;
   return stale;
 }
+
+const CONTACT_KINDS: Record<string, string> = { phone: "số điện thoại", email: "email", link: "đường link tới Zalo, Telegram, Facebook hay ứng dụng nhắn tin", handle: "tài khoản Zalo, Telegram hay ứng dụng nhắn tin" };
+
+/** The CONTACT_INFO refusal for a post or comment, in words. */
+export function communityContactText(details?: Record<string, unknown>): string {
+  const kind = typeof details?.kind === "string" ? CONTACT_KINDS[details.kind] : undefined;
+  return `Vui lòng không đăng ${kind ?? "thông tin liên hệ"} trong cộng đồng. Hãy trao đổi ngay tại đây để mọi người cùng được bảo vệ khỏi lừa đảo.`;
+}

@@ -98,6 +98,34 @@ describe("AI tutor answer guard in send (AI-08)", () => {
     expect(kept.suggestions).toEqual(["Cách tìm từ khóa?"]);
   });
 
+  it("replaces a reply that quotes the passage with a completion key, and drops such a suggestion (QA8-010)", async () => {
+    const source = "The brain triggers the release of hormones such as cortisol when sound is loud.";
+    const completion = {
+      resolve: async () => ({ label: "L", skill: "READING", withAttempt: false, text: "t", guard: [{ questionNumber: 9, keys: ["cortisol"], completion: true, stem: "Stress hormones such as ____.", source, title: "Urban Noise" }] }),
+    } as unknown as TutorContextService;
+    const quoting = { isConfigured: true, generate: async () => ({ data: { reply: "Mình không thể điền từ. Dựa vào câu 'The brain triggers the release of hormones such as cortisol' trong đoạn 2.", suggestions: ["Cách tìm từ khóa?"] }, provider: "g", model: "m" }) } as unknown as AiService;
+    const replaced = await new TutorService(prisma, quoting, completion).send("u1", "c1", "Câu 9 điền từ gì?", "READING", page);
+    expect(replaced.content).not.toContain("cortisol");
+    expect(replaced.content).toContain("chưa thể đưa đáp án câu 9");
+    const sneaky = { isConfigured: true, generate: async () => ({ data: { reply: "Hãy đọc kỹ đoạn 2.", suggestions: ["Câu 9: the release of hormones such as cortisol?", "Cách tìm từ khóa?"] }, provider: "g", model: "m" }) } as unknown as AiService;
+    const kept = await new TutorService(prisma, sneaky, completion).send("u1", "c1", "Câu 9 điền từ gì?", "READING", page);
+    expect(kept.suggestions).toEqual(["Cách tìm từ khóa?"]);
+  });
+
+  it("adds the QA8-011 'has submitted' note only once the learner has submitted, whatever the history holds", async () => {
+    const withHistory = {
+      ...(prisma as unknown as object),
+      tutorConversation: { findFirst: async () => ({ id: "c1", title: null, messages: [{ role: "USER", content: "Đáp án câu 9?" }, { role: "ASSISTANT", content: "Mình chưa thể đưa đáp án khi bạn chưa nộp bài." }] }), update: async () => ({}) },
+    } as unknown as PrismaService;
+    const prompts: string[] = [];
+    const capture = { isConfigured: true, generate: async ({ prompt }: { prompt: string }) => (prompts.push(prompt), { data: { reply: "Hãy tìm từ khóa.", suggestions: [] }, provider: "g", model: "m" }) } as unknown as AiService;
+    await new TutorService(withHistory, capture, contexts(false)).send("u1", "c1", "Đáp án câu 9 là gì?", "READING", page);
+    await new TutorService(withHistory, capture, contexts(true)).send("u1", "c1", "Đáp án câu 9 là gì?", "READING", page);
+    expect(prompts[0]).toContain("chưa thể đưa đáp án");
+    expect(prompts[0]).not.toContain("HAS SUBMITTED");
+    expect(prompts[1]).toContain("HAS SUBMITTED");
+  });
+
   it("does not run the guard for Writing or Speaking context", async () => {
     const writing = await new TutorService(prisma, ai("Đáp án câu 5 là FALSE."), contexts(false, "WRITING")).send("u1", "c1", "câu 5", "WRITING", { skill: "WRITING", lessonSlug: "x" });
     expect(writing.content).toBe("Đáp án câu 5 là FALSE.");

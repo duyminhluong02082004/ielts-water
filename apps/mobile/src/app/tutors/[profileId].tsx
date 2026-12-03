@@ -186,10 +186,10 @@ function BookingPanel({ profileId, tutorUserId }: { profileId: string; tutorUser
 
   return (
     <Card>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", columnGap: space.sm, rowGap: 2 }}>
         <Text style={type.eyebrow}>Đặt lịch học</Text>
         {open?.hourlyRateVnd ? (
-          <Text style={type.small}>
+          <Text style={[type.small, { flexShrink: 1 }]}>
             <Text style={styles.rate}>{formatVnd(open.hourlyRateVnd)}</Text> / buổi
           </Text>
         ) : null}
@@ -204,7 +204,7 @@ function BookingPanel({ profileId, tutorUserId }: { profileId: string; tutorUser
             {days.map(([key, slots]) => (
               <Chip
                 key={key}
-                label={`${dayLabel(slots[0])} · ${slots.length}`}
+                label={`${dayLabel(slots[0])} · ${slots.length} giờ`}
                 active={activeDay === key}
                 onPress={() => {
                   setDay(key);

@@ -58,6 +58,19 @@ import { MistakeWordsSection } from "./in-use/MistakeWordsSection";
 // DEFAULT_REVIEW_SESSION_SIZE, a different, larger concern).
 const REVIEW_PREVIEW_LIMIT = 5;
 
+// Last-resort learner-facing label for a lesson id with no known title:
+// "wrt-t2-advantage-disadvantage-language-apps" -> "Advantage disadvantage
+// language apps". Never the raw slug.
+function prettifyLessonId(id: string): string {
+  const words = id
+    .replace(/^wrt-t[12]-/, "")
+    .split(/[-_]+/)
+    .filter(Boolean);
+  if (words.length === 0) return "Bài học";
+  const text = words.join(" ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 // VOC-10 Phase 2A: each left-rail view is a preset over the EXISTING
 // VocabularyFilterQuery shape (favoritesOnly/dueOnly/sort) — no new
 // filter concept. Switching views only touches these fields; search/
@@ -498,9 +511,18 @@ export function VocabularyPage() {
   const lessonOptions = useMemo(() => {
     const titleMap = getLessonTitleMap();
     const uniqueLessonIds = Array.from(new Set(items.map((i) => i.lessonId))).filter(Boolean);
+    // Reading titles come from the lesson catalog; Listening/Writing/Speaking
+    // words carry their own saved title. Never show the raw id.
+    const savedTitleById = new Map<string, string>();
+    for (const item of items) {
+      const saved = item.lessonTitle?.trim();
+      if (saved && saved !== item.lessonId && !savedTitleById.has(item.lessonId)) {
+        savedTitleById.set(item.lessonId, saved);
+      }
+    }
     return uniqueLessonIds.map((id) => ({
       id,
-      title: titleMap.get(id) || id,
+      title: titleMap.get(id) || savedTitleById.get(id) || prettifyLessonId(id),
     }));
   }, [items]);
 

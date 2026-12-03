@@ -299,7 +299,8 @@ export function ArenaPage() {
   );
 }
 
-function ResultBadge({ result }: { result: MatchResult | null }) {
+function ResultBadge({ result, voided = false }: { result: MatchResult | null; voided?: boolean }) {
+  if (voided) return <span className={`${styles.badge} ${styles.badgeDraw}`}>Không tính xếp hạng</span>;
   if (!result) return <span className={`${styles.badge} ${styles.badgeDraw}`}>Luyện tập</span>;
   const tone = result === "WIN" ? styles.badgeWin : result === "LOSS" ? styles.badgeLoss : styles.badgeDraw;
   return <span className={`${styles.badge} ${tone}`}>{result === "WIN" ? "Thắng" : result === "LOSS" ? "Thua" : "Hoà"}</span>;
@@ -320,7 +321,7 @@ function RecentMatches({ me }: { me: MyArena | null }) {
                 gap: "0.5rem",
               }}
             >
-              <ResultBadge result={match.result} />
+              <ResultBadge result={match.result} voided={match.endReason === "no_answers"} />
               {match.opponent ? `vs ${match.opponent.displayName}` : "Luyện tập"} · {match.score} điểm
               {match.delta !== null ? <strong style={{ color: match.delta >= 0 ? "#047857" : "#be123c" }}>{match.delta >= 0 ? `+${match.delta}` : match.delta}</strong> : null}
             </span>
@@ -507,16 +508,17 @@ function ResultView({ end, players, me, onAgain }: { end: MatchEnd; players: Mat
     <div className={styles.card} style={{ textAlign: "center" }}>
       <p className={styles.eyebrow}>Kết thúc trận</p>
       <p className={`${styles.resultTitle} ${result === "WIN" ? styles.win : result === "LOSS" ? styles.loss : styles.draw}`} style={{ marginTop: "0.5rem" }}>
-        {result ? RESULT_TEXT[result] : "Hoàn thành luyện tập"}
+        {end.voided ? "Trận không tính xếp hạng" : result ? RESULT_TEXT[result] : "Hoàn thành luyện tập"}
       </p>
-      {end.reason === "forfeit" ? <p className={styles.hint}>{end.forfeitedBy === me ? "Bạn đã rời trận." : "Đối thủ đã rời trận."}</p> : null}
+      {end.voided ? <p className={styles.hint}>Trận không tính xếp hạng vì không ai trả lời câu nào. Elo của hai bạn không đổi và trận này không tính vào số trận xếp hạng hôm nay.</p> : null}
+      {end.reason === "forfeit" && !end.voided ? <p className={styles.hint}>{end.forfeitedBy === me ? "Bạn đã rời trận." : "Đối thủ đã rời trận."}</p> : null}
       <div className={styles.tally}>
         <TallyColumn label="Bạn" correct={mine?.correct ?? 0} correctMs={mine?.correctMs ?? 0} total={end.total} score={mine?.score ?? 0} winner={result === "WIN"} />
         {opponent && opponentInfo ? (
           <TallyColumn label={opponentInfo.displayName} correct={opponent.correct} correctMs={opponent.correctMs} total={end.total} score={opponent.score} winner={opponent.result === "WIN"} />
         ) : null}
       </div>
-      {mine && opponent && end.reason === "complete" ? <p className={styles.hint}>{decisionLine(mine, opponent, opponentInfo?.displayName ?? "Đối thủ")}</p> : null}
+      {mine && opponent && end.reason === "complete" && !end.voided ? <p className={styles.hint}>{decisionLine(mine, opponent, opponentInfo?.displayName ?? "Đối thủ")}</p> : null}
       {delta !== null ? (
         <p
           className={styles.delta}
