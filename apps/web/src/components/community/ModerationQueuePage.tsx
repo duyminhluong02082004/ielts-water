@@ -4,13 +4,15 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ProductShell } from "../layout/ProductShell";
 import { useAccount } from "../auth/AccountProvider";
+import { EvidenceRefs } from "../admin/EvidenceRefs";
+import { reportEvidenceUrl } from "../../lib/api/adminClient";
 import { formatRelativeTime } from "../progress/progressLabels";
 import { moderate, moderationQueue, type QueueItem } from "../../lib/api/communityClient";
 import { REPORT_REASON_LABELS } from "./communityLabels";
 import styles from "./Community.module.css";
 
-type Status = "PENDING" | "RESOLVED" | "DISMISSED";
-const STATUS_LABELS: Record<Status, string> = { PENDING: "Đang chờ", RESOLVED: "Đã xử lý", DISMISSED: "Đã bỏ qua" };
+type Status = "PENDING" | "REVIEWING" | "RESOLVED" | "DISMISSED";
+const STATUS_LABELS: Record<Status, string> = { PENDING: "Đang chờ", REVIEWING: "Chờ admin", RESOLVED: "Đã xử lý", DISMISSED: "Đã bỏ qua" };
 const TARGET_LABELS = { POST: "Bài viết", COMMENT: "Bình luận", USER: "Người dùng" } as const;
 
 /**
@@ -78,7 +80,7 @@ export function ModerationQueuePage() {
                   </div>
                 ) : null}
                 {queue.kind === "ready"
-                  ? queue.items.map((item) => <QueueCard key={`${item.targetType}:${item.targetId}`} item={item} actionable={status === "PENDING"} onDone={load} />)
+                  ? queue.items.map((item) => <QueueCard key={`${item.targetType}:${item.targetId}`} item={item} actionable={status === "PENDING" || status === "REVIEWING"} isAdmin={account.status === "signed-in" && account.account.role === "ADMIN"} onDone={load} />)
                   : null}
               </div>
             </>
@@ -89,12 +91,23 @@ export function ModerationQueuePage() {
   );
 }
 
-function QueueCard({ item, actionable, onDone }: { item: QueueItem; actionable: boolean; onDone: () => void }) {
+function QueueCard(props: { item: QueueItem; actionable: boolean; isAdmin: boolean; onDone: () => void }) {
+  if (props.item.redacted) {
+    return (
+      <article className={`${styles.card} ${styles.queueItem}`}>
+        <p className={styles.hint}>Có báo cáo về một tài khoản mà bạn không được xử lý (chính bạn, hoặc tài khoản quản trị). Báo cáo đang chờ quản trị viên khác xử lý.</p>
+      </article>
+    );
+  }
+  return <QueueCardBody {...props} />;
+}
+
+function QueueCardBody({ item, actionable, isAdmin, onDone }: { item: QueueItem; actionable: boolean; isAdmin: boolean; onDone: () => void }) {
   const [reason, setReason] = useState("");
   const [state, setState] = useState<{ kind: "idle" | "sending" } | { kind: "error"; message: string }>({ kind: "idle" });
   const hidden = item.target?.moderationStatus === "HIDDEN";
 
-  const act = async (action: "HIDE" | "RESTORE" | "DISMISS") => {
+  const act = async (action: "HIDE" | "RESTORE" | "DISMISS" | "ESCALATE" | "SUSPEND") => {
     setState({ kind: "sending" });
     const result = await moderate({ targetType: item.targetType, targetId: item.targetId, action, reason: reason.trim() });
     if (result.ok) onDone();
@@ -102,6 +115,11 @@ function QueueCard({ item, actionable, onDone }: { item: QueueItem; actionable: 
   };
 
   const reasons = [...new Set(item.reports.map((report) => report.reason))];
+  const openEvidence = async (reportId: string, index: number) => {
+    const result = await reportEvidenceUrl(reportId, index);
+    if (result.ok) window.open(result.data.url, "_blank", "noopener,noreferrer");
+    else setState({ kind: "error", message: "Chưa mở được ảnh." });
+  };
   const canAct = reason.trim().length >= 3 && state.kind !== "sending";
 
   return (
@@ -147,15 +165,39 @@ function QueueCard({ item, actionable, onDone }: { item: QueueItem; actionable: 
       ) : (
         <p className={styles.removed}>Nội dung đã bị tác giả xoá.</p>
       )}
-      {item.reports.some((report) => report.details) ? (
-        <ul className={styles.hint} style={{ listStyle: "disc", paddingLeft: "1.2rem" }}>
-          {item.reports
-            .filter((report) => report.details)
-            .map((report) => (
-              <li key={report.id}>{report.details}</li>
-            ))}
-        </ul>
+      {item.targetType === "USER" && item.account ? (
+        <p className={styles.hint}>
+          Tài khoản: {item.account.banned ? "đã khoá vĩnh viễn" : item.account.suspended ? (item.account.automatic ? "ĐÃ KHOÁ TỰ ĐỘNG — chờ admin xem lại" : "đang bị khoá") : "đang hoạt động"}
+          {item.target?.author ? (
+            <>
+              {" · "}
+              <Link href={`/admin/users/${item.target.author.id}`} className={styles.readMore} style={{ marginTop: 0 }}>
+                Trang quản trị người dùng
+              </Link>
+            </>
+          ) : null}
+        </p>
       ) : null}
+      <ul className={styles.hint} style={{ listStyle: "disc", paddingLeft: "1.2rem", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+        {item.reports
+          .filter((report) => report.details || report.reporter || report.evidence.images > 0 || report.evidence.refs.length > 0)
+          .map((report) => (
+            <li key={report.id}>
+              {report.details}
+              {report.reporter ? <span> — người báo cáo: {report.reporter.displayName?.trim() || report.reporter.email || "một học viên"}{report.reporter.email ? ` (${report.reporter.email})` : ""}</span> : null}
+              {report.evidence.images > 0 ? (
+                <span style={{ display: "inline-flex", gap: "0.4rem", marginLeft: "0.5rem" }}>
+                  {Array.from({ length: report.evidence.images }, (_, index) => (
+                    <button key={index} type="button" className={styles.readMore} style={{ marginTop: 0 }} onClick={() => void openEvidence(report.id, index)}>
+                      Xem ảnh {index + 1}
+                    </button>
+                  ))}
+                </span>
+              ) : null}
+              <EvidenceRefs refs={report.evidence.refs} />
+            </li>
+          ))}
+      </ul>
       {actionable ? (
         <>
           <input className={styles.input} placeholder="Lý do quyết định (bắt buộc, được ghi vào nhật ký)" maxLength={1000} value={reason} onChange={(event) => setReason(event.target.value)} aria-label="Lý do" />
@@ -171,6 +213,25 @@ function QueueCard({ item, actionable, onDone }: { item: QueueItem; actionable: 
                   Ẩn nội dung
                 </button>
               )
+            ) : null}
+            {item.targetType === "USER" && !item.account?.suspended ? (
+              <>
+                {isAdmin ? (
+                  <button type="button" className={styles.primary} disabled={!canAct} onClick={() => act("SUSPEND")}>
+                    Khoá tài khoản
+                  </button>
+                ) : null}
+                {!isAdmin ? (
+                  <button type="button" className={styles.primary} disabled={!canAct} onClick={() => act("ESCALATE")}>
+                    Chuyển lên admin
+                  </button>
+                ) : null}
+              </>
+            ) : null}
+            {item.targetType === "USER" && item.account?.automatic && isAdmin ? (
+              <button type="button" className={styles.primary} disabled={!canAct} onClick={() => act("SUSPEND")}>
+                Xác nhận khoá
+              </button>
             ) : null}
             <button type="button" className={styles.secondary} disabled={!canAct} onClick={() => act("DISMISS")}>
               Bỏ qua báo cáo

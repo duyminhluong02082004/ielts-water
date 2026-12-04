@@ -292,10 +292,16 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
   private readonly holdHours = paymentSettings(process.env).payoutHoldHours;
 
+  /** Ledger sums by account, real and test mode kept apart. Shared by the payments page and the ADM-01 overview. */
+  async ledgerTotals(): Promise<{ account: string; testMode: boolean; amountVnd: number }[]> {
+    const totals = await this.prisma.ledgerEntry.groupBy({ by: ["account", "testMode"], _sum: { amountVnd: true } });
+    return totals.map((row) => ({ account: row.account, testMode: row.testMode, amountVnd: row._sum.amountVnd ?? 0 }));
+  }
+
   /** Admin overview: money by account (real and test kept apart) and the latest orders. */
   async overview() {
     const [totals, orders, unapplied] = await Promise.all([
-      this.prisma.ledgerEntry.groupBy({ by: ["account", "testMode"], _sum: { amountVnd: true } }),
+      this.ledgerTotals(),
       this.prisma.order.findMany({
         orderBy: { createdAt: "desc" },
         take: 50,
@@ -344,7 +350,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           resolvedAt: item.resolvedAt?.toISOString() ?? null,
         };
       }),
-      totals: totals.map((row) => ({ account: row.account, testMode: row.testMode, amountVnd: row._sum.amountVnd ?? 0 })),
+      totals,
       orders: orders.map(({ events, ...order }) => ({
         ...order,
         transactionId: events[0]?.eventId ?? null,

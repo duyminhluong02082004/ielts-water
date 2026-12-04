@@ -1,6 +1,8 @@
 import { Link, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
+import * as Linking from "expo-linking";
 import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from "react-native";
+import { WEB_BASE_URL } from "../lib/api";
 import { PASSWORD_MIN_LENGTH, useAccount } from "../lib/account";
 import { colors, space, type } from "../lib/theme";
 import { Owl } from "./Owl";
@@ -16,6 +18,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const [displayName, setDisplayName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [moderation, setModeration] = useState<{ kind: "suspended" | "banned"; contactEmail: string | null } | null>(null);
   const isLogin = mode === "login";
 
   async function submit() {
@@ -27,7 +30,11 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
     setError(null);
     const outcome = isLogin ? await signIn(email, password) : await register(email, password, displayName);
     setBusy(false);
-    if (outcome.kind === "error") setError(outcome.message);
+    setModeration(null);
+    if (outcome.kind === "error") {
+      setError(outcome.message);
+      setModeration(outcome.moderation ?? null);
+    }
     // ACC-09: a code was emailed; the account signs in once it is entered.
     else if (outcome.kind === "verify-email") router.push({ pathname: "/verify-email", params: { email: outcome.email } });
   }
@@ -67,6 +74,12 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           {!isLogin ? <Text style={type.small}>Ít nhất {PASSWORD_MIN_LENGTH} ký tự. Chúng tôi sẽ gửi mã xác thực tới email của bạn.</Text> : null}
           {isLogin && reset === "1" && !error ? <Notice tone="success">Đã đặt lại mật khẩu. Hãy đăng nhập bằng mật khẩu mới.</Notice> : null}
           {error ? <Notice tone="danger">{error}</Notice> : null}
+          {moderation?.kind === "suspended" ? <Button label="Khiếu nại / gửi bằng chứng" variant="ghost" onPress={() => void Linking.openURL(`${WEB_BASE_URL}/appeal`)} /> : null}
+          {moderation?.contactEmail ? (
+            <Text style={{ fontSize: 13, color: colors.textFaint }} onPress={() => void Linking.openURL(`mailto:${moderation.contactEmail}`)}>
+              Liên hệ quản trị viên: {moderation.contactEmail}
+            </Text>
+          ) : null}
           <Button label={isLogin ? "Đăng nhập" : "Tạo tài khoản"} onPress={() => void submit()} loading={busy} />
           {isLogin ? (
             <Link href="/forgot-password" style={[styles.link, { textAlign: "center", paddingVertical: space.xs }]}>

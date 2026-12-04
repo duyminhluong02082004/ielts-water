@@ -170,7 +170,7 @@ describe("Role authorization (ACC-09)", () => {
     });
   });
 
-  describe("roles are granted out of band", () => {
+  describe("roles are changed in exactly one place", () => {
     it("registration cannot set a role", async () => {
       // ACC-01 asserts this too; repeated here because it is a property of
       // the authorization model, not of the registration form, and it is the
@@ -184,27 +184,31 @@ describe("Role authorization (ACC-09)", () => {
       expect(response.body.error.details.fields.role).toBe("UNKNOWN_FIELD");
     });
 
-    it("no shipped code writes User.role", () => {
-      // A structural assertion, because the control here is an *absence* and
-      // there is no request that can demonstrate one. Scanned rather than
-      // asserted by hand: if someone adds a role write, this is the thing
-      // that should notice, and ADM-01 should own it when it happens.
+    it("only the ADM-01 admin service writes User.role", () => {
+      // A structural assertion, because the control here is an *absence* (of
+      // any second writer) and there is no request that can demonstrate one.
+      // ADM-01 deliberately added the one writer — its rules (not self, not the
+      // last admin, audited) are tested in admin.e2e-spec.ts — so this now
+      // pins the allowlist: a new role write anywhere else fails here.
       const offenders: string[] = [];
 
       for (const file of sourceFiles(join(process.cwd(), "src"))) {
         // Prisma's generated client naturally contains role field plumbing.
         if (file.includes(`${sep}generated${sep}`)) continue;
+        // Offline CLI tools (demo seeding) create demo accounts with roles; they are not reachable from a request.
+        if (file.includes(`${sep}scripts${sep}`)) continue;
 
         const source = readFileSync(file, "utf8");
         // A role assignment inside a Prisma write: `data: { … role: … }`.
         // Matched loosely on purpose — a false positive here is a prompt to
         // look, which is the right failure direction for this check.
-        if (/role\s*:\s*(?!UserRole|AuthenticatedUser)[A-Za-z"'`]/.test(source) && /user\.(update|create|upsert|updateMany)/.test(source)) {
+        // Covers `data: { role: x }`, the shorthand `data: { role }` and `data: { a, role, b }`. Limits (written down in the ADM-01 doc): a write built elsewhere and passed as `data`, a spread, or a nested object before `role` in the same block is not seen.
+        if (/data\s*:\s*{[^}]*\brole\s*[:,}]/.test(source) && /user\.(update|create|upsert|updateMany)/.test(source)) {
           offenders.push(file);
         }
       }
 
-      expect(offenders).toEqual([]);
+      expect(offenders.map((file) => file.split(sep).slice(-2).join("/"))).toEqual(["admin/admin-users.service.ts"]);
     });
   });
 });

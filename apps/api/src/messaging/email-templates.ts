@@ -97,3 +97,84 @@ Mã có hiệu lực trong ${params.expiresInMinutes} phút và chỉ dùng đư
 — IELTS Water`,
   };
 }
+
+// ---- ADM-01: account moderation notices -----------------------------------
+
+export type ModerationEmailKind = "reported" | "suspended" | "suspension_reminder" | "banned" | "lifted" | "appeal_approved" | "appeal_rejected";
+
+export type ModerationEmailParams = {
+  displayName: string | null;
+  kind: ModerationEmailKind;
+  /** The admin's reason (suspension, ban, appeal decision). Never anything about who reported. */
+  reason?: string | null;
+  /** The appeal deadline, already formatted for Vietnam time. */
+  deadline?: string | null;
+  appealUrl: string;
+  contactEmail?: string | null;
+};
+
+export function renderModerationEmail(params: ModerationEmailParams): EmailTemplateContent {
+  const name = greeting(params.displayName);
+  const reason = params.reason?.trim() || null;
+  const contact = params.contactEmail ? `Bạn cũng có thể viết thư cho chúng tôi tại ${params.contactEmail}.` : "";
+
+  const copy: Record<ModerationEmailKind, { subject: string; lines: string[] }> = {
+    reported: {
+      subject: "Tài khoản của bạn vừa bị báo cáo",
+      lines: [
+        "Tài khoản của bạn vừa bị báo cáo vi phạm quy tắc cộng đồng. Đội ngũ quản trị sẽ xem xét báo cáo này một cách công bằng; bạn chưa cần làm gì lúc này.",
+        "Vì lý do an toàn, chúng tôi không tiết lộ ai đã gửi báo cáo.",
+      ],
+    },
+    suspended: {
+      subject: "Tài khoản IELTS Water của bạn đã bị khoá",
+      lines: [
+        "Tài khoản của bạn đã bị khoá tạm thời và bạn đã được đăng xuất khỏi mọi thiết bị.",
+        ...(reason ? [`Lý do: ${reason}`] : []),
+        `Bạn có thể khiếu nại và gửi bằng chứng tại ${params.appealUrl}. Hạn khiếu nại là ${params.deadline ?? "30 ngày kể từ hôm nay"}: nếu không có khiếu nại hay liên hệ nào trước hạn này, tài khoản sẽ bị khoá vĩnh viễn.`,
+        contact,
+      ],
+    },
+    suspension_reminder: {
+      subject: "Còn 7 ngày để khiếu nại việc khoá tài khoản",
+      lines: [
+        `Tài khoản của bạn đang bị khoá và hạn khiếu nại là ${params.deadline ?? "7 ngày nữa"}. Nếu không có khiếu nại hay liên hệ trước hạn, tài khoản sẽ bị khoá vĩnh viễn.`,
+        `Gửi khiếu nại và bằng chứng tại ${params.appealUrl}.`,
+        contact,
+      ],
+    },
+    banned: {
+      subject: "Tài khoản IELTS Water của bạn đã bị khoá vĩnh viễn",
+      lines: [
+        "Tài khoản của bạn đã bị khoá vĩnh viễn. Dữ liệu của bạn vẫn được giữ lại, nhưng bạn không thể đăng nhập nữa và biểu mẫu khiếu nại trên website đã đóng.",
+        ...(reason ? [`Lý do: ${reason}`] : []),
+        contact || "Nếu bạn cho rằng đây là nhầm lẫn, hãy liên hệ đội ngũ quản trị.",
+      ],
+    },
+    lifted: {
+      subject: "Tài khoản IELTS Water của bạn đã được mở khoá",
+      lines: ["Tài khoản của bạn đã được mở khoá. Bạn có thể đăng nhập lại như bình thường.", ...(reason ? [`Ghi chú: ${reason}`] : [])],
+    },
+    appeal_approved: {
+      subject: "Khiếu nại của bạn đã được chấp nhận",
+      lines: ["Chúng tôi đã xem xét khiếu nại của bạn và mở khoá tài khoản. Bạn có thể đăng nhập lại.", ...(reason ? [`Ghi chú: ${reason}`] : [])],
+    },
+    appeal_rejected: {
+      subject: "Khiếu nại của bạn chưa được chấp nhận",
+      lines: [
+        "Chúng tôi đã xem xét khiếu nại của bạn nhưng chưa thể mở khoá tài khoản.",
+        ...(reason ? [`Lý do: ${reason}`] : []),
+        "Tài khoản vẫn đang bị khoá; quản trị viên sẽ quyết định bước tiếp theo.",
+        contact,
+      ],
+    },
+  };
+
+  const { subject, lines } = copy[params.kind];
+  const kept = lines.filter((line) => line.length > 0);
+  return {
+    subject,
+    html: wrapHtml(`<p>Chào ${escapeHtml(name)},</p>${kept.map((line) => `<p>${escapeHtml(line)}</p>`).join("")}`),
+    text: `Chào ${name},\n\n${kept.join("\n\n")}\n\n— IELTS Water`,
+  };
+}

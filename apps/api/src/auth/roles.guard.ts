@@ -30,12 +30,13 @@ import {
  * words readable, because no query is written to allow it. This guard answers
  * a different question — may this caller reach this route at all.
  *
- * Deliberately: **no route grants or changes a role.** ACC-01's registration
- * schema is strict, so `role` in a request body is a 400, and there is no
- * endpoint anywhere that writes `User.role`. Roles are granted out of band
- * until an admin surface exists (ADM-01). Asserted in the e2e spec, because
- * "there is no such endpoint" is a property that a later, well-meaning change
- * can quietly remove.
+ * Deliberately: **exactly one route changes a role** — ADM-01's
+ * `POST /admin/users/:id/role`, ADMIN only, never on yourself, never demoting
+ * the last admin, always audit-logged (admin-users.service.ts). Nothing else
+ * writes `User.role`: ACC-01's registration schema is strict, so `role` in a
+ * request body is a 400. That "only this one place" is asserted in the e2e
+ * spec, because it is a property a later, well-meaning change can quietly
+ * remove.
  */
 @Injectable()
 export class RolesGuard implements CanActivate {

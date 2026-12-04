@@ -12,6 +12,7 @@ import {
 } from "@nestjs/websockets";
 import type { Request } from "express";
 import type { Server, Socket } from "socket.io";
+import { UserSessionEvents } from "../common/session-events";
 import { z } from "zod";
 import { AUTHENTICATED_USER_PROVIDER, type AuthenticatedUser, type AuthenticatedUserProvider } from "../auth/current-user";
 import { allowedWebOrigins, type Env } from "../config/env.schema";
@@ -44,9 +45,12 @@ export class ArenaGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
     private readonly arena: ArenaService,
     private readonly config: ConfigService<Env, true>,
     @Inject(AUTHENTICATED_USER_PROVIDER) private readonly users: AuthenticatedUserProvider,
+    private readonly sessionEvents: UserSessionEvents,
   ) {}
 
   afterInit() {
+    // ADM-01: a suspended or banned person's sockets close at once.
+    this.sessionEvents.onRevoked((userId) => this.server.in(`user:${userId}`).disconnectSockets(true));
     this.arena.setEmitter({
       toUser: (userId, event, payload) => this.server.to(`user:${userId}`).emit(event, payload),
       toMatch: (matchId, event, payload) => this.server.to(`match:${matchId}`).emit(event, payload),

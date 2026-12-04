@@ -16,6 +16,8 @@ import { TutorModule } from "./tutor/tutor.module";
 import { ReadingModule } from "./reading/reading.module";
 import { NotificationsCoreModule } from "./notifications/notifications-core.module";
 import { NotificationsModule } from "./notifications/notifications.module";
+import { AdminModule } from "./admin/admin.module";
+import { SessionEventsModule } from "./common/session-events";
 import { AuditModule } from "./common/audit/audit-log.service";
 import { CommunityModule } from "./community/community.module";
 import { TutorsModule } from "./tutors/tutors.module";
@@ -54,6 +56,8 @@ import { validateEnv } from "./config/env.schema";
     ArenaModule,
     PaymentsModule,
     BookingsModule,
+    AdminModule,
+    SessionEventsModule,
   ],
   // QA-02. Registered at the root rather than in a feature module: it must
   // cover every route including ones added later, and it has no dependencies

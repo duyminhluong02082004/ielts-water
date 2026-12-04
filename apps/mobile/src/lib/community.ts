@@ -10,8 +10,9 @@ export type PostType = "STATUS" | "BLOG" | "JOURNAL" | "QUESTION" | "RESOURCE" |
 export type WritablePostType = Exclude<PostType, "ACHIEVEMENT">;
 export type Vote = -1 | 0 | 1;
 export type FeedSort = "new" | "top" | "active";
-export type ReportReason = "SPAM" | "HARASSMENT" | "MISINFORMATION" | "INAPPROPRIATE" | "COPYRIGHT" | "OTHER";
-export type ReportTarget = "POST" | "COMMENT" | "USER";
+export type ReportReason = "SPAM" | "HARASSMENT" | "MISINFORMATION" | "INAPPROPRIATE" | "COPYRIGHT" | "OTHER" | "SCAM" | "IMPERSONATION";
+/** A post or comment; a person is reported with evidence through lib/userReport.ts. */
+export type ReportTarget = "POST" | "COMMENT";
 
 export type Author = { id: string; displayName: string; avatarUrl: string | null };
 export type Tag = { slug: string; label: string; description?: string | null };
@@ -90,12 +91,19 @@ export const WRITABLE_TYPES: WritablePostType[] = ["STATUS", "QUESTION", "BLOG",
 
 export const REPORT_REASON_LABELS: Record<ReportReason, string> = {
   SPAM: "Spam hoặc quảng cáo",
-  HARASSMENT: "Quấy rối, xúc phạm",
+  HARASSMENT: "Quấy rối",
   MISINFORMATION: "Thông tin sai lệch",
   INAPPROPRIATE: "Nội dung không phù hợp",
   COPYRIGHT: "Vi phạm bản quyền",
   OTHER: "Lý do khác",
+  SCAM: "Lừa đảo / giao dịch ngoài nền tảng",
+  IMPERSONATION: "Giả mạo",
 };
+
+/** Reasons for reporting a person (ADM-01). */
+export const USER_REPORT_REASONS: ReportReason[] = ["HARASSMENT", "SCAM", "INAPPROPRIATE", "IMPERSONATION", "OTHER"];
+/** Reasons for reporting a post or comment. */
+export const CONTENT_REPORT_REASONS: ReportReason[] = ["SPAM", "HARASSMENT", "MISINFORMATION", "INAPPROPRIATE", "COPYRIGHT", "OTHER"];
 
 export const SORT_LABELS: Record<FeedSort, string> = { new: "Mới nhất", top: "Nổi bật", active: "Sôi nổi" };
 

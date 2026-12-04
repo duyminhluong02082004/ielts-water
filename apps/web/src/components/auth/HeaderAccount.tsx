@@ -108,6 +108,12 @@ export function HeaderAccount({ variant = "menu", onNavigate }: { variant?: "men
       <Link href="/tutors/dashboard" role={variant === "menu" ? "menuitem" : undefined} className={styles.menuItem} onClick={close}>
         <HeaderIcon name="achievements" size={16} /> Trang tutor của tôi
       </Link>
+      {/* ADM-01: only for staff. A moderator's link goes straight to the one page they may use. */}
+      {account.role === "ADMIN" || account.role === "MODERATOR" ? (
+        <Link href={account.role === "ADMIN" ? "/admin" : "/admin/moderation"} role={variant === "menu" ? "menuitem" : undefined} className={styles.menuItem} onClick={close}>
+          <HeaderIcon name="shield" size={16} /> Quản trị
+        </Link>
+      ) : null}
       <Link href="/settings" role={variant === "menu" ? "menuitem" : undefined} className={styles.menuItem} onClick={close}>
         <HeaderIcon name="settings" size={16} /> Cài đặt
       </Link>

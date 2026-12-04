@@ -1,4 +1,6 @@
-import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query, Res, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Put, Query, Res, UploadedFiles, UseGuards, UseInterceptors } from "@nestjs/common";
+import { FilesInterceptor } from "@nestjs/platform-express";
+import { EVIDENCE_MAX_IMAGES, EVIDENCE_MAX_IMAGE_BYTES } from "../admin/moderation.constants";
 import type { Response } from "express";
 import { z } from "zod";
 import { AuthenticatedUserGuard, CurrentUser, OptionalUserGuard, Viewer, type AuthenticatedUser } from "../auth/current-user";
@@ -17,6 +19,7 @@ import {
   CreateCommentSchema,
   CreatePostSchema,
   CreateReportSchema,
+  CreateUserReportSchema,
   ListPostsQuerySchema,
   ListReportsQuerySchema,
   ModerationActionSchema,
@@ -26,6 +29,7 @@ import {
   type CreateComment,
   type CreatePost,
   type CreateReport,
+  type CreateUserReport,
   type ListPostsQuery,
   type ModerationAction,
   type UpdatePost,
@@ -138,6 +142,18 @@ export class CommunityController {
     return this.moderation.report(user, body);
   }
 
+  /**
+   * ADM-01 — report a person. Multipart: text fields (targetId, reason, details,
+   * refs as JSON) plus up to three screenshots in `images`.
+   */
+  @Post("user-reports")
+  @HttpCode(201)
+  @UseGuards(AuthenticatedUserGuard)
+  @UseInterceptors(FilesInterceptor("images", EVIDENCE_MAX_IMAGES, { limits: { fileSize: EVIDENCE_MAX_IMAGE_BYTES, files: EVIDENCE_MAX_IMAGES, fields: 6 } }))
+  reportUser(@CurrentUser() user: AuthenticatedUser, @UploadedFiles() files: Express.Multer.File[] | undefined, @Body(new ZodBodyPipe(CreateUserReportSchema)) body: CreateUserReport) {
+    return this.moderation.reportUser(user, body, (files ?? []).map((file) => ({ buffer: file.buffer, size: file.size })));
+  }
+
   /** SOC-02 — the signed-in learner's achievements, recomputed from their data. */
   @Get("achievements")
   @UseGuards(AuthenticatedUserGuard)
@@ -187,8 +203,14 @@ export class ModerationController {
   constructor(private readonly moderation: ModerationService) {}
 
   @Get("reports")
-  queue(@Query(new ZodBodyPipe(ListReportsQuerySchema)) query: { status: "PENDING" | "REVIEWING" | "RESOLVED" | "DISMISSED"; limit: number }) {
-    return this.moderation.queue(query.status, query.limit);
+  queue(@CurrentUser() user: AuthenticatedUser, @Query(new ZodBodyPipe(ListReportsQuerySchema)) query: { status: "PENDING" | "REVIEWING" | "RESOLVED" | "DISMISSED"; limit: number }) {
+    return this.moderation.queue(query.status, query.limit, user);
+  }
+
+  /** ADM-01 — a short-lived link to one screenshot of a report (audited). */
+  @Get("reports/:id/evidence/:index")
+  evidence(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Param("index", new ParseIntPipe()) index: number) {
+    return this.moderation.evidenceUrl(user, id, index);
   }
 
   @Post("actions")
@@ -198,10 +220,10 @@ export class ModerationController {
   }
 
   @Get("history/:targetType/:targetId")
-  history(@Param("targetType") targetType: string, @Param("targetId", new ParseUUIDPipe()) targetId: string) {
+  history(@CurrentUser() user: AuthenticatedUser, @Param("targetType") targetType: string, @Param("targetId", new ParseUUIDPipe()) targetId: string) {
     const type = z.enum(["POST", "COMMENT", "USER"]).safeParse(targetType);
     if (!type.success) throw new NotFoundException({ code: "NOT_FOUND", message: "Unknown target type." });
-    return this.moderation.history(type.data, targetId);
+    return this.moderation.history(type.data, targetId, user);
   }
 }
 
