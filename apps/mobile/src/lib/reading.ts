@@ -119,9 +119,10 @@ export const listReadingLessons = () => api<ReadingLessonSummary[]>("/reading/le
 
 export const getReadingLesson = (slug: string) => api<ReadingLesson>(`/reading/lessons/${encodeURIComponent(slug)}`);
 
-export const checkReadingAnswers = (slug: string, answers: Record<number, string>) =>
+// `startedAt` lets a lesson hidden after the learner began still be marked (ADM-02: 24 h grace for drafts begun before the hide).
+export const checkReadingAnswers = (slug: string, answers: Record<number, string>, startedAt?: string) =>
   api<ReadingCheck>(`/reading/lessons/${encodeURIComponent(slug)}/check`, {
-    body: { answers: Object.fromEntries(Object.entries(answers).map(([id, answer]) => [id, answer.slice(0, 300)])) },
+    body: { answers: Object.fromEntries(Object.entries(answers).map(([id, answer]) => [id, answer.slice(0, 300)])), ...(startedAt ? { startedAt } : {}) },
   });
 
 export const listParaphraseMaps = (slug: string) =>

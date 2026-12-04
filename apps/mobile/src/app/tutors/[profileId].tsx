@@ -73,7 +73,7 @@ export default function TutorProfileScreen() {
             </View>
             <Text style={styles.headline}>{tutor.headline}</Text>
             <TutorBadges tutor={tutor} showSkills={false} />
-            {account.status === "signed-in" && account.account.id !== tutor.tutor.id ? <Button label="Tố cáo người dùng này" variant="ghost" onPress={() => setReporting(true)} /> : null}
+            {account.status === "signed-in" && account.account.id !== tutor.tutor.id ? <Button label="Báo cáo người dùng này" variant="ghost" onPress={() => setReporting(true)} /> : null}
           </Card>
           <UserReportSheet visible={reporting} targetId={tutor.tutor.id} onClose={() => setReporting(false)} />
 

@@ -61,6 +61,14 @@ export function adminError(code: string | undefined): string {
       return "Đã đánh dấu liên hệ rồi.";
     case "APPEAL_DECIDED":
       return "Khiếu nại này đã được xử lý.";
+    case "CONTENT_NOT_FOUND":
+      return "Không tìm thấy nội dung này (có thể đã bị xoá).";
+    case "ARCHIVE_NOT_SUPPORTED":
+      return "Loại nội dung này chưa hỗ trợ lưu trữ. Hãy dùng \"Ẩn\".";
+    case "DRAFT_CANNOT_ARCHIVE":
+      return "Bản nháp chưa từng được phát hành nên không thể lưu trữ.";
+    case "CONTENT_CONFLICT":
+      return "Nội dung vừa được người khác thay đổi. Hãy tải lại rồi thử lại.";
     case "INSUFFICIENT_ROLE":
       return "Bạn không có quyền thực hiện thao tác này.";
     default:

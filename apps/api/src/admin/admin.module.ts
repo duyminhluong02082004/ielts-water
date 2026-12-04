@@ -5,9 +5,10 @@ import { PaymentsModule } from "../payments/payments.module";
 import { PrismaModule } from "../prisma/prisma.module";
 import { StorageModule } from "../storage/storage.module";
 import { AdminAuditService } from "./admin-audit.service";
+import { AdminContentService } from "./admin-content.service";
 import { AdminOverviewService } from "./admin-overview.service";
 import { AdminUsersService } from "./admin-users.service";
-import { AdminAppealsController, AdminAuditController, AdminOverviewController, AdminUsersController, PublicAppealsController } from "./admin.controller";
+import { AdminAppealsController, AdminAuditController, AdminContentController, AdminOverviewController, AdminUsersController, PublicAppealsController } from "./admin.controller";
 import { AppealsService } from "./appeals.service";
 import { AutoLockService } from "./auto-lock.service";
 import { ModerationNoticeService } from "./moderation-notices.service";
@@ -22,8 +23,8 @@ import { UserSuspensionService } from "./user-suspension.service";
  */
 @Module({
   imports: [AuthModule, PrismaModule, PaymentsModule, MessagingModule, StorageModule],
-  controllers: [AdminOverviewController, AdminUsersController, AdminAuditController, AdminAppealsController, PublicAppealsController],
-  providers: [AdminOverviewService, AdminUsersService, AdminAuditService, AppealsService, UserSuspensionService, AutoLockService, ModerationNoticeService, SuspensionSweepService],
+  controllers: [AdminOverviewController, AdminContentController, AdminUsersController, AdminAuditController, AdminAppealsController, PublicAppealsController],
+  providers: [AdminOverviewService, AdminContentService, AdminUsersService, AdminAuditService, AppealsService, UserSuspensionService, AutoLockService, ModerationNoticeService, SuspensionSweepService],
   exports: [UserSuspensionService, AutoLockService, ModerationNoticeService],
 })
 export class AdminModule {}

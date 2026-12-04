@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { DbNull, type InputJsonValue } from "../generated/prisma/internal/prismaNamespace";
+import { ContentVisibilityService } from "../content-visibility/content-visibility.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { decodeCursor, resolveLimit, toPage, type Page } from "../common/http/pagination";
 import type {
@@ -22,7 +23,10 @@ import type {
  */
 @Injectable()
 export class AttemptsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly visibility: ContentVisibilityService,
+  ) {}
 
   /**
    * Starts an attempt — i.e. creates the draft.
@@ -56,6 +60,12 @@ export class AttemptsService {
       });
       if (existing) return this.getOwned(userId, existing.id);
     }
+
+    // ADM-02: a NEW attempt on hidden, draft or archived content is refused (404/410). The idempotent
+    // clientRef replay above returns the learner's existing attempt and never reaches here; saving and
+    // submitting an attempt already in progress is unaffected. Drafts kept on the learner's device reach the server only at
+    // submit, so an attempt begun BEFORE the hide (its startedAt) is still accepted for 24 h after it (DRAFT_GRACE_MS).
+    await this.visibility.assertStartable(request.skill, request.contentRef.lessonId, request.startedAt ? new Date(request.startedAt) : undefined);
 
     const data = {
       userId,

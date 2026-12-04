@@ -6,6 +6,7 @@ export type AdminNavItem = { href: string; label: string; match: "exact" | "pref
 export const ADMIN_NAV: AdminNavItem[] = [
   { href: "/admin", label: "Tổng quan", match: "exact", roles: ["ADMIN"] },
   { href: "/admin/users", label: "Người dùng", match: "prefix", roles: ["ADMIN"] },
+  { href: "/admin/content", label: "Nội dung", match: "prefix", roles: ["ADMIN"] },
   { href: "/admin/tutors", label: "Hồ sơ gia sư", match: "prefix", roles: ["ADMIN"] },
   { href: "/admin/payments", label: "Thanh toán", match: "prefix", roles: ["ADMIN"] },
   { href: "/admin/disputes", label: "Khiếu nại buổi học", match: "prefix", roles: ["ADMIN"] },

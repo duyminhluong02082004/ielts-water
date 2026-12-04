@@ -31,6 +31,9 @@ const LABELS: Record<string, string> = {
   "community.escalate": "Chuyển báo cáo lên quản trị viên",
   "community.suspend": "Khoá tài khoản từ báo cáo",
   "community.user_report": "Báo cáo người dùng",
+  "content.published": "Hiển thị nội dung cho học viên",
+  "content.hidden": "Ẩn nội dung khỏi học viên",
+  "content.archived": "Lưu trữ nội dung",
   "dispute.refund": "Giải quyết khiếu nại: hoàn tiền",
   "dispute.reject": "Giải quyết khiếu nại: từ chối",
   "payment.manual_refund_done": "Đã hoàn tiền thủ công",
@@ -50,4 +53,5 @@ export const AUDIT_TARGET_LABELS: Record<string, string> = {
   ORDER: "Đơn hàng",
   REPORT: "Báo cáo",
   PAYMENT_EVENT: "Giao dịch",
+  CONTENT: "Nội dung",
 };

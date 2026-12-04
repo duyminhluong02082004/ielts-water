@@ -118,7 +118,8 @@
 .page {
   margin: 0 auto;
   max-width: 72rem;
-  padding: 1.75rem 1rem 4rem;
+  /* A little more air on the sides: at ~1280px the content was flush against the right edge. */
+  padding: 1.75rem clamp(1rem, 3vw, 2.5rem) 4rem;
 }
 
 .h1 {

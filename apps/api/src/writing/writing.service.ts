@@ -1,4 +1,6 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
+import type { AuthenticatedUser } from "../auth/current-user";
+import { ContentVisibilityService, unavailable } from "../content-visibility/content-visibility.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { decodeCursor, resolveLimit, toPage, type Page } from "../common/http/pagination";
 import { countWords } from "./word-count";
@@ -19,7 +21,10 @@ import type {
  */
 @Injectable()
 export class WritingService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly visibility: ContentVisibilityService,
+  ) {}
 
   async listTasks(query: ListWritingTasksQuery): Promise<Page<WritingTaskSummaryResource>> {
     const limit = resolveLimit(query.limit);
@@ -48,9 +53,14 @@ export class WritingService {
     return toPage(rows.map(toSummaryResource), limit, (row) => ({ id: row.id, sortValue: row.title }));
   }
 
-  async getTaskBySlug(slug: string): Promise<WritingTaskResource> {
+  async getTaskBySlug(slug: string, viewer: AuthenticatedUser | null = null, draftStartedAt?: Date): Promise<WritingTaskResource> {
     const row = await this.prisma.writingTask.findUnique({ where: { slug } });
-    if (!row || row.status !== "PUBLISHED") throw notFound();
+    if (!row) throw notFound();
+    // ADM-02: hidden content stays readable for an admin and for a learner who already has an attempt on it.
+    if (row.status !== "PUBLISHED") {
+      const { allowed } = await this.visibility.readAccess("WRITING", slug, viewer, draftStartedAt);
+      if (!allowed) throw unavailable(row.status);
+    }
 
     return toTaskResource(row);
   }

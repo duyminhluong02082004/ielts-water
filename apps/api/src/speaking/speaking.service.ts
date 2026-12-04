@@ -1,4 +1,6 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
+import type { AuthenticatedUser } from "../auth/current-user";
+import { ContentVisibilityService, unavailable } from "../content-visibility/content-visibility.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { decodeCursor, resolveLimit, toPage, type Page } from "../common/http/pagination";
 import {
@@ -20,7 +22,10 @@ import type { PaginationQuery } from "../common/http/pagination";
  */
 @Injectable()
 export class SpeakingService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly visibility: ContentVisibilityService,
+  ) {}
 
   async listTopics(query: ListSpeakingTopicsQuery): Promise<Page<SpeakingTopicSummaryResource>> {
     const limit = resolveLimit(query.limit);
@@ -50,12 +55,17 @@ export class SpeakingService {
     return toPage(rows.map(toTopicSummary), limit, (row) => ({ id: row.id, sortValue: row.title }));
   }
 
-  async getTopic(slug: string): Promise<SpeakingTopicResource> {
+  async getTopic(slug: string, viewer: AuthenticatedUser | null = null, draftStartedAt?: Date): Promise<SpeakingTopicResource> {
     const row = await this.prisma.speakingTopic.findUnique({
       where: { slug },
       include: topicInclude,
     });
-    if (!row || row.status !== "PUBLISHED") throw topicNotFound();
+    if (!row) throw topicNotFound();
+    // ADM-02: hidden content stays readable for an admin and for a learner who already has an attempt on it.
+    if (row.status !== "PUBLISHED") {
+      const { allowed } = await this.visibility.readAccess("SPEAKING", slug, viewer, draftStartedAt);
+      if (!allowed) throw unavailable(row.status);
+    }
     return toTopicResource(row);
   }
 
@@ -77,13 +87,19 @@ export class SpeakingService {
     return toPage(rows.map(toMockTestSummary), limit, (row) => ({ id: row.id, sortValue: row.slug }));
   }
 
-  async getMockTest(slug: string): Promise<SpeakingMockTestResource> {
+  async getMockTest(slug: string, viewer: AuthenticatedUser | null = null, draftStartedAt?: Date): Promise<SpeakingMockTestResource> {
     const test = await this.prisma.speakingMockTest.findUnique({ where: { slug } });
-    if (!test || test.status !== "PUBLISHED") throw mockTestNotFound();
+    if (!test) throw mockTestNotFound();
+    // ADM-02: see getTopic. The parts of an admin-visible or already-attempted mock test are read regardless of their own status.
+    const unrestricted = test.status !== "PUBLISHED";
+    if (unrestricted) {
+      const { allowed } = await this.visibility.readAccess("SPEAKING", slug, viewer, draftStartedAt);
+      if (!allowed) throw unavailable(test.status);
+    }
 
     const slugs = [...test.part1TopicSlugs, test.part2TopicSlug, test.part3TopicSlug];
     const topics = await this.prisma.speakingTopic.findMany({
-      where: { slug: { in: slugs }, status: "PUBLISHED" },
+      where: { slug: { in: slugs }, ...(unrestricted ? (viewer?.role === "ADMIN" ? {} : { status: { not: "DRAFT" as const } }) : { status: "PUBLISHED" as const }) },
       include: topicInclude,
     });
     const bySlug = new Map(topics.map((topic) => [topic.slug, toTopicResource(topic)]));

@@ -13,6 +13,7 @@ const ACTION_GROUPS: { value: string; label: string }[] = [
   { value: "user.", label: "Tài khoản (vai trò, khoá…)" },
   { value: "appeal.", label: "Khiếu nại tài khoản" },
   { value: "community.", label: "Kiểm duyệt cộng đồng" },
+  { value: "content.", label: "Nội dung bài học" },
   { value: "tutor.", label: "Hồ sơ gia sư" },
   { value: "dispute.", label: "Khiếu nại buổi học" },
   { value: "payment.", label: "Thanh toán" },
@@ -112,14 +113,19 @@ export function AdminAuditPage({ initialTarget = "" }: { initialTarget?: string 
                         )}
                       </td>
                       <td>
-                        {item.target.typeLabel}
                         {item.target.userId ? (
-                          <div>
-                            <Link href={`/admin/users/${item.target.userId}`} style={{ color: "var(--color-brand-strong)" }}>
-                              Mở người dùng
+                          <>
+                            <Link href={`/admin/users/${item.target.userId}`} style={{ fontWeight: 700, color: "var(--color-brand-strong)" }}>
+                              {item.target.name ?? item.target.typeLabel}
                             </Link>
-                          </div>
-                        ) : null}
+                            <div className={styles.muted}>{item.target.typeLabel}</div>
+                          </>
+                        ) : (
+                          <>
+                            {item.target.name ? <strong>{item.target.name}</strong> : item.target.typeLabel}
+                            {item.target.name ? <div className={styles.muted}>{item.target.typeLabel}</div> : null}
+                          </>
+                        )}
                       </td>
                     </tr>
                   ))

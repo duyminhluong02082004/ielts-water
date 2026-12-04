@@ -14,6 +14,7 @@ import {
 } from "../../storage/writing/writingDraftStorage";
 import { saveWritingSubmission } from "../../storage/writing/writingSubmissionStorage";
 import { startAttempt, submitAttempt } from "../../lib/api/attemptsClient";
+import { writingStartRequest } from "../../lib/content/startRequests";
 import { countWords } from "../../lib/writing/wordCount";
 import { TargetWordsPanel } from "../vocabulary/in-use/TargetWordsPanel";
 import { formatTimer } from "../../lib/reading-exam/timerUtils";
@@ -191,12 +192,7 @@ export function WritingWorkspacePage({ prompt }: WritingWorkspacePageProps) {
     setSubmitError(null);
 
     if (accountState.status === "signed-in") {
-      const started = await startAttempt({
-        skill: "WRITING",
-        mode: "PRACTICE",
-        lessonId: prompt.id,
-        scopeConfig: { mode: draft.mode },
-      });
+      const started = await startAttempt(writingStartRequest({ promptId: prompt.id, draftMode: draft.mode, draftStartedAt: draft.startedAt }));
 
       if (started.ok) {
         const submittedResult = await submitAttempt(started.attempt.id, {

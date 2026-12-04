@@ -17,6 +17,7 @@ import { ReadingModule } from "./reading/reading.module";
 import { NotificationsCoreModule } from "./notifications/notifications-core.module";
 import { NotificationsModule } from "./notifications/notifications.module";
 import { AdminModule } from "./admin/admin.module";
+import { ContentVisibilityModule } from "./content-visibility/content-visibility.module";
 import { SessionEventsModule } from "./common/session-events";
 import { AuditModule } from "./common/audit/audit-log.service";
 import { CommunityModule } from "./community/community.module";
@@ -56,6 +57,7 @@ import { validateEnv } from "./config/env.schema";
     ArenaModule,
     PaymentsModule,
     BookingsModule,
+    ContentVisibilityModule,
     AdminModule,
     SessionEventsModule,
   ],

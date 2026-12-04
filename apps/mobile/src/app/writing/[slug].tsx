@@ -19,6 +19,8 @@ export default function WritingEditorScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const [task, setTask] = useState<WritingTask | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  // ADM-02: 410 means an admin has hidden this prompt.
+  const [hidden, setHidden] = useState(false);
   const [text, setText] = useState("");
   const [draft, setDraft] = useState<WritingDraft | null>(null);
   const [showPrompt, setShowPrompt] = useState(true);
@@ -30,9 +32,12 @@ export default function WritingEditorScreen() {
   useEffect(() => {
     if (!slug) return;
     let cancelled = false;
-    void Promise.all([getWritingTask(slug), loadDraft(slug)]).then(([result, saved]) => {
+    void loadDraft(slug)
+      .then(async (saved) => [await getWritingTask(slug, saved?.startedAt), saved] as const)
+      .then(([result, saved]) => {
       if (cancelled) return;
       if (!result.ok) {
+        setHidden(result.failure.kind === "http" && result.failure.status === 410);
         setLoadFailed(true);
         return;
       }
@@ -67,7 +72,7 @@ export default function WritingEditorScreen() {
     return (
       <Shell title="Writing">
         <View style={{ padding: space.md }}>
-          <Notice tone="danger">Không tải được đề này. Kiểm tra mạng rồi thử lại.</Notice>
+          <Notice tone={hidden ? "info" : "danger"}>{hidden ? "Bài này đang tạm ẩn. Bạn có thể chọn bài khác; những lần làm trước vẫn còn trong lịch sử." : "Không tải được đề này. Kiểm tra mạng rồi thử lại."}</Notice>
         </View>
       </Shell>
     );

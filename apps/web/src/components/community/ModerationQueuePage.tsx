@@ -141,7 +141,7 @@ function QueueCardBody({ item, actionable, isAdmin, onDone }: { item: QueueItem;
       {item.target ? (
         <>
           <p className={styles.hint}>
-            Tác giả: <strong>{item.target.author?.displayName ?? "—"}</strong>
+            {item.targetType === "USER" ? "Người bị báo cáo" : "Tác giả"}: <strong>{item.target.author?.displayName ?? "—"}</strong>
             {item.target.postId ? (
               <>
                 {" · "}

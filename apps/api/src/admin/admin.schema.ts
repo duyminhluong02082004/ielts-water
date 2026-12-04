@@ -66,3 +66,40 @@ export const ListAuditQuerySchema = z
   })
   .strict();
 export type ListAuditQuery = z.infer<typeof ListAuditQuerySchema>;
+
+// --- ADM-02: content management ----------------------------------------------
+
+export const CONTENT_SKILLS = ["READING", "LISTENING", "WRITING", "SPEAKING"] as const;
+/** What an admin can ask for. DRAFT is where unfinished content starts; it is never a target. */
+export const CONTENT_TARGET_STATUSES = ["PUBLISHED", "HIDDEN", "ARCHIVED"] as const;
+export const CONTENT_STATUSES = ["PUBLISHED", "DRAFT", "HIDDEN", "ARCHIVED"] as const;
+
+export const ListContentQuerySchema = z
+  .object({
+    skill: z.enum(CONTENT_SKILLS).default("READING"),
+    status: z.enum(CONTENT_STATUSES).optional(),
+    /** Part / task filter: writing `task1|task2`, speaking `part1|part2|part3|mock`. */
+    type: z.string().trim().min(1).max(20).optional(),
+    q: z.string().trim().min(1).max(100).optional(),
+    page: z.coerce.number().int().min(1).max(10_000).default(1),
+  })
+  .strict();
+export type ListContentQuery = z.infer<typeof ListContentQuerySchema>;
+
+const OptionalReason = z.string().trim().max(1000).optional();
+
+export const SetContentStatusSchema = z.object({ status: z.enum(CONTENT_TARGET_STATUSES), reason: OptionalReason }).strict();
+export type SetContentStatus = z.infer<typeof SetContentStatusSchema>;
+
+export const BulkContentStatusSchema = z
+  .object({
+    ids: z
+      .array(z.string().trim().min(1).max(200))
+      .min(1)
+      .max(100)
+      .refine((ids) => new Set(ids).size === ids.length, { message: "ids must be unique" }),
+    status: z.enum(CONTENT_TARGET_STATUSES),
+    reason: OptionalReason,
+  })
+  .strict();
+export type BulkContentStatus = z.infer<typeof BulkContentStatusSchema>;

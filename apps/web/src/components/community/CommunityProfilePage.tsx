@@ -83,7 +83,7 @@ export function CommunityProfilePage({ userId }: { userId: string }) {
                 {signedIn && !isSelf ? (
                   <div style={{ display: "flex", gap: "0.4rem" }}>
                     <button type="button" className={styles.secondary} onClick={() => setReporting(true)}>
-                      Báo cáo
+                      Báo cáo người dùng
                     </button>
                     <button type="button" className={styles.secondary} onClick={toggleBlock}>
                       {blocked ? "Bỏ chặn" : "Chặn"}

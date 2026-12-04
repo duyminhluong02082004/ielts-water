@@ -20,7 +20,9 @@ const catalog: Catalog = {
   ]),
   speakingMockTests: new Map([["spk-mock-01", { title: "Mock 1" }]]),
   reading: new Map([["kakapo-demo", { title: "The Kākāpō", questions: 39 }]]),
+  hidden: new Set(),
 };
+
 
 describe("resolving an attempt's content", () => {
   it("recognises a full Listening test and a single-section practice", () => {

@@ -137,10 +137,13 @@ export class ProgressService {
     const doneMocks = new Set(speaking.filter((entry) => entry.lesson.kind === "MOCK_TEST").map((entry) => mockSlugForLesson(entry.row.lessonId)));
     const byPart = (part: number) => ({
       completed: [...doneTopics].filter((slug) => catalog.speakingTopics.get(slug)?.part === part).length,
-      total: [...catalog.speakingTopics.values()].filter((topic) => topic.part === part).length,
+      total: totalOf([...catalog.speakingTopics].filter(([, topic]) => topic.part === part).map(([slug]) => slug), "SPEAKING_TOPIC", catalog.hidden, doneTopics),
     });
     const sessionTimes = speaking.map((entry) => entry.row.timeSpentSeconds).filter((value): value is number => value !== null);
-    const speakingTotal = catalog.speakingTopics.size + catalog.speakingMockTests.size;
+    // ADM-02: hidden items count only where this learner completed them (see Catalog.hidden).
+    const totalTopics = totalOf(catalog.speakingTopics.keys(), "SPEAKING_TOPIC", catalog.hidden, doneTopics);
+    const totalMockTests = totalOf(catalog.speakingMockTests.keys(), "SPEAKING_MOCK", catalog.hidden, doneMocks);
+    const speakingTotal = totalTopics + totalMockTests;
 
     // --- Reading (RD-01: synced from the browser on submit) ----------------
     const reading = ofSkill("READING");
@@ -151,7 +154,13 @@ export class ProgressService {
 
     // --- Overall ---------------------------------------------------------
     const completedActivities = completedLessons + completedTests + completedTasks + doneTopics.size + doneMocks.size;
-    const totalActivities = catalog.reading.size + catalog.listening.size + catalog.writing.size + speakingTotal;
+    const doneLessons = new Set(reading.map((entry) => entry.row.lessonId));
+    const doneTests = new Set(listening.filter((entry) => entry.lesson.kind === "FULL_TEST").map((entry) => entry.row.lessonId));
+    const doneTasks = new Set(writing.map((entry) => entry.row.lessonId));
+    const totalLessons = totalOf(catalog.reading.keys(), "READING", catalog.hidden, doneLessons);
+    const totalTests = totalOf(catalog.listening.keys(), "LISTENING", catalog.hidden, doneTests);
+    const totalTasks = totalOf(catalog.writing.keys(), "WRITING", catalog.hidden, doneTasks);
+    const totalActivities = totalLessons + totalTests + totalTasks + speakingTotal;
     const studyTimeSeconds = resolved.reduce((sum, entry) => sum + (entry.row.timeSpentSeconds ?? 0), 0);
     const accuracy = maxSum > 0 ? percentage(scoreSum, maxSum) : null;
     // Overall accuracy covers every skill that has an answer key.
@@ -179,16 +188,16 @@ export class ProgressService {
         reading: {
           stored: true,
           completedLessons,
-          totalLessons: catalog.reading.size,
-          percentage: percentage(completedLessons, catalog.reading.size),
+          totalLessons,
+          percentage: percentage(completedLessons, totalLessons),
           submissions: reading.length,
           accuracy: readingMax > 0 ? percentage(readingScore, readingMax) : null,
           lastActivityAt: lastAt(reading),
         },
         listening: {
           completedTests,
-          totalTests: catalog.listening.size,
-          percentage: percentage(completedTests, catalog.listening.size),
+          totalTests,
+          percentage: percentage(completedTests, totalTests),
           sectionPractices: listening.filter((entry) => entry.lesson.kind === "SECTION").length,
           submissions: listening.length,
           questionsAnswered,
@@ -200,8 +209,8 @@ export class ProgressService {
         },
         writing: {
           completedTasks,
-          totalTasks: catalog.writing.size,
-          percentage: percentage(completedTasks, catalog.writing.size),
+          totalTasks,
+          percentage: percentage(completedTasks, totalTasks),
           submissions: writing.length,
           totalWords,
           averageWords: wordsByAttempt.size ? Math.round(totalWords / wordsByAttempt.size) : null,
@@ -220,9 +229,9 @@ export class ProgressService {
         },
         speaking: {
           completedTopics: doneTopics.size,
-          totalTopics: catalog.speakingTopics.size,
+          totalTopics,
           completedMockTests: doneMocks.size,
-          totalMockTests: catalog.speakingMockTests.size,
+          totalMockTests,
           percentage: percentage(doneTopics.size + doneMocks.size, speakingTotal),
           byPart: { "1": byPart(1), "2": byPart(2), "3": byPart(3) },
           sessions: speaking.length,
@@ -406,9 +415,10 @@ export class ProgressService {
     return toPage(items, limit, (item) => ({ id: item.attemptId, sortValue: item.submittedAt }));
   }
 
-  /** What finishing each published content item takes, keyed `SKILL|lessonId`. */
+  /** What finishing each released (not draft) content item takes, keyed `SKILL|lessonId`. */
   private async loadCompletionTargets(): Promise<Map<string, CompletionTarget>> {
-    const published = { status: "PUBLISHED" as const };
+    // Not DRAFT, so a learner's own completion of a since-hidden item is still judged against its real target.
+    const published = { status: { not: "DRAFT" as const } };
     const [sections, tasks, questions, mocks] = await Promise.all([
       this.prisma.listeningSection.findMany({
         where: { test: published },
@@ -498,21 +508,39 @@ export class ProgressService {
   }
 
   private async loadCatalog(): Promise<Catalog> {
-    const published = { status: "PUBLISHED" as const };
-    const [listening, writing, topics, mocks] = await Promise.all([
-      this.prisma.listeningTest.findMany({ where: published, select: { slug: true, title: true } }),
-      this.prisma.writingTask.findMany({ where: published, select: { slug: true, title: true, task: true } }),
-      this.prisma.speakingTopic.findMany({ where: published, select: { slug: true, title: true, part: true } }),
-      this.prisma.speakingMockTest.findMany({ where: published, select: { slug: true, title: true } }),
+    // Everything released (not DRAFT): titles and a learner's own completions must survive a hide.
+    const released = { status: { not: "DRAFT" as const } };
+    const [listening, writing, topics, mocks, readingHidden] = await Promise.all([
+      this.prisma.listeningTest.findMany({ where: released, select: { slug: true, title: true, status: true } }),
+      this.prisma.writingTask.findMany({ where: released, select: { slug: true, title: true, task: true, status: true } }),
+      this.prisma.speakingTopic.findMany({ where: released, select: { slug: true, title: true, part: true, status: true } }),
+      this.prisma.speakingMockTest.findMany({ where: released, select: { slug: true, title: true, status: true } }),
+      this.prisma.contentVisibility.findMany({ where: { skill: "READING", hidden: true }, select: { contentId: true } }),
     ]);
+    const hidden = new Set<string>();
+    for (const row of readingHidden) hidden.add(`READING|${row.contentId}`);
+    for (const row of listening) if (row.status !== "PUBLISHED") hidden.add(`LISTENING|${row.slug}`);
+    for (const row of writing) if (row.status !== "PUBLISHED") hidden.add(`WRITING|${row.slug}`);
+    for (const row of topics) if (row.status !== "PUBLISHED") hidden.add(`SPEAKING_TOPIC|${row.slug}`);
+    for (const row of mocks) if (row.status !== "PUBLISHED") hidden.add(`SPEAKING_MOCK|${row.slug}`);
     return {
       listening: new Map(listening.map((test) => [test.slug, { title: test.title }])),
       writing: new Map(writing.map((task) => [task.slug, { title: task.title, task: task.task }])),
       speakingTopics: new Map(topics.map((topic) => [topic.slug, { title: topic.title, part: topic.part }])),
       speakingMockTests: new Map(mocks.map((mock) => [mock.slug, { title: mock.title }])),
       reading: new Map(readingLessons().map((lesson) => [lesson.slug, { title: lesson.title, questions: lesson.questions.length }])),
+      hidden,
     };
   }
+}
+
+/** Catalogue size as learners see it: visible items, plus hidden ones this learner completed. */
+function totalOf(keys: Iterable<string>, prefix: string, hidden: Set<string>, done: Set<string>): number {
+  let total = 0;
+  for (const key of keys) {
+    if (!hidden.has(`${prefix}|${key}`) || done.has(key)) total += 1;
+  }
+  return total;
 }
 
 function emptySkillCounts(): Record<ProgressSkill, number> {

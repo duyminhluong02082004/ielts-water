@@ -77,7 +77,7 @@ export function TutorProfilePage({ id }: { id: string }) {
                   {account.status === "signed-in" && account.account.id !== state.tutor.tutor.id ? (
                     <p style={{ marginTop: "0.5rem" }}>
                       <button type="button" className={styles.hint} style={{ textDecoration: "underline" }} onClick={() => setReporting(true)}>
-                        Tố cáo người dùng này
+                        Báo cáo người dùng này
                       </button>
                     </p>
                   ) : null}

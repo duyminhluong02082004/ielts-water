@@ -32,16 +32,20 @@ export type ListeningProgress = {
   recentAttempts: ListeningProgressAttempt[];
 };
 
-async function getJson<T>(path: string): Promise<{ ok: true; data: T } | { ok: false; failure: ListeningContentFailure }> {
+/** `cookie` is for server-side calls only (a server component forwarding the visitor's session so an admin can preview hidden content). */
+export type ServerCallOptions = { cookie?: string; /** ADM-02: a draft begun before a hide (see LocalDraftGate). */ draftStartedAt?: string };
+
+async function getJson<T>(path: string, options: ServerCallOptions = {}): Promise<{ ok: true; data: T } | { ok: false; failure: ListeningContentFailure }> {
   let response: Response;
 
   try {
-    response = await fetch(`${getApiBaseUrl()}/api/v1${path}`, { credentials: "include" });
+    response = await fetch(`${getApiBaseUrl()}/api/v1${path}`, { credentials: "include", cache: "no-store", ...(options.cookie ? { headers: { Cookie: options.cookie } } : {}) });
   } catch {
     return { ok: false, failure: { kind: "network" } };
   }
 
-  if (response.status === 404) return { ok: false, failure: { kind: "not_found" } };
+  // 410 is ADM-02's "hidden": to a caller that cannot open it, it is simply not there (the page gate says why).
+  if (response.status === 404 || response.status === 410) return { ok: false, failure: { kind: "not_found" } };
   if (!response.ok) return { ok: false, failure: { kind: "unexpected", status: response.status } };
 
   return { ok: true, data: (await response.json()) as T };
@@ -69,8 +73,9 @@ export async function listListeningTests(
 
 export async function getListeningTest(
   slug: string,
+  options: ServerCallOptions = {},
 ): Promise<{ ok: true; test: ListeningTest } | { ok: false; failure: ListeningContentFailure }> {
-  const result = await getJson<ListeningTest>(`/listening/tests/${encodeURIComponent(slug)}`);
+  const result = await getJson<ListeningTest>(`/listening/tests/${encodeURIComponent(slug)}${options.draftStartedAt ? `?draftStartedAt=${encodeURIComponent(options.draftStartedAt)}` : ""}`, options);
   if (!result.ok) return result;
   return { ok: true, test: result.data };
 }

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { SpeakingMockTestPage } from "../../../../components/speaking/SpeakingMockTestPage";
+import { AdminPreviewBanner, ContentHiddenNotice } from "../../../../components/content/ContentHiddenNotice";
+import { contentGate } from "../../../../lib/content/serverAccess";
 import { getSpeakingMockTest } from "../../../../lib/api/speakingClient";
 
 type PageProps = { params: { testId: string } | Promise<{ testId: string }> };
@@ -13,7 +15,15 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function Page({ params }: PageProps) {
   const { testId } = await params;
-  const result = await getSpeakingMockTest(testId);
+  // ADM-02: a hidden mock test is a friendly "tạm ẩn" page, not a 404 (an admin previews it).
+  const gate = await contentGate("SPEAKING", testId);
+  if (gate.blocked) return <ContentHiddenNotice skill="SPEAKING" />;
+  const result = await getSpeakingMockTest(testId, { cookie: gate.cookie });
   if (!result.ok) notFound();
-  return <SpeakingMockTestPage test={result.data} />;
+  return (
+    <>
+      {gate.preview ? <AdminPreviewBanner /> : null}
+      <SpeakingMockTestPage test={result.data} />
+    </>
+  );
 }

@@ -17,6 +17,7 @@ import { resolveListeningRun } from "../../lib/listening-study/listeningTestReso
 import { ListeningSectionRunBlock } from "./ListeningSectionRunBlock";
 import type { ListeningTest } from "../../types/listening.types";
 import type { AttemptResponse } from "../../types/learning.types";
+import { listeningStartRequest } from "../../lib/content/startRequests";
 
 type ListeningExamPageProps = {
   test: ListeningTest;
@@ -156,14 +157,12 @@ export function ListeningExamPage({ test, sectionNumber }: ListeningExamPageProp
     const score = calculateListeningScore(builtResponses);
     const total = run.totalQuestions;
 
-    clearListeningAttemptDraft(contentRef);
+    // The local draft is kept until the attempt is stored (or the learner is a guest): a failed save must
+    // never also destroy the only copy of their answers (ADM-02: a hidden lesson can refuse the save).
+    const stored = accountState.status !== "signed-in";
 
     if (accountState.status === "signed-in") {
-      const started = await startAttempt({
-        skill: "LISTENING",
-        mode: run.mode === "FULL_TEST" ? "EXAM" : "PRACTICE",
-        lessonId: contentRef,
-      });
+      const started = await startAttempt(listeningStartRequest({ mode: run.mode, contentRef, startedAtMs: startedAt }));
 
       if (started.ok) {
         const bandEstimate = getListeningBandEstimate(score, total);
@@ -186,6 +185,7 @@ export function ListeningExamPage({ test, sectionNumber }: ListeningExamPageProp
         });
 
         if (submittedResult.ok) {
+          clearListeningAttemptDraft(contentRef);
           const timerParam = autoSubmitTriggeredRef.current ? "&autoSubmitted=1" : "";
           router.push(`/listening/${test.slug}/attempts/${submittedResult.attempt.id}?justSubmitted=1${timerParam}`);
           return;
@@ -195,6 +195,7 @@ export function ListeningExamPage({ test, sectionNumber }: ListeningExamPageProp
       setSaveFailed(true);
     }
 
+    if (stored) clearListeningAttemptDraft(contentRef);
     setResponses(builtResponses);
     setSubmitted(true);
     setSubmitting(false);

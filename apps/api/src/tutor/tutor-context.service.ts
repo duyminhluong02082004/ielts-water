@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { ContentVisibilityService } from "../content-visibility/content-visibility.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { canonicalizeMultiSelectAnswers, findReadingLesson, isReadingAnswerCorrect } from "../reading/reading-content";
 import { mockSlugForLesson, SPEAKING_LESSON_PREFIX } from "../speaking/speaking.schema";
@@ -18,7 +19,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  */
 @Injectable()
 export class TutorContextService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly visibility: ContentVisibilityService,
+  ) {}
 
   async resolve(userId: string, context: TutorPageContext): Promise<ResolvedContext | null> {
     const attempt = context.attemptRef ? await this.ownSubmittedAttempt(userId, context) : null;
@@ -45,6 +49,11 @@ export class TutorContextService {
   }
 
   private async build(skill: TutorPageContext["skill"], slug: string, attempt: Awaited<ReturnType<TutorContextService["ownSubmittedAttempt"]>>): Promise<{ label: string; text: string; guard?: GuardQuestion[] } | null> {
+    // ADM-02: the tutor does not discuss content learners cannot open — unless this is the learner's own submitted attempt (their review).
+    if (!attempt) {
+      const status = await this.visibility.statusOf(skill, slug);
+      if (status !== null && status !== "PUBLISHED") return null;
+    }
     switch (skill) {
       case "READING": {
         const lesson = findReadingLesson(slug);
@@ -73,7 +82,7 @@ export class TutorContextService {
             },
           },
         });
-        if (!test || test.status !== "PUBLISHED") return null;
+        if (!test || test.status === "DRAFT" || (test.status !== "PUBLISHED" && !attempt)) return null;
         const answers = attempt
           ? new Map(attempt.responses.filter((row) => row.questionNumber !== null).map((row) => [row.questionNumber!, { answer: row.userAnswer, isCorrect: row.isCorrect }]))
           : null;
@@ -86,7 +95,7 @@ export class TutorContextService {
       }
       case "WRITING": {
         const task = await this.prisma.writingTask.findUnique({ where: { slug } });
-        if (!task || task.status !== "PUBLISHED") return null;
+        if (!task || task.status === "DRAFT" || (task.status !== "PUBLISHED" && !attempt)) return null;
         const essay = attempt?.responses.find((row) => row.responseType === "ESSAY")?.userAnswer ?? null;
         const assessment = attempt
           ? await this.prisma.writingAssessment.findFirst({ where: { attemptId: attempt.id, status: "COMPLETED" }, orderBy: { createdAt: "desc" }, select: { estimatedBand: true, result: true } })
@@ -107,7 +116,7 @@ export class TutorContextService {
           label = test.title;
         }
         const topics = await this.prisma.speakingTopic.findMany({
-          where: { slug: { in: topicSlugs }, status: "PUBLISHED" },
+          where: { slug: { in: topicSlugs }, ...(attempt ? { status: { not: "DRAFT" as const } } : { status: "PUBLISHED" as const }) },
           orderBy: { part: "asc" },
           select: { part: true, title: true, usefulExpressions: true, questions: { orderBy: { order: "asc" }, select: { key: true, questionText: true, cueCardPoints: true, cueCardClosing: true } } },
         });

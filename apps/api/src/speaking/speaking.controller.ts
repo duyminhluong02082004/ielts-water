@@ -1,5 +1,6 @@
 import { Controller, Get, Param, Query, UseGuards } from "@nestjs/common";
-import { AuthenticatedUserGuard, CurrentUser, type AuthenticatedUser } from "../auth/current-user";
+import { parseStartedAt } from "../content-visibility/content-visibility.service";
+import { AuthenticatedUserGuard, CurrentUser, OptionalUserGuard, Viewer, type AuthenticatedUser } from "../auth/current-user";
 import { ZodBodyPipe } from "../common/validation/zod-body.pipe";
 import { PaginationQuerySchema, type Page, type PaginationQuery } from "../common/http/pagination";
 import { SpeakingService } from "./speaking.service";
@@ -31,8 +32,9 @@ export class SpeakingController {
   }
 
   @Get("topics/:slug")
-  getTopic(@Param("slug") slug: string): Promise<SpeakingTopicResource> {
-    return this.speaking.getTopic(slug);
+  @UseGuards(OptionalUserGuard)
+  getTopic(@Param("slug") slug: string, @Viewer() viewer: AuthenticatedUser | null, @Query("draftStartedAt") draftStartedAt?: string): Promise<SpeakingTopicResource> {
+    return this.speaking.getTopic(slug, viewer, parseStartedAt(draftStartedAt));
   }
 
   @Get("mock-tests")
@@ -43,8 +45,9 @@ export class SpeakingController {
   }
 
   @Get("mock-tests/:slug")
-  getMockTest(@Param("slug") slug: string): Promise<SpeakingMockTestResource> {
-    return this.speaking.getMockTest(slug);
+  @UseGuards(OptionalUserGuard)
+  getMockTest(@Param("slug") slug: string, @Viewer() viewer: AuthenticatedUser | null, @Query("draftStartedAt") draftStartedAt?: string): Promise<SpeakingMockTestResource> {
+    return this.speaking.getMockTest(slug, viewer, parseStartedAt(draftStartedAt));
   }
 
   @Get("progress")

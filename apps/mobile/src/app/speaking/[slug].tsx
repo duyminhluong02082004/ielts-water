@@ -28,6 +28,8 @@ export default function SpeakingPracticeScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const [topic, setTopic] = useState<SpeakingTopic | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  // ADM-02: 410 means an admin has hidden this topic.
+  const [hidden, setHidden] = useState(false);
   const [index, setIndex] = useState(0);
   const [recordings, setRecordings] = useState<Record<string, SpeakingRecording>>({});
   const [finishing, setFinishing] = useState(false);
@@ -45,7 +47,10 @@ export default function SpeakingPracticeScreen() {
     void getTopic(slug).then((result) => {
       if (cancelled) return;
       if (result.ok) setTopic(result.data);
-      else setLoadFailed(true);
+      else {
+        setHidden(result.failure.kind === "http" && result.failure.status === 410);
+        setLoadFailed(true);
+      }
     });
     return () => {
       cancelled = true;
@@ -63,7 +68,7 @@ export default function SpeakingPracticeScreen() {
     return (
       <Shell title="Speaking">
         <View style={{ padding: space.md }}>
-          <Notice tone="danger">Không tải được chủ đề này. Kiểm tra mạng rồi thử lại.</Notice>
+          <Notice tone={hidden ? "info" : "danger"}>{hidden ? "Bài này đang tạm ẩn. Bạn có thể chọn bài khác; những lần làm trước vẫn còn trong lịch sử." : "Không tải được chủ đề này. Kiểm tra mạng rồi thử lại."}</Notice>
         </View>
       </Shell>
     );

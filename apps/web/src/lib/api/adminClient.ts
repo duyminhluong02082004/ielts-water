@@ -111,7 +111,7 @@ export type AuditItem = {
   reason: string | null;
   actor: { id: string; displayName: string | null; email: string } | null;
   system: boolean;
-  target: { type: string; typeLabel: string; id: string; userId: string | null };
+  target: { type: string; typeLabel: string; id: string; userId: string | null; name: string | null };
 };
 
 export type AppealItem = {
@@ -184,3 +184,36 @@ export function reportUser(input: { targetId: string; reason: string; details: s
   for (const image of input.images) form.append("images", image);
   return request<{ id: string }>("/community/user-reports", { method: "POST", body: form });
 }
+
+// ---- ADM-02: content visibility ----
+
+export type ContentStatus = "PUBLISHED" | "DRAFT" | "HIDDEN" | "ARCHIVED";
+export type ContentTargetStatus = "PUBLISHED" | "HIDDEN" | "ARCHIVED";
+export type ContentItem = {
+  skill: Skill;
+  /** The authored slug: the id the status endpoints take and the learner page uses. */
+  id: string;
+  title: string;
+  /** Filter key: writing `task1|task2`, speaking `part1|part2|part3|mock`; null for Reading and Listening. */
+  type: string | null;
+  typeLabel: string;
+  detail: string;
+  status: ContentStatus;
+  statusLabel: string;
+  canArchive: boolean;
+  attempts: { total: number; last30Days: number; inProgressLearners: number };
+  updatedAt: string | null;
+};
+export type ContentList = Page<ContentItem> & { skill: Skill; canArchive: boolean; statusTotals: Partial<Record<ContentStatus, number>> };
+export type BulkContentResult = {
+  status: ContentTargetStatus;
+  changed: number;
+  unchanged: number;
+  failed: number;
+  results: { id: string; ok: boolean; changed: boolean; error?: { code: string; message: string } }[];
+};
+
+export const listContent = (params: { skill: Skill; status?: string; type?: string; q?: string; page?: number }) => request<ContentList>(`/admin/content${query(params)}`);
+export const setContentStatus = (skill: Skill, id: string, input: { status: ContentTargetStatus; reason?: string }) =>
+  request<{ item: ContentItem; changed: boolean; from: ContentStatus; inProgressLearners: number }>(`/admin/content/${skill}/${encodeURIComponent(id)}/status`, post(input));
+export const bulkSetContentStatus = (skill: Skill, input: { ids: string[]; status: ContentTargetStatus; reason?: string }) => request<BulkContentResult>(`/admin/content/${skill}/bulk-status`, post(input));
