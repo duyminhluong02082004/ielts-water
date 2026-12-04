@@ -24,7 +24,7 @@ function messageFor(code: string | undefined, status: number | null | undefined)
 }
 
 /**
- * ADM-01 — report a person (tố cáo): a reason, a description of at least 20
+ * ADM-01 — report a person: a reason, a description of at least 20
  * characters and evidence — up to three screenshots. The reported person is not
  * told who reported them.
  */
@@ -56,7 +56,7 @@ export function UserReportDialog({ targetId, onClose }: { targetId: string; onCl
     <div className={styles.backdrop} role="presentation" onClick={onClose}>
       <div className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="user-report-title" onClick={(event) => event.stopPropagation()}>
         <h2 id="user-report-title" className={styles.postTitle}>
-          Tố cáo người dùng
+          Báo cáo người dùng
         </h2>
         {state.kind === "sent" ? (
           <>

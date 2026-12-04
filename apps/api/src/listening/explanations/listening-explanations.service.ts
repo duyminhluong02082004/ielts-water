@@ -331,7 +331,7 @@ export class ListeningExplanationsService implements OnModuleDestroy {
 
   private async loadContent(slug: string): Promise<TestContent | null> {
     const test = await this.prisma.listeningTest.findFirst({
-      where: { slug, status: "PUBLISHED" },
+      where: { slug, status: { not: "DRAFT" } },
       select: {
         title: true,
         sections: {

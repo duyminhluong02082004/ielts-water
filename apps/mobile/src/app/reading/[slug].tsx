@@ -35,6 +35,8 @@ export default function ReadingLessonScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const [lesson, setLesson] = useState<ReadingLesson | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  // ADM-02: 410 means an admin has hidden this lesson.
+  const [hidden, setHidden] = useState(false);
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [view, setView] = useState<View_>("passage");
   const [passage, setPassage] = useState(1);
@@ -57,7 +59,10 @@ export default function ReadingLessonScreen() {
     void getReadingLesson(slug).then((result) => {
       if (cancelled) return;
       if (result.ok) setLesson(result.data);
-      else setLoadFailed(true);
+      else {
+        setHidden(result.failure.kind === "http" && result.failure.status === 410);
+        setLoadFailed(true);
+      }
     });
     return () => {
       cancelled = true;
@@ -72,7 +77,7 @@ export default function ReadingLessonScreen() {
     return (
       <Shell title="Reading">
         <View style={{ padding: space.md, gap: space.md }}>
-          <Notice tone="danger">Không tải được bài này. Kiểm tra mạng rồi thử lại.</Notice>
+          <Notice tone={hidden ? "info" : "danger"}>{hidden ? "Bài này đang tạm ẩn. Bạn có thể chọn bài khác; những lần làm trước vẫn còn trong lịch sử." : "Không tải được bài này. Kiểm tra mạng rồi thử lại."}</Notice>
         </View>
       </Shell>
     );
@@ -103,7 +108,7 @@ export default function ReadingLessonScreen() {
     }
     setChecking(true);
     setCheckFailed(false);
-    const result = await checkReadingAnswers(lesson.slug, answers);
+    const result = await checkReadingAnswers(lesson.slug, answers, startedAt.current);
     setChecking(false);
     if (!result.ok) {
       setCheckFailed(true);

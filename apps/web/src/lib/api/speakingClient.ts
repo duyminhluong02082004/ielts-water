@@ -160,7 +160,8 @@ async function toFailure(response: Response): Promise<SpeakingFailure> {
   }
 
   if (response.status === 401) return { kind: "not_authenticated" };
-  if (response.status === 404) return { kind: "not_found" };
+  // 410 is ADM-02's "hidden": to a caller that cannot open it, it is simply not there (the page gate says why).
+  if (response.status === 404 || response.status === 410) return { kind: "not_found" };
   if (response.status === 503 || code === "STORAGE_NOT_CONFIGURED") return { kind: "storage_unavailable" };
   if (response.status === 413) return { kind: "too_large" };
   if (response.status === 415) return { kind: "unsupported_audio" };
@@ -227,8 +228,13 @@ export async function listSpeakingTopics(query: {
   return result.ok ? { ok: true, data: result.data.items } : result;
 }
 
-export async function getSpeakingTopic(slug: string): Promise<SpeakingResult<SpeakingTopic>> {
-  const result = await request<TopicWire>(`/speaking/topics/${encodeURIComponent(slug)}`);
+/** `cookie` is for server-side calls only (a server component forwarding the visitor's session so an admin can preview hidden content). */
+export type ServerCallOptions = { cookie?: string };
+
+const withCookie = (options: ServerCallOptions): RequestInit => ({ cache: "no-store", ...(options.cookie ? { headers: { Cookie: options.cookie } } : {}) });
+
+export async function getSpeakingTopic(slug: string, options: ServerCallOptions = {}): Promise<SpeakingResult<SpeakingTopic>> {
+  const result = await request<TopicWire>(`/speaking/topics/${encodeURIComponent(slug)}`, withCookie(options));
   return result.ok ? { ok: true, data: toTopic(result.data) } : result;
 }
 
@@ -239,10 +245,10 @@ export async function listSpeakingMockTests(): Promise<SpeakingResult<SpeakingMo
   return result.ok ? { ok: true, data: result.data.items } : result;
 }
 
-export async function getSpeakingMockTest(slug: string): Promise<SpeakingResult<SpeakingMockTest>> {
+export async function getSpeakingMockTest(slug: string, options: ServerCallOptions = {}): Promise<SpeakingResult<SpeakingMockTest>> {
   const result = await request<
     SpeakingMockTestSummary & { part1Topics: TopicWire[]; part2Topic: TopicWire; part3Topic: TopicWire }
-  >(`/speaking/mock-tests/${encodeURIComponent(slug)}`);
+  >(`/speaking/mock-tests/${encodeURIComponent(slug)}`, withCookie(options));
   if (!result.ok) return result;
   return {
     ok: true,

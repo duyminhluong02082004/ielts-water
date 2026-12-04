@@ -200,6 +200,7 @@ model User {
   blocking                UserBlock[]              @relation("Blocking")
   blockedBy               UserBlock[]              @relation("BlockedBy")
   auditActions            AuditLog[]
+  contentVisibilityEdits  ContentVisibility[] @relation("ContentVisibilityUpdatedBy")
   // TUT-01
   tutorProfile            TutorProfile?            @relation("TutorProfile")
   tutorReviews            TutorProfile[]           @relation("TutorReviewer")
@@ -529,6 +530,8 @@ enum ListeningQuestionType {
 enum ListeningContentStatus {
   DRAFT
   PUBLISHED
+  // ADM-02: published once, then taken down by an admin (not an unfinished draft).
+  HIDDEN
 }
 
 model ListeningTest {
@@ -549,6 +552,8 @@ model ListeningTest {
   durationMinutes Int
 
   status ListeningContentStatus @default(PUBLISHED)
+  // ADM-02: when an admin last took this down from PUBLISHED (null while published or a never-released draft). Starts the 24 h grace window for drafts begun before it.
+  hiddenAt DateTime? @db.Timestamptz(3)
 
   // Honesty labelling (matches the "Teacher-created Demo" convention already
   // used in apps/web's Reading/Listening demo content): every seeded test is
@@ -730,6 +735,8 @@ enum WritingContentStatus {
   DRAFT
   PUBLISHED
   ARCHIVED
+  // ADM-02: published once, then taken down by an admin (not an unfinished draft).
+  HIDDEN
 }
 
 model WritingTask {
@@ -777,6 +784,8 @@ model WritingTask {
   keyFeatures  String[]
 
   status WritingContentStatus @default(PUBLISHED)
+  // ADM-02: when an admin last took this down from PUBLISHED (null while published or a never-released draft). Starts the 24 h grace window for drafts begun before it.
+  hiddenAt DateTime? @db.Timestamptz(3)
 
   // CNT-01 provenance (data/contentProvenance.ts's ContentProvenance).
   origin      String
@@ -806,6 +815,8 @@ enum SpeakingContentStatus {
   DRAFT
   PUBLISHED
   ARCHIVED
+  // ADM-02: published once, then taken down by an admin (not an unfinished draft).
+  HIDDEN
 }
 
 enum SpeakingQuestionType {
@@ -845,6 +856,8 @@ model SpeakingTopic {
   usefulExpressions String[]
 
   status SpeakingContentStatus @default(PUBLISHED)
+  // ADM-02: when an admin last took this down from PUBLISHED (null while published or a never-released draft). Starts the 24 h grace window for drafts begun before it.
+  hiddenAt DateTime? @db.Timestamptz(3)
 
   // CNT-01 provenance (data/contentProvenance.ts's ContentProvenance).
   origin      String
@@ -936,6 +949,8 @@ model SpeakingMockTest {
   part3TopicSlug  String
 
   status SpeakingContentStatus @default(PUBLISHED)
+  // ADM-02: when an admin last took this down from PUBLISHED (null while published or a never-released draft). Starts the 24 h grace window for drafts begun before it.
+  hiddenAt DateTime? @db.Timestamptz(3)
 
   origin      String
   author      String
@@ -2118,4 +2133,30 @@ model TutorReview {
   createdAt      DateTime     @default(now()) @db.Timestamptz(3)
 
   @@index([tutorProfileId, createdAt])
+}
+
+// --- ADM-02: content visibility overrides ---------------------------------------
+//
+// Listening, Writing and Speaking carry their own `status`. Reading content is
+// authored as files in apps/web (and exported for the API), so it has no row to
+// carry one: a row here says "this authored lesson is hidden from learners".
+// Absence of a row means visible. One row per (skill, contentId); `contentId`
+// is the authored slug (the same reference Attempt.lessonId uses). The table is
+// generic — nothing about it is Reading-specific — but only Reading reads it.
+model ContentVisibility {
+  id        String @id @default(uuid(7)) @db.Uuid
+  skill     Skill
+  contentId String
+
+  hidden Boolean @default(true)
+  // When it was last hidden (null once shown again); see ListeningTest.hiddenAt.
+  hiddenAt DateTime? @db.Timestamptz(3)
+  reason String?
+
+  updatedById String? @db.Uuid
+  updatedBy   User?   @relation("ContentVisibilityUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([skill, contentId])
 }

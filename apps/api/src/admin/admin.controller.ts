@@ -3,12 +3,19 @@ import { FilesInterceptor } from "@nestjs/platform-express";
 import { AuthenticatedUserGuard, CurrentUser, type AuthenticatedUser } from "../auth/current-user";
 import { Roles } from "../auth/roles.decorator";
 import { ZodBodyPipe } from "../common/validation/zod-body.pipe";
+import { z } from "zod";
 import { AdminAuditService } from "./admin-audit.service";
+import { AdminContentService } from "./admin-content.service";
+import type { ContentSkill } from "../content-visibility/content-visibility.service";
 import { AdminOverviewService } from "./admin-overview.service";
 import { AdminUsersService } from "./admin-users.service";
 import {
   AppealCredentialsSchema,
   BanSchema,
+  BulkContentStatusSchema,
+  CONTENT_SKILLS,
+  ListContentQuerySchema,
+  SetContentStatusSchema,
   ChangeRoleSchema,
   ContactedSchema,
   DecideAppealSchema,
@@ -20,6 +27,9 @@ import {
   UnsuspendSchema,
   type AppealCredentials,
   type Ban,
+  type BulkContentStatus,
+  type ListContentQuery,
+  type SetContentStatus,
   type ChangeRole,
   type Contacted,
   type DecideAppeal,
@@ -101,6 +111,39 @@ export class AdminUsersController {
   @HttpCode(200)
   contacted(@CurrentUser() admin: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Body(new ZodBodyPipe(ContactedSchema)) body: Contacted) {
     return this.suspension.markContacted(admin, id, body);
+  }
+}
+
+const ContentSkillParam = z.enum(CONTENT_SKILLS);
+
+/** ADM-02 — what learners can see, per skill. ADMIN only; every change is audited. */
+@Controller("admin/content")
+@UseGuards(AuthenticatedUserGuard)
+@Roles("ADMIN")
+export class AdminContentController {
+  constructor(private readonly content: AdminContentService) {}
+
+  @Get()
+  list(@Query(new ZodBodyPipe(ListContentQuerySchema)) query: ListContentQuery) {
+    return this.content.list(query);
+  }
+
+  // Declared before ":skill/:id/status" so "bulk-status" is never read as an id.
+  @Post(":skill/bulk-status")
+  @HttpCode(200)
+  bulk(@CurrentUser() admin: AuthenticatedUser, @Param("skill", new ZodBodyPipe(ContentSkillParam)) skill: ContentSkill, @Body(new ZodBodyPipe(BulkContentStatusSchema)) body: BulkContentStatus) {
+    return this.content.bulkSetStatus(admin, skill, body.ids, { status: body.status, reason: body.reason });
+  }
+
+  @Post(":skill/:id/status")
+  @HttpCode(200)
+  setStatus(
+    @CurrentUser() admin: AuthenticatedUser,
+    @Param("skill", new ZodBodyPipe(ContentSkillParam)) skill: ContentSkill,
+    @Param("id") id: string,
+    @Body(new ZodBodyPipe(SetContentStatusSchema)) body: SetContentStatus,
+  ) {
+    return this.content.setStatus(admin, skill, id, body);
   }
 }
 

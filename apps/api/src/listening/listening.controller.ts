@@ -1,5 +1,6 @@
 import { Controller, Get, Param, Query, UseGuards } from "@nestjs/common";
-import { AuthenticatedUserGuard, CurrentUser, type AuthenticatedUser } from "../auth/current-user";
+import { parseStartedAt } from "../content-visibility/content-visibility.service";
+import { AuthenticatedUserGuard, CurrentUser, OptionalUserGuard, Viewer, type AuthenticatedUser } from "../auth/current-user";
 import { ZodBodyPipe } from "../common/validation/zod-body.pipe";
 import type { Page } from "../common/http/pagination";
 import { ListeningService } from "./listening.service";
@@ -32,18 +33,21 @@ export class ListeningController {
   }
 
   @Get("tests/:slug")
-  getTest(@Param("slug") slug: string): Promise<ListeningTestResource> {
-    return this.listening.getTestBySlug(slug);
+  @UseGuards(OptionalUserGuard)
+  getTest(@Param("slug") slug: string, @Viewer() viewer: AuthenticatedUser | null, @Query("draftStartedAt") draftStartedAt?: string): Promise<ListeningTestResource> {
+    return this.listening.getTestBySlug(slug, viewer, parseStartedAt(draftStartedAt));
   }
 
   @Get("tests/:slug/questions")
-  getQuestions(@Param("slug") slug: string): Promise<ListeningQuestionWithSectionResource[]> {
-    return this.listening.getQuestionsBySlug(slug);
+  @UseGuards(OptionalUserGuard)
+  getQuestions(@Param("slug") slug: string, @Viewer() viewer: AuthenticatedUser | null, @Query("draftStartedAt") draftStartedAt?: string): Promise<ListeningQuestionWithSectionResource[]> {
+    return this.listening.getQuestionsBySlug(slug, viewer, parseStartedAt(draftStartedAt));
   }
 
   @Get("tests/:slug/transcript")
-  getTranscript(@Param("slug") slug: string): Promise<ListeningSectionTranscriptResource[]> {
-    return this.listening.getTranscriptBySlug(slug);
+  @UseGuards(OptionalUserGuard)
+  getTranscript(@Param("slug") slug: string, @Viewer() viewer: AuthenticatedUser | null, @Query("draftStartedAt") draftStartedAt?: string): Promise<ListeningSectionTranscriptResource[]> {
+    return this.listening.getTranscriptBySlug(slug, viewer, parseStartedAt(draftStartedAt));
   }
 
   @Get("progress")

@@ -10,6 +10,7 @@ import {
   type ReadingExplanationFailure,
 } from "../../lib/api/readingExplanationsClient";
 import { formatParagraphLabel } from "../../lib/reading/paragraphLabel";
+import { clearAccountSaveFailed } from "../../lib/content/accountSaveNotice";
 import { syncReadingAttempt } from "../../lib/reading/syncReadingAttempt";
 import type { LearningAttempt } from "../../types/learning.types";
 import styles from "./ReadingAiExplanation.module.css";
@@ -53,7 +54,7 @@ export function useReadingAiExplanations(attempt: LearningAttempt | null) {
     if (!signedIn || !attempt || !clientRef) return;
     let cancelled = false;
     void (async () => {
-      if (tick === 0) await syncReadingAttempt(attempt);
+      if (tick === 0 && (await syncReadingAttempt(attempt))) clearAccountSaveFailed("READING", attempt.id);
       const result = await listReadingExplanations(clientRef);
       if (cancelled || !result.ok) return;
       setAiAvailable(result.data.aiAvailable);

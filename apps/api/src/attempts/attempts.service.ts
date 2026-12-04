@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { DbNull, type InputJsonValue } from "../generated/prisma/internal/prismaNamespace";
+import { ContentVisibilityService } from "../content-visibility/content-visibility.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { decodeCursor, resolveLimit, toPage, type Page } from "../common/http/pagination";
 import type {
@@ -22,7 +23,10 @@ import type {
  */
 @Injectable()
 export class AttemptsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly visibility: ContentVisibilityService,
+  ) {}
 
   /**
    * Starts an attempt — i.e. creates the draft.
@@ -56,6 +60,12 @@ export class AttemptsService {
       });
       if (existing) return this.getOwned(userId, existing.id);
     }
+
+    // ADM-02: a NEW attempt on hidden, draft or archived content is refused (404/410). The idempotent
+    // clientRef replay above returns the learner's existing attempt and never reaches here; saving and
+    // submitting an attempt already in progress is unaffected. Drafts kept on the learner's device reach the server only at
+    // submit, so an attempt begun BEFORE the hide (its startedAt) is still accepted for 24 h after it (DRAFT_GRACE_MS).
+    await this.visibility.assertStartable(request.skill, request.contentRef.lessonId, request.startedAt ? new Date(request.startedAt) : undefined);
 
     const data = {
       userId,
@@ -237,23 +247,13 @@ export class AttemptsService {
       });
     }
 
-    await this.prisma.$transaction([
-      this.prisma.attemptResponse.createMany({
-        data: request.responses.map((answer) => ({
-          attemptId: id,
-          responseType: answer.responseType,
-          questionId: answer.questionId,
-          questionNumber: answer.questionNumber,
-          userAnswer: answer.userAnswer,
-          correctAnswerSnapshot: answer.correctAnswerSnapshot,
-          isCorrect: answer.isCorrect,
-          score: answer.score,
-          maxScore: answer.maxScore,
-          answeredAt: answer.answeredAt ? new Date(answer.answeredAt) : undefined,
-        })),
-      }),
-      this.prisma.attempt.update({
-        where: { id },
+    // The status flip is a GUARDED write (WHERE status = IN_PROGRESS) done first, inside the same transaction as the
+    // responses. Two submits that race (a double click, the page's sync plus the AI page's lazy sync) can both pass the
+    // read above; exactly one wins this update, the loser writes nothing and returns the finished attempt unchanged —
+    // never a 500, never a second set of responses.
+    const won = await this.prisma.$transaction(async (tx) => {
+      const flipped = await tx.attempt.updateMany({
+        where: { id, userId, status: "IN_PROGRESS" },
         data: {
           status: "SUBMITTED",
           submittedAt,
@@ -266,8 +266,32 @@ export class AttemptsService {
           // same reason as in update() — SQL NULL, not a JSON `null`.
           draftState: DbNull,
         },
-      }),
-    ]);
+      });
+      if (flipped.count === 0) return false;
+      await tx.attemptResponse.createMany({
+        data: request.responses.map((answer) => ({
+          attemptId: id,
+          responseType: answer.responseType,
+          questionId: answer.questionId,
+          questionNumber: answer.questionNumber,
+          userAnswer: answer.userAnswer,
+          correctAnswerSnapshot: answer.correctAnswerSnapshot,
+          isCorrect: answer.isCorrect,
+          score: answer.score,
+          maxScore: answer.maxScore,
+          answeredAt: answer.answeredAt ? new Date(answer.answeredAt) : undefined,
+        })),
+      });
+      return true;
+    });
+
+    if (!won) {
+      // Lost the race: submitted by the other request, or abandoned in between.
+      const after = await this.findOwned(userId, id);
+      if (after.status === "ABANDONED") {
+        throw new ConflictException({ code: "ATTEMPT_NOT_IN_PROGRESS", message: "An abandoned attempt cannot be submitted." });
+      }
+    }
 
     return this.getOwned(userId, id);
   }

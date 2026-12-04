@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { keepVisibility } from "./seed-visibility";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "../app.module";
 import { PrismaService } from "../prisma/prisma.service";
@@ -184,10 +185,13 @@ function validateBank(topics: SeedSpeakingTopic[], mockTests: SeedSpeakingMockTe
 }
 
 async function seedTopic(prisma: PrismaService, topic: SeedSpeakingTopic): Promise<void> {
+  // ADM-02: re-seeding must not silently un-hide content an admin took down, so keep its status and hiddenAt.
+  const existing = await prisma.speakingTopic.findUnique({ where: { slug: topic.slug }, select: { status: true, hiddenAt: true } });
   await prisma.$transaction([
     prisma.speakingTopic.deleteMany({ where: { slug: topic.slug } }),
     prisma.speakingTopic.create({
       data: {
+        ...keepVisibility(existing),
         slug: topic.slug,
         part: topic.part,
         title: topic.title,
@@ -229,9 +233,10 @@ async function seedTopic(prisma: PrismaService, topic: SeedSpeakingTopic): Promi
 }
 
 async function seedMockTest(prisma: PrismaService, test: SeedSpeakingMockTest): Promise<void> {
+  const existing = await prisma.speakingMockTest.findUnique({ where: { slug: test.slug }, select: { status: true, hiddenAt: true } });
   await prisma.$transaction([
     prisma.speakingMockTest.deleteMany({ where: { slug: test.slug } }),
-    prisma.speakingMockTest.create({ data: { ...test } }),
+    prisma.speakingMockTest.create({ data: { ...test, ...keepVisibility(existing) } }),
   ]);
 }
 

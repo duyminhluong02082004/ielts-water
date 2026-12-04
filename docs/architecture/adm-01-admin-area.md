@@ -9,10 +9,10 @@ An area only admins use to run the system, plus the rules that keep it fair:
 - `/admin` shell (web) with a sidebar: Tổng quan, Người dùng, Hồ sơ gia sư, Thanh toán, Khiếu nại buổi học, Khiếu nại tài khoản, Kiểm duyệt, Nhật ký. On narrow screens the sidebar folds into a menu button.
 - The four pages that already existed (`/admin/tutors`, `/admin/payments`, `/admin/disputes`, `/admin/moderation`) render inside it unchanged in behaviour. They still wrap themselves in `ProductShell`; inside the admin layout `ProductShell` reads `AdminEmbedContext` and renders only its children, so there is one header and one footer.
 - Overview, users, role change, suspension, bans, appeals, the audit feed.
-- Reporting a person (tố cáo) with evidence, on web and mobile, and the automatic lock.
+- Reporting a person ("Báo cáo người dùng") with evidence, on web and mobile, and the automatic lock.
 - Notifications and emails to the reported / suspended person.
 
-Deferred to **ADM-02 (content management)**: editing lessons / prompts / topics, publishing, content versions, bulk user operations, exports, a "delete user" action, community content clean-up tools beyond the existing hide / restore, per-admin permission scopes, and an in-app (mobile) appeal form (mobile opens the web appeal page).
+Deferred (content visibility itself shipped in ADM-02; editing text is CNT-05): editing lessons / prompts / topics, publishing, content versions, bulk user operations, exports, a "delete user" action, community content clean-up tools beyond the existing hide / restore, per-admin permission scopes, and an in-app (mobile) appeal form (mobile opens the web appeal page).
 
 ## 2. Permissions matrix
 
@@ -113,7 +113,7 @@ A report needs: a **reason** (Quấy rối, Lừa đảo / giao dịch ngoài n�
 
 Other rules: cannot report yourself (422 `OWN_CONTENT`); one report per reporter per person (409 `ALREADY_REPORTED`) — a *dismissed* report may be filed again (it reopens with the new text and evidence; the old screenshots are deleted), an open or upheld one may not; the existing 20-reports-per-day cap (429 `WRITE_LIMIT`).
 
-Web: the report dialog on the community profile page and on the tutor page ("Tố cáo người dùng này"). The web dialog requires a screenshot (the API also accepts references only). Mobile: `UserReportSheet` on the community profile screen and the tutor screen (up to 3 images from the library, scaled to ≤ 1600 px JPEG).
+Web: the report dialog on the community profile page and on the tutor page ("Báo cáo người dùng này"). The web dialog requires a screenshot (the API also accepts references only). Mobile: `UserReportSheet` on the community profile screen and the tutor screen (up to 3 images from the library, scaled to ≤ 1600 px JPEG).
 
 ## 7. Automatic lock
 

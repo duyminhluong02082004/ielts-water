@@ -1,5 +1,6 @@
 import { Controller, Get, Param, Query, UseGuards } from "@nestjs/common";
-import { AuthenticatedUserGuard, CurrentUser, type AuthenticatedUser } from "../auth/current-user";
+import { parseStartedAt } from "../content-visibility/content-visibility.service";
+import { AuthenticatedUserGuard, CurrentUser, OptionalUserGuard, Viewer, type AuthenticatedUser } from "../auth/current-user";
 import { ZodBodyPipe } from "../common/validation/zod-body.pipe";
 import type { Page } from "../common/http/pagination";
 import { WritingService } from "./writing.service";
@@ -30,8 +31,9 @@ export class WritingController {
   }
 
   @Get("tasks/:slug")
-  getTask(@Param("slug") slug: string): Promise<WritingTaskResource> {
-    return this.writing.getTaskBySlug(slug);
+  @UseGuards(OptionalUserGuard)
+  getTask(@Param("slug") slug: string, @Viewer() viewer: AuthenticatedUser | null, @Query("draftStartedAt") draftStartedAt?: string): Promise<WritingTaskResource> {
+    return this.writing.getTaskBySlug(slug, viewer, parseStartedAt(draftStartedAt));
   }
 
   @Get("progress")

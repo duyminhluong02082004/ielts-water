@@ -28,7 +28,7 @@ export async function getWritingPromptsByTask(task: WritingTask): Promise<Writin
 }
 
 // `id` is a content reference (PLAT-02 §3.2) — the task's slug.
-export async function getWritingPromptById(id: string): Promise<WritingPrompt | null> {
-  const result = await getWritingTask(id);
+export async function getWritingPromptById(id: string, options: { cookie?: string; draftStartedAt?: string } = {}): Promise<WritingPrompt | null> {
+  const result = await getWritingTask(id, options);
   return result.ok ? result.prompt : null;
 }

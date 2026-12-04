@@ -1,28 +1,29 @@
 import { describe, expect, it } from "vitest";
 import { canonicalizeMultiSelectAnswers, findReadingLesson, isReadingAnswerCorrect, readingLessons } from "../src/reading/reading-content";
 import { ReadingLessonsController } from "../src/reading/lessons/reading-lessons.controller";
+import type { ContentVisibilityService } from "../src/content-visibility/content-visibility.service";
 
 describe("Reading lessons for the app (MOB-04)", () => {
-  const controller = new ReadingLessonsController();
+  const controller = new ReadingLessonsController({ hiddenReadingSlugs: async () => [], assertReadable: async () => undefined } as unknown as ContentVisibilityService);
 
-  it("lists the lessons with what each contains", () => {
-    const kakapo = controller.list().find((lesson) => lesson.slug === "kakapo-demo");
+  it("lists the lessons with what each contains", async () => {
+    const kakapo = (await controller.list()).find((lesson) => lesson.slug === "kakapo-demo");
     expect(kakapo).toMatchObject({ title: "The Kākāpō", passageCount: 1 });
     expect(kakapo?.questionCount).toBeGreaterThan(10);
     expect(kakapo?.questionTypes).toContain("TRUE_FALSE_NOT_GIVEN");
   });
 
-  it("serves a lesson without its answers, evidence or explanations", () => {
-    const lesson = controller.get("kakapo-demo");
+  it("serves a lesson without its answers, evidence or explanations", async () => {
+    const lesson = await controller.get("kakapo-demo", null);
     expect(lesson.paragraphs.length).toBeGreaterThan(0);
     const keys = new Set(lesson.questions.flatMap((question) => Object.keys(question)));
     for (const hidden of ["correctAnswer", "evidenceText", "evidenceParagraphId", "explanationVi"]) expect(keys.has(hidden)).toBe(false);
-    expect(() => controller.get("no-such-lesson")).toThrowError();
+    await expect(controller.get("no-such-lesson", null)).rejects.toThrowError();
   });
 
-  it("marks answers with the website's rule and returns the keys", () => {
+  it("marks answers with the website's rule and returns the keys", async () => {
     // Q1 is FALSE; Q7 (sentence completion) is "bulbs"; anything unanswered is wrong.
-    const result = controller.check("kakapo-demo", { answers: { "1": "  false ", "7": "Bulbs", "2": "TRUE" } });
+    const result = await controller.check("kakapo-demo", { answers: { "1": "  false ", "7": "Bulbs", "2": "TRUE" } }, null);
     const byId = new Map(result.results.map((entry) => [entry.questionId, entry]));
     expect(byId.get(1)).toMatchObject({ isCorrect: true, correctAnswer: "FALSE" });
     expect(byId.get(7)?.isCorrect).toBe(true);
@@ -34,26 +35,26 @@ describe("Reading lessons for the app (MOB-04)", () => {
   });
 
   describe("choose-N-letters questions (Q17-19 keys A, C, F) score in any order", () => {
-    const pick = (a: string, b: string, c: string) => controller.check("kakapo-demo", { answers: { "17": a, "18": b, "19": c } });
-    const slice = (result: ReturnType<typeof pick>) => result.results.filter((entry) => [17, 18, 19].includes(entry.questionId));
+    const pick = (a: string, b: string, c: string) => controller.check("kakapo-demo", { answers: { "17": a, "18": b, "19": c } }, null);
+    const slice = (result: Awaited<ReturnType<typeof pick>>) => result.results.filter((entry) => [17, 18, 19].includes(entry.questionId));
 
-    it("gives 3/3 for every order of A, C, F and keeps each letter on its own question", () => {
+    it("gives 3/3 for every order of A, C, F and keeps each letter on its own question", async () => {
       for (const [a, b, c] of [["A", "C", "F"], ["A", "F", "C"], ["C", "A", "F"], ["C", "F", "A"], ["F", "A", "C"], ["F", "C", "A"]]) {
-        const marked = slice(pick(a, b, c));
+        const marked = slice(await pick(a, b, c));
         expect(marked.map((entry) => entry.isCorrect)).toEqual([true, true, true]);
         expect(marked.map((entry) => entry.userAnswer)).toEqual(["A", "C", "F"]);
       }
     });
 
-    it("marks two right and one wrong letter on the right questions", () => {
-      const marked = slice(pick("F", "B", "A"));
+    it("marks two right and one wrong letter on the right questions", async () => {
+      const marked = slice(await pick("F", "B", "A"));
       expect(marked.map((entry) => entry.isCorrect)).toEqual([true, false, true]);
       expect(marked[1].userAnswer).toBe("B");
     });
 
-    it("counts duplicates once and leaves blanks blank and wrong", () => {
-      expect(slice(pick("A", "A", "A")).filter((entry) => entry.isCorrect)).toHaveLength(1);
-      const marked = slice(pick("", "C", ""));
+    it("counts duplicates once and leaves blanks blank and wrong", async () => {
+      expect(slice(await pick("A", "A", "A")).filter((entry) => entry.isCorrect)).toHaveLength(1);
+      const marked = slice(await pick("", "C", ""));
       expect(marked.map((entry) => [entry.userAnswer, entry.isCorrect])).toEqual([["", false], ["C", true], ["", false]]);
     });
 

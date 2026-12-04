@@ -91,7 +91,7 @@ export default function ProfileScreen() {
           {isSelf ? null : (
             <View style={{ flexDirection: "row", gap: space.sm }}>
               <Pressable accessibilityRole="button" onPress={() => setReporting(true)} style={styles.button}>
-                <Text style={styles.buttonText}>Báo cáo</Text>
+                <Text style={styles.buttonText}>Báo cáo người dùng</Text>
               </Pressable>
               <Pressable accessibilityRole="button" onPress={toggleBlock} style={styles.button}>
                 <Text style={[styles.buttonText, !blocked && { color: colors.danger }]}>{blocked ? "Bỏ chặn" : "Chặn"}</Text>

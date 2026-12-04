@@ -7,6 +7,7 @@ import { ReadingFilterBar } from "./ReadingFilterBar";
 import { ReadingTestCard } from "./ReadingTestCard";
 import { getReadingListingCards } from "./readingListingMetadata";
 import { ReadingDraftPanel } from "./ReadingDraftPanel";
+import { useHiddenReadingSlugs } from "../../lib/content/useHiddenReadingSlugs";
 import { formatReadingQuestionType } from "../../lib/reading/lessonSetupUtils";
 import {
   getLearnerLessonState,
@@ -26,7 +27,9 @@ export function ReadingListPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const allCards = useMemo(() => getReadingListingCards(), []);
+  // ADM-02: lessons an admin has hidden are left out of the list.
+  const hiddenSlugs = useHiddenReadingSlugs();
+  const allCards = useMemo(() => getReadingListingCards().filter((card) => !hiddenSlugs.has(card.id)), [hiddenSlugs]);
 
   const availableQuestionTypes = useMemo(
     () => getAvailableQuestionTypes(allCards),

@@ -219,7 +219,7 @@ export class WritingAssessmentService implements OnModuleDestroy {
     });
     if (!attempt) throw new NotFoundException({ code: "ATTEMPT_NOT_FOUND", message: "Attempt not found." });
 
-    const task = await this.prisma.writingTask.findFirst({ where: { slug: attempt.lessonId, status: "PUBLISHED" } });
+    const task = await this.prisma.writingTask.findFirst({ where: { slug: attempt.lessonId, status: { not: "DRAFT" } } });
     if (!task) throw new NotFoundException({ code: "CONTENT_NOT_FOUND", message: "This prompt is no longer available." });
 
     const context: WritingTaskContext = {

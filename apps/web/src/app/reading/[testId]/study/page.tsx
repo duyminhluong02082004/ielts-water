@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 
 import { ReadingStudyPage } from "../../../../components/reading-study/ReadingStudyPage";
+import { AdminPreviewBanner, ContentHiddenNotice } from "../../../../components/content/ContentHiddenNotice";
+import { contentGate } from "../../../../lib/content/serverAccess";
 import { getReadingLessonById } from "../../../../data/reading/reading-lessons";
 
 type ReadingStudyRouteProps = {
@@ -23,10 +25,18 @@ export default async function ReadingStudyRoute({
     notFound();
   }
 
+  // ADM-02: an admin can hide a lesson; learners get a friendly page, an admin previews it. A learner who already
+  // finished the lesson may still study it (read-only); starting it again stays blocked.
+  const gate = await contentGate("READING", testId, { study: true });
+  if (gate.blocked) return <ContentHiddenNotice skill="READING" />;
+
   return (
-    <ReadingStudyPage
-      lesson={readingLessonConfig.lesson}
-      searchParams={resolvedSearchParams}
-    />
+    <>
+      {gate.preview ? <AdminPreviewBanner /> : null}
+      <ReadingStudyPage
+        lesson={readingLessonConfig.lesson}
+        searchParams={resolvedSearchParams}
+      />
+    </>
   );
 }

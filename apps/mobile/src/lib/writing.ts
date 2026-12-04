@@ -100,7 +100,9 @@ export function countWords(text: string): number {
 export const listWritingTasks = (task: 1 | 2) =>
   collectAllPages((cursor) => api<{ items: WritingTaskSummary[]; nextCursor: string | null }>(`/writing/tasks?task=${task}&${pageQuery(cursor)}`));
 
-export const getWritingTask = (slug: string) => api<WritingTask>(`/writing/tasks/${encodeURIComponent(slug)}`);
+// `draftStartedAt`: a local draft begun before an admin hid the prompt may still be opened and submitted for 24 h (ADM-02).
+export const getWritingTask = (slug: string, draftStartedAt?: string) =>
+  api<WritingTask>(`/writing/tasks/${encodeURIComponent(slug)}${draftStartedAt ? `?draftStartedAt=${encodeURIComponent(draftStartedAt)}` : ""}`);
 
 export const getAttempt = (id: string) => api<WritingAttempt>(`/attempts/${encodeURIComponent(id)}`);
 

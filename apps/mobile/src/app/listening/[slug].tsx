@@ -29,6 +29,8 @@ export default function ListeningSectionScreen() {
   const sectionNumber = Number(sectionParam) || 1;
   const [test, setTest] = useState<ListeningTest | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  // ADM-02: 410 means an admin has hidden this test.
+  const [hidden, setHidden] = useState(false);
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [submitted, setSubmitted] = useState(false);
   const [confirmEmpty, setConfirmEmpty] = useState(false);
@@ -43,7 +45,10 @@ export default function ListeningSectionScreen() {
     void getListeningTest(slug).then((result) => {
       if (cancelled) return;
       if (result.ok) setTest(result.data);
-      else setLoadFailed(true);
+      else {
+        setHidden(result.failure.kind === "http" && result.failure.status === 410);
+        setLoadFailed(true);
+      }
     });
     return () => {
       cancelled = true;
@@ -63,7 +68,7 @@ export default function ListeningSectionScreen() {
     return (
       <Shell title={title}>
         <View style={{ padding: space.md }}>
-          <Notice tone="danger">Không tải được bài nghe này. Kiểm tra mạng rồi thử lại.</Notice>
+          <Notice tone={hidden ? "info" : "danger"}>{hidden ? "Bài này đang tạm ẩn. Bạn có thể chọn bài khác; những lần làm trước vẫn còn trong lịch sử." : "Không tải được bài nghe này. Kiểm tra mạng rồi thử lại."}</Notice>
         </View>
       </Shell>
     );

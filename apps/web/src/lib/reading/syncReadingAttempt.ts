@@ -13,17 +13,25 @@ import type { LearningAttempt } from "../../types/learning.types";
  * changes. Returns whether the server now has the attempt.
  */
 export async function syncReadingAttempt(attempt: LearningAttempt): Promise<boolean> {
-  if (attempt.skill !== "READING" || !attempt.submittedAt) return false;
+  return (await syncReadingAttemptOutcome(attempt)) === "saved";
+}
+
+/** Why a sync did not happen matters: a guest (signed out) is normal, anything else the learner must be told. */
+export type SyncOutcome = "saved" | "signed-out" | "failed";
+
+export async function syncReadingAttemptOutcome(attempt: LearningAttempt): Promise<SyncOutcome> {
+  if (attempt.skill !== "READING" || !attempt.submittedAt) return "failed";
 
   const started = await startAttempt({
     skill: "READING",
     mode: attempt.mode === "EXAM" ? "EXAM" : "PRACTICE",
     lessonId: attempt.lessonId,
+    // The learner's ORIGINAL start (not a timer-adjusted one): the API accepts a lesson hidden after that moment for 24 h.
     startedAt: attempt.startedAt,
     clientRef: attempt.id,
   });
-  if (!started.ok) return false;
-  if (started.attempt.status === "SUBMITTED") return true;
+  if (!started.ok) return started.failure.kind === "not_authenticated" ? "signed-out" : "failed";
+  if (started.attempt.status === "SUBMITTED") return "saved";
 
   const submitted = await submitAttempt(started.attempt.id, {
     submittedAt: attempt.submittedAt,
@@ -39,5 +47,6 @@ export async function syncReadingAttempt(attempt: LearningAttempt): Promise<bool
       isCorrect: response.isCorrect,
     })),
   });
-  return submitted.ok;
+  if (submitted.ok) return "saved";
+  return submitted.failure.kind === "not_authenticated" ? "signed-out" : "failed";
 }

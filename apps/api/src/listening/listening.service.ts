@@ -1,4 +1,6 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
+import type { AuthenticatedUser } from "../auth/current-user";
+import { ContentVisibilityService, unavailable } from "../content-visibility/content-visibility.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { decodeCursor, resolveLimit, toPage, type Page } from "../common/http/pagination";
 import type {
@@ -21,7 +23,10 @@ import type {
  */
 @Injectable()
 export class ListeningService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly visibility: ContentVisibilityService,
+  ) {}
 
   async listTests(query: ListListeningTestsQuery): Promise<Page<ListeningTestSummaryResource>> {
     const limit = resolveLimit(query.limit);
@@ -54,7 +59,7 @@ export class ListeningService {
     return toPage(items, limit, (row) => ({ id: row.id, sortValue: row.title }));
   }
 
-  async getTestBySlug(slug: string): Promise<ListeningTestResource> {
+  async getTestBySlug(slug: string, viewer: AuthenticatedUser | null = null, draftStartedAt?: Date): Promise<ListeningTestResource> {
     const row = await this.prisma.listeningTest.findUnique({
       where: { slug },
       include: {
@@ -69,21 +74,26 @@ export class ListeningService {
       },
     });
 
-    if (!row || row.status !== "PUBLISHED") throw notFound();
+    if (!row) throw notFound();
+    // ADM-02: hidden content stays readable for an admin and for a learner who already has an attempt on it.
+    if (row.status !== "PUBLISHED") {
+      const { allowed } = await this.visibility.readAccess("LISTENING", slug, viewer, draftStartedAt);
+      if (!allowed) throw unavailable(row.status);
+    }
 
     return toTestResource(row);
   }
 
-  async getQuestionsBySlug(slug: string): Promise<ListeningQuestionWithSectionResource[]> {
-    const test = await this.getTestBySlug(slug);
+  async getQuestionsBySlug(slug: string, viewer: AuthenticatedUser | null = null, draftStartedAt?: Date): Promise<ListeningQuestionWithSectionResource[]> {
+    const test = await this.getTestBySlug(slug, viewer, draftStartedAt);
 
     return test.sections.flatMap((section) =>
       section.questions.map((question) => ({ ...question, sectionNumber: section.sectionNumber })),
     );
   }
 
-  async getTranscriptBySlug(slug: string): Promise<ListeningSectionTranscriptResource[]> {
-    const test = await this.getTestBySlug(slug);
+  async getTranscriptBySlug(slug: string, viewer: AuthenticatedUser | null = null, draftStartedAt?: Date): Promise<ListeningSectionTranscriptResource[]> {
+    const test = await this.getTestBySlug(slug, viewer, draftStartedAt);
 
     return test.sections.map((section) => ({
       sectionNumber: section.sectionNumber,

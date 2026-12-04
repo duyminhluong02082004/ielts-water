@@ -95,9 +95,9 @@ describe("Attempt endpoints (e2e, no database)", () => {
     it.each([
       ["post", "/api/v1/attempts"],
       ["get", "/api/v1/attempts"],
-      ["get", "/api/v1/attempts/abc"],
-      ["patch", "/api/v1/attempts/abc"],
-      ["post", "/api/v1/attempts/abc/submit"],
+      ["get", "/api/v1/attempts/0192f3a4-0000-7000-8000-0000000000cc"],
+      ["patch", "/api/v1/attempts/0192f3a4-0000-7000-8000-0000000000cc"],
+      ["post", "/api/v1/attempts/0192f3a4-0000-7000-8000-0000000000cc/submit"],
     ])("%s %s → 401 UNAUTHENTICATED when no user resolves", async (method, path) => {
       reset();
       resolvedUser = null;
@@ -230,7 +230,7 @@ describe("Attempt endpoints (e2e, no database)", () => {
     it("accepts a draftState autosave", async () => {
       reset();
       await request(app.getHttpServer())
-        .patch("/api/v1/attempts/abc")
+        .patch("/api/v1/attempts/0192f3a4-0000-7000-8000-0000000000cc")
         .send({ draftState: { answers: { 1: "A" } }, timeSpentSeconds: 42 })
         .expect(200);
       expect(calls[0].method).toBe("update");
@@ -239,7 +239,7 @@ describe("Attempt endpoints (e2e, no database)", () => {
     it("passes expectedDraftVersion through for optimistic concurrency (BE-04)", async () => {
       reset();
       await request(app.getHttpServer())
-        .patch("/api/v1/attempts/abc")
+        .patch("/api/v1/attempts/0192f3a4-0000-7000-8000-0000000000cc")
         .send({ draftState: { answers: {} }, expectedDraftVersion: 3 })
         .expect(200);
       expect((calls[0].args[1] as { expectedDraftVersion?: number }).expectedDraftVersion).toBe(3);
@@ -251,7 +251,7 @@ describe("Attempt endpoints (e2e, no database)", () => {
       // one most likely to be open on two devices at once.
       reset();
       await request(app.getHttpServer())
-        .patch("/api/v1/attempts/abc")
+        .patch("/api/v1/attempts/0192f3a4-0000-7000-8000-0000000000cc")
         .send({ draftState: { answers: {} }, expectedDraftVersion: 0 })
         .expect(200);
       expect((calls[0].args[1] as { expectedDraftVersion?: number }).expectedDraftVersion).toBe(0);
@@ -260,7 +260,7 @@ describe("Attempt endpoints (e2e, no database)", () => {
     it("rejects a negative expectedDraftVersion", async () => {
       reset();
       await request(app.getHttpServer())
-        .patch("/api/v1/attempts/abc")
+        .patch("/api/v1/attempts/0192f3a4-0000-7000-8000-0000000000cc")
         .send({ draftState: { answers: {} }, expectedDraftVersion: -1 })
         .expect(400);
       expect(calls).toHaveLength(0);
@@ -268,7 +268,7 @@ describe("Attempt endpoints (e2e, no database)", () => {
 
     it("rejects an empty body rather than silently doing nothing", async () => {
       reset();
-      const response = await request(app.getHttpServer()).patch("/api/v1/attempts/abc").send({});
+      const response = await request(app.getHttpServer()).patch("/api/v1/attempts/0192f3a4-0000-7000-8000-0000000000cc").send({});
       expect(response.status).toBe(400);
       expect(response.body.error.code).toBe("VALIDATION_FAILED");
       expect(calls).toHaveLength(0);
@@ -277,13 +277,13 @@ describe("Attempt endpoints (e2e, no database)", () => {
     it("allows ABANDONED but refuses to set SUBMITTED — that is the submit route's job", async () => {
       reset();
       await request(app.getHttpServer())
-        .patch("/api/v1/attempts/abc")
+        .patch("/api/v1/attempts/0192f3a4-0000-7000-8000-0000000000cc")
         .send({ status: "ABANDONED" })
         .expect(200);
 
       reset();
       await request(app.getHttpServer())
-        .patch("/api/v1/attempts/abc")
+        .patch("/api/v1/attempts/0192f3a4-0000-7000-8000-0000000000cc")
         .send({ status: "SUBMITTED" })
         .expect(400);
       // Otherwise an attempt could be finished with no answers attached.
@@ -291,7 +291,7 @@ describe("Attempt endpoints (e2e, no database)", () => {
 
       reset();
       await request(app.getHttpServer())
-        .patch("/api/v1/attempts/abc")
+        .patch("/api/v1/attempts/0192f3a4-0000-7000-8000-0000000000cc")
         .send({ status: "IN_PROGRESS" })
         .expect(400);
       expect(calls).toHaveLength(0);
@@ -300,14 +300,14 @@ describe("Attempt endpoints (e2e, no database)", () => {
     it("distinguishes clearing the draft from leaving it alone", async () => {
       reset();
       await request(app.getHttpServer())
-        .patch("/api/v1/attempts/abc")
+        .patch("/api/v1/attempts/0192f3a4-0000-7000-8000-0000000000cc")
         .send({ draftState: null })
         .expect(200);
       expect((calls[0].args[1] as { draftState: unknown }).draftState).toBeNull();
 
       reset();
       await request(app.getHttpServer())
-        .patch("/api/v1/attempts/abc")
+        .patch("/api/v1/attempts/0192f3a4-0000-7000-8000-0000000000cc")
         .send({ timeSpentSeconds: 1 })
         .expect(200);
       expect((calls[0].args[1] as Record<string, unknown>)).not.toHaveProperty("draftState");
@@ -331,7 +331,7 @@ describe("Attempt endpoints (e2e, no database)", () => {
     it("answers 200, not 201 — it transitions an attempt, it does not create one", async () => {
       reset();
       const response = await request(app.getHttpServer())
-        .post("/api/v1/attempts/abc/submit")
+        .post("/api/v1/attempts/0192f3a4-0000-7000-8000-0000000000cc/submit")
         .send(submitBody);
 
       expect(response.status).toBe(200);
@@ -340,7 +340,7 @@ describe("Attempt endpoints (e2e, no database)", () => {
 
     it("requires submittedAt and a responses array", async () => {
       reset();
-      const response = await request(app.getHttpServer()).post("/api/v1/attempts/abc/submit").send({});
+      const response = await request(app.getHttpServer()).post("/api/v1/attempts/0192f3a4-0000-7000-8000-0000000000cc/submit").send({});
       expect(response.status).toBe(400);
       expect(response.body.error.details.fields).toMatchObject({
         submittedAt: "REQUIRED",
@@ -352,7 +352,7 @@ describe("Attempt endpoints (e2e, no database)", () => {
     it("accepts an empty responses array — an unanswered attempt is still an attempt", async () => {
       reset();
       await request(app.getHttpServer())
-        .post("/api/v1/attempts/abc/submit")
+        .post("/api/v1/attempts/0192f3a4-0000-7000-8000-0000000000cc/submit")
         .send({ submittedAt: submitBody.submittedAt, responses: [] })
         .expect(200);
     });
@@ -361,7 +361,7 @@ describe("Attempt endpoints (e2e, no database)", () => {
       for (const bandEstimate of [6.3, -1, 9.5]) {
         reset();
         const response = await request(app.getHttpServer())
-          .post("/api/v1/attempts/abc/submit")
+          .post("/api/v1/attempts/0192f3a4-0000-7000-8000-0000000000cc/submit")
           .send({ ...submitBody, bandEstimate });
         expect(response.status).toBe(400);
         expect(calls).toHaveLength(0);
@@ -370,7 +370,7 @@ describe("Attempt endpoints (e2e, no database)", () => {
       for (const bandEstimate of [0, 6.5, 9]) {
         reset();
         await request(app.getHttpServer())
-          .post("/api/v1/attempts/abc/submit")
+          .post("/api/v1/attempts/0192f3a4-0000-7000-8000-0000000000cc/submit")
           .send({ ...submitBody, bandEstimate })
           .expect(200);
       }
@@ -379,7 +379,7 @@ describe("Attempt endpoints (e2e, no database)", () => {
     it("rejects a score above its own maximum", async () => {
       reset();
       const response = await request(app.getHttpServer())
-        .post("/api/v1/attempts/abc/submit")
+        .post("/api/v1/attempts/0192f3a4-0000-7000-8000-0000000000cc/submit")
         .send({ ...submitBody, score: 41, maxScore: 40 });
       expect(response.status).toBe(400);
       expect(calls).toHaveLength(0);
@@ -390,7 +390,7 @@ describe("Attempt endpoints (e2e, no database)", () => {
       // so a missing questionId is the normal case there, not an omission.
       reset();
       await request(app.getHttpServer())
-        .post("/api/v1/attempts/abc/submit")
+        .post("/api/v1/attempts/0192f3a4-0000-7000-8000-0000000000cc/submit")
         .send({
           submittedAt: submitBody.submittedAt,
           responses: [{ responseType: "ESSAY", userAnswer: "Some essay text." }],
@@ -405,7 +405,7 @@ describe("Attempt endpoints (e2e, no database)", () => {
   describe("responses", () => {
     it("returns a bare object for a single attempt — no envelope", async () => {
       reset();
-      const response = await request(app.getHttpServer()).get("/api/v1/attempts/abc").expect(200);
+      const response = await request(app.getHttpServer()).get("/api/v1/attempts/0192f3a4-0000-7000-8000-0000000000cc").expect(200);
       expect(response.body).toEqual(ATTEMPT);
       expect(response.body).not.toHaveProperty("data");
     });

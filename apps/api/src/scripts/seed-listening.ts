@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { keepVisibility } from "./seed-visibility";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "../app.module";
 import { PrismaService } from "../prisma/prisma.service";
@@ -48,10 +49,13 @@ function countQuestions(test: SeedListeningTest): number {
 
 async function seedOneTest(prisma: PrismaService, test: SeedListeningTest): Promise<void> {
   await prisma.$transaction(async (tx) => {
+    // ADM-02: re-seeding must not silently un-hide content an admin took down, so keep its status and hiddenAt.
+    const existing = await tx.listeningTest.findUnique({ where: { slug: test.slug }, select: { status: true, hiddenAt: true } });
     await tx.listeningTest.deleteMany({ where: { slug: test.slug } });
 
     const created = await tx.listeningTest.create({
       data: {
+        ...keepVisibility(existing),
         slug: test.slug,
         title: test.title,
         description: test.description,

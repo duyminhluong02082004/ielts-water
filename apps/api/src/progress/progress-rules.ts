@@ -17,6 +17,13 @@ export type Catalog = {
   speakingMockTests: Map<string, { title: string }>;
   /** RD-01: Reading lessons exported from apps/web (reading-content.json). */
   reading: Map<string, { title: string; questions: number }>;
+  /**
+   * ADM-02: the maps above hold every released item, hidden ones included, so a learner's own completions
+   * keep their titles and counts. Keys here (`READING|slug`, `LISTENING|slug`, `WRITING|slug`,
+   * `SPEAKING_TOPIC|slug`, `SPEAKING_MOCK|slug`) are the ones an admin has taken down: they are left out of
+   * catalogue-wide totals unless the learner completed them (then they count on both sides, never above 100%).
+   */
+  hidden: Set<string>;
 };
 
 export type ResolvedLesson =

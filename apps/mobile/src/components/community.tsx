@@ -242,7 +242,7 @@ export function ReportSheet({ visible, targetType, targetId, onClose }: { visibl
 }
 
 /**
- * ADM-01 — report a person (tố cáo): a reason, a description of at least 20
+ * ADM-01 — report a person: a reason, a description of at least 20
  * characters and up to three screenshots as evidence. The reported person is
  * never told who reported them.
  */
@@ -281,7 +281,7 @@ export function UserReportSheet({ visible, targetId, onClose }: { visible: boole
     <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
       <Pressable style={styles.backdrop} onPress={close}>
         <Pressable style={styles.sheet} onPress={(event) => event.stopPropagation()}>
-          <Text style={type.heading}>Tố cáo người dùng</Text>
+          <Text style={type.heading}>Báo cáo người dùng</Text>
           {state.kind === "sent" ? (
             <>
               <Notice tone="success">Cảm ơn bạn. Đội ngũ quản trị sẽ xem xét báo cáo cùng bằng chứng của bạn. Người bị báo cáo không biết ai đã báo cáo.</Notice>
