@@ -326,7 +326,7 @@ export function ListeningExamPage({ test, sectionNumber }: ListeningExamPageProp
           </p>
           {saveFailed ? (
             <p className="mt-1 text-sm text-amber-700">
-              Không thể lưu kết quả lần này (lỗi kết nối) — nhưng đây vẫn là kết quả bạn đã làm.
+              Chưa lưu được bài vào tài khoản. Kết quả chỉ nằm trên máy này.
             </p>
           ) : accountState.status !== "signed-in" ? (
             <p className="mt-1 text-sm text-slate-500">

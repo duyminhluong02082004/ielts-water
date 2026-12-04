@@ -12,6 +12,7 @@ import {
   type Skill,
 } from "../../lib/api/adminClient";
 import { SKILL_LABELS, adminError, formatDate } from "./adminLabels";
+import { contentDetail } from "./contentLabels";
 import { contentPreviewHref } from "./contentPreview";
 import styles from "./Admin.module.css";
 import local from "./AdminContent.module.css";
@@ -97,6 +98,8 @@ export function AdminContentPage() {
     setSelected(new Set());
     setNotice(null);
     setState({ kind: "loading" });
+    // Clicking the tab that is already open changes no filter, so nothing else would reload the list.
+    reload();
   };
 
   const items = state.kind === "ready" ? state.data.items : [];
@@ -257,7 +260,7 @@ export function AdminContentPage() {
                       </td>
                       <td className={local.titleCell}>
                         <strong>{item.title}</strong>
-                        <div className={styles.muted}>{item.detail}</div>
+                        <div className={styles.muted}>{contentDetail(item)}</div>
                       </td>
                       <td>{item.typeLabel}</td>
                       <td>
@@ -312,7 +315,7 @@ export function AdminContentPage() {
         </>
       ) : null}
 
-      {pending ? <ConfirmDialog pending={pending} onCancel={() => setPending(null)} onConfirm={apply} /> : null}
+      {pending ? <ConfirmDialog skill={skill} pending={pending} onCancel={() => setPending(null)} onConfirm={apply} /> : null}
     </div>
   );
 
@@ -326,7 +329,7 @@ export function AdminContentPage() {
   }
 }
 
-function ConfirmDialog({ pending, onCancel, onConfirm }: { pending: Pending; onCancel: () => void; onConfirm: (reason: string) => Promise<string | null> }) {
+function ConfirmDialog({ skill, pending, onCancel, onConfirm }: { skill: Skill; pending: Pending; onCancel: () => void; onConfirm: (reason: string) => Promise<string | null> }) {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -361,7 +364,9 @@ function ConfirmDialog({ pending, onCancel, onConfirm }: { pending: Pending; onC
         )}
         {takesDown ? (
           <p className={styles.muted} style={{ marginTop: "0.5rem" }}>
-            Học viên làm bài trên thiết bị của họ (bài nháp chưa đồng bộ) không đếm được; họ vẫn nộp được bài đã bắt đầu trước lúc ẩn trong 24 giờ. Sau đó bài không còn nhận bài nộp mới.
+            {skill === "SPEAKING"
+              ? `Speaking ghi âm và lưu lên hệ thống ngay khi học viên làm, nên con số này là đầy đủ: hiện có ${learners} học viên đang làm dở. Học viên chưa nộp vẫn kết thúc được phiên đang làm; không ai bắt đầu được phiên mới.`
+              : "Học viên làm bài trên thiết bị của họ (bản nháp chưa đồng bộ) không đếm được; họ vẫn nộp được bài đã bắt đầu trước lúc ẩn trong 24 giờ. Sau đó bài không còn nhận bài nộp mới."}
           </p>
         ) : null}
         {takesDown && learners > 0 ? (

@@ -247,23 +247,13 @@ export class AttemptsService {
       });
     }
 
-    await this.prisma.$transaction([
-      this.prisma.attemptResponse.createMany({
-        data: request.responses.map((answer) => ({
-          attemptId: id,
-          responseType: answer.responseType,
-          questionId: answer.questionId,
-          questionNumber: answer.questionNumber,
-          userAnswer: answer.userAnswer,
-          correctAnswerSnapshot: answer.correctAnswerSnapshot,
-          isCorrect: answer.isCorrect,
-          score: answer.score,
-          maxScore: answer.maxScore,
-          answeredAt: answer.answeredAt ? new Date(answer.answeredAt) : undefined,
-        })),
-      }),
-      this.prisma.attempt.update({
-        where: { id },
+    // The status flip is a GUARDED write (WHERE status = IN_PROGRESS) done first, inside the same transaction as the
+    // responses. Two submits that race (a double click, the page's sync plus the AI page's lazy sync) can both pass the
+    // read above; exactly one wins this update, the loser writes nothing and returns the finished attempt unchanged —
+    // never a 500, never a second set of responses.
+    const won = await this.prisma.$transaction(async (tx) => {
+      const flipped = await tx.attempt.updateMany({
+        where: { id, userId, status: "IN_PROGRESS" },
         data: {
           status: "SUBMITTED",
           submittedAt,
@@ -276,8 +266,32 @@ export class AttemptsService {
           // same reason as in update() — SQL NULL, not a JSON `null`.
           draftState: DbNull,
         },
-      }),
-    ]);
+      });
+      if (flipped.count === 0) return false;
+      await tx.attemptResponse.createMany({
+        data: request.responses.map((answer) => ({
+          attemptId: id,
+          responseType: answer.responseType,
+          questionId: answer.questionId,
+          questionNumber: answer.questionNumber,
+          userAnswer: answer.userAnswer,
+          correctAnswerSnapshot: answer.correctAnswerSnapshot,
+          isCorrect: answer.isCorrect,
+          score: answer.score,
+          maxScore: answer.maxScore,
+          answeredAt: answer.answeredAt ? new Date(answer.answeredAt) : undefined,
+        })),
+      });
+      return true;
+    });
+
+    if (!won) {
+      // Lost the race: submitted by the other request, or abandoned in between.
+      const after = await this.findOwned(userId, id);
+      if (after.status === "ABANDONED") {
+        throw new ConflictException({ code: "ATTEMPT_NOT_IN_PROGRESS", message: "An abandoned attempt cannot be submitted." });
+      }
+    }
 
     return this.getOwned(userId, id);
   }

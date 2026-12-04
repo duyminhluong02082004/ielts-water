@@ -529,6 +529,27 @@ describe.skipIf(!DATABASE_URL)("admin content management (ADM-02, real database)
     await as("admin").post(`${base}/READING/${slug.reading}/status`).send({ status: "PUBLISHED" }).expect(200);
   });
 
+  it("submits an attempt once even when two submits race: the loser gets the finished attempt, never a 500 or duplicate answers", async () => {
+    const created = await as("learner").post("/api/v1/attempts").send({ skill: "WRITING", mode: "EXAM", contentRef: { lessonId: slug.writing }, clientRef: `race-${stamp}` }).expect(201);
+    const body = { submittedAt: new Date().toISOString(), responses: [{ responseType: "ESSAY", userAnswer: "racing essay" }] };
+    const results = await Promise.all([1, 2, 3, 4].map(() => as("learner").post(`/api/v1/attempts/${created.body.id}/submit`).send(body)));
+    expect(results.map((result) => result.status)).toEqual([200, 200, 200, 200]);
+    expect(results.every((result) => result.body.status === "SUBMITTED")).toBe(true);
+    expect(await prisma.attemptResponse.count({ where: { attemptId: created.body.id } })).toBe(1);
+    // Someone else's attempt is still a 404, and a later submit is the same answer.
+    expect((await as("other").post(`/api/v1/attempts/${created.body.id}/submit`).send(body)).status).toBe(404);
+    expect((await as("learner").post(`/api/v1/attempts/${created.body.id}/submit`).send(body)).status).toBe(200);
+  });
+
+  it("answers a non-UUID attempt id with 404 on every attempt route (a browser-local id is not a server error)", async () => {
+    const bad = "wsub-123-abc";
+    expect((await as("learner").get(`/api/v1/attempts/${bad}`)).status).toBe(404);
+    expect((await http().patch(`/api/v1/attempts/${bad}`).set("Cookie", cookies.learner).set("Origin", origin).send({ timeSpentSeconds: 1 })).status).toBe(404);
+    expect((await as("learner").post(`/api/v1/attempts/${bad}/submit`).send({ submittedAt: new Date().toISOString(), responses: [] })).status).toBe(404);
+    // a well-formed but unknown id is the same 404
+    expect((await as("learner").get("/api/v1/attempts/0192f3a4-0000-7000-8000-0000000000aa")).status).toBe(404);
+  });
+
   // ---- audit ---------------------------------------------------------------------------------
 
   it("shows a person's name for a user target in the audit feed, and a content title for a content change", async () => {

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { AuthenticatedUserGuard, CurrentUser, type AuthenticatedUser } from "../auth/current-user";
 import { ZodBodyPipe } from "../common/validation/zod-body.pipe";
 import type { Page } from "../common/http/pagination";
@@ -14,6 +14,10 @@ import {
   type SubmitAttemptRequest,
   type UpdateAttemptRequest,
 } from "./attempts.schema";
+
+// An attempt id is a UUID; anything else (a browser-local id like `wsub-…`) cannot exist, so it is a plain 404 —
+// not a database error. One pipe for every route that takes :id.
+const ATTEMPT_ID_PIPE = new ParseUUIDPipe({ errorHttpStatusCode: 404 });
 
 /**
  * /api/v1/attempts — a learner's own attempts, drafts included (BE-02 §2.2:
@@ -48,7 +52,7 @@ export class AttemptsController {
   @Get(":id")
   get(
     @CurrentUser() user: AuthenticatedUser,
-    @Param("id") id: string,
+    @Param("id", ATTEMPT_ID_PIPE) id: string,
   ): Promise<AttemptResource> {
     return this.attempts.get(user.id, id);
   }
@@ -56,7 +60,7 @@ export class AttemptsController {
   @Patch(":id")
   update(
     @CurrentUser() user: AuthenticatedUser,
-    @Param("id") id: string,
+    @Param("id", ATTEMPT_ID_PIPE) id: string,
     @Body(new ZodBodyPipe(UpdateAttemptRequestSchema)) body: UpdateAttemptRequest,
   ): Promise<AttemptResource> {
     return this.attempts.update(user.id, id, body);
@@ -71,7 +75,7 @@ export class AttemptsController {
   @HttpCode(200)
   submit(
     @CurrentUser() user: AuthenticatedUser,
-    @Param("id") id: string,
+    @Param("id", ATTEMPT_ID_PIPE) id: string,
     @Body(new ZodBodyPipe(SubmitAttemptRequestSchema)) body: SubmitAttemptRequest,
   ): Promise<AttemptResource> {
     return this.attempts.submit(user.id, id, body);

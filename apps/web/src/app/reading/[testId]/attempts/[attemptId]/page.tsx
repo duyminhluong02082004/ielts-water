@@ -1,5 +1,7 @@
 "use client";
 
+import { AccountSaveBanner } from "../../../../../components/content/AccountSaveBanner";
+import { syncReadingAttempt } from "../../../../../lib/reading/syncReadingAttempt";
 import { ReadingAiExplanation, useReadingAiExplanations } from "../../../../../components/reading-exam/ReadingAiExplanation";
 import { ParaphraseMapCard, useParaphraseMaps } from "../../../../../components/reading-exam/ParaphraseMap";
 import {
@@ -1383,6 +1385,7 @@ function handleToggleEvidence(evidence: string, questionId?: number) {
 
   return (
     <main className={`${styles.attemptReviewPage} ${reviewThemeClass}`}>
+      <AccountSaveBanner skill="READING" attemptId={attemptId} retry={attempt ? () => syncReadingAttempt(attempt) : undefined} />
       <ExamTopBar
         title={lesson.title}
         subtitle={reviewSubtitle}

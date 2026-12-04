@@ -1,6 +1,8 @@
 "use client";
 
-import { syncReadingAttempt } from "../../lib/reading/syncReadingAttempt";
+import { resumeStartTimes } from "../../lib/reading-exam/resumeStartTimes";
+import { syncReadingAttemptOutcome } from "../../lib/reading/syncReadingAttempt";
+import { markAccountSaveFailed } from "../../lib/content/accountSaveNotice";
 import {
   formatTimer,
   getElapsedSecondsFromStart,
@@ -670,6 +672,10 @@ const getCurrentRemainingSeconds = useCallback(() => {
 
 const hasLoadedDraftRef = useRef(false);
 const attemptStartedAtRef = useRef(new Date().toISOString());
+// The learner's REAL first start. `attemptStartedAtRef` is also what the countdown is computed from, and a resumed
+// Practice run rewrites it to a synthetic "now minus time used"; the server (and a hide's 24 h window) must only
+// ever see this one.
+const originalStartedAtRef = useRef(attemptStartedAtRef.current);
 const [pendingDraft, setPendingDraft] = useState<ReadingDraftSnapshot | null>(
   null,
 );
@@ -793,6 +799,8 @@ useEffect(() => {
   setEditingNoteValue("");
 
   attemptStartedAtRef.current = new Date().toISOString();
+
+  originalStartedAtRef.current = attemptStartedAtRef.current;
   setTimerTick(Date.now());
 }, [routeSignature, routeResolvedScope, routeConfig]);
 
@@ -832,6 +840,7 @@ useEffect(() => {
       annotations,
       attemptMode,
       startedAt: attemptStartedAtRef.current,
+      originalStartedAt: originalStartedAtRef.current,
       timerConfig,
       remainingSecondsAtSave:
       timerConfig.mode === "CUSTOM_PRACTICE"
@@ -2316,6 +2325,7 @@ const saveCurrentDraftNow = useCallback(() => {
   annotations,
   attemptMode,
   startedAt: attemptStartedAtRef.current,
+  originalStartedAt: originalStartedAtRef.current,
   timerConfig,
   remainingSecondsAtSave:
     timerConfig.mode === "CUSTOM_PRACTICE"
@@ -2453,6 +2463,11 @@ function finalizeExpiredDraft(
   restoreDraftAnswerState(draft);
 
   attemptStartedAtRef.current = resolution.startedAt;
+  originalStartedAtRef.current = resumeStartTimes(
+    { startedAt: resolution.startedAt, originalStartedAt: draft.originalStartedAt },
+    null,
+    Date.now(),
+  ).originalStartedAt;
   setTimerConfig(resolution.timerConfig);
 
   setTimerTick(Date.now());
@@ -2514,17 +2529,22 @@ function handleContinueDraft() {
     // never from how long the learner was actually absent.
     const { timerConfig, remainingSeconds } = freshResolution;
 
-    const resumedStartedAt = new Date(
-      Date.now() -
-        Math.max(0, timerConfig.durationSeconds - remainingSeconds) * 1000,
-    ).toISOString();
+    const resumed = resumeStartTimes(
+      pendingDraft,
+      { durationSeconds: timerConfig.durationSeconds, remainingSeconds },
+      Date.now(),
+    );
 
-    attemptStartedAtRef.current = resumedStartedAt;
+    attemptStartedAtRef.current = resumed.timerStartedAt;
+    originalStartedAtRef.current = resumed.originalStartedAt;
     setTimerConfig(timerConfig);
   } else {
     // strict-exam-active or untimed: keep the real original start time —
     // an active Strict Exam keeps counting on true wall-clock time.
-    attemptStartedAtRef.current = pendingDraft.startedAt;
+    const resumed = resumeStartTimes(pendingDraft, null, Date.now());
+
+    attemptStartedAtRef.current = resumed.timerStartedAt;
+    originalStartedAtRef.current = resumed.originalStartedAt;
     setTimerConfig(freshResolution.timerConfig);
   }
 
@@ -2591,6 +2611,8 @@ function handleStartFreshFromDraft() {
   setEditingNoteValue("");
 
   attemptStartedAtRef.current = new Date().toISOString();
+
+  originalStartedAtRef.current = attemptStartedAtRef.current;
   hasRestoredDraftScopeRef.current = false;
   hasLoadedDraftRef.current = true;
   setIsFreshAttemptEntry(true);
@@ -2708,7 +2730,7 @@ function createSubmittedAttempt(): LearningAttempt {
     scopeConfig,
     mode: attemptMode,
     status: "SUBMITTED",
-    startedAt: attemptStartedAtRef.current,
+    startedAt: originalStartedAtRef.current,
     submittedAt,
     timeSpentSeconds: shouldUseTimer
       ? Math.min(
@@ -2900,7 +2922,9 @@ function handleSubmit(options?: { skipConfirm?: boolean }) {
   // RD-01: also copy it to the learner's account (Progress, streak, AI
   // explanations). Fire-and-forget and idempotent — the browser copy above
   // is still what Review renders, so a failure here changes nothing.
-  void syncReadingAttempt(submittedAttempt);
+  void syncReadingAttemptOutcome(submittedAttempt).then((outcome) => {
+    if (outcome === "failed") markAccountSaveFailed("READING", submittedAttempt.id);
+  });
 
   // Annotations freeze at submit (Task 09): any in-flight annotation edit
   // UI must not carry across the submitted boundary, since every edit
@@ -2935,7 +2959,9 @@ function handleTimerDurationChange(durationSeconds: number) {
     autoSubmitOnExpire: true,
   });
 
+  // Only the countdown restarts here; the learner's real first start (originalStartedAtRef) is not touched.
   attemptStartedAtRef.current = new Date().toISOString();
+
 setAttemptMode(DEFAULT_READING_ATTEMPT_MODE);
 setTimerTick(Date.now());
 }
@@ -3039,6 +3065,8 @@ function handleReset() {
   setPendingHintId(null);
 
   attemptStartedAtRef.current = new Date().toISOString();
+
+  originalStartedAtRef.current = attemptStartedAtRef.current;
   setTimerTick(Date.now());
 
   clearReadingAttemptDraft(currentDraftKeyParams);

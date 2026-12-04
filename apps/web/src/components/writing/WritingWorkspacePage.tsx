@@ -14,6 +14,7 @@ import {
 } from "../../storage/writing/writingDraftStorage";
 import { saveWritingSubmission } from "../../storage/writing/writingSubmissionStorage";
 import { startAttempt, submitAttempt } from "../../lib/api/attemptsClient";
+import { markAccountSaveFailed } from "../../lib/content/accountSaveNotice";
 import { writingStartRequest } from "../../lib/content/startRequests";
 import { countWords } from "../../lib/writing/wordCount";
 import { TargetWordsPanel } from "../vocabulary/in-use/TargetWordsPanel";
@@ -191,9 +192,11 @@ export function WritingWorkspacePage({ prompt }: WritingWorkspacePageProps) {
     setSubmitting(true);
     setSubmitError(null);
 
+    let accountSaveFailed = false;
     if (accountState.status === "signed-in") {
       const started = await startAttempt(writingStartRequest({ promptId: prompt.id, draftMode: draft.mode, draftStartedAt: draft.startedAt }));
 
+      let signedOut = !started.ok && started.failure.kind === "not_authenticated";
       if (started.ok) {
         const submittedResult = await submitAttempt(started.attempt.id, {
           submittedAt: new Date().toISOString(),
@@ -207,9 +210,12 @@ export function WritingWorkspacePage({ prompt }: WritingWorkspacePageProps) {
           window.location.href = `/writing/${prompt.id}/submissions/${submittedResult.attempt.id}`;
           return;
         }
+        signedOut = submittedResult.failure.kind === "not_authenticated";
       }
       // Fall through to the local-only path below — the essay is not lost,
-      // it just isn't synced this time.
+      // it just isn't synced this time. The learner is told on the review page.
+      // A 401 (the session ended) is not reported as a save failure, same as Reading.
+      accountSaveFailed = !signedOut;
     }
 
     const submission = saveWritingSubmission({
@@ -241,6 +247,7 @@ export function WritingWorkspacePage({ prompt }: WritingWorkspacePageProps) {
     // the draft, because a draft is the unfinished half of an attempt and it
     // stops existing once the attempt is finished.
     clearWritingDraft(prompt.id);
+    if (accountSaveFailed) markAccountSaveFailed("WRITING", submission.id);
     window.location.href = `/writing/${prompt.id}/submissions/${submission.id}`;
   }
 

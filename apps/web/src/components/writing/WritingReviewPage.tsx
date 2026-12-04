@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AccountSaveBanner, useAccountSaveToastVisible } from "../content/AccountSaveBanner";
 import { BrandHomeLink } from "../layout/BrandHomeLink";
 import { useAccount } from "../auth/AccountProvider";
 import type { WritingPrompt } from "../../types/writing.types";
@@ -85,8 +86,12 @@ const NOTES_AUTOSAVE_DELAY_MS = 600;
 //     prompt's own minimum, and the learner draws the conclusion.
 //
 // WRT-05 adds objective signals and WRT-06 adds advisories. Neither is here.
+const SERVER_ATTEMPT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function WritingReviewPage({ prompt, submissionId }: WritingReviewPageProps) {
   const { state: accountState } = useAccount();
+  // While the "not saved to your account" toast shows, leave room under the page so it covers nothing.
+  const toastShowing = useAccountSaveToastVisible("WRITING", submissionId);
   const [loaded, setLoaded] = useState(false);
   const [submission, setSubmission] = useState<WritingSubmission | null>(null);
   const [isBackendSourced, setIsBackendSourced] = useState(false);
@@ -114,7 +119,8 @@ export function WritingReviewPage({ prompt, submissionId }: WritingReviewPagePro
     let cancelled = false;
 
     async function load() {
-      if (accountState.status === "signed-in") {
+      // Local-only submissions (`wsub-…`) have no server copy: do not ask the API about them.
+      if (accountState.status === "signed-in" && SERVER_ATTEMPT_ID.test(submissionId)) {
         const result = await getAttempt(submissionId);
         if (cancelled) return;
 
@@ -254,7 +260,8 @@ export function WritingReviewPage({ prompt, submissionId }: WritingReviewPagePro
   const signals = detectWritingSignals(submission.text);
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className={`min-h-screen bg-slate-50 ${toastShowing ? "pb-48" : ""}`}>
+      <AccountSaveBanner skill="WRITING" attemptId={submissionId} />
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-4">
           <div className="flex items-center gap-3 text-sm">

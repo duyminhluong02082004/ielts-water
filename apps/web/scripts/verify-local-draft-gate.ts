@@ -17,7 +17,9 @@ const fakeStorage = {
   setItem: (key: string, value: string) => void store.set(key, value),
   removeItem: (key: string) => void store.delete(key),
 };
-(globalThis as unknown as { window: unknown }).window = { localStorage: fakeStorage, dispatchEvent: () => true };
+const sessionStore = new Map<string, string>();
+const fakeSession = { getItem: (key: string) => sessionStore.get(key) ?? null, setItem: (key: string, value: string) => void sessionStore.set(key, value), removeItem: (key: string) => void sessionStore.delete(key) };
+(globalThis as unknown as { window: unknown }).window = { localStorage: fakeStorage, sessionStorage: fakeSession, dispatchEvent: () => true };
 
 let pass = 0;
 let fail = 0;
@@ -124,6 +126,82 @@ async function main() {
     return JSON.stringify(study) === JSON.stringify(open) && noAttempt.blocked && noAttempt.localDraft === null;
   })());
   check("gate: study right does not open the exam", decide("READING", { studyable: true }).blocked === true);
+
+
+  // ---- Reading: resume a Practice draft, submit, and the server is sent the ORIGINAL start (B1) ----
+  {
+    const { resumeStartTimes } = await import("../src/lib/reading-exam/resumeStartTimes");
+    const { syncReadingAttemptOutcome } = await import("../src/lib/reading/syncReadingAttempt");
+    const { loadReadingAttemptDraft } = await import("../src/storage/reading-exam/attemptDraftStorage");
+    const original = "2026-12-05T09:00:00.000Z";
+    const resumeNow = Date.parse("2026-12-05T11:00:00.000Z"); // after the hide at 10:00
+    const first = resumeStartTimes({ startedAt: original }, { durationSeconds: 1200, remainingSeconds: 900 }, resumeNow);
+    check("reading resume: the countdown start is synthetic (now minus time used)", first.timerStartedAt === new Date(resumeNow - 300_000).toISOString());
+    check("reading resume: the original start is kept", first.originalStartedAt === original);
+    // The draft is then saved again with the synthetic start; a SECOND resume must still know the original.
+    const second = resumeStartTimes({ startedAt: first.timerStartedAt, originalStartedAt: first.originalStartedAt }, { durationSeconds: 1200, remainingSeconds: 800 }, resumeNow + 60_000);
+    check("reading resume (twice): still the original start", second.originalStartedAt === original);
+    check("reading resume: untimed / strict keeps the real start for both", (() => {
+      const t = resumeStartTimes({ startedAt: original }, null, resumeNow);
+      return t.timerStartedAt === original && t.originalStartedAt === original;
+    })());
+    check("reading resume: an older draft (no original) falls back to its startedAt", resumeStartTimes({ startedAt: original }, null, resumeNow).originalStartedAt === original);
+
+    // The real storage round-trips the field, and the gate lookup uses it (the synthetic startedAt is AFTER the hide)
+    store.clear();
+    saveReadingAttemptDraft({ lessonId: "urban-demo", answers: { 1: "A" }, annotations: [], startedAt: first.timerStartedAt, originalStartedAt: first.originalStartedAt, attemptMode: "PRACTICE", scopeConfig: { scopeId: "s" } } as unknown as Parameters<typeof saveReadingAttemptDraft>[0]);
+    check("reading draft: originalStartedAt survives the real save/load", loadReadingAttemptDraft({ lessonId: "urban-demo", attemptMode: "PRACTICE", scopeId: "s" })?.originalStartedAt === original);
+    check("reading gate: a resumed draft (synthetic startedAt after the hide) is still found via its original start", hasDraftBegunBefore("READING", "urban-demo", fakeStorage, hiddenAt));
+    store.clear();
+
+    // What is sent to the server on submit
+    const sent: { url: string; body: Record<string, unknown> }[] = [];
+    let respond: (url: string) => { status: number; body: unknown } = () => ({ status: 201, body: { id: "srv-1", status: "IN_PROGRESS" } });
+    (globalThis as unknown as { fetch: unknown }).fetch = async (url: string, init?: { body?: string }) => {
+      sent.push({ url, body: init?.body ? JSON.parse(init.body) : {} });
+      const answer = respond(url);
+      return { ok: answer.status < 400, status: answer.status, json: async () => answer.body };
+    };
+    const attempt = {
+      id: "local-1", userId: "u", examType: "IELTS", skill: "READING", lessonId: "urban-demo", mode: "PRACTICE", status: "SUBMITTED",
+      startedAt: first.originalStartedAt, submittedAt: "2026-12-05T11:20:00.000Z", timeSpentSeconds: 1200, score: 1, maxScore: 1, responses: [],
+    } as unknown as Parameters<typeof syncReadingAttemptOutcome>[0];
+    const outcome = await syncReadingAttemptOutcome(attempt);
+    const start = sent.find((call) => call.url.endsWith("/attempts"));
+    check("reading submit: the start request carries the ORIGINAL startedAt and the browser attempt id", start?.body.startedAt === original && start?.body.clientRef === "local-1", JSON.stringify(start?.body));
+    check("reading submit: a saved attempt reports saved", outcome === "saved");
+    respond = () => ({ status: 410, body: { error: { code: "CONTENT_HIDDEN" } } });
+    check("reading submit: a refused save (410) is 'failed', which the page tells the learner about", (await syncReadingAttemptOutcome(attempt)) === "failed");
+    respond = () => ({ status: 401, body: {} });
+    check("reading submit: signed out is not an error to report", (await syncReadingAttemptOutcome(attempt)) === "signed-out");
+  }
+
+  // ---- the "not saved to your account" banner path ----
+  {
+    const { markAccountSaveFailed, hasAccountSaveFailed, retryAccountSave } = await import("../src/lib/content/accountSaveNotice");
+    check("banner: nothing flagged, nothing shown", !hasAccountSaveFailed("READING", "a1"));
+    markAccountSaveFailed("READING", "a1");
+    check("banner: a failed save is flagged for that attempt only", hasAccountSaveFailed("READING", "a1") && !hasAccountSaveFailed("READING", "a2") && !hasAccountSaveFailed("WRITING", "a1"));
+    check("banner: a failed retry keeps the flag", (await retryAccountSave("READING", "a1", async () => false)) === false && hasAccountSaveFailed("READING", "a1"));
+    check("banner: a successful retry clears the flag", (await retryAccountSave("READING", "a1", async () => true)) === true && !hasAccountSaveFailed("READING", "a1"));
+    const { resumeStartTimes } = await import("../src/lib/reading-exam/resumeStartTimes");
+    const nowMs = Date.parse("2026-12-05T11:00:00.000Z");
+    check("resume: a future originalStartedAt is ignored", resumeStartTimes({ startedAt: "2026-12-05T09:00:00.000Z", originalStartedAt: "2027-01-01T00:00:00.000Z" }, null, nowMs).originalStartedAt === "2026-12-05T09:00:00.000Z");
+    check("resume: a garbage originalStartedAt is ignored", resumeStartTimes({ startedAt: "2026-12-05T09:00:00.000Z", originalStartedAt: "nope" }, null, nowMs).originalStartedAt === "2026-12-05T09:00:00.000Z");
+  }
+
+
+  {
+    const n = await import("../src/lib/content/accountSaveNotice");
+    n.markAccountSaveFailed("WRITING", "w1");
+    check("toast: visible after a failed save", n.isAccountSaveToastVisible("WRITING", "w1"));
+    n.dismissAccountSaveToast("WRITING", "w1");
+    check("toast: dismissing hides it for the session but keeps the failure flag", !n.isAccountSaveToastVisible("WRITING", "w1") && n.hasAccountSaveFailed("WRITING", "w1"));
+    store.clear();
+    store.set("ielts-water:reading-attempt-draft:urban-demo:PRACTICE:x", JSON.stringify({ lessonId: "urban-demo", startedAt: "2026-12-05T09:00:00.000Z", originalStartedAt: "garbage" }));
+    check("gate lookup: an unparseable originalStartedAt falls back to startedAt", hasDraftBegunBefore("READING", "urban-demo", fakeStorage, hiddenAt));
+    store.clear();
+  }
 
 
   console.log(`\n${pass} passed, ${fail} failed`);

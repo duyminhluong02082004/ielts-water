@@ -55,7 +55,8 @@ export function hasDraftBegunBefore(skill: "READING" | "LISTENING" | "WRITING", 
     // reading draft and match on the lessonId inside it rather than guessing the key.
     return keys.filter((key) => key === READING_PREFIX || key.startsWith(`${READING_PREFIX}:`)).some((key) => {
       const draft = readJson(storage, key);
-      return draft?.lessonId === slug && before(draft.startedAt);
+      // A stored original start that does not parse is ignored (same rule as resumeStartTimes).
+      return draft?.lessonId === slug && before(timeOf(draft.originalStartedAt) !== null ? draft.originalStartedAt : draft.startedAt);
     });
   }
 

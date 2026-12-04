@@ -37,6 +37,9 @@ export type ReadingAttemptDraft = {
   answers: Record<number, string>;
   annotations: AttemptAnnotation[];
   startedAt: string;
+  // The learner's real first start. `startedAt` may be a timer-adjusted value after a Practice resume; this is what
+  // the server is sent (older drafts lack it and fall back to `startedAt`).
+  originalStartedAt?: string;
   schemaVersion?: number;
   timerConfig?: ReadingDraftTimerConfig;
   remainingSecondsAtSave?: number;
