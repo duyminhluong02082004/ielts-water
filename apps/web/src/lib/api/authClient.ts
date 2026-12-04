@@ -31,6 +31,9 @@ export type AuthFailure =
   | { kind: "email_taken" }
   | { kind: "locked" }
   | { kind: "deactivated" }
+  // ADM-01: an admin suspended the account (can be appealed) or banned it for good.
+  | { kind: "suspended"; contactEmail: string | null }
+  | { kind: "banned"; contactEmail: string | null }
   | { kind: "reset_code_invalid" }
   | { kind: "verification_code_invalid" }
   // ACC-09: the password was right but the email is not confirmed yet; a
@@ -45,7 +48,7 @@ export type AuthResult =
   | { ok: false; failure: AuthFailure };
 
 type ErrorBody = {
-  error?: { code?: string; details?: { fields?: Record<string, string>; email?: string } };
+  error?: { code?: string; details?: { fields?: Record<string, string>; email?: string; contactEmail?: string | null } };
 };
 
 async function send(method: string, path: string, body: unknown): Promise<Response | null> {
@@ -86,6 +89,8 @@ async function toFailure(response: Response): Promise<AuthFailure> {
   if (code === "EMAIL_ALREADY_REGISTERED") return { kind: "email_taken" };
   if (code === "ACCOUNT_TEMPORARILY_LOCKED") return { kind: "locked" };
   if (code === "ACCOUNT_DEACTIVATED") return { kind: "deactivated" };
+  if (code === "ACCOUNT_SUSPENDED") return { kind: "suspended", contactEmail: body.error?.details?.contactEmail ?? null };
+  if (code === "ACCOUNT_BANNED") return { kind: "banned", contactEmail: body.error?.details?.contactEmail ?? null };
   if (code === "PASSWORD_RESET_CODE_INVALID") return { kind: "reset_code_invalid" };
   if (code === "EMAIL_VERIFICATION_CODE_INVALID") return { kind: "verification_code_invalid" };
   if (code === "EMAIL_NOT_VERIFIED") return { kind: "not_verified", email: body.error?.details?.email ?? "" };

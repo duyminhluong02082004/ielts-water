@@ -150,6 +150,25 @@ model User {
   // has. See the ACC-08 record §2.
   deactivatedAt DateTime? @db.Timestamptz(3)
 
+  // ADM-01 — suspension (a ban). Unlike deactivation it is imposed by an admin,
+  // not chosen by the learner, so only an admin can lift it: the learner's own
+  // reactivate / password reset / email-verification flows never clear it.
+  // The columns record when, why and by whom; the full history is in AuditLog.
+  // `suspendedById` is a plain id (no relation), so deleting the admin's account
+  // never touches the suspended learner's row.
+  suspendedAt     DateTime? @db.Timestamptz(3)
+  suspendedReason String?
+  suspendedById   String?   @db.Uuid
+  // An admin has reached the person by email: stops the 30-day clock like an appeal does.
+  suspensionContactedAt  DateTime? @db.Timestamptz(3)
+  // The "7 days left" reminder went out (once per suspension).
+  suspensionReminderSentAt DateTime? @db.Timestamptz(3)
+  // Permanent ban: a suspension nobody appealed within 30 days, or one an admin made permanent.
+  // Data is kept; only an admin can lift it. Always implies suspendedAt is set.
+  bannedAt DateTime? @db.Timestamptz(3)
+  // When an admin last lifted a suspension or ban. The automatic lock only counts reports made after it.
+  suspensionLiftedAt DateTime? @db.Timestamptz(3)
+
   // ACC-11 — the profile picture: a storage key (never a URL; it is served
   // by GET /auth/avatar after the session check) and when it last changed,
   // which versions the URL so a browser never shows a stale picture.
@@ -196,6 +215,8 @@ model User {
   notifications           Notification[]
   notificationPreferences NotificationPreference[]
   knownDevices            KnownDevice[]
+  // ADM-01
+  suspensionAppeals       SuspensionAppeal[]
 }
 
 /// ACC-01 — a logged-in session, server-side and revocable.
@@ -1594,6 +1615,9 @@ enum ReportReason {
   INAPPROPRIATE
   COPYRIGHT
   OTHER
+  // ADM-01 — reasons that only make sense for reporting a person.
+  SCAM
+  IMPERSONATION
 }
 
 enum ReportStatus {
@@ -1615,6 +1639,13 @@ model Report {
   resolvedById String?          @db.Uuid
   resolvedBy   User?            @relation("ReportsResolved", fields: [resolvedById], references: [id], onDelete: SetNull)
   resolution   String?
+  // ADM-01 — evidence for a report about a person. Image keys point at private
+  // storage objects (report-evidence/…); refs name in-platform content
+  // ([{ kind: POST | COMMENT | BOOKING, id }]). hasEvidence is the cheap flag
+  // the automatic-lock count filters on. Posts and comments need none.
+  evidenceImageKeys String[]         @default([])
+  evidenceRefs      Json?
+  hasEvidence       Boolean          @default(false)
   createdAt    DateTime         @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime         @updatedAt @db.Timestamptz(3)
 
@@ -1622,6 +1653,34 @@ model Report {
   @@unique([reporterId, targetType, targetId])
   @@index([status, createdAt])
   @@index([targetType, targetId])
+}
+
+enum AppealStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// ADM-01 — a suspended person's appeal. Submitted without a session (they
+/// cannot sign in), after proving the email + password. At most one PENDING
+/// appeal per user (partial unique index in the migration). Images are private
+/// storage keys, shown to admins through signed URLs.
+model SuspensionAppeal {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  userId         String       @db.Uuid
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status         AppealStatus @default(PENDING)
+  message        String
+  imageKeys      String[]     @default([])
+  // The suspension this appeal is about.
+  suspendedAt    DateTime     @db.Timestamptz(3)
+  decidedById    String?      @db.Uuid
+  decisionReason String?
+  decidedAt      DateTime?    @db.Timestamptz(3)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
 }
 
 // The blocker no longer sees the blocked person's posts and comments, and the

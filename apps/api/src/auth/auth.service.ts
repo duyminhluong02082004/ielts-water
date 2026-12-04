@@ -22,6 +22,7 @@ import {
   verifyPassword,
 } from "./password";
 import { isEmailVerificationRequired } from "../messaging/smtp.env";
+import { adminContactEmail } from "../admin/contact-email";
 import { MAX_AVATAR_BYTES, detectAvatarType, mimeForAvatarKey } from "./avatar";
 import { OTP_LIFETIME_MS, OTP_MAX_ATTEMPTS, OTP_RESEND_COOLDOWN_MS, createOtp, hashOtp, normalizeOtp, otpMatches } from "./otp";
 import {
@@ -196,24 +197,37 @@ export class AuthService {
     const email = normalizeEmail(request.email);
     const user = await this.prisma.user.findUnique({ where: { email } });
 
-    if (user?.deactivatedAt) {
-      // Answered distinctly, and only after the password has been checked
-      // below — see the ordering note there. A learner who deactivated on
-      // purpose needs to be told that is what happened, or "wrong password"
-      // sends them to reset a password that was never wrong.
-      const matches = await verifyPassword(request.password, user.passwordHash ?? (await DUMMY_PASSWORD_HASH_PROMISE));
-      if (!matches) throw invalidCredentials();
-
-      throw new UnauthorizedException({
-        code: "ACCOUNT_DEACTIVATED",
-        message: "This account is deactivated. Reactivate it to sign in.",
-      });
-    }
-
+    // The lockout comes first, for every kind of account: otherwise a suspended
+    // or deactivated account could be guessed at without limit, and never
+    // answering "locked" would itself reveal what state the account is in.
     if (user?.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
       throw new UnauthorizedException({
         code: "ACCOUNT_TEMPORARILY_LOCKED",
         message: "Too many failed sign-in attempts. Try again later.",
+      });
+    }
+
+    // ADM-01: a suspension outranks everything below, and — like deactivation —
+    // is only revealed to someone who has proved they know the password, so the
+    // answer cannot be used to find out whether an address is a suspended account.
+    // A wrong password counts towards the lockout exactly as on the normal path.
+    if (user?.suspendedAt || user?.deactivatedAt) {
+      // Answered distinctly, and only after the password has been checked. A
+      // learner who deactivated on purpose needs to be told that is what
+      // happened, or "wrong password" sends them to reset a password that was
+      // never wrong (ACC-08).
+      const matches = await verifyPassword(request.password, user.passwordHash ?? (await DUMMY_PASSWORD_HASH_PROMISE));
+      if (!user.passwordHash || !matches) {
+        await this.recordFailedAttempt(user.id, user.failedLoginAttempts);
+        throw invalidCredentials();
+      }
+      if (user.failedLoginAttempts > 0 || user.lockedUntil) {
+        await this.prisma.user.update({ where: { id: user.id }, data: { failedLoginAttempts: 0, lockedUntil: null } });
+      }
+      if (user.suspendedAt) throw user.bannedAt ? accountBanned() : accountSuspended();
+      throw new UnauthorizedException({
+        code: "ACCOUNT_DEACTIVATED",
+        message: "This account is deactivated. Reactivate it to sign in.",
       });
     }
 
@@ -337,7 +351,7 @@ export class AuthService {
   async resolveSession(token: string): Promise<AuthenticatedUser | null> {
     const session = await this.prisma.session.findUnique({
       where: { tokenHash: hashSessionToken(token) },
-      include: { user: { select: { id: true, role: true, deactivatedAt: true } } },
+      include: { user: { select: { id: true, role: true, deactivatedAt: true, suspendedAt: true } } },
     });
 
     if (!session) return null;
@@ -351,7 +365,10 @@ export class AuthService {
     // transaction, so this should be unreachable — but it is one already-loaded
     // field, and the failure it guards against is a deactivated account still
     // being served as if nothing had happened.
-    if (session.user.deactivatedAt) {
+    //
+    // ADM-01: a suspended account is treated the same way, which is also what
+    // makes a suspension bite at once on a session issued a moment earlier.
+    if (session.user.deactivatedAt || session.user.suspendedAt) {
       await this.prisma.session.delete({ where: { id: session.id } }).catch(() => undefined);
       return null;
     }
@@ -499,7 +516,7 @@ export class AuthService {
    */
   async resendEmailVerificationTo(email: string): Promise<void> {
     const user = await this.prisma.user.findUnique({ where: { email: normalizeEmail(email) } });
-    if (!user || user.emailVerified || user.deactivatedAt) return;
+    if (!user || user.emailVerified || user.deactivatedAt || user.suspendedAt) return;
     await this.issueEmailVerification(user.id, user.email, user.displayName);
   }
 
@@ -510,7 +527,7 @@ export class AuthService {
    */
   async verifyEmailCode(email: string, code: string, userAgent: string | null): Promise<SessionIssued> {
     const user = await this.prisma.user.findUnique({ where: { email: normalizeEmail(email) } });
-    const codeId = user && !user.deactivatedAt ? await this.consumeCode(this.verificationCodes, user.id, code) : null;
+    const codeId = user && !user.deactivatedAt && !user.suspendedAt ? await this.consumeCode(this.verificationCodes, user.id, code) : null;
     if (!user || !codeId) {
       throw new UnauthorizedException({
         code: "EMAIL_VERIFICATION_CODE_INVALID",
@@ -563,6 +580,38 @@ export class AuthService {
   }
 
   /**
+   * ADM-01 — proves who is asking for a suspended-account appeal, without
+   * signing anyone in: the credentials must be right (wrong ones are the same
+   * 401 and the same lockout counter as a sign-in), and the account must be
+   * suspended. No session is ever created here.
+   */
+  async verifySuspendedAccount(emailRaw: string, password: string): Promise<{ id: string; email: string; displayName: string | null; suspendedAt: Date; suspendedReason: string | null; suspendedById: string | null; bannedAt: Date | null; suspensionContactedAt: Date | null }> {
+    const user = await this.prisma.user.findUnique({ where: { email: normalizeEmail(emailRaw) } });
+    if (user?.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
+      throw new UnauthorizedException({ code: "ACCOUNT_TEMPORARILY_LOCKED", message: "Too many failed sign-in attempts. Try again later." });
+    }
+    const matches = await verifyPassword(password, user?.passwordHash ?? (await DUMMY_PASSWORD_HASH_PROMISE));
+    if (!user || !user.passwordHash || !matches) {
+      if (user) await this.recordFailedAttempt(user.id, user.failedLoginAttempts);
+      throw invalidCredentials();
+    }
+    if (user.failedLoginAttempts > 0 || user.lockedUntil) {
+      await this.prisma.user.update({ where: { id: user.id }, data: { failedLoginAttempts: 0, lockedUntil: null } });
+    }
+    if (!user.suspendedAt) throw new ConflictException({ code: "NOT_SUSPENDED", message: "This account is not suspended." });
+    return {
+      id: user.id,
+      email: user.email,
+      displayName: user.displayName,
+      suspendedAt: user.suspendedAt,
+      suspendedReason: user.suspendedReason,
+      suspendedById: user.suspendedById,
+      bannedAt: user.bannedAt,
+      suspensionContactedAt: user.suspensionContactedAt,
+    };
+  }
+
+  /**
    * ACC-08 — deactivate. Reversible, and nothing is destroyed.
    *
    * Every session is revoked, including the one making the request: the
@@ -589,9 +638,22 @@ export class AuthService {
     const email = normalizeEmail(request.email);
     const user = await this.prisma.user.findUnique({ where: { email } });
 
+    // Same lockout as sign-in: reactivate also answers differently once the
+    // password is right (and, for a suspended account, with 403), so it must not
+    // be a way to guess passwords without limit.
+    if (user?.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
+      throw new UnauthorizedException({ code: "ACCOUNT_TEMPORARILY_LOCKED", message: "Too many failed sign-in attempts. Try again later." });
+    }
     const storedHash = user?.passwordHash ?? (await DUMMY_PASSWORD_HASH_PROMISE);
     const matches = await verifyPassword(request.password, storedHash);
-    if (!user || !user.passwordHash || !matches) throw invalidCredentials();
+    if (!user || !user.passwordHash || !matches) {
+      if (user) await this.recordFailedAttempt(user.id, user.failedLoginAttempts);
+      throw invalidCredentials();
+    }
+
+    // ADM-01: reactivation undoes the learner's own deactivation and nothing
+    // else. A suspension is an admin's decision; this path must never lift it.
+    if (user.suspendedAt) throw user.bannedAt ? accountBanned() : accountSuspended();
 
     await this.prisma.user.update({
       where: { id: user.id },
@@ -756,6 +818,24 @@ export class AuthService {
       },
     });
   }
+}
+
+/** ADM-01 — 403, not 401: the credentials were right, the account is not allowed in. */
+function accountSuspended(): ForbiddenException {
+  return new ForbiddenException({
+    code: "ACCOUNT_SUSPENDED",
+    message: "This account has been suspended. You can appeal the suspension.",
+    details: { contactEmail: adminContactEmail() },
+  });
+}
+
+/** ADM-01 — a permanent ban: the appeal form is closed, only the contact address is left. */
+export function accountBanned(): ForbiddenException {
+  return new ForbiddenException({
+    code: "ACCOUNT_BANNED",
+    message: "This account has been permanently banned.",
+    details: { contactEmail: adminContactEmail() },
+  });
 }
 
 function invalidCredentials(): UnauthorizedException {

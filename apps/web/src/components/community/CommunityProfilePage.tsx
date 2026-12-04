@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import { ProductShell } from "../layout/ProductShell";
 import { useAccount } from "../auth/AccountProvider";
 import { getPublicProfile, listBlocked, listPosts, setBlocked, type Post, type PublicProfile } from "../../lib/api/communityClient";
-import { AuthorAvatar, PostCard, ReportDialog } from "./PostParts";
+import { AuthorAvatar, PostCard } from "./PostParts";
+import { UserReportDialog } from "./UserReportDialog";
 import styles from "./Community.module.css";
 
 type State = { kind: "loading" } | { kind: "missing" } | { kind: "error" } | { kind: "ready"; profile: PublicProfile; posts: Post[]; nextCursor: string | null };
@@ -105,7 +106,7 @@ export function CommunityProfilePage({ userId }: { userId: string }) {
               ) : null}
             </div>
           ) : null}
-          {reporting ? <ReportDialog targetType="USER" targetId={userId} onClose={() => setReporting(false)} /> : null}
+          {reporting ? <UserReportDialog targetId={userId} onClose={() => setReporting(false)} /> : null}
         </div>
       </div>
     </ProductShell>

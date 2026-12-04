@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EVIDENCE_MAX_REFS, REPORT_DETAILS_MAX, REPORT_DETAILS_MIN } from "../admin/moderation.constants";
 import { isValidTimeZone } from "../progress/progress-rules";
 
 /**
@@ -72,16 +73,56 @@ export type CreateComment = z.infer<typeof CreateCommentSchema>;
 export const UpdateCommentSchema = z.object({ body: z.string().trim().min(1).max(COMMENT_MAX) }).strict();
 
 export const REPORT_REASONS = ["SPAM", "HARASSMENT", "MISINFORMATION", "INAPPROPRIATE", "COPYRIGHT", "OTHER"] as const;
+/** ADM-01 — reasons for reporting a person (Quấy rối, Lừa đảo, Nội dung không phù hợp, Giả mạo, Khác). */
+export const USER_REPORT_REASONS = ["HARASSMENT", "SCAM", "INAPPROPRIATE", "IMPERSONATION", "OTHER"] as const;
 
+/**
+ * A report about a post or comment. A report about a PERSON needs evidence and
+ * goes through POST /community/user-reports (multipart), so USER is not
+ * accepted here.
+ */
 export const CreateReportSchema = z
   .object({
-    targetType: z.enum(["POST", "COMMENT", "USER"]),
+    targetType: z.enum(["POST", "COMMENT"]),
     targetId: z.uuid(),
     reason: z.enum(REPORT_REASONS),
     details: z.string().trim().max(1000).optional(),
   })
   .strict();
 export type CreateReport = z.infer<typeof CreateReportSchema>;
+
+const EvidenceRefs = z.array(z.object({ kind: z.enum(["POST", "COMMENT", "BOOKING"]), id: z.uuid() }).strict()).max(EVIDENCE_MAX_REFS);
+export type EvidenceRef = z.infer<typeof EvidenceRefs>[number];
+
+/**
+ * ADM-01 — the text fields of a report about a person (multipart; the
+ * screenshots arrive as files). `refs` is a JSON string because multipart
+ * fields are strings. A detail text is required; whether there is at least one
+ * piece of evidence is checked by the service once the files are counted.
+ */
+export const CreateUserReportSchema = z
+  .object({
+    targetId: z.uuid(),
+    reason: z.enum(USER_REPORT_REASONS),
+    details: z.string().trim().min(REPORT_DETAILS_MIN).max(REPORT_DETAILS_MAX),
+    refs: z
+      .string()
+      .max(2000)
+      .optional()
+      .transform((raw, ctx) => {
+        if (!raw) return [] as EvidenceRef[];
+        try {
+          const parsed = EvidenceRefs.safeParse(JSON.parse(raw));
+          if (parsed.success) return parsed.data;
+        } catch {
+          // fall through to the issue below
+        }
+        ctx.addIssue({ code: "custom", message: "refs must be a JSON list of { kind, id }" });
+        return z.NEVER;
+      }),
+  })
+  .strict();
+export type CreateUserReport = z.infer<typeof CreateUserReportSchema>;
 
 export const ListReportsQuerySchema = z
   .object({
@@ -94,14 +135,16 @@ export const ListReportsQuerySchema = z
 /**
  * A moderator's decision on everything reported about one target. HIDE takes
  * the post or comment out of every feed; RESTORE brings a hidden one back;
- * DISMISS closes the reports without touching the content. A reason is
+ * DISMISS closes the reports without touching the content. ESCALATE (reports
+ * about a person) hands them to an admin; SUSPEND (people only, admins only)
+ * locks the account. A reason is
  * required: it is what the audit trail is for.
  */
 export const ModerationActionSchema = z
   .object({
     targetType: z.enum(["POST", "COMMENT", "USER"]),
     targetId: z.uuid(),
-    action: z.enum(["HIDE", "RESTORE", "DISMISS"]),
+    action: z.enum(["HIDE", "RESTORE", "DISMISS", "ESCALATE", "SUSPEND"]),
     reason: z.string().trim().min(3).max(1000),
   })
   .strict();

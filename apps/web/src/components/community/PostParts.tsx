@@ -10,11 +10,11 @@ import {
   votePost,
   type Author,
   type Post,
+  type ContentReportTarget,
   type ReportReason,
-  type ReportTarget,
   type Vote,
 } from "../../lib/api/communityClient";
-import { POST_TYPE_LABELS, REPORT_REASON_LABELS } from "./communityLabels";
+import { CONTENT_REPORT_REASONS, POST_TYPE_LABELS, REPORT_REASON_LABELS } from "./communityLabels";
 import { VerifiedAttachment } from "./VerifiedAttachment";
 import styles from "./Community.module.css";
 
@@ -172,9 +172,9 @@ export function PostCard({ post, signedIn, full = false, children }: { post: Pos
   );
 }
 
-const REASONS = Object.keys(REPORT_REASON_LABELS) as ReportReason[];
+const REASONS: ReportReason[] = CONTENT_REPORT_REASONS;
 
-export function ReportDialog({ targetType, targetId, onClose }: { targetType: ReportTarget; targetId: string; onClose: () => void }) {
+export function ReportDialog({ targetType, targetId, onClose }: { targetType: ContentReportTarget; targetId: string; onClose: () => void }) {
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [details, setDetails] = useState("");
   const [state, setState] = useState<{ kind: "idle" | "sending" | "sent" } | { kind: "error"; message: string }>({ kind: "idle" });

@@ -1,8 +1,10 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { EMAIL_PROVIDER, type EmailProvider } from "./email-provider";
 import {
+  renderModerationEmail,
   renderPasswordResetEmail,
   renderVerificationEmail,
+  type ModerationEmailParams,
   type PasswordResetEmailParams,
   type VerificationEmailParams,
 } from "./email-templates";
@@ -24,6 +26,12 @@ export class MessagingService {
 
   async sendPasswordResetEmail(to: string, params: PasswordResetEmailParams): Promise<void> {
     const content = renderPasswordResetEmail(params);
+    await this.provider.send({ to, ...content });
+  }
+
+  /** ADM-01 — a moderation notice (reported, suspended, banned, lifted, appeal decided). */
+  async sendModerationEmail(to: string, params: ModerationEmailParams): Promise<void> {
+    const content = renderModerationEmail(params);
     await this.provider.send({ to, ...content });
   }
 }

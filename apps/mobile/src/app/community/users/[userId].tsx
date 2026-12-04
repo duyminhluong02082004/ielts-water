@@ -1,7 +1,7 @@
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
-import { AuthorAvatar, PostCard, ReportSheet } from "../../../components/community";
+import { AuthorAvatar, PostCard, UserReportSheet } from "../../../components/community";
 import { Loading, Notice } from "../../../components/ui";
 import { useAccount } from "../../../lib/account";
 import { getPublicProfile, listBlocked, listPosts, markFeedStale, setBlocked, type Post, type PublicProfile } from "../../../lib/community";
@@ -105,7 +105,7 @@ export default function ProfileScreen() {
           ))}
         </>
       ) : null}
-      <ReportSheet visible={reporting} targetType="USER" targetId={userId} onClose={() => setReporting(false)} />
+      <UserReportSheet visible={reporting} targetId={userId} onClose={() => setReporting(false)} />
     </ScrollView>
   );
 }

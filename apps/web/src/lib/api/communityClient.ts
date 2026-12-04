@@ -10,8 +10,10 @@ export type PostType = "STATUS" | "BLOG" | "JOURNAL" | "QUESTION" | "RESOURCE" |
 export type WritablePostType = Exclude<PostType, "ACHIEVEMENT">;
 export type Vote = -1 | 0 | 1;
 export type FeedSort = "new" | "top" | "active";
-export type ReportReason = "SPAM" | "HARASSMENT" | "MISINFORMATION" | "INAPPROPRIATE" | "COPYRIGHT" | "OTHER";
+export type ReportReason = "SPAM" | "HARASSMENT" | "MISINFORMATION" | "INAPPROPRIATE" | "COPYRIGHT" | "OTHER" | "SCAM" | "IMPERSONATION";
 export type ReportTarget = "POST" | "COMMENT" | "USER";
+/** Reports about a post or comment (a person is reported through adminClient.reportUser, with evidence). */
+export type ContentReportTarget = "POST" | "COMMENT";
 
 export type Author = { id: string; displayName: string; avatarUrl: string | null };
 export type Tag = { slug: string; label: string; description?: string | null };
@@ -53,8 +55,21 @@ export type QueueItem = {
   targetType: ReportTarget;
   targetId: string;
   target: { title: string | null; body: string; author: { id: string; displayName: string } | null; moderationStatus: string | null; postId: string | null } | null;
-  reports: { id: string; reason: ReportReason; details: string | null; createdAt: string }[];
+  reports: {
+    id: string;
+    reason: ReportReason;
+    details: string | null;
+    createdAt: string;
+    /** Staff only: screenshots (count) and in-platform references. */
+    evidence: { images: number; refs: { kind: "POST" | "COMMENT" | "BOOKING"; id: string }[] };
+    /** Only on reports about a person. */
+    reporter: { id: string; displayName: string | null; email: string | null } | null;
+  }[];
   firstReportedAt: string;
+  /** The viewer may not see reports about this person (themselves, or staff for a moderator): a neutral notice, no data. */
+  redacted: boolean;
+  /** Reports about a person: their role and whether they are already locked (and by the system). */
+  account: { role: string; suspended: boolean; automatic: boolean; banned: boolean } | null;
 };
 
 export type PublicProfile = Author & { joinedAt: string; posts: number };
@@ -141,7 +156,7 @@ export function voteComment(id: string, value: Vote): Promise<Result<{ score: nu
   return request(`/community/comments/${encodeURIComponent(id)}/vote`, json("PUT", { value }));
 }
 
-export function reportContent(input: { targetType: ReportTarget; targetId: string; reason: ReportReason; details?: string }): Promise<Result<{ id: string }>> {
+export function reportContent(input: { targetType: ContentReportTarget; targetId: string; reason: ReportReason; details?: string }): Promise<Result<{ id: string }>> {
   return request("/community/reports", json("POST", input));
 }
 
@@ -153,11 +168,11 @@ export function getPublicProfile(userId: string): Promise<Result<PublicProfile>>
   return request(`/users/${encodeURIComponent(userId)}`);
 }
 
-export function moderationQueue(status: "PENDING" | "RESOLVED" | "DISMISSED" = "PENDING"): Promise<Result<QueueItem[]>> {
+export function moderationQueue(status: "PENDING" | "REVIEWING" | "RESOLVED" | "DISMISSED" = "PENDING"): Promise<Result<QueueItem[]>> {
   return request(`/moderation/reports?status=${status}`);
 }
 
-export function moderate(input: { targetType: ReportTarget; targetId: string; action: "HIDE" | "RESTORE" | "DISMISS"; reason: string }): Promise<Result<{ closedReports: number }>> {
+export function moderate(input: { targetType: ReportTarget; targetId: string; action: "HIDE" | "RESTORE" | "DISMISS" | "ESCALATE" | "SUSPEND"; reason: string }): Promise<Result<{ closedReports: number; escalatedReports?: number }>> {
   return request("/moderation/actions", json("POST", input));
 }
 

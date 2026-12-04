@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useAccount } from "../auth/AccountProvider";
+import { UserReportDialog } from "../community/UserReportDialog";
 import { ProductShell } from "../layout/ProductShell";
 import { formatVnd, getTutor, SKILL_LABELS, tutorReviews, type TutorCard, type TutorReviews } from "../../lib/api/tutorsClient";
 import { BookingPanel } from "./BookingPanel";
@@ -14,6 +16,8 @@ type State = { kind: "loading" } | { kind: "missing" } | { kind: "error" } | { k
 export function TutorProfilePage({ id }: { id: string }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [reviews, setReviews] = useState<TutorReviews | null>(null);
+  const { state: account } = useAccount();
+  const [reporting, setReporting] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -70,6 +74,13 @@ export function TutorProfilePage({ id }: { id: string }) {
                   <a href="#book" className={styles.primary}>
                     📅 Đặt lịch học
                   </a>
+                  {account.status === "signed-in" && account.account.id !== state.tutor.tutor.id ? (
+                    <p style={{ marginTop: "0.5rem" }}>
+                      <button type="button" className={styles.hint} style={{ textDecoration: "underline" }} onClick={() => setReporting(true)}>
+                        Tố cáo người dùng này
+                      </button>
+                    </p>
+                  ) : null}
                 </div>
               </section>
 
@@ -138,6 +149,7 @@ export function TutorProfilePage({ id }: { id: string }) {
           ) : null}
         </div>
       </div>
+      {reporting && state.kind === "ready" ? <UserReportDialog targetId={state.tutor.tutor.id} onClose={() => setReporting(false)} /> : null}
     </ProductShell>
   );
 }

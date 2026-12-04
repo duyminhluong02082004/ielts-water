@@ -24,7 +24,13 @@ export type NotificationKind =
   | "payment.unapplied"
   | "dispute.opened"
   | "dispute.resolved"
-  | "tutor.reviewed_by_learner";
+  | "tutor.reviewed_by_learner"
+  | "moderation.reported"
+  | "moderation.suspended"
+  | "moderation.suspension_reminder"
+  | "moderation.banned"
+  | "moderation.lifted"
+  | "moderation.appeal_decided";
 
 export type NotificationIcon = "writing" | "speaking" | "listening" | "reading" | "security" | "vocabulary" | "community";
 
@@ -170,6 +176,26 @@ export function renderNotification(kind: string, payload: Payload): RenderedNoti
     }
     case "payment.manual_refund":
       return { icon: "community", title: "Cần hoàn tiền thủ công", body: `Một khoản chuyển khoản ${num(payload, "amountVnd")?.toLocaleString("vi-VN") ?? ""}đ cần được hoàn lại cho người học.`, href: "/admin/payments" };
+    // ADM-01. Never names or hints at who reported: the payload does not carry it.
+    case "moderation.reported":
+      return { icon: "security", title: "Tài khoản của bạn vừa bị báo cáo vi phạm", body: "Báo cáo sẽ được đội ngũ quản trị xem xét. Bạn chưa cần làm gì lúc này.", href: null };
+    case "moderation.suspended":
+      return {
+        icon: "security",
+        title: "Tài khoản của bạn đã bị khoá",
+        body: `${text(payload, "reason") ? `Lý do: ${text(payload, "reason")}. ` : ""}Bạn có thể khiếu nại trước ${text(payload, "deadline", "hạn 30 ngày")}; sau hạn này tài khoản sẽ bị khoá vĩnh viễn.`,
+        href: "/appeal",
+      };
+    case "moderation.suspension_reminder":
+      return { icon: "security", title: "Còn 7 ngày để khiếu nại", body: `Hạn khiếu nại là ${text(payload, "deadline", "7 ngày nữa")}. Sau hạn này tài khoản sẽ bị khoá vĩnh viễn.`, href: "/appeal" };
+    case "moderation.banned":
+      return { icon: "security", title: "Tài khoản của bạn đã bị khoá vĩnh viễn", body: text(payload, "reason"), href: null };
+    case "moderation.lifted":
+      return { icon: "security", title: "Tài khoản của bạn đã được mở khoá", body: text(payload, "reason", "Bạn có thể sử dụng tài khoản như bình thường."), href: "/" };
+    case "moderation.appeal_decided":
+      return payload.approved === true
+        ? { icon: "security", title: "Khiếu nại của bạn đã được chấp nhận", body: text(payload, "reason", "Tài khoản đã được mở khoá."), href: "/" }
+        : { icon: "security", title: "Khiếu nại của bạn chưa được chấp nhận", body: text(payload, "reason"), href: null };
     default:
       return { icon: "security", title: "Thông báo", body: "", href: null };
   }

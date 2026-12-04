@@ -22,7 +22,7 @@ import {
   type UpdateTutorProfile,
 } from "./tutors.rules";
 
-const authorSelect = { id: true, displayName: true, avatarKey: true, avatarUpdatedAt: true, createdAt: true } as const;
+const authorSelect = { id: true, displayName: true, avatarKey: true, avatarUpdatedAt: true, createdAt: true, suspendedAt: true } as const;
 const documentSelect = { id: true, kind: true, mimeType: true, fileSize: true, fileName: true, createdAt: true } as const;
 
 type ProfileRow = Awaited<ReturnType<TutorsService["loadMine"]>>;
@@ -225,7 +225,8 @@ export class TutorsService {
 
   async listPublic(query: { skill?: string; page: number }) {
     // Listed only with a photo: a tutor who removes theirs leaves the directory until they add one.
-    const where = { status: "APPROVED" as const, user: { avatarKey: { not: null } }, ...(query.skill ? { specialties: { has: query.skill } } : {}) };
+    // ADM-01: and never while the tutor's account is suspended or banned.
+    const where = { status: "APPROVED" as const, user: { avatarKey: { not: null }, suspendedAt: null }, ...(query.skill ? { specialties: { has: query.skill } } : {}) };
     const pageSize = 24;
     const [rows, total] = await Promise.all([
       this.prisma.tutorProfile.findMany({
@@ -243,7 +244,7 @@ export class TutorsService {
 
   async getPublic(id: string) {
     const profile = await this.prisma.tutorProfile.findUnique({ where: { id }, include: { user: { select: authorSelect } } });
-    if (!profile || profile.status !== "APPROVED" || !profile.user.avatarKey) throw new NotFoundException({ code: "TUTOR_NOT_FOUND", message: "Tutor not found." });
+    if (!profile || profile.status !== "APPROVED" || !profile.user.avatarKey || profile.user.suspendedAt) throw new NotFoundException({ code: "TUTOR_NOT_FOUND", message: "Tutor not found." });
     const ratings = await this.ratings([profile.id]);
     return { ...this.publicCard(profile, ratings.get(profile.id) ?? null), bio: profile.bio };
   }

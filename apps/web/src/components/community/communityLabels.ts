@@ -25,11 +25,18 @@ export const TYPE_HINTS: Record<WritablePostType, string> = {
 
 export const REPORT_REASON_LABELS: Record<ReportReason, string> = {
   SPAM: "Spam hoặc quảng cáo",
-  HARASSMENT: "Quấy rối, xúc phạm",
+  HARASSMENT: "Quấy rối",
   MISINFORMATION: "Thông tin sai lệch",
   INAPPROPRIATE: "Nội dung không phù hợp",
   COPYRIGHT: "Vi phạm bản quyền",
   OTHER: "Lý do khác",
+  SCAM: "Lừa đảo / giao dịch ngoài nền tảng",
+  IMPERSONATION: "Giả mạo",
 };
+
+/** Reasons for reporting a person (ADM-01), in the order shown. */
+export const USER_REPORT_REASONS: ReportReason[] = ["HARASSMENT", "SCAM", "INAPPROPRIATE", "IMPERSONATION", "OTHER"];
+/** Reasons for reporting a post or comment. */
+export const CONTENT_REPORT_REASONS: ReportReason[] = ["SPAM", "HARASSMENT", "MISINFORMATION", "INAPPROPRIATE", "COPYRIGHT", "OTHER"];
 
 export const SORT_LABELS = { new: "Mới nhất", top: "Nổi bật", active: "Sôi nổi" } as const;

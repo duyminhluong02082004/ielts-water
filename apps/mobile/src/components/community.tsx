@@ -1,6 +1,7 @@
 import { router } from "expo-router";
+import { pickEvidenceImages, reportUser, USER_REPORT_DETAILS_MIN, type EvidenceImage } from "../lib/userReport";
 import { useState } from "react";
-import { Image, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import {
   avatarUri,
   bookmarkPost,
@@ -8,8 +9,10 @@ import {
   journalItemLabel,
   formatMinutes,
   POST_TYPE_LABELS,
+  CONTENT_REPORT_REASONS,
   REPORT_REASON_LABELS,
   reportContent,
+  USER_REPORT_REASONS,
   votePost,
   type Author,
   type Post,
@@ -187,7 +190,7 @@ export function PostCard({ post, full = false, onOpenTag }: { post: Post; full?:
   );
 }
 
-const REASONS = Object.keys(REPORT_REASON_LABELS) as ReportReason[];
+const REASONS: ReportReason[] = CONTENT_REPORT_REASONS;
 
 export function ReportSheet({ visible, targetType, targetId, onClose }: { visible: boolean; targetType: ReportTarget; targetId: string; onClose: () => void }) {
   const [reason, setReason] = useState<ReportReason | null>(null);
@@ -229,6 +232,84 @@ export function ReportSheet({ visible, targetType, targetId, onClose }: { visibl
               ))}
               {state.kind === "error" ? <Notice tone="danger">{state.message}</Notice> : null}
               <Button label="Gửi báo cáo" onPress={send} disabled={!reason} loading={state.kind === "sending"} />
+              <Button label="Huỷ" variant="ghost" onPress={close} />
+            </>
+          )}
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+/**
+ * ADM-01 — report a person (tố cáo): a reason, a description of at least 20
+ * characters and up to three screenshots as evidence. The reported person is
+ * never told who reported them.
+ */
+export function UserReportSheet({ visible, targetId, onClose }: { visible: boolean; targetId: string; onClose: () => void }) {
+  const [reason, setReason] = useState<ReportReason | null>(null);
+  const [details, setDetails] = useState("");
+  const [images, setImages] = useState<EvidenceImage[]>([]);
+  const [state, setState] = useState<{ kind: "idle" | "sending" | "sent" } | { kind: "error"; message: string }>({ kind: "idle" });
+
+  const close = () => {
+    setReason(null);
+    setDetails("");
+    setImages([]);
+    setState({ kind: "idle" });
+    onClose();
+  };
+
+  const pick = async () => {
+    const picked = await pickEvidenceImages();
+    if (picked === "cancelled") return;
+    if ("error" in picked) return setState({ kind: "error", message: picked.error });
+    setState({ kind: "idle" });
+    setImages(picked);
+  };
+
+  const valid = reason !== null && details.trim().length >= USER_REPORT_DETAILS_MIN && images.length >= 1;
+
+  const send = async () => {
+    if (!reason || !valid) return;
+    setState({ kind: "sending" });
+    const result = await reportUser({ targetId, reason, details: details.trim(), images });
+    setState(result.ok ? { kind: "sent" } : { kind: "error", message: result.message });
+  };
+
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
+      <Pressable style={styles.backdrop} onPress={close}>
+        <Pressable style={styles.sheet} onPress={(event) => event.stopPropagation()}>
+          <Text style={type.heading}>Tố cáo người dùng</Text>
+          {state.kind === "sent" ? (
+            <>
+              <Notice tone="success">Cảm ơn bạn. Đội ngũ quản trị sẽ xem xét báo cáo cùng bằng chứng của bạn. Người bị báo cáo không biết ai đã báo cáo.</Notice>
+              <Button label="Đóng" onPress={close} />
+            </>
+          ) : (
+            <>
+              {USER_REPORT_REASONS.map((value) => (
+                <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: reason === value }} onPress={() => setReason(value)} style={[styles.reason, reason === value && styles.reasonOn]}>
+                  <View style={[styles.radio, reason === value && styles.radioOn]} />
+                  <Text style={{ fontSize: 15, color: colors.text }}>{REPORT_REASON_LABELS[value]}</Text>
+                </Pressable>
+              ))}
+              <TextInput
+                value={details}
+                onChangeText={setDetails}
+                multiline
+                maxLength={1000}
+                placeholder={`Mô tả điều đã xảy ra (ít nhất ${USER_REPORT_DETAILS_MIN} ký tự)`}
+                placeholderTextColor={colors.textFaint}
+                style={{ minHeight: 84, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: space.sm, fontSize: 15, color: colors.text, textAlignVertical: "top" }}
+              />
+              <Text style={{ fontSize: 12, color: colors.textFaint }}>
+                {details.trim().length}/{USER_REPORT_DETAILS_MIN} ký tự tối thiểu · ảnh bằng chứng: {images.length}/3 (bắt buộc ít nhất 1)
+              </Text>
+              <Button label={images.length ? "Chọn lại ảnh" : "Đính kèm ảnh chụp màn hình"} variant="ghost" onPress={() => void pick()} />
+              {state.kind === "error" ? <Notice tone="danger">{state.message}</Notice> : null}
+              <Button label="Gửi báo cáo" onPress={send} disabled={!valid} loading={state.kind === "sending"} />
               <Button label="Huỷ" variant="ghost" onPress={close} />
             </>
           )}

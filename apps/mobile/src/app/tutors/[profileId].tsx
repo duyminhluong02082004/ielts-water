@@ -2,7 +2,7 @@ import * as Linking from "expo-linking";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { AuthorAvatar, Chip } from "../../components/community";
+import { AuthorAvatar, Chip, UserReportSheet } from "../../components/community";
 import { RatingSummary, Stars, TutorBadges } from "../../components/tutors";
 import { Button, Card, Loading, Notice } from "../../components/ui";
 import { useAccount } from "../../lib/account";
@@ -30,6 +30,8 @@ export default function TutorProfileScreen() {
   const { profileId } = useLocalSearchParams<{ profileId: string }>();
   const [state, setState] = useState<State>({ kind: "loading" });
   const [reviews, setReviews] = useState<TutorReviews | null>(null);
+  const { state: account } = useAccount();
+  const [reporting, setReporting] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -71,7 +73,9 @@ export default function TutorProfileScreen() {
             </View>
             <Text style={styles.headline}>{tutor.headline}</Text>
             <TutorBadges tutor={tutor} showSkills={false} />
+            {account.status === "signed-in" && account.account.id !== tutor.tutor.id ? <Button label="Tố cáo người dùng này" variant="ghost" onPress={() => setReporting(true)} /> : null}
           </Card>
+          <UserReportSheet visible={reporting} targetId={tutor.tutor.id} onClose={() => setReporting(false)} />
 
           <BookingPanel profileId={tutor.id} tutorUserId={tutor.tutor.id} />
 

@@ -25,7 +25,11 @@ export type AccountState = { status: "loading" } | { status: "signed-out" } | { 
  * server requires a confirmed email (ACC-09) — a 6-digit code was emailed
  * and the code screen should open for that address.
  */
-export type AuthOutcome = { kind: "signed-in" } | { kind: "error"; message: string } | { kind: "verify-email"; email: string };
+export type AuthOutcome =
+  | { kind: "signed-in" }
+  // ADM-01: `moderation` is set when the account is suspended (can appeal on the website) or banned for good.
+  | { kind: "error"; message: string; moderation?: { kind: "suspended" | "banned"; contactEmail: string | null } }
+  | { kind: "verify-email"; email: string };
 
 type AccountContextValue = {
   state: AccountState;
@@ -53,6 +57,10 @@ export function authErrorMessage(failure: ApiFailure): string {
       return "Mã không đúng hoặc đã hết hạn. Nhập sai 5 lần thì mã bị khoá — khi đó hãy bấm Gửi lại mã.";
     case "ACCOUNT_DEACTIVATED":
       return "Tài khoản đang tạm khoá. Mở lại trên web nếu bạn muốn dùng tiếp.";
+    case "ACCOUNT_SUSPENDED":
+      return "Tài khoản của bạn đã bị khoá. Bạn có thể khiếu nại và gửi bằng chứng; nếu không khiếu nại trong 30 ngày kể từ khi bị khoá, tài khoản sẽ bị khoá vĩnh viễn.";
+    case "ACCOUNT_BANNED":
+      return "Tài khoản đã bị khoá vĩnh viễn.";
     case "VALIDATION_FAILED": {
       const fields = failure.fields ?? {};
       if (fields.newPassword || fields.password) return `Mật khẩu cần ít nhất ${PASSWORD_MIN_LENGTH} ký tự.`;
@@ -98,6 +106,14 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       if (failure.kind === "http" && failure.code === "EMAIL_NOT_VERIFIED") {
         const sentTo = typeof failure.details?.email === "string" ? failure.details.email : email.trim();
         return { kind: "verify-email", email: sentTo };
+      }
+      if (failure.kind === "http" && (failure.code === "ACCOUNT_SUSPENDED" || failure.code === "ACCOUNT_BANNED")) {
+        const contact = failure.details?.contactEmail;
+        return {
+          kind: "error",
+          message: authErrorMessage(failure),
+          moderation: { kind: failure.code === "ACCOUNT_BANNED" ? "banned" : "suspended", contactEmail: typeof contact === "string" ? contact : null },
+        };
       }
       return { kind: "error", message: authErrorMessage(failure) };
     }

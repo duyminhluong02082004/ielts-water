@@ -39,6 +39,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
   // explicit offer here — telling the learner to "just sign in again" would be
   // a dead end, since login answers ACCOUNT_DEACTIVATED every time.
   const [canReactivate, setCanReactivate] = useState(false);
+  // ADM-01: a suspended account can appeal; a banned one only shows the contact address.
+  const [moderation, setModeration] = useState<{ kind: "suspended" | "banned"; contactEmail: string | null } | null>(null);
 
   const isRegister = mode === "register";
 
@@ -49,6 +51,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
     setSubmitting(true);
     setError(null);
     setCanReactivate(false);
+    setModeration(null);
 
     const result = isRegister
       ? await register({
@@ -67,6 +70,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
       setSubmitting(false);
       setError(messageFor(result.failure, mode));
       if (result.failure.kind === "deactivated") setCanReactivate(true);
+      if (result.failure.kind === "suspended" || result.failure.kind === "banned") setModeration({ kind: result.failure.kind, contactEmail: result.failure.contactEmail });
       return;
     }
 
@@ -151,6 +155,20 @@ export function AuthForm({ mode }: { mode: Mode }) {
         {error ? (
           <div role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm leading-relaxed text-rose-800">
             <p>{error}</p>
+            {moderation ? (
+              <div className="mt-2 space-y-1">
+                {moderation.kind === "suspended" ? (
+                  <Link href="/appeal" className="inline-block rounded-lg bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-800">
+                    Khiếu nại / gửi bằng chứng
+                  </Link>
+                ) : null}
+                {moderation.contactEmail ? (
+                  <p className="text-xs">
+                    Liên hệ quản trị viên: <a href={`mailto:${moderation.contactEmail}`} className="font-semibold underline">{moderation.contactEmail}</a>
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
             {canReactivate ? (
               <button
                 type="button"
@@ -268,6 +286,10 @@ function messageFor(failure: AuthFailure, mode: Mode): string {
       // draft of this string said "sign in again", which is a dead end because
       // login answers ACCOUNT_DEACTIVATED every time.
       return "Tài khoản này đang tạm khoá.";
+    case "suspended":
+      return "Tài khoản của bạn đã bị khoá. Bạn có thể khiếu nại và gửi bằng chứng; nếu không khiếu nại trong 30 ngày kể từ khi bị khoá, tài khoản sẽ bị khoá vĩnh viễn.";
+    case "banned":
+      return "Tài khoản đã bị khoá vĩnh viễn.";
     case "reset_code_invalid":
     case "verification_code_invalid":
     case "not_verified":
