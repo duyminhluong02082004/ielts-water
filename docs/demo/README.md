@@ -2,7 +2,7 @@
 
 Hướng dẫn dựng một môi trường demo sạch, lặp lại được, chạy hoàn toàn trên máy cá nhân (Windows, 8 GB RAM). Demo dùng một database riêng tên `ielts_water_demo`, **không đụng tới** database phát triển `ielts_water`.
 
-Mọi dữ liệu demo đều được đánh dấu rõ: tên hiển thị kết thúc bằng "(demo)", email dạng `*@example.test`, các khoản thanh toán đã seed được đánh dấu test mode (provider `seed`). Không có tài khoản Arena giả hay bảng xếp hạng giả: Arena được trình diễn trực tiếp bằng hai học viên. Không có điểm AI giả: chấm Writing/Speaking bằng AI để dành cho phần demo trực tiếp.
+Mọi dữ liệu demo đều được đánh dấu rõ: tên hiển thị kết thúc bằng "(demo)", email dạng `*@example.test`, các khoản thanh toán đã seed được đánh dấu test mode (provider `seed`). `ielts_water_demo` không có tài khoản Arena giả hay bảng xếp hạng giả: Arena được trình diễn trực tiếp bằng hai học viên (riêng database chia sẻ có dữ liệu trưng bày tuỳ chọn, xem mục 9). Không có điểm AI giả: chấm Writing/Speaking bằng AI để dành cho phần demo trực tiếp.
 
 ## 1. Cần có trước
 
@@ -135,3 +135,49 @@ Muốn xoá hẳn database demo: `DROP DATABASE` không xoá các file trong Min
 - Nếu phải chạy test: `npx vitest run --maxWorkers=2`.
 - Sau demo: dừng API và web (Ctrl+C), rồi `docker stop demo-postgres demo-minio`.
 - Demo Arena cần hai trình duyệt (hoặc một cửa sổ ẩn danh) đăng nhập bằng hai học viên khác nhau.
+
+## 9. Dữ liệu trưng bày cho database chia sẻ
+
+Database chia sẻ (`ielts_water_shared`, bạn bè truy cập qua tunnel) chỉ có người đăng ký thật: chưa có bài cộng đồng, gia sư hay trận Arena nào. Lệnh `npm run seed:showcase` thêm dữ liệu mẫu để ứng dụng trông như đã có người dùng. Đây là ngoại lệ do chủ dự án yêu cầu so với nguyên tắc "không có tài khoản Arena giả" ở đầu tài liệu: các trận Arena này được dựng sẵn, và được đánh dấu rõ là demo (bên dưới).
+
+**Cái được thêm vào**
+
+- 10 học viên demo (tên Việt Nam, có ảnh đại diện chữ cái đầu, email đã xác minh) và 3 gia sư demo đã được duyệt (tiêu đề, giới thiệu, band, giá, ảnh đại diện, bản ghi duyệt trong nhật ký kiểm toán do "hệ thống" thực hiện, danh tính ghi là dữ liệu test). **Mặc định gia sư không có lịch rảnh hằng tuần, nên không ai đặt lịch (và trả tiền) được**: database chia sẻ bật payOS thật, một gia sư demo đặt được lịch sẽ nhận tiền thật mà không có người dạy. Gia sư vẫn hiện trong danh bạ. Chỉ khi cần trình diễn đặt lịch, đặt `$env:SHOWCASE_BOOKABLE_TUTORS = '1'` trước khi chạy (chạy lại với biến này sẽ thêm lịch cho gia sư đã có mà chưa có lịch; bỏ biến thì lịch đã thêm vẫn còn, phải xoá tay).
+- Khoảng 18 bài cộng đồng (tiếng Việt, chủ đề học IELTS) với bình luận, bình chọn và thẻ, rải đều trong khoảng ba tuần gần nhất. Nội dung đã qua kiểm tra quy tắc chặn thông tin liên lạc của cộng đồng.
+- 36 trận Arena **có xếp hạng** đã kết thúc giữa các học viên demo trong 14 ngày gần nhất, với câu hỏi lấy từ kho từ vựng thật, câu trả lời từng câu, điểm, thời gian, kết quả, `PlayerRating` và lịch sử rating. Các trận được xử lý theo thứ tự thời gian bằng đúng luật của Arena (`arena.rules.ts`: Elo bắt đầu 1200, K = 40 cho 10 ván đầu rồi 20, thắng bằng số câu đúng rồi đến tổng thời gian trả lời câu đúng), tối đa 3 trận có xếp hạng mỗi cặp mỗi ngày (UTC), không có trận bị huỷ vì không ai trả lời. Bảng xếp hạng có độ phân tán hợp lý (khoảng 1060 đến 1300).
+- **Không** tạo bài làm, điểm, đánh giá AI, đặt lịch hay thanh toán.
+
+**Cộng thêm, chạy lại được**
+
+Script chỉ thêm, không bao giờ xoá hay sửa dòng nào không phải của nó. Tài khoản demo được tìm theo email `showcase.<tên>@example.test`. Tài khoản đã có chỉ được coi là của seed khi tên kết thúc bằng "(demo)", email đã xác minh **và** mật khẩu khớp `DEMO_PASSWORD`; nếu không, script dừng với lỗi rõ ràng và không đụng tới gì. Script cũng từ chối chạy nếu database đã có các tài khoản của `demo:setup` (`demo.*@example.test`), vì sẽ trùng gia sư và bài viết (`ielts_water_demo` đã có dữ liệu riêng từ `demo:setup`). Nếu một học viên demo đã có ván Arena không thuộc một lần seed hoàn chỉnh (`gamesPlayed > 0`), script từ chối ghi đè rating; nếu chỉ một phần các trận showcase có mặt, script giữ nguyên và cảnh báo. Tất cả học viên demo được tạo với ngày tham gia sớm hơn 22 ngày, nên không có bài, bình luận, bình chọn hay trận nào có trước tài khoản của người tạo ra nó. Bài viết, bình luận và trận Arena có id suy ra từ một khoá cố định, nên chạy lần hai thấy chúng đã có và không tạo thêm gì. Chạy lại không đổi mật khẩu của tài khoản đã có. 
+**Gỡ bỏ** (không có giao diện cho việc này; chạy bằng `psql` trên đúng database, nên sao lưu trước). Xoá trận Arena của học viên demo **trước**, rồi mới xoá tài khoản (người dùng xoá kéo theo bài viết, bình luận, bình chọn, rating, lịch sử rating, hồ sơ gia sư và lịch rảnh, nhưng `ArenaMatch` không bị cascade):
+
+```sql
+BEGIN;
+DELETE FROM "ArenaMatch" WHERE id IN (
+  SELECT "matchId" FROM "ArenaParticipant"
+  WHERE "userId" IN (SELECT id FROM "User" WHERE email LIKE 'showcase.%@example.test'));
+DELETE FROM "AuditLog" WHERE "targetType" = 'TUTOR_PROFILE' AND "targetId" IN (
+  SELECT id FROM "TutorProfile"
+  WHERE "userId" IN (SELECT id FROM "User" WHERE email LIKE 'showcase.%@example.test'));
+DELETE FROM "User" WHERE email LIKE 'showcase.%@example.test';
+COMMIT;
+```
+
+Các dòng audit `tutor.approve` (actor rỗng) không bị cascade, nên câu lệnh thứ hai xoá chúng khi hồ sơ gia sư còn tồn tại; nếu bỏ qua bước này chúng chỉ còn là các dòng "hệ thống đã duyệt" mồ côi trong `/admin/audit`. Ảnh đại diện nằm trong MinIO (khoá `avatars/<userId>/...`) và **không** bị xoá theo database: xoá tay trong bảng điều khiển MinIO nếu muốn. Nếu script chạy hỏng giữa chừng (sau khi lưu ảnh, trước khi ghi database) có thể còn vài ảnh mồ côi vài chục KB, vô hại, vì mỗi ảnh dùng khoá ngẫu nhiên và chạy lại sẽ tạo ảnh mới.
+
+**Cách chạy (PowerShell, trong `apps/api`)**
+
+Hai container `demo-postgres` và `demo-minio` phải đang chạy, và `apps/api/.env` có STORAGE_DRIVER cùng các biến S3_* (để lưu ảnh đại diện). Script không đọc `DATABASE_URL`.
+
+```powershell
+$env:SHOWCASE_DATABASE_URL = 'postgresql://<user>:<mật-khẩu>@localhost:15432/ielts_water_shared'
+$env:DEMO_PASSWORD = '<mật khẩu cho các tài khoản demo, từ 10 ký tự>'
+npm run seed:showcase
+```
+
+Lệnh dùng `tsc` biên dịch sang thư mục riêng `.showcase-dist` (không đụng `dist`), nên có thể chạy khi API đang chạy từ `dist`. Kết thúc, lệnh in số dòng đã tạo và số dòng đã có sẵn cho từng loại, không in bí mật.
+
+**Các lớp bảo vệ cứng** (`showcase-guards.ts`): `SHOWCASE_DATABASE_URL` là bắt buộc (không có mặc định); từ chối nếu `NODE_ENV=production`, nếu máy chủ không phải `localhost`/`127.0.0.1`, nếu tên database không đúng `ielts_water_shared` hoặc `ielts_water_demo`, hoặc nếu địa chỉ có query string, fragment, hay phần đường dẫn không đúng từng ký tự tên database (không chấp nhận tên viết dưới dạng mã hoá phần trăm như `ielts_water_%73hared`, chữ hoa, dấu `/` thừa hay `/../`). Riêng mật khẩu trong địa chỉ vẫn được mã hoá phần trăm bình thường (`@` thành `%40`). `DEMO_PASSWORD` bắt buộc, dài 10 đến 128 ký tự, chỉ được băm, không bao giờ in ra.
+
+**Kiểm thử**: `test/showcase-seed.e2e-spec.ts` chạy lõi của seed với Prisma client được truyền vào và storage giả trên database dev `ielts_water` (`TEST_DATABASE_URL=postgresql://ielts_water:ielts_water_dev@localhost:15432/ielts_water`), dùng không gian tên tạm rồi xoá sạch: kiểm tra idempotency, không dòng nào không phải của seed bị đổi, rating và lịch sử khớp với phép phát lại Elo, giới hạn cặp mỗi ngày, nội dung qua quy tắc liên lạc. Lớp bảo vệ của CLI được kiểm bằng test thuần, không cần database.
