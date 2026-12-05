@@ -54,7 +54,10 @@ export type Overview = {
     autoSuspendedToReview: number;
   };
   aiUsage: { last7Days: AiCounts };
+  /** ADM-03: the last 14 Vietnam days, oldest first. Absent on an older API. */
+  trend?: { days: TrendDay[] };
 };
+export type TrendDay = { date: string; newUsers: number; attempts: number };
 
 export type UserRow = { id: string; email: string; displayName: string | null; role: Role; emailVerified: boolean; status: UserStatus; createdAt: string };
 export type Page<T> = { page: number; pageSize: number; total: number; items: T[] };

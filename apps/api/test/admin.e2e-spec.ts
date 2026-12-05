@@ -268,9 +268,40 @@ describe.skipIf(!DATABASE_URL)("admin area (ADM-01, real database)", () => {
       queues: { pendingTutorApplications: expect.any(Number), openDisputes: expect.any(Number), pendingReports: expect.any(Number), pendingUserReports: expect.any(Number), manualRefundsDue: expect.any(Number), unappliedPayments: expect.any(Number), pendingAppeals: expect.any(Number), autoSuspendedToReview: expect.any(Number) },
       aiUsage: { last7Days: { EXPLANATION: expect.any(Number), PARAPHRASE_MAP: expect.any(Number), WRITING_ASSESSMENT: expect.any(Number), WRITING_UPGRADE: expect.any(Number), SPEAKING_ASSESSMENT: expect.any(Number), TUTOR_CHAT: expect.any(Number) } },
     });
+    // ADM-03: 14 Vietnam days, oldest first, zero-filled, today's new accounts counted.
+    const days = response.body.trend.days as { date: string; newUsers: number; attempts: number }[];
+    expect(days).toHaveLength(14);
+    expect(days.every((day) => /^\d{4}-\d{2}-\d{2}$/.test(day.date) && Number.isInteger(day.newUsers) && Number.isInteger(day.attempts))).toBe(true);
+    expect([...days.map((day) => day.date)].sort()).toEqual(days.map((day) => day.date));
+    expect(days.reduce((sum, day) => sum + day.newUsers, 0)).toBeGreaterThanOrEqual(keys.length);
     // The accounts this suite just created are all "new" and (by their session) "active".
     expect(response.body.users.new7Days).toBeGreaterThanOrEqual(keys.length);
     expect(response.body.users.active7Days).toBeGreaterThanOrEqual(keys.length);
+  });
+
+  it("buckets the 14-day trend by Vietnam calendar day (UTC+7), at the exact midnight boundary", async () => {
+    const { AdminOverviewService } = await import("../src/admin/admin-overview.service");
+    const overview = app.get(AdminOverviewService);
+    // The last day is the Vietnam date of `now`: 2026-12-04T18:00Z is already 01:00 on 5 December there.
+    const late = await overview.overview(new Date("2026-12-04T18:00:00Z"));
+    expect(late.trend.days).toHaveLength(14);
+    expect(late.trend.days[13].date).toBe("2026-12-05");
+    expect(late.trend.days[0].date).toBe("2026-11-22");
+
+    // A quiet stretch of the calendar, so only the rows below land in it.
+    const mk = (suffix: string, createdAt: string) => prisma.user.create({ data: { email: `adm-trend-${suffix}-${stamp}@example.test`, createdAt: new Date(createdAt) } });
+    const before = await mk("a", "2020-06-15T16:59:59Z"); // 23:59:59 on 15 June in Vietnam
+    const after = await mk("b", "2020-06-15T17:00:00Z"); // 00:00:00 on 16 June in Vietnam
+    await prisma.attempt.create({ data: { userId: after.id, skill: "READING", mode: "PRACTICE", lessonId: `adm-${stamp}`, startedAt: new Date("2020-06-16T01:00:00Z") } }); // 08:00 on 16 June
+    try {
+      const result = await overview.overview(new Date("2020-06-16T05:00:00Z"));
+      const days = result.trend.days;
+      expect(days[13].date).toBe("2020-06-16");
+      expect(days[12]).toEqual({ date: "2020-06-15", newUsers: 1, attempts: 0 });
+      expect(days[13]).toEqual({ date: "2020-06-16", newUsers: 1, attempts: 1 });
+    } finally {
+      await prisma.user.deleteMany({ where: { id: { in: [before.id, after.id] } } });
+    }
   });
 
   // ---- users ------------------------------------------------------------------

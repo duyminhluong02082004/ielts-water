@@ -6,6 +6,18 @@ import { DAY_MS } from "./moderation.constants";
 
 type Skill = "READING" | "LISTENING" | "WRITING" | "SPEAKING";
 
+const TREND_DAYS = 14;
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000; // Asia/Ho_Chi_Minh is UTC+7, no daylight saving.
+
+/** The last `TREND_DAYS` Vietnam calendar days (oldest first) and the instant the first one begins. */
+function trendWindow(now: Date): { start: Date; dates: string[] } {
+  const local = new Date(now.getTime() + VN_OFFSET_MS);
+  const todayUtc = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate());
+  const dates: string[] = [];
+  for (let i = TREND_DAYS - 1; i >= 0; i--) dates.push(new Date(todayUtc - i * DAY_MS).toISOString().slice(0, 10));
+  return { start: new Date(todayUtc - (TREND_DAYS - 1) * DAY_MS - VN_OFFSET_MS), dates };
+}
+
 /**
  * ADM-01 — the numbers on /admin. Everything is a count or an aggregate
  * (one query per figure, run together), never a row-by-row loop.
@@ -20,6 +32,7 @@ export class AdminOverviewService {
   async overview(now: Date = new Date()) {
     const since7 = new Date(now.getTime() - 7 * DAY_MS);
     const since30 = new Date(now.getTime() - 30 * DAY_MS);
+    const trend = trendWindow(now);
 
     const [
       usersTotal,
@@ -43,6 +56,8 @@ export class AdminOverviewService {
       pendingAppeals,
       autoSuspendedToReview,
       ai7,
+      newUsersByDay,
+      attemptsByDay,
     ] = await Promise.all([
       this.prisma.user.count(),
       this.prisma.user.count({ where: { createdAt: { gte: since7 } } }),
@@ -67,6 +82,9 @@ export class AdminOverviewService {
       // Locked by the system and not yet confirmed by an admin.
       this.prisma.user.count({ where: { suspendedAt: { not: null }, suspendedById: null, bannedAt: null } }),
       aiUsageCounts(this.prisma, since7),
+      // Two grouped queries for the 14-day trend, not one per day. Both columns are timestamptz, so `AT TIME ZONE` yields the Vietnam wall-clock time directly.
+      this.prisma.$queryRaw<{ day: string; n: bigint }[]>`SELECT to_char("createdAt" AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') AS day, COUNT(*) AS n FROM "User" WHERE "createdAt" >= ${trend.start} GROUP BY 1`,
+      this.prisma.$queryRaw<{ day: string; n: bigint }[]>`SELECT to_char("startedAt" AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') AS day, COUNT(*) AS n FROM "Attempt" WHERE "startedAt" >= ${trend.start} GROUP BY 1`,
     ]);
 
     const perSkill = (rows: { skill: Skill; _count: { _all: number } }[]) => {
@@ -76,6 +94,10 @@ export class AdminOverviewService {
     };
     const money = { real: { LEARNER: 0, PLATFORM: 0, TUTOR: 0 }, test: { LEARNER: 0, PLATFORM: 0, TUTOR: 0 } } as Record<"real" | "test", Record<string, number>>;
     for (const row of ledger) money[row.testMode ? "test" : "real"][row.account] = row.amountVnd;
+
+    const byDay = (rows: { day: string; n: bigint }[]) => new Map(rows.map((row) => [row.day, Number(row.n)]));
+    const newUsersMap = byDay(newUsersByDay);
+    const attemptsMap = byDay(attemptsByDay);
 
     return {
       generatedAt: now.toISOString(),
@@ -96,6 +118,7 @@ export class AdminOverviewService {
         autoSuspendedToReview,
       },
       aiUsage: { last7Days: ai7 },
+      trend: { days: trend.dates.map((date) => ({ date, newUsers: newUsersMap.get(date) ?? 0, attempts: attemptsMap.get(date) ?? 0 })) },
     };
   }
 }
