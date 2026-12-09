@@ -52,6 +52,16 @@ export type LearnerBooking = {
   refundPolicyHours: number;
 };
 
+/**
+ * MOB-17: the API hands out the payOS checkout address only when a lesson is booked (`redirectUrl`); the bookings
+ * list carries just the order code. Remember the address for this app session so "Thanh toán tiếp" can reopen it.
+ * After the app is closed it is gone, and the screen says so instead.
+ */
+const checkoutUrls = new Map<string, string>();
+export const rememberCheckout = (bookingId: string, url: string): void => void checkoutUrls.set(bookingId, url);
+export const forgetCheckout = (bookingId: string): void => void checkoutUrls.delete(bookingId);
+export const checkoutFor = (bookingId: string): string | null => checkoutUrls.get(bookingId) ?? null;
+
 export type BookResult = { bookingId: string; orderId: string; redirectUrl: string | null; paymentProvider?: string; testMode: boolean; amountVnd: number; commissionVnd: number; tutorEarningVnd: number; holdMinutes: number };
 
 export type TutorReviews = {

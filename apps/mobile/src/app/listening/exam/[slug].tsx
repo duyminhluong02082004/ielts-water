@@ -21,6 +21,7 @@ import {
 } from "../../../lib/listening";
 import { useScriptPlayer } from "../../../lib/useScriptPlayer";
 import { colors, radius, shadow, space, type } from "../../../lib/theme";
+import { useExamKeepAwake } from "../../../lib/useExamKeepAwake";
 
 type Phase = "intro" | "running" | "done";
 type SaveState = "idle" | "saving" | "saved" | "failed";
@@ -95,6 +96,8 @@ export default function ListeningExamScreen() {
   const answeredCount = questions.filter((question) => (answers[question.questionNumber] ?? "").trim()).length;
   const running = phase === "running";
   const done = phase === "done";
+  // MOB-17: the screen stays on only while the timed sitting is running.
+  useExamKeepAwake(running);
   const totalSeconds = (test?.durationMinutes ?? 0) * 60;
 
   async function save() {

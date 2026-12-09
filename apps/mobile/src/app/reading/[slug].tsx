@@ -28,6 +28,7 @@ import {
   type ReadingQuestion,
 } from "../../lib/reading";
 import { colors, radius, shadow, space, type } from "../../lib/theme";
+import { useExamKeepAwake } from "../../lib/useExamKeepAwake";
 
 type View_ = "passage" | "questions";
 type Highlight = { paragraphId: string | null; text: string } | null;
@@ -79,6 +80,8 @@ export default function ReadingLessonScreen() {
   // A resumed sitting that was handed in but never saved goes straight to submitting again.
   const resubmit = useRef(false);
   const exam = mode === "exam";
+  // MOB-17: the screen stays on only while the timed sitting is running.
+  useExamKeepAwake(exam && !check && !timedOut && !checking && deadline !== null);
 
   useEffect(() => {
     if (!slug) return;
