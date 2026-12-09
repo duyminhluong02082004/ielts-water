@@ -1,5 +1,6 @@
 import { ConflictException, ForbiddenException, HttpException, HttpStatus, Inject, Injectable, NotFoundException, UnprocessableEntityException } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
+import { Prisma } from "../generated/prisma/client";
 import { validateImages, type UploadedImage } from "../admin/appeals.service";
 import { AutoLockService } from "../admin/auto-lock.service";
 import { EVIDENCE_URL_TTL_SECONDS } from "../admin/moderation.constants";
@@ -14,6 +15,19 @@ import { DAY_MS, excerpt, WRITE_LIMITS } from "./community.rules";
 import { toAuthor } from "./community.service";
 
 type TargetType = "POST" | "COMMENT" | "USER";
+
+export type HiddenItem = {
+  type: "post" | "comment";
+  id: string;
+  excerpt: string;
+  /** The post itself, or the post a comment belongs to. */
+  post: { id: string; title: string | null };
+  author: { id: string; displayName: string };
+  hiddenAt: string;
+  hiddenBy: { id: string; displayName: string } | null;
+  reason: string | null;
+  reportCount: number;
+};
 
 export type ReportQueueItem = {
   targetType: TargetType;
@@ -207,6 +221,73 @@ export class ModerationService {
     return items;
   }
 
+  /**
+   * SOC-04 — everything currently hidden (not deleted by its author, and for a
+   * comment, on a post that still exists), newest hide first. The order is
+   * (hiddenAt desc, type, id) and `cursor` is a keyset over exactly that, so a
+   * restore between two pages never skips or repeats a row, and there is no cap.
+   * hiddenAt, who and why come from the latest `community.hide` audit entry (no
+   * extra columns); content hidden some other way falls back to its last update.
+   * Only a count of reports is shown, never who reported. Only the first
+   * characters of a body are read from the database. If the hidden set ever
+   * grows large, a partial index on the HIDDEN rows (and one on AuditLog
+   * (action, targetType, targetId, createdAt)) can be added; no migration now.
+   */
+  async hidden(query: { type?: "post" | "comment"; cursor?: string; limit: number }): Promise<{ items: HiddenItem[]; nextCursor: string | null }> {
+    const after = decodeHiddenCursor(query.cursor);
+    const latestHide = (kind: "POST" | "COMMENT", alias: string) =>
+      Prisma.sql`(SELECT a."createdAt" FROM "AuditLog" a WHERE a.action = 'community.hide' AND a."targetType" = ${kind} AND a."targetId" = ${Prisma.raw(alias)}.id::text ORDER BY a."createdAt" DESC LIMIT 1)`;
+    const postRows = Prisma.sql`SELECT 'post' AS type, p.id::text AS id, COALESCE(${latestHide("POST", "p")}, p."updatedAt") AS "hiddenAt", p."authorId"::text AS "authorId", p.id::text AS "postId", LEFT(p.body, 400) AS body
+      FROM "Post" p WHERE p."moderationStatus" = 'HIDDEN' AND p."deletedAt" IS NULL`;
+    const commentRows = Prisma.sql`SELECT 'comment' AS type, c.id::text AS id, COALESCE(${latestHide("COMMENT", "c")}, c."updatedAt") AS "hiddenAt", c."authorId"::text AS "authorId", c."postId"::text AS "postId", LEFT(c.body, 400) AS body
+      FROM "Comment" c JOIN "Post" cp ON cp.id = c."postId" WHERE c."moderationStatus" = 'HIDDEN' AND c."deletedAt" IS NULL AND cp."deletedAt" IS NULL`;
+    const source = query.type === "post" ? postRows : query.type === "comment" ? commentRows : Prisma.sql`${postRows} UNION ALL ${commentRows}`;
+    const keyset = after
+      ? Prisma.sql`WHERE r."hiddenAt" < ${after.hiddenAt}::timestamptz OR (r."hiddenAt" = ${after.hiddenAt}::timestamptz AND (r.type > ${after.type} OR (r.type = ${after.type} AND r.id > ${after.id})))`
+      : Prisma.empty;
+    const rows = await this.prisma.$queryRaw<{ type: "post" | "comment"; id: string; hiddenAt: Date; authorId: string; postId: string; body: string }[]>`
+      SELECT * FROM (${source}) r ${keyset} ORDER BY r."hiddenAt" DESC, r.type ASC, r.id ASC LIMIT ${query.limit + 1}`;
+    const page = rows.slice(0, query.limit);
+    if (page.length === 0) return { items: [], nextCursor: null };
+
+    const ids = (kind: "post" | "comment") => page.filter((row) => row.type === kind).map((row) => row.id);
+    const targetIds = page.map((row) => row.id);
+    const [authors, posts, entries, reportGroups] = await Promise.all([
+      this.prisma.user.findMany({ where: { id: { in: [...new Set(page.map((row) => row.authorId))] } }, select: { id: true, displayName: true } }),
+      this.prisma.post.findMany({ where: { id: { in: [...new Set(page.map((row) => row.postId))] } }, select: { id: true, title: true } }),
+      this.prisma.auditLog.findMany({
+        where: { action: "community.hide", targetType: { in: ["POST", "COMMENT"] }, targetId: { in: targetIds } },
+        orderBy: { createdAt: "desc" },
+        select: { targetType: true, targetId: true, reason: true, actor: { select: { id: true, displayName: true } } },
+      }),
+      this.prisma.report.groupBy({ by: ["targetType", "targetId"], where: { OR: [{ targetType: "POST", targetId: { in: ids("post") } }, { targetType: "COMMENT", targetId: { in: ids("comment") } }] }, _count: { _all: true } }),
+    ]);
+    const authorOf = new Map(authors.map((user) => [user.id, user]));
+    const titleOf = new Map(posts.map((post) => [post.id, post.title]));
+    const latest = new Map<string, (typeof entries)[number]>();
+    for (const entry of entries) if (!latest.has(`${entry.targetType}:${entry.targetId}`)) latest.set(`${entry.targetType}:${entry.targetId}`, entry);
+    const counts = new Map(reportGroups.map((group) => [`${group.targetType}:${group.targetId}`, group._count._all]));
+
+    const items: HiddenItem[] = page.map((row) => {
+      const key = `${row.type === "post" ? "POST" : "COMMENT"}:${row.id}`;
+      const entry = latest.get(key);
+      const title = titleOf.get(row.postId) ?? null;
+      return {
+        type: row.type,
+        id: row.id,
+        excerpt: row.body ? excerpt(row.body, 200).text : (title ?? ""),
+        post: { id: row.postId, title },
+        author: { id: row.authorId, displayName: nameOf(authorOf.get(row.authorId)?.displayName ?? null) },
+        hiddenAt: row.hiddenAt.toISOString(),
+        hiddenBy: entry?.actor ? { id: entry.actor.id, displayName: nameOf(entry.actor.displayName) } : null,
+        reason: entry?.reason ?? null,
+        reportCount: counts.get(key) ?? 0,
+      };
+    });
+    const last = items[items.length - 1];
+    return { items, nextCursor: rows.length > query.limit ? Buffer.from(JSON.stringify({ h: last.hiddenAt, t: last.type, i: last.id })).toString("base64url") : null };
+  }
+
   private async accountState(userId: string): Promise<ReportQueueItem["account"]> {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true, suspendedAt: true, suspendedById: true, bannedAt: true } });
     return user ? { role: user.role, suspended: user.suspendedAt !== null, automatic: user.suspendedAt !== null && user.suspendedById === null, banned: user.bannedAt !== null } : null;
@@ -231,6 +312,11 @@ export class ModerationService {
     const closedReports = await this.prisma.$transaction(async (tx) => {
       if (input.action !== "DISMISS") {
         const moderationStatus = input.action === "HIDE" ? "HIDDEN" : "VISIBLE";
+        // A second HIDE would only move the item in the hidden list (SOC-04) and add a duplicate audit entry; the first hide stands.
+        if (input.action === "HIDE") {
+          const current = input.targetType === "POST" ? await tx.post.findUnique({ where: { id: input.targetId }, select: { moderationStatus: true } }) : await tx.comment.findUnique({ where: { id: input.targetId }, select: { moderationStatus: true } });
+          if (current?.moderationStatus === "HIDDEN") throw new ConflictException({ code: "ALREADY_HIDDEN", message: "This is already hidden." });
+        }
         if (input.targetType === "POST") {
           await tx.post.update({ where: { id: input.targetId }, data: { moderationStatus } });
         } else {
@@ -341,6 +427,19 @@ export class ModerationService {
     return user ? { title: null, body: "", author: pick(toAuthor(user)), moderationStatus: null, postId: null } : null;
   }
 }
+
+function decodeHiddenCursor(raw: string | undefined): { hiddenAt: string; type: string; id: string } | null {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(Buffer.from(raw, "base64url").toString("utf8")) as { h?: unknown; t?: unknown; i?: unknown };
+    if (typeof value.h === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value.h) && !Number.isNaN(Date.parse(value.h)) && (value.t === "post" || value.t === "comment") && typeof value.i === "string" && /^[0-9a-f-]{36}$/i.test(value.i)) return { hiddenAt: value.h, type: value.t, id: value.i };
+  } catch {
+    // fall through
+  }
+  throw new UnprocessableEntityException({ code: "BAD_CURSOR", message: "Invalid cursor." });
+}
+
+const nameOf = (name: string | null) => name?.trim() || "Học viên IELTS Water";
 
 function pick(author: { id: string; displayName: string }) {
   return { id: author.id, displayName: author.displayName };

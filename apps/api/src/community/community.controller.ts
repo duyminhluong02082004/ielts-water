@@ -21,6 +21,7 @@ import {
   CreateReportSchema,
   CreateUserReportSchema,
   ListPostsQuerySchema,
+  ListHiddenQuerySchema,
   ListReportsQuerySchema,
   ModerationActionSchema,
   UpdateCommentSchema,
@@ -205,6 +206,12 @@ export class ModerationController {
   @Get("reports")
   queue(@CurrentUser() user: AuthenticatedUser, @Query(new ZodBodyPipe(ListReportsQuerySchema)) query: { status: "PENDING" | "REVIEWING" | "RESOLVED" | "DISMISSED"; limit: number }) {
     return this.moderation.queue(query.status, query.limit, user);
+  }
+
+  /** SOC-04 — posts and comments a moderator hid, newest first, so they can be restored. */
+  @Get("hidden")
+  hidden(@Query(new ZodBodyPipe(ListHiddenQuerySchema)) query: { type?: "post" | "comment"; cursor?: string; limit: number }) {
+    return this.moderation.hidden(query);
   }
 
   /** ADM-01 — a short-lived link to one screenshot of a report (audited). */

@@ -124,6 +124,15 @@ export const CreateUserReportSchema = z
   .strict();
 export type CreateUserReport = z.infer<typeof CreateUserReportSchema>;
 
+/** SOC-04 — the list of hidden posts and comments; `cursor` is an opaque keyset cursor from the previous page. */
+export const ListHiddenQuerySchema = z
+  .object({
+    type: z.enum(["post", "comment"]).optional(),
+    cursor: z.string().min(1).max(300).optional(),
+    limit: z.coerce.number().int().min(1).max(50).default(20),
+  })
+  .strict();
+
 export const ListReportsQuerySchema = z
   .object({
     status: z.enum(["PENDING", "REVIEWING", "RESOLVED", "DISMISSED"]).default("PENDING"),

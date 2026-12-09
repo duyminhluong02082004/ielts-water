@@ -172,6 +172,29 @@ export function moderationQueue(status: "PENDING" | "REVIEWING" | "RESOLVED" | "
   return request(`/moderation/reports?status=${status}`);
 }
 
+/** SOC-04 — a hidden post or comment, for staff. */
+export type HiddenItem = {
+  type: "post" | "comment";
+  id: string;
+  excerpt: string;
+  post: { id: string; title: string | null };
+  author: { id: string; displayName: string };
+  hiddenAt: string;
+  hiddenBy: { id: string; displayName: string } | null;
+  reason: string | null;
+  reportCount: number;
+};
+
+export function moderationHidden(cursor?: string): Promise<Result<{ items: HiddenItem[]; nextCursor: string | null }>> {
+  return request(`/moderation/hidden?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+}
+
+export type AuditEntry = { id: string; action: string; reason: string | null; createdAt: string; actor: { id: string; displayName: string | null } | null };
+
+export function moderationHistory(targetType: "POST" | "COMMENT", targetId: string): Promise<Result<AuditEntry[]>> {
+  return request(`/moderation/history/${targetType}/${targetId}`);
+}
+
 export function moderate(input: { targetType: ReportTarget; targetId: string; action: "HIDE" | "RESTORE" | "DISMISS" | "ESCALATE" | "SUSPEND"; reason: string }): Promise<Result<{ closedReports: number; escalatedReports?: number }>> {
   return request("/moderation/actions", json("POST", input));
 }
