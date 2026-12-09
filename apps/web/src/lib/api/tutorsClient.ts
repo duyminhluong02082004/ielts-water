@@ -272,6 +272,22 @@ export function saveAvailability(slots: WeeklySlot[]): Promise<Result<{ timeZone
   return request("/tutors/me/availability", json("PUT", { slots }));
 }
 
+// TUT-05: whole days the tutor does not teach (date = YYYY-MM-DD in the tutor's zone; the reason is shown only to the tutor).
+export type DayOff = { date: string; reason: string | null };
+export type DaysOff = { timeZone: string; days: DayOff[] };
+
+export function listDaysOff(): Promise<Result<DaysOff>> {
+  return request("/tutors/me/days-off");
+}
+
+export function addDaysOff(dates: string[], reason?: string): Promise<Result<DaysOff>> {
+  return request("/tutors/me/days-off", json("POST", { dates, ...(reason?.trim() ? { reason: reason.trim() } : {}) }));
+}
+
+export function removeDayOff(date: string): Promise<Result<DaysOff>> {
+  return request(`/tutors/me/days-off/${encodeURIComponent(date)}`, { method: "DELETE" });
+}
+
 /** TUT-04: the longest meeting link the server accepts (real Teams links are long). */
 export const MEETING_URL_MAX_LENGTH = 800;
 

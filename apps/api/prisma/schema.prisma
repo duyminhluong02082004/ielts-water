@@ -1783,6 +1783,7 @@ model TutorProfile {
   // TUT-02: when the tutor teaches, in their own time zone.
   timeZone     String              @default("Asia/Ho_Chi_Minh")
   availability TutorAvailability[]
+  daysOff      TutorDayOff[]
   reviews      TutorReview[]
   bookings     Booking[]
   orders       Order[]
@@ -1939,6 +1940,20 @@ model TutorAvailability {
   durationMinutes Int          @default(60)
 
   @@unique([profileId, weekday, startMinute])
+}
+
+/// TUT-05: a whole calendar day the tutor does not teach. `date` is a DATE (no
+/// time, no zone): the day on the tutor's wall calendar (Asia/Ho_Chi_Minh).
+model TutorDayOff {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  tutorProfileId String       @db.Uuid
+  tutorProfile   TutorProfile @relation(fields: [tutorProfileId], references: [id], onDelete: Cascade)
+  date           DateTime     @db.Date
+  // Shown only to the tutor.
+  reason         String?
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+
+  @@unique([tutorProfileId, date])
 }
 
 enum BookingStatus {

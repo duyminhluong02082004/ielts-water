@@ -7,6 +7,7 @@ import { EMAIL_PROVIDER, type EmailProvider } from "../src/messaging/email-provi
 import { createPaymentProvider, InvalidSignatureError, PAYMENT_PROVIDER } from "../src/payments/payment-provider";
 import { paymentRows, paymentSettings, refundOnCancel, refundRows, splitAmount, sumRows } from "../src/payments/payments.rules";
 import { localDate, overlapping, upcomingSlots, zonedToUtc } from "../src/bookings/slots.rules";
+import { dayBounds, dayKey, dayOffProblem, isDateKey } from "../src/bookings/days-off.rules";
 import { effectiveMeetingUrl, parseMeetingUrl } from "../src/bookings/meeting-link.rules";
 import { findContactInfo } from "../src/tutors/contact-guard";
 import { FAKE_SIGNATURE_HEADER, FakePaymentProvider } from "./support/fake-payment-provider";
@@ -297,6 +298,49 @@ describe("slot rules (TUT-02)", () => {
   });
 });
 
+describe("days off rules (TUT-05)", () => {
+  const weekly = Array.from({ length: 7 }, (_, weekday) => [{ weekday, startMinute: 30, durationMinutes: 60 }, { weekday, startMinute: 23 * 60 + 30, durationMinutes: 60 }]).flat();
+  const now = new Date("2026-11-09T00:00:00Z"); // Monday 07:00 in Vietnam
+  const starts = (daysOff: string[]) => upcomingSlots({ weekly, timeZone: VN, now, days: 3, minLeadMinutes: 120, taken: [], daysOff }).map((slot) => slot.startsAt.toISOString());
+
+  it("reads the calendar day in Vietnam, not in UTC", () => {
+    // 23:30 on the 10th in Vietnam is 16:30Z the same day; 00:30 on the 11th is 17:30Z on the 10th.
+    expect(dayKey(new Date("2026-11-10T16:30:00Z"), VN)).toBe("2026-11-10");
+    expect(dayKey(new Date("2026-11-10T17:30:00Z"), VN)).toBe("2026-11-11");
+    expect(dayKey(new Date("2026-11-10T16:59:59Z"), VN)).toBe("2026-11-10");
+    expect(dayKey(new Date("2026-11-10T17:00:00Z"), VN)).toBe("2026-11-11");
+  });
+
+  it("skips the 23:30 and 00:30 slots of a day off, and only those", () => {
+    const all = starts([]);
+    expect(all).toContain("2026-11-10T16:30:00.000Z"); // Tue 23:30 VN
+    expect(all).toContain("2026-11-10T17:30:00.000Z"); // Wed 00:30 VN
+    const off = starts(["2026-11-10"]);
+    expect(off).not.toContain("2026-11-10T16:30:00.000Z"); // 23:30 on the blocked 10th
+    expect(off).not.toContain("2026-11-09T17:30:00.000Z"); // 00:30 on the blocked 10th (it is 17:30Z on the 9th)
+    expect(off).toContain("2026-11-10T17:30:00.000Z"); // 00:30 on the 11th is a different day
+    expect(off).toContain("2026-11-09T16:30:00.000Z"); // 23:30 on the 9th
+    // Blocking the 11th drops its 00:30 (17:30Z on the 10th) but keeps the 10th's 23:30.
+    const next = starts(["2026-11-11"]);
+    expect(next).not.toContain("2026-11-10T17:30:00.000Z");
+    expect(next).toContain("2026-11-10T16:30:00.000Z");
+    // 23:30 the evening before a day off stays bookable.
+    expect(starts(["2026-11-11"])).toContain("2026-11-10T16:30:00.000Z");
+  });
+
+  it("gives the exact bounds of a Vietnamese day and validates dates", () => {
+    expect(dayBounds("2026-11-10", VN)).toEqual({ start: new Date("2026-11-09T17:00:00Z"), end: new Date("2026-11-10T17:00:00Z") });
+    expect(isDateKey("2026-02-30")).toBe(false);
+    expect(isDateKey("2026-2-3")).toBe(false);
+    expect(isDateKey("2026-12-31")).toBe(true);
+    const late = new Date("2026-11-09T17:30:00Z"); // already the 10th in Vietnam
+    expect(dayOffProblem("2026-11-09", late, VN)).toBe("PAST_DATE");
+    expect(dayOffProblem("2026-11-10", late, VN)).toBeNull();
+    expect(dayOffProblem("2027-02-08", late, VN)).toBeNull(); // 90 days ahead
+    expect(dayOffProblem("2027-02-09", late, VN)).toBe("TOO_FAR");
+  });
+});
+
 /**
  * Against a real database with the development payment provider: booking,
  * paying through signed webhooks, replays, races, expiry, cancellation and
@@ -325,6 +369,7 @@ describe.skipIf(!DATABASE_URL)("booking and paying for a tutor (TUT-02 / PAY-01,
     post: (path: string) => http().post(path).set("Cookie", cookies[who]).set("Origin", "http://localhost:3000"),
     put: (path: string) => http().put(path).set("Cookie", cookies[who]).set("Origin", "http://localhost:3000"),
     patch: (path: string) => http().patch(path).set("Cookie", cookies[who]).set("Origin", "http://localhost:3000"),
+    delete: (path: string) => http().delete(path).set("Cookie", cookies[who]).set("Origin", "http://localhost:3000"),
   });
   const book = (who: keyof typeof emails, startsAt: string) => as(who).post(`/api/v1/tutors/${profileId}/bookings`).send({ startsAt, note: "Writing Task 2" });
   // The fake gateway's answer, signed and sent through the real webhook route; the amount is the one the checkout address carries.
@@ -852,6 +897,148 @@ describe.skipIf(!DATABASE_URL)("booking and paying for a tutor (TUT-02 / PAY-01,
       await pay("b", held.body.redirectUrl).expect(200);
       const first = (await as("b").get("/api/v1/notifications").expect(200)).body.items[0];
       expect(first).toMatchObject({ title: "Đã đặt lịch học thành công", body: expect.stringContaining("link buổi học có trong mục Buổi học của tôi") });
+    });
+  });
+  describe("days off (TUT-05)", () => {
+    const addDay = (dates: string[], reason?: string) => as("tutor").post("/api/v1/tutors/me/days-off").send({ dates, ...(reason ? { reason } : {}) });
+    const keyAhead = (days: number) => dayKey(new Date(Date.now() + days * 86_400_000), VN);
+    const slotDay = (iso: string) => dayKey(new Date(iso), VN);
+    const liveOnDay = async (key: string) => {
+      const { start, end } = dayBounds(key, VN);
+      return prisma.booking.count({ where: { tutorProfileId: profileId, status: { in: ["PENDING_PAYMENT", "CONFIRMED"] }, startsAt: { gte: start, lt: end } } });
+    };
+    const openSlots = async () => ((await http().get(`/api/v1/tutors/${profileId}/slots`).expect(200)).body.slots as { startsAt: string }[]).map((slot) => slot.startsAt);
+
+    it("adds, lists and removes days, with the reason kept for the tutor only", async () => {
+      expect((await as("tutor").get("/api/v1/tutors/me/days-off").expect(200)).body.days).toEqual([]);
+      const far = [keyAhead(60), keyAhead(61), keyAhead(62)];
+      const added = await addDay(far, "  Về quê  ").expect(201);
+      expect(added.body.days).toEqual(far.map((date) => ({ date, reason: "Về quê" })));
+      expect((await as("tutor").get("/api/v1/tutors/me/days-off").expect(200)).body.days).toHaveLength(3);
+      // Nothing public mentions it.
+      expect(JSON.stringify((await http().get(`/api/v1/tutors/${profileId}`).expect(200)).body)).not.toContain("Về quê");
+      const removed = await as("tutor").delete(`/api/v1/tutors/me/days-off/${far[1]}`).expect(200);
+      expect(removed.body.days.map((row: { date: string }) => row.date)).toEqual([far[0], far[2]]);
+      await as("tutor").delete(`/api/v1/tutors/me/days-off/${far[1]}`).expect(404);
+      await as("tutor").delete("/api/v1/tutors/me/days-off/not-a-date").expect(400);
+      await as("tutor").delete(`/api/v1/tutors/me/days-off/${far[0]}`).expect(200);
+      await as("tutor").delete(`/api/v1/tutors/me/days-off/${far[2]}`).expect(200);
+    });
+
+    it("validates the dates: past, too far, malformed, duplicated, already off", async () => {
+      expect((await addDay([keyAhead(-1)]).expect(422)).body.error.code).toBe("PAST_DATE");
+      expect((await addDay([keyAhead(91)]).expect(422)).body.error.code).toBe("DATE_TOO_FAR");
+      await addDay(["2026-02-30"]).expect(400);
+      await addDay(["12/10/2026"]).expect(400);
+      await addDay([]).expect(400);
+      await addDay([keyAhead(70), keyAhead(70)]).expect(400);
+      await addDay([keyAhead(70)], "x".repeat(121)).expect(400);
+      await as("tutor").post("/api/v1/tutors/me/days-off").send({ dates: [keyAhead(70)], extra: 1 }).expect(400);
+      await addDay([keyAhead(70)]).expect(201);
+      expect((await addDay([keyAhead(70)]).expect(409)).body.error.code).toBe("DAY_ALREADY_OFF");
+      // All or nothing: one bad date keeps the good one out.
+      await addDay([keyAhead(71), keyAhead(-2)]).expect(422);
+      expect((await as("tutor").get("/api/v1/tutors/me/days-off").expect(200)).body.days.map((row: { date: string }) => row.date)).toEqual([keyAhead(70)]);
+      await as("tutor").delete(`/api/v1/tutors/me/days-off/${keyAhead(70)}`).expect(200);
+      expect((await addDay([keyAhead(90)]).expect(201)).body.days).toHaveLength(1); // the last allowed day
+      await as("tutor").delete(`/api/v1/tutors/me/days-off/${keyAhead(90)}`).expect(200);
+    });
+
+    it("keeps learners and other tutors out", async () => {
+      await http().get("/api/v1/tutors/me/days-off").expect(401);
+      expect((await as("a").get("/api/v1/tutors/me/days-off").expect(404)).body.error.code).toBe("NO_TUTOR_PROFILE");
+      await as("a").post("/api/v1/tutors/me/days-off").send({ dates: [keyAhead(60)] }).expect(404);
+      await addDay([keyAhead(60)]).expect(201);
+      await as("a").delete(`/api/v1/tutors/me/days-off/${keyAhead(60)}`).expect(404);
+
+      // Another approved tutor cannot remove it either; their own list is empty.
+      await prisma.tutorProfile.create({ data: { userId: ids.b, status: "APPROVED" } });
+      try {
+        expect((await as("b").get("/api/v1/tutors/me/days-off").expect(200)).body.days).toEqual([]);
+        expect((await as("b").delete(`/api/v1/tutors/me/days-off/${keyAhead(60)}`).expect(404)).body.error.code).toBe("DAY_OFF_NOT_FOUND");
+        expect((await as("tutor").get("/api/v1/tutors/me/days-off").expect(200)).body.days).toHaveLength(1);
+      } finally {
+        await prisma.tutorProfile.delete({ where: { userId: ids.b } });
+      }
+      await as("tutor").delete(`/api/v1/tutors/me/days-off/${keyAhead(60)}`).expect(200);
+    });
+
+    it("refuses a profile that is not approved", async () => {
+      await prisma.tutorProfile.update({ where: { id: profileId }, data: { status: "SUBMITTED" } });
+      try {
+        expect((await as("tutor").get("/api/v1/tutors/me/days-off").expect(403)).body.error.code).toBe("TUTOR_NOT_APPROVED");
+        await addDay([keyAhead(60)]).expect(403);
+      } finally {
+        await prisma.tutorProfile.update({ where: { id: profileId }, data: { status: "APPROVED" } });
+      }
+    });
+
+    it("stops offering a day off, and refuses a booking on it even when sent directly", async () => {
+      const before = await openSlots();
+      let target = "";
+      for (const iso of before) {
+        const key = slotDay(iso);
+        if ((await liveOnDay(key)) === 0) { target = key; break; }
+      }
+      expect(target).not.toBe("");
+      const sample = before.find((iso) => slotDay(iso) === target) as string;
+      await addDay([target], "Việc riêng").expect(201);
+      try {
+        const after = await openSlots();
+        expect(after.filter((iso) => slotDay(iso) === target)).toEqual([]);
+        expect(after.length).toBe(before.length - before.filter((iso) => slotDay(iso) === target).length);
+        expect((await book("a", sample).expect(409)).body.error.code).toBe("TUTOR_DAY_OFF");
+        expect(await liveOnDay(target)).toBe(0);
+      } finally {
+        await as("tutor").delete(`/api/v1/tutors/me/days-off/${target}`).expect(200);
+      }
+      expect(await openSlots()).toContain(sample);
+    });
+
+    it("refuses to block a day with a held or confirmed lesson, and does not cancel it", async () => {
+      const before = await openSlots();
+      let target = "";
+      let sample = "";
+      for (const iso of before) {
+        const key = slotDay(iso);
+        if ((await liveOnDay(key)) === 0) { target = key; sample = iso; break; }
+      }
+      const held = await book("a", sample).expect(201);
+      try {
+        const refused = await addDay([target]).expect(409);
+        expect(refused.body.error).toMatchObject({ code: "DAY_HAS_BOOKINGS", details: { date: target, count: 1 } });
+        expect((await prisma.booking.findUniqueOrThrow({ where: { id: held.body.bookingId } })).status).toBe("PENDING_PAYMENT");
+        await pay("a", held.body.redirectUrl).expect(200);
+        expect((await addDay([target]).expect(409)).body.error.details).toMatchObject({ count: 1 });
+        expect((await prisma.booking.findUniqueOrThrow({ where: { id: held.body.bookingId } })).status).toBe("CONFIRMED");
+        expect((await as("tutor").get("/api/v1/tutors/me/days-off").expect(200)).body.days.map((row: { date: string }) => row.date)).not.toContain(target);
+        // A cancelled lesson no longer blocks the day.
+        await as("a").post(`/api/v1/bookings/${held.body.bookingId}/cancel`).send({}).expect(200);
+        await addDay([target]).expect(201);
+      } finally {
+        await prisma.tutorDayOff.deleteMany({ where: { tutorProfileId: profileId } });
+      }
+    });
+
+    it("allows a day whose only lessons are cancelled or expired, and reports every conflicting day", async () => {
+      const key = keyAhead(75);
+      const { start } = dayBounds(key, VN);
+      const base = { tutorProfileId: profileId, learnerId: ids.a };
+      const cancelled = await prisma.booking.create({ data: { ...base, startsAt: new Date(start.getTime() + 3_600_000), endsAt: new Date(start.getTime() + 7_200_000), status: "CANCELLED" } });
+      const expired = await prisma.booking.create({ data: { ...base, startsAt: new Date(start.getTime() + 7_200_000), endsAt: new Date(start.getTime() + 10_800_000), status: "EXPIRED" } });
+      const live1 = await prisma.booking.create({ data: { ...base, startsAt: new Date(start.getTime() + 3_600_000 * 20), endsAt: new Date(start.getTime() + 3_600_000 * 21), status: "CONFIRMED" } });
+      const key2 = keyAhead(76);
+      const live2 = await prisma.booking.create({ data: { ...base, startsAt: new Date(dayBounds(key2, VN).start.getTime() + 3_600_000), endsAt: new Date(dayBounds(key2, VN).start.getTime() + 7_200_000), status: "PENDING_PAYMENT" } });
+      try {
+        const refused = await addDay([key, key2, keyAhead(77)]).expect(409);
+        expect(refused.body.error.details).toMatchObject({ date: key, count: 1, dates: [{ date: key, count: 1 }, { date: key2, count: 1 }] });
+        await prisma.booking.update({ where: { id: live1.id }, data: { status: "CANCELLED" } });
+        await prisma.booking.update({ where: { id: live2.id }, data: { status: "EXPIRED" } });
+        await addDay([key, key2]).expect(201);
+      } finally {
+        await prisma.tutorDayOff.deleteMany({ where: { tutorProfileId: profileId } });
+        await prisma.booking.deleteMany({ where: { id: { in: [cancelled.id, expired.id, live1.id, live2.id] } } });
+      }
     });
   });
 });

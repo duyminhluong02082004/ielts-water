@@ -1,10 +1,11 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, UseGuards } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, UseGuards } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { z } from "zod";
 import { AuthenticatedUserGuard, CurrentUser, type AuthenticatedUser } from "../auth/current-user";
 import type { Env } from "../config/env.schema";
 import { ZodBodyPipe } from "../common/validation/zod-body.pipe";
 import { Roles } from "../auth/roles.decorator";
+import { DAYS_OFF_MAX_PER_REQUEST, isDateKey } from "./days-off.rules";
 import { BookingsService } from "./bookings.service";
 import { DisputesService } from "./disputes.service";
 import { ReviewsService } from "./reviews.service";
@@ -18,6 +19,14 @@ const WeeklySlotSchema = z
   })
   .strict();
 const AvailabilitySchema = z.object({ slots: z.array(WeeklySlotSchema).max(40) }).strict();
+const DateKeySchema = z.string().refine(isDateKey, "Use a real date written as YYYY-MM-DD");
+const DaysOffSchema = z
+  .object({
+    dates: z.array(DateKeySchema).min(1).max(DAYS_OFF_MAX_PER_REQUEST),
+    reason: z.string().trim().max(120).optional(),
+  })
+  .strict()
+  .refine((value) => new Set(value.dates).size === value.dates.length, { message: "Each date may appear once", path: ["dates"] });
 const BookSchema = z.object({ startsAt: z.iso.datetime(), note: z.string().trim().max(500).optional() }).strict();
 const CancelSchema = z.object({ reason: z.string().trim().max(500).optional() }).strict();
 const MeetingLinkSchema = z.object({ url: z.string().max(1000).nullable() }).strict();
@@ -72,6 +81,27 @@ export class BookingsController {
   @UseGuards(AuthenticatedUserGuard)
   setAvailability(@CurrentUser() user: AuthenticatedUser, @Body(new ZodBodyPipe(AvailabilitySchema)) body: z.infer<typeof AvailabilitySchema>) {
     return this.bookings.setAvailability(user, body.slots);
+  }
+
+  /** TUT-05: the tutor's upcoming days off. */
+  @Get("tutors/me/days-off")
+  @UseGuards(AuthenticatedUserGuard)
+  daysOff(@CurrentUser() user: AuthenticatedUser) {
+    return this.bookings.listDaysOff(user);
+  }
+
+  @Post("tutors/me/days-off")
+  @HttpCode(201)
+  @UseGuards(AuthenticatedUserGuard)
+  addDaysOff(@CurrentUser() user: AuthenticatedUser, @Body(new ZodBodyPipe(DaysOffSchema)) body: z.infer<typeof DaysOffSchema>) {
+    return this.bookings.addDaysOff(user, body.dates, body.reason);
+  }
+
+  @Delete("tutors/me/days-off/:date")
+  @UseGuards(AuthenticatedUserGuard)
+  removeDayOff(@CurrentUser() user: AuthenticatedUser, @Param("date") date: string) {
+    if (!isDateKey(date)) throw new BadRequestException({ code: "VALIDATION_FAILED", message: "Use a date written as YYYY-MM-DD." });
+    return this.bookings.removeDayOff(user, date);
   }
 
   @Get("tutors/me/bookings")
