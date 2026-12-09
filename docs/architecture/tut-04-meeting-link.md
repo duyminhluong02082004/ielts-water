@@ -29,8 +29,8 @@ still needs a room, so TUT-04 adds one narrow, controlled place for it.
 ## Strict shapes instead of the contact guard
 
 These fields are not run through the contact guard: detecting "contact details" inside a URL cannot be done reliably
-(phone numbers hide in ids, encodings and subdomains). Instead no free text is allowed anywhere in a stored link. Every
-part is fixed, numeric, or a random-looking token that must pass a strict check, and anything else is refused
+(phone numbers hide in ids, encodings and subdomains). Instead the link is held to strict shapes: every
+part is fixed, numeric, or a token-like value that must pass a strict check, and anything else is refused
 (`bookings/meeting-link.rules.ts`):
 
 - Raw string: at most 800 characters (real Teams links run to several hundred); printable ASCII only; `https://` only,
@@ -60,13 +60,23 @@ part is fixed, numeric, or a random-looking token that must pass a strict check,
 - Stored as the canonical `URL.href`.
 - A failure is a 422 `INVALID_MEETING_URL` with a Vietnamese message.
 
-A chat link, a social page, a shortener or text smuggled into a host, path or query cannot pass, so the field cannot be
-used to move a deal off the platform the way free text could. `contact-guard.ts` is unchanged: a link in the bio, the
-headline, a note or a review is still refused.
+A chat link, a social page, a shortener or text smuggled into a host, path or most query keys cannot pass, so the field
+is far harder to use for moving a deal off the platform than free text. `contact-guard.ts` is unchanged: a link in the
+bio, the headline, a note or a review is still refused.
 
-Residual: a numeric meeting id (Zoom, Teams `/meet/`) is just digits, so a tutor could pick an id that coincides with
-digits of their choice (for example a phone number). It would not open a room, and only the lesson's two sides see it.
-There is no other free text.
+## Known residual risk
+
+The shape checks cannot fully stop contact details from being smuggled in through:
+
+- the Zoom `pwd` query value and the Teams `p` parameter (token-like values: the digit-run and app-word checks catch the
+  obvious cases, not an encoded or spelled-out one);
+- Meet meeting codes (three plus four plus three letters can spell a handle);
+- a numeric meeting id (Zoom, Teams `/meet/`), which can coincide with digits a tutor chose.
+
+What limits it: the per-service strict shapes above (everything else in the link is fixed or validated), the 800-character
+maximum length, the link being shown only to the two sides of a CONFIRMED lesson, and reports and moderation still applying
+to a tutor who abuses it. A possible future option is to drop `pwd` and `p` (a learner can still enter the room from the
+meeting id) or to flag those values for moderation.
 
 ## Exposure rule
 
