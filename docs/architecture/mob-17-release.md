@@ -13,7 +13,7 @@ The values live in `apps/mobile/eas.json`, under `env` of the `preview` (APK) an
 From `apps/mobile`:
 
 1. `npx eas-cli login` (Expo account `itsmire`).
-2. `npx eas-cli init` once. It creates the EAS project and writes `extra.eas.projectId`. Because the config is now `app.config.ts`, add the printed `projectId` to it by hand (`extra: { eas: { projectId: "..." } }`) if `eas init` cannot write it automatically.
+2. The EAS project is set (project @itsmire/ielts-water): `owner` and `extra.eas.projectId` are in `app.config.ts`, so `eas init` is not needed again.
 3. `npx eas-cli build -p android --profile preview`. When it ends, EAS prints a download link for the `.apk`.
 
 Release builds fail fast: `app.config.ts` throws when an EAS build (any profile except `development`) or any `NODE_ENV=production` build has no `EXPO_PUBLIC_API_URL`, or one that is not `https://`. `expo start` is unaffected and still uses the computer's LAN address. Note that `npm run export:web` sets `NODE_ENV=production`, so run it with `EXPO_PUBLIC_API_URL` set.
