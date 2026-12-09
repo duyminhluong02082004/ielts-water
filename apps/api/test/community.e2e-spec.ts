@@ -69,9 +69,9 @@ describe.skipIf(!DATABASE_URL)("community (SOC-01, real database)", () => {
   const original = { DATABASE_URL: process.env.DATABASE_URL, AUTH_EMAIL_VERIFICATION: process.env.AUTH_EMAIL_VERIFICATION };
   const http = () => request(app.getHttpServer());
   const stamp = Date.now();
-  const emails = { author: `soc-a-${stamp}@example.test`, reader: `soc-b-${stamp}@example.test`, moderator: `soc-m-${stamp}@example.test` };
-  const cookies: Record<keyof typeof emails, string> = { author: "", reader: "", moderator: "" };
-  const ids: Record<keyof typeof emails, string> = { author: "", reader: "", moderator: "" };
+  const emails = { author: `soc-a-${stamp}@example.test`, reader: `soc-b-${stamp}@example.test`, moderator: `soc-m-${stamp}@example.test`, admin: `soc-ad-${stamp}@example.test` };
+  const cookies: Record<keyof typeof emails, string> = { author: "", reader: "", moderator: "", admin: "" };
+  const ids: Record<keyof typeof emails, string> = { author: "", reader: "", moderator: "", admin: "" };
   let postId = "";
   let commentId = "";
 
@@ -93,6 +93,7 @@ describe.skipIf(!DATABASE_URL)("community (SOC-01, real database)", () => {
       ids[key] = response.body.id;
     }
     await prisma.user.update({ where: { id: ids.moderator }, data: { role: "MODERATOR" } });
+    await prisma.user.update({ where: { id: ids.admin }, data: { role: "ADMIN" } });
   }, 60_000);
 
   afterAll(async () => {
@@ -226,6 +227,179 @@ describe.skipIf(!DATABASE_URL)("community (SOC-01, real database)", () => {
     await as("moderator").post("/api/v1/moderation/actions").send({ targetType: "POST", targetId: postId, action: "RESTORE", reason: "Reviewed again" }).expect(201);
     await as("reader").get(`/api/v1/community/posts/${postId}`).expect(200);
     await as("moderator").post("/api/v1/moderation/actions").send({ targetType: "USER", targetId: ids.reader, action: "HIDE", reason: "nope" }).expect(422);
+  });
+
+  describe("hidden content list (SOC-04)", () => {
+    const act = (body: Record<string, unknown>) => as("moderator").post("/api/v1/moderation/actions").send(body);
+    type Row = { id: string; type: string; reason: string | null; hiddenAt: string; reportCount: number; post: { id: string }; hiddenBy: { id: string } | null; author: { id: string } };
+    const newPost = async (text: string) => (await prisma.post.create({ data: { authorId: ids.author, type: "STATUS", body: `${text} ${stamp}` }, select: { id: true } })).id;
+    /** Every page of the list, following the cursors. */
+    const everything = async (who: "moderator" | "admin", query = "", limit = 50) => {
+      const rows: Row[] = [];
+      let cursor: string | null = null;
+      for (let guard = 0; guard < 200; guard++) {
+        const response: { body: { items: Row[]; nextCursor: string | null } } = await as(who).get(`/api/v1/moderation/hidden?limit=${limit}${query}${cursor ? `&cursor=${cursor}` : ""}`).expect(200);
+        rows.push(...response.body.items);
+        cursor = response.body.nextCursor;
+        if (!cursor) break;
+      }
+      return rows;
+    };
+
+    it("lists hidden posts and comments, keeps out author-deleted ones, and hides who reported", async () => {
+      const post = await newPost("Hidden list post");
+      const doomed = await newPost("Hidden then deleted");
+      const orphaned = await newPost("Parent deleted");
+      const note = (await as("reader").post(`/api/v1/community/posts/${post}/comments`).send({ body: `Hidden list comment ${stamp}` }).expect(201)).body.id as string;
+      const orphanNote = (await as("reader").post(`/api/v1/community/posts/${orphaned}/comments`).send({ body: `Orphan comment ${stamp}` }).expect(201)).body.id as string;
+      await as("author").post("/api/v1/community/reports").send({ targetType: "COMMENT", targetId: note, reason: "SPAM" }).expect(201);
+      await act({ targetType: "POST", targetId: post, action: "HIDE", reason: "Hidden for list" }).expect(201);
+      await act({ targetType: "COMMENT", targetId: note, action: "HIDE", reason: "Rude comment" }).expect(201);
+      await act({ targetType: "COMMENT", targetId: orphanNote, action: "HIDE", reason: "Orphan" }).expect(201);
+      await act({ targetType: "POST", targetId: doomed, action: "HIDE", reason: "Hidden then author deletes" }).expect(201);
+      await as("author").delete(`/api/v1/community/posts/${doomed}`).expect(204);
+      await as("author").delete(`/api/v1/community/posts/${orphaned}`).expect(204);
+
+      await as("reader").get("/api/v1/moderation/hidden").expect(403);
+      await http().get("/api/v1/moderation/hidden").expect(401);
+
+      const rows = await everything("moderator");
+      const find = (id: string) => rows.find((entry) => entry.id === id);
+      expect(find(post)).toMatchObject({ type: "post", reason: "Hidden for list", author: { id: ids.author }, post: { id: post }, reportCount: 0 });
+      expect(find(note)).toMatchObject({ type: "comment", reason: "Rude comment", post: { id: post }, reportCount: 1 });
+      expect(find(note)?.hiddenBy?.id).toBe(ids.moderator);
+      expect(find(doomed)).toBeUndefined();
+      expect(find(orphanNote)).toBeUndefined();
+      expect(JSON.stringify(rows)).not.toMatch(/reporter/i);
+      expect(rows.findIndex((entry) => entry.id === note)).toBeLessThan(rows.findIndex((entry) => entry.id === post));
+
+      await act({ targetType: "COMMENT", targetId: note, action: "RESTORE", reason: "Reviewed again" }).expect(201);
+      await act({ targetType: "POST", targetId: post, action: "RESTORE", reason: "Reviewed again" }).expect(201);
+      const after = (await everything("moderator")).map((entry) => entry.id);
+      expect(after).not.toContain(post);
+      expect(after).not.toContain(note);
+      await as("reader").get(`/api/v1/community/posts/${post}`).expect(200);
+      const feed = await http().get(`/api/v1/community/posts?q=${stamp}`).expect(200);
+      expect(feed.body.items.map((item: { id: string }) => item.id)).toContain(post);
+      expect((await http().get(`/api/v1/community/posts/${post}`).expect(200)).body.commentCount).toBe(1);
+      await as("author").delete(`/api/v1/community/posts/${post}`).expect(204);
+    });
+
+    it("lets an admin list, and filters by type", async () => {
+      const post = await newPost("Filter post");
+      const note = (await as("reader").post(`/api/v1/community/posts/${post}/comments`).send({ body: `Filter comment ${stamp}` }).expect(201)).body.id as string;
+      await act({ targetType: "POST", targetId: post, action: "HIDE", reason: "Filter" }).expect(201);
+      await act({ targetType: "COMMENT", targetId: note, action: "HIDE", reason: "Filter" }).expect(201);
+
+      const asAdmin = await everything("admin");
+      expect(asAdmin.map((entry) => entry.id)).toEqual(expect.arrayContaining([post, note]));
+      const posts = await everything("moderator", "&type=post");
+      expect(posts.every((entry) => entry.type === "post")).toBe(true);
+      expect(posts.map((entry) => entry.id)).toContain(post);
+      expect(posts.map((entry) => entry.id)).not.toContain(note);
+      const comments = await everything("moderator", "&type=comment");
+      expect(comments.every((entry) => entry.type === "comment")).toBe(true);
+      expect(comments.map((entry) => entry.id)).toContain(note);
+      await as("moderator").get("/api/v1/moderation/hidden?cursor=garbage").expect(422);
+      for (const h of ["0", "2026-13-45T00:00:00.000Z"]) {
+        const forged = Buffer.from(JSON.stringify({ h, t: "post", i: post })).toString("base64url");
+        await as("moderator").get(`/api/v1/moderation/hidden?cursor=${forged}`).expect(422);
+      }
+
+      await act({ targetType: "COMMENT", targetId: note, action: "RESTORE", reason: "done" }).expect(201);
+      await act({ targetType: "POST", targetId: post, action: "RESTORE", reason: "done" }).expect(201);
+      await as("author").delete(`/api/v1/community/posts/${post}`).expect(204);
+    });
+
+    it("shows the latest hide after hide, restore, hide again", async () => {
+      const post = await newPost("Hide twice");
+      await act({ targetType: "POST", targetId: post, action: "HIDE", reason: "First reason" }).expect(201);
+      const first = (await everything("moderator")).find((entry) => entry.id === post)!;
+      await act({ targetType: "POST", targetId: post, action: "RESTORE", reason: "Back again" }).expect(201);
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      await act({ targetType: "POST", targetId: post, action: "HIDE", reason: "Second reason" }).expect(201);
+      const second = (await everything("moderator")).find((entry) => entry.id === post)!;
+      expect(second.reason).toBe("Second reason");
+      expect(new Date(second.hiddenAt).getTime()).toBeGreaterThan(new Date(first.hiddenAt).getTime());
+      await act({ targetType: "POST", targetId: post, action: "RESTORE", reason: "done" }).expect(201);
+      await as("author").delete(`/api/v1/community/posts/${post}`).expect(204);
+    });
+
+    it("closes an open report when restoring from the list", async () => {
+      const post = await newPost("Report then restore");
+      await as("reader").post("/api/v1/community/reports").send({ targetType: "POST", targetId: post, reason: "SPAM" }).expect(201);
+      await prisma.post.update({ where: { id: post }, data: { moderationStatus: "HIDDEN" } });
+      const row = (await everything("moderator")).find((entry) => entry.id === post)!;
+      expect(row.reportCount).toBe(1);
+      const restored = await act({ targetType: "POST", targetId: post, action: "RESTORE", reason: "Looks fine now" }).expect(201);
+      expect(restored.body.closedReports).toBe(1);
+      expect((await prisma.report.findFirst({ where: { targetId: post } }))?.status).toBe("RESOLVED");
+      expect((await everything("moderator")).map((entry) => entry.id)).not.toContain(post);
+      await as("author").delete(`/api/v1/community/posts/${post}`).expect(204);
+    });
+
+    it("breaks a tie on the same hide time by type and id, across a page boundary", async () => {
+      const [a, b] = [await newPost("Tie A"), await newPost("Tie B")];
+      for (const id of [a, b]) await act({ targetType: "POST", targetId: id, action: "HIDE", reason: "Tie" }).expect(201);
+      // Force both to the very same, newest-possible hide time.
+      await prisma.auditLog.updateMany({ where: { action: "community.hide", targetId: { in: [a, b] } }, data: { createdAt: new Date("2099-01-01T00:00:00.000Z") } });
+      const expected = [a, b].sort();
+      const page1 = await as("moderator").get("/api/v1/moderation/hidden?type=post&limit=1").expect(200);
+      expect(page1.body.items.map((entry: Row) => entry.id)).toEqual([expected[0]]);
+      const page2 = await as("moderator").get(`/api/v1/moderation/hidden?type=post&limit=1&cursor=${page1.body.nextCursor}`).expect(200);
+      expect(page2.body.items.map((entry: Row) => entry.id)).toEqual([expected[1]]);
+      for (const id of [a, b]) {
+        await act({ targetType: "POST", targetId: id, action: "RESTORE", reason: "done" }).expect(201);
+        await as("author").delete(`/api/v1/community/posts/${id}`).expect(204);
+      }
+    });
+
+    it("lists a hidden comment on a hidden post, and refuses to hide twice", async () => {
+      const post = await newPost("Both hidden");
+      const note = (await as("reader").post(`/api/v1/community/posts/${post}/comments`).send({ body: `Both hidden comment ${stamp}` }).expect(201)).body.id as string;
+      await act({ targetType: "POST", targetId: post, action: "HIDE", reason: "Post hidden" }).expect(201);
+      await act({ targetType: "COMMENT", targetId: note, action: "HIDE", reason: "Comment hidden" }).expect(201);
+      const rows = await everything("moderator");
+      expect(rows.find((entry) => entry.id === note)).toMatchObject({ type: "comment", post: { id: post } });
+      expect(rows.map((entry) => entry.id)).toContain(post);
+      expect((await act({ targetType: "POST", targetId: post, action: "HIDE", reason: "Again" }).expect(409)).body.error.code).toBe("ALREADY_HIDDEN");
+      await act({ targetType: "COMMENT", targetId: note, action: "RESTORE", reason: "done" }).expect(201);
+      await act({ targetType: "POST", targetId: post, action: "RESTORE", reason: "done" }).expect(201);
+      await as("author").delete(`/api/v1/community/posts/${post}`).expect(204);
+    });
+
+    it("pages by keyset: a restore between pages skips and repeats nothing", async () => {
+      const mine: string[] = [];
+      for (const label of ["A", "B", "C", "D", "E"]) {
+        const post = await newPost(`Paging ${label}`);
+        await act({ targetType: "POST", targetId: post, action: "HIDE", reason: `Paging ${label}` }).expect(201);
+        mine.push(post);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      const page1 = await as("moderator").get("/api/v1/moderation/hidden?type=post&limit=2").expect(200);
+      expect(page1.body.items).toHaveLength(2);
+      expect(page1.body.nextCursor).not.toBeNull();
+      // Our five are the newest hides, so they head the list.
+      const restored = page1.body.items[0].id as string;
+      expect(mine).toContain(restored);
+      await act({ targetType: "POST", targetId: restored, action: "RESTORE", reason: "Between pages" }).expect(201);
+
+      const seen: string[] = page1.body.items.map((entry: { id: string }) => entry.id);
+      let cursor: string | null = page1.body.nextCursor;
+      while (cursor) {
+        const next: { body: { items: Row[]; nextCursor: string | null } } = await as("moderator").get(`/api/v1/moderation/hidden?type=post&limit=2&cursor=${cursor}`).expect(200);
+        seen.push(...next.body.items.map((entry) => entry.id));
+        cursor = next.body.nextCursor;
+      }
+      expect(new Set(seen).size).toBe(seen.length);
+      for (const id of mine) if (id !== restored) expect(seen).toContain(id);
+      expect(seen.slice(2)).not.toContain(restored);
+
+      for (const id of mine) {
+        if (id !== restored) await act({ targetType: "POST", targetId: id, action: "RESTORE", reason: "cleanup" }).expect(201);
+        await as("author").delete(`/api/v1/community/posts/${id}`).expect(204);
+      }
+    });
   });
 
   it("shows a public profile without account details", async () => {
