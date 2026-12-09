@@ -34,6 +34,7 @@ assertReleaseApiUrl();
 const config: ExpoConfig = {
   name: "IELTS Water",
   slug: "ielts-water",
+  owner: "itsmire",
   version: "1.0.0",
   orientation: "portrait",
   icon: "./assets/icon.png",
@@ -93,6 +94,11 @@ const config: ExpoConfig = {
   scheme: "ieltswater",
   experiments: {
     typedRoutes: true,
+  },
+  extra: {
+    eas: {
+      projectId: "1256809b-07f0-45d7-b3cf-430a687c9db2",
+    },
   },
 };
 
