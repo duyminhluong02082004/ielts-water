@@ -43,6 +43,20 @@ export default function SpeakingTopicsScreen() {
         <Text style={type.body}>Ghi âm câu trả lời bằng micro điện thoại, nghe lại, rồi nhận nhận xét phát âm và chấm AI.</Text>
       </View>
 
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Thi thử Speaking với giám khảo AI"
+        onPress={() => router.push("/speaking/mock")}
+        style={({ pressed }) => [pressed && { opacity: 0.85 }]}
+      >
+        <Card tone="brand">
+          <Text style={styles.meta}>MỚI · GIÁM KHẢO AI</Text>
+          <Text style={type.heading}>Thi thử Speaking</Text>
+          <Text style={type.body}>Thi cả Part 1 → 2 → 3 bằng giọng nói với giám khảo Owl, được hỏi thêm như thi thật.</Text>
+        </Card>
+      </Pressable>
+      <Button label="Lịch sử Speaking" variant="secondary" onPress={() => router.push("/speaking/history")} />
+
       <View style={styles.segment}>
         {[1, 2, 3].map((value) => (
           <Pressable
