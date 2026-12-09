@@ -32,14 +32,18 @@ export function localDate(instant: Date, timeZone: string): { year: number; mont
 
 /**
  * Every slot in the next `days` days, starting no sooner than `minLeadMinutes`
- * from now, minus the ones in `taken` (start times of live bookings). Sorted.
+ * from now, minus the ones in `taken` (start times of live bookings) and every
+ * slot on a local day in `daysOff` (TUT-05). Sorted.
  */
-export function upcomingSlots(input: { weekly: WeeklySlot[]; timeZone: string; now: Date; days: number; minLeadMinutes: number; taken: Date[] }): Slot[] {
+export function upcomingSlots(input: { weekly: WeeklySlot[]; timeZone: string; now: Date; days: number; minLeadMinutes: number; taken: Date[]; daysOff?: string[] }): Slot[] {
   const taken = new Set(input.taken.map((date) => date.getTime()));
+  const daysOff = new Set(input.daysOff ?? []);
   const earliest = input.now.getTime() + input.minLeadMinutes * 60_000;
   const slots: Slot[] = [];
   for (let offset = 0; offset <= input.days; offset += 1) {
     const day = localDate(new Date(input.now.getTime() + offset * 86_400_000), input.timeZone);
+    // TUT-05: a day off (local calendar date, YYYY-MM-DD) has no slots at all.
+    if (daysOff.has(`${String(day.year).padStart(4, "0")}-${String(day.month).padStart(2, "0")}-${String(day.day).padStart(2, "0")}`)) continue;
     for (const weekly of input.weekly) {
       if (weekly.weekday !== day.weekday) continue;
       const startsAt = zonedToUtc(day.year, day.month, day.day, weekly.startMinute, input.timeZone);

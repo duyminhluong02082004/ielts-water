@@ -7,6 +7,7 @@ import { canOpenDispute, paymentSettings, refundOnCancel, releaseAt, splitAmount
 import { PaymentsService } from "../payments/payments.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { assertNoContactInfo } from "../tutors/contact-guard";
+import { dayBounds, dayKey, dayOffProblem } from "./days-off.rules";
 import { effectiveMeetingUrl, parseMeetingUrl } from "./meeting-link.rules";
 import { REVIEW_WINDOW_DAYS } from "./reviews.service";
 import { overlapping, upcomingSlots, type WeeklySlot } from "./slots.rules";
@@ -55,12 +56,77 @@ export class BookingsService {
     return this.getAvailability(user);
   }
 
+  // ---- days off (TUT-05) ------------------------------------------------------------
+
+  private async approvedOwnProfile(userId: string) {
+    const profile = await this.ownProfile(userId);
+    if (profile.status !== "APPROVED") throw new ForbiddenException({ code: "TUTOR_NOT_APPROVED", message: "Only an approved tutor can set days off." });
+    return profile;
+  }
+
+  private dayOffView(row: { date: Date; reason: string | null }) {
+    return { date: row.date.toISOString().slice(0, 10), reason: row.reason };
+  }
+
+  async listDaysOff(user: AuthenticatedUser, now: Date = new Date()) {
+    const profile = await this.approvedOwnProfile(user.id);
+    const today = new Date(`${dayKey(now, profile.timeZone)}T00:00:00Z`);
+    const rows = await this.prisma.tutorDayOff.findMany({ where: { tutorProfileId: profile.id, date: { gte: today } }, orderBy: { date: "asc" }, select: { date: true, reason: true } });
+    return { timeZone: profile.timeZone, days: rows.map((row) => this.dayOffView(row)) };
+  }
+
+  /**
+   * Blocks whole days, all or nothing. A day that already has a live booking
+   * (held or confirmed) is refused: nothing is cancelled for the tutor.
+   */
+  async addDaysOff(user: AuthenticatedUser, dates: string[], reason: string | undefined, now: Date = new Date()) {
+    const profile = await this.approvedOwnProfile(user.id);
+    for (const date of dates) {
+      const problem = dayOffProblem(date, now, profile.timeZone);
+      if (problem === "PAST_DATE") throw new UnprocessableEntityException({ code: "PAST_DATE", message: "Cannot block a day that has already passed.", details: { date } });
+      if (problem === "TOO_FAR") throw new UnprocessableEntityException({ code: "DATE_TOO_FAR", message: "Days off can be set up to 90 days ahead.", details: { date } });
+    }
+    await this.payments.sweep(now);
+    // Serialized with booking on the tutor's row: a booking being created holds FOR SHARE, so either it
+    // commits first (and is counted below) or it waits and then sees the day off.
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "TutorProfile" WHERE id = ${profile.id}::uuid FOR UPDATE`;
+      const existing = await tx.tutorDayOff.findMany({ where: { tutorProfileId: profile.id, date: { in: dates.map((date) => new Date(`${date}T00:00:00Z`)) } }, select: { date: true } });
+      if (existing.length) throw new ConflictException({ code: "DAY_ALREADY_OFF", message: "That day is already a day off.", details: { dates: existing.map((row) => row.date.toISOString().slice(0, 10)) } });
+      const bounds = dates.map((date) => dayBounds(date, profile.timeZone));
+      const live = await tx.booking.findMany({
+        where: { tutorProfileId: profile.id, status: { in: ["PENDING_PAYMENT", "CONFIRMED"] }, startsAt: { gte: new Date(Math.min(...bounds.map((b) => b.start.getTime()))), lt: new Date(Math.max(...bounds.map((b) => b.end.getTime()))) } },
+        select: { startsAt: true },
+      });
+      const wanted = new Set(dates);
+      const counts = new Map<string, number>();
+      for (const row of live) {
+        const key = dayKey(row.startsAt, profile.timeZone);
+        if (wanted.has(key)) counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+      const conflicts = dates.filter((date) => counts.has(date)).map((date) => ({ date, count: counts.get(date) as number }));
+      if (conflicts.length) {
+        const [first] = conflicts;
+        throw new ConflictException({ code: "DAY_HAS_BOOKINGS", message: `This day already has ${first.count} lesson(s); deal with them first.`, details: { date: first.date, count: first.count, dates: conflicts } });
+      }
+      await tx.tutorDayOff.createMany({ data: dates.map((date) => ({ tutorProfileId: profile.id, date: new Date(`${date}T00:00:00Z`), reason: reason?.trim() || null })) });
+    });
+    return this.listDaysOff(user, now);
+  }
+
+  async removeDayOff(user: AuthenticatedUser, date: string, now: Date = new Date()) {
+    const profile = await this.approvedOwnProfile(user.id);
+    const { count } = await this.prisma.tutorDayOff.deleteMany({ where: { tutorProfileId: profile.id, date: new Date(`${date}T00:00:00Z`) } });
+    if (count === 0) throw new NotFoundException({ code: "DAY_OFF_NOT_FOUND", message: "That day is not a day off." });
+    return this.listDaysOff(user, now);
+  }
+
   // ---- slots and booking ---------------------------------------------------------
 
   private async bookableProfile(profileId: string) {
     const profile = await this.prisma.tutorProfile.findUnique({
       where: { id: profileId },
-      select: { id: true, userId: true, status: true, timeZone: true, hourlyRateVnd: true, user: { select: { avatarKey: true, suspendedAt: true } }, availability: { select: { weekday: true, startMinute: true, durationMinutes: true } } },
+      select: { id: true, userId: true, status: true, timeZone: true, hourlyRateVnd: true, user: { select: { avatarKey: true, suspendedAt: true } }, availability: { select: { weekday: true, startMinute: true, durationMinutes: true } }, daysOff: { where: { date: { gte: new Date(Date.now() - 2 * 86_400_000) } }, select: { date: true } } },
     });
     // Bookable exactly when listed: approved, with a profile photo.
     if (!profile || profile.status !== "APPROVED" || !profile.user.avatarKey || profile.user.suspendedAt) throw new NotFoundException({ code: "TUTOR_NOT_FOUND", message: "Tutor not found." });
@@ -72,7 +138,7 @@ export class BookingsService {
     await this.payments.sweep(now);
     const until = new Date(now.getTime() + (this.settings.bookingDays + 1) * 86_400_000);
     const live = await this.prisma.booking.findMany({ where: { tutorProfileId: profile.id, status: { in: ["PENDING_PAYMENT", "CONFIRMED"] }, startsAt: { gte: now, lte: until } }, select: { startsAt: true } });
-    const slots = upcomingSlots({ weekly: profile.availability, timeZone: profile.timeZone, now, days: this.settings.bookingDays, minLeadMinutes: this.settings.minLeadMinutes, taken: live.map((row) => row.startsAt) });
+    const slots = upcomingSlots({ weekly: profile.availability, timeZone: profile.timeZone, now, days: this.settings.bookingDays, minLeadMinutes: this.settings.minLeadMinutes, taken: live.map((row) => row.startsAt), daysOff: profile.daysOff.map((row) => row.date.toISOString().slice(0, 10)) });
     return {
       timeZone: profile.timeZone,
       hourlyRateVnd: profile.hourlyRateVnd,
@@ -98,6 +164,9 @@ export class BookingsService {
 
     const now = new Date();
     const holdEndsAt = new Date(now.getTime() + this.settings.holdMinutes * 60_000);
+    // TUT-05: a day off is refused with its own code, whatever the client sends.
+    const requested = new Date(startsAtIso);
+    if (profile.daysOff.some((row) => row.date.toISOString().slice(0, 10) === dayKey(requested, profile.timeZone))) throw new ConflictException({ code: "TUTOR_DAY_OFF", message: "The tutor is not teaching on that day." });
     const open = (await this.slots(profileId, now)).slots.find((slot) => slot.startsAt === new Date(startsAtIso).toISOString());
     if (!open) throw new ConflictException({ code: "SLOT_UNAVAILABLE", message: "That time is no longer available." });
 
@@ -105,6 +174,11 @@ export class BookingsService {
     let created: { bookingId: string; orderId: string };
     try {
       created = await this.prisma.$transaction(async (tx) => {
+        // TUT-05: share-lock the tutor's row (days off take it exclusively), then re-check the day.
+        await tx.$queryRaw`SELECT 1 FROM "TutorProfile" WHERE id = ${profile.id}::uuid FOR SHARE`;
+        const startsAt = new Date(open.startsAt);
+        const off = await tx.tutorDayOff.findUnique({ where: { tutorProfileId_date: { tutorProfileId: profile.id, date: new Date(`${dayKey(startsAt, profile.timeZone)}T00:00:00Z`) } }, select: { id: true } });
+        if (off) throw new ConflictException({ code: "TUTOR_DAY_OFF", message: "The tutor is not teaching on that day." });
         const booking = await tx.booking.create({
           data: { tutorProfileId: profile.id, learnerId: user.id, startsAt: new Date(open.startsAt), endsAt: new Date(open.endsAt), note: note?.trim() || null },
           select: { id: true },

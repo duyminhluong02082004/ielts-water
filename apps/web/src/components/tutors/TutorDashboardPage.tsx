@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ProductShell } from "../layout/ProductShell";
 import { useAccount } from "../auth/AccountProvider";
 import { BOOKING_LABELS, cancelBooking, DISPUTE_REASON_LABELS, DISPUTE_STATUS_LABELS, formatVnd, getAvailability, getMyApplication, lessonTime, MEETING_URL_MAX_LENGTH, saveAvailability, setMeetingLink, updateMyApplication, tutorBookings, tutorEarnings, type Earnings, type TutorBooking, type WeeklySlot } from "../../lib/api/tutorsClient";
+import { TutorDaysOff } from "./TutorDaysOff";
 import { TutorAvatar } from "./TutorParts";
 import styles from "./Tutors.module.css";
 
@@ -361,6 +362,8 @@ export function TutorDashboardPage() {
               </div>
             </section>
           ) : null}
+
+          {!noProfile && signedIn ? <TutorDaysOff /> : null}
         </div>
       </div>
     </ProductShell>
