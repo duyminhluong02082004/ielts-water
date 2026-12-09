@@ -160,11 +160,11 @@ export function MyBookingsPage() {
                   <p className={styles.lessonWhen}>{lessonTime(booking.startsAt)}</p>
                   <p className={styles.hint}>
                     {booking.tutor.displayName} · {BOOKING_LABELS[booking.status]}
-                    {booking.order?.status === "REFUNDED" ? " · đã hoàn tiền" : ""}
+                    {booking.order?.status === "REFUNDED" ? (booking.order.refundPending ? " · chờ hoàn tiền thủ công" : booking.order.refundDoneAt ? ` · đã hoàn tiền ${new Date(booking.order.refundDoneAt).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" })}` : " · đã hoàn tiền") : ""}
                   </p>
                   {booking.dispute ? (
                     <p className={styles.hint}>
-                      🛟 Báo cáo sự cố: <strong>{DISPUTE_STATUS_LABELS[booking.dispute.status]}</strong>
+                      🛟 Báo cáo sự cố: <strong>{(booking.dispute.status === "REFUNDED" && booking.order?.refundPending ? "Được chấp nhận, chờ hoàn tiền" : DISPUTE_STATUS_LABELS[booking.dispute.status])}</strong>
                       {booking.dispute.resolution ? ` — “${booking.dispute.resolution}”` : ""}
                     </p>
                   ) : null}

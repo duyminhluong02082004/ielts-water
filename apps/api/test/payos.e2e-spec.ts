@@ -746,6 +746,21 @@ describe.skipIf(!DATABASE_URL)("paying through payOS (PAY-04, real database)", (
       const overview = (await as("admin").get("/api/v1/admin/payments").expect(200)).body;
       expect(overview.orders.find((order: { id: string }) => order.id === held.orderId)).toMatchObject({ manualRefundDueAt: expect.any(String), manualRefundDoneAt: null });
 
+      // PAY-07: the learner is told the money is owed, not sent; the admin sees who to pay; done is announced once.
+      const learnerNotes = async () => (await as("a").get("/api/v1/notifications").expect(200)).body.items as { kind: string; title: string; body: string }[];
+      expect((await learnerNotes()).find((note) => note.kind === "dispute.resolved")).toMatchObject({ title: "Khiếu nại được chấp nhận: bạn sẽ được hoàn tiền", body: expect.stringContaining("sẽ chuyển khoản hoàn lại") });
+      const mineOf = async () => (await as("a").get("/api/v1/bookings/mine").expect(200)).body.find((row: { id: string }) => row.id === held.bookingId);
+      expect((await mineOf()).order).toMatchObject({ status: "REFUNDED", refundPending: true, refundDoneAt: null });
+      expect(overview.orders.find((order: { id: string }) => order.id === held.orderId)).toMatchObject({ learner: { email: emails.a }, booking: { tutor: { displayName: null } } });
+      await as("a").get("/api/v1/admin/payments").expect(403);
+      const sentBefore = (await learnerNotes()).filter((note) => note.kind === "payment.refund_sent").length;
+      const done = await as("admin").post(`/api/v1/admin/payments/${held.orderId}/manual-refund-done`).send({}).expect(200);
+      await as("admin").post(`/api/v1/admin/payments/${held.orderId}/manual-refund-done`).send({}).expect(200);
+      const sent = (await learnerNotes()).filter((note) => note.kind === "payment.refund_sent");
+      expect(sent).toHaveLength(sentBefore + 1);
+      expect(sent[0].body).toContain("350.000");
+      expect((await mineOf()).order).toMatchObject({ refundPending: false, refundDoneAt: done.body.manualRefundDoneAt });
+
       const other = await heldAt(23);
       await pay(await codeOf(other.orderId)).expect(200);
       const service = paymentsService as unknown as { provider: unknown };
@@ -757,6 +772,43 @@ describe.skipIf(!DATABASE_URL)("paying through payOS (PAY-04, real database)", (
         service.provider = real;
       }
       expect(await prisma.order.findUniqueOrThrow({ where: { id: other.orderId } })).toMatchObject({ status: "REFUNDED", manualRefundDueAt: expect.any(Date) });
+    });
+
+    it("keeps an owed refund in the admin list however old, still finds the learner when the booking is gone, and tells them once it is sent", async () => {
+      const held = await heldAt(24);
+      await prisma.order.update({ where: { id: held.orderId }, data: { expiresAt: new Date(Date.now() - 1000) } });
+      await paymentsService.sweep();
+      await pay(await codeOf(held.orderId)).expect(200);
+      expect(await prisma.order.findUniqueOrThrow({ where: { id: held.orderId } })).toMatchObject({ status: "REFUNDED", manualRefundDueAt: expect.any(Date), manualRefundDoneAt: null });
+      // Older than everything, with 51 newer orders after it; its lesson is removed.
+      await prisma.order.update({ where: { id: held.orderId }, data: { createdAt: new Date("2000-01-01T00:00:00Z") } });
+      await prisma.booking.delete({ where: { id: held.bookingId } });
+      await prisma.order.createMany({ data: Array.from({ length: 51 }, () => ({ amountVnd: 1000, commissionBps: 2000, commissionVnd: 200, tutorEarningVnd: 800, status: "EXPIRED" as const, provider: "filler", expiresAt: new Date() })) });
+      try {
+        const overview = (await as("admin").get("/api/v1/admin/payments").expect(200)).body;
+        expect(overview.orders.find((order: { id: string }) => order.id === held.orderId)).toMatchObject({ learner: { email: emails.a }, booking: null, manualRefundDoneAt: null });
+        await as("a").post(`/api/v1/admin/payments/${held.orderId}/manual-refund-done`).send({}).expect(403);
+        await as("admin").post(`/api/v1/admin/payments/${held.orderId}/manual-refund-done`).send({}).expect(200);
+        const sent = ((await as("a").get("/api/v1/notifications").expect(200)).body.items as { kind: string; title: string }[]).filter((note) => note.kind === "payment.refund_sent");
+        expect(sent[0].title).toBe("Đã hoàn tiền buổi học");
+      } finally {
+        await prisma.order.deleteMany({ where: { provider: "filler" } });
+      }
+    });
+
+    it("words a cancellation's refund as owed to the learner, and tells the tutor the learner will be refunded", async () => {
+      const byTutor = await heldAt(25);
+      await pay(await codeOf(byTutor.orderId)).expect(200);
+      await as("tutor").post(`/api/v1/bookings/${byTutor.bookingId}/cancel`).send({}).expect(200);
+      const learnerNote = ((await as("a").get("/api/v1/notifications").expect(200)).body.items as { kind: string; body: string }[]).find((note) => note.kind === "booking.cancelled");
+      expect(learnerNote?.body).toContain("sẽ được hoàn tiền");
+      expect(learnerNote?.body).not.toContain("học viên");
+
+      const byLearner = await heldAt(26);
+      await pay(await codeOf(byLearner.orderId)).expect(200);
+      await as("a").post(`/api/v1/bookings/${byLearner.bookingId}/cancel`).send({}).expect(200);
+      const tutorNote = ((await as("tutor").get("/api/v1/notifications").expect(200)).body.items as { kind: string; body: string }[]).find((note) => note.kind === "booking.cancelled");
+      expect(tutorNote?.body).toContain("học viên sẽ được hoàn tiền");
     });
   });
 });

@@ -138,13 +138,13 @@ export default function MyLessonsScreen() {
               <Text style={styles.when}>{lessonTime(booking.startsAt)}</Text>
               <Text style={type.small}>
                 {booking.tutor.displayName} · {BOOKING_LABELS[booking.status]}
-                {booking.order?.status === "REFUNDED" ? " · đã hoàn tiền" : ""}
+                {booking.order?.status === "REFUNDED" ? (booking.order.refundPending ? " · chờ hoàn tiền thủ công" : booking.order.refundDoneAt ? ` · đã hoàn tiền ${new Date(booking.order.refundDoneAt).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" })}` : " · đã hoàn tiền") : ""}
               </Text>
             </View>
           </View>
           {booking.dispute ? (
             <Text style={type.small}>
-              🛟 Báo cáo sự cố: <Text style={{ fontWeight: "800" }}>{DISPUTE_STATUS_LABELS[booking.dispute.status]}</Text>
+              🛟 Báo cáo sự cố: <Text style={{ fontWeight: "800" }}>{(booking.dispute.status === "REFUNDED" && booking.order?.refundPending ? "Được chấp nhận, chờ hoàn tiền" : DISPUTE_STATUS_LABELS[booking.dispute.status])}</Text>
               {booking.dispute.resolution ? ` — “${booking.dispute.resolution}”` : ""}
             </Text>
           ) : null}

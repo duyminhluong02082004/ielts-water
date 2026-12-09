@@ -207,6 +207,9 @@ export type BookingOrder = {
   expiresAt: string;
   releasedAt: string | null;
   releaseDueAt: string;
+  /** A by-hand refund is owed but not sent yet; or the date it was sent. */
+  refundPending?: boolean;
+  refundDoneAt?: string | null;
 };
 export type DisputeReason = "TUTOR_NO_SHOW" | "LESSON_CUT_SHORT" | "NOT_AS_DESCRIBED" | "OTHER";
 export type DisputeInfo = { status: "OPEN" | "REFUNDED" | "REJECTED"; reason: DisputeReason; resolution: string | null };
@@ -314,7 +317,8 @@ export type PaymentsOverview = {
     manualRefundDueAt?: string | null;
     manualRefundDoneAt?: string | null;
     refundPendingAt?: string | null;
-    booking: { startsAt: string; status: string } | null;
+    learner: { displayName: string | null; email: string } | null;
+    booking: { startsAt: string; status: string; tutor: { displayName: string | null } } | null;
   }[];
 };
 

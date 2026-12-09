@@ -17,6 +17,27 @@ type Outcome = {
   refund?: { orderId: string; learnerId: string | null; amountVnd: number; stage: "reversed" | "settled" | "pending" | "none" };
 };
 
+const ORDER_LIST_SELECT = {
+          id: true,
+          status: true,
+          amountVnd: true,
+          commissionBps: true,
+          commissionVnd: true,
+          tutorEarningVnd: true,
+          testMode: true,
+          provider: true,
+          createdAt: true,
+          paidAt: true,
+          refundedAt: true,
+          manualRefundDueAt: true,
+          manualRefundDoneAt: true,
+          refundPendingAt: true,
+          // The provider's transaction id, for matching against the bank statement.
+          events: { select: { eventId: true }, orderBy: { receivedAt: "desc" }, take: 1 },
+          learner: { select: { displayName: true, email: true } },
+          booking: { select: { startsAt: true, status: true, learner: { select: { displayName: true, email: true } }, tutorProfile: { select: { user: { select: { displayName: true } } } } } },
+} as const;
+
 const splitOf = (order: OrderRow): Split => ({ amountVnd: order.amountVnd, commissionBps: order.commissionBps, commissionVnd: order.commissionVnd, tutorEarningVnd: order.tutorEarningVnd });
 
 /**
@@ -231,7 +252,15 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     const claimed = await this.prisma.order.updateMany({ where: { id: orderId, manualRefundDueAt: { not: null }, manualRefundDoneAt: null }, data: { manualRefundDoneAt: new Date(), manualRefundDoneById: adminId } });
     const order = await this.prisma.order.findUnique({ where: { id: orderId }, select: { manualRefundDueAt: true, manualRefundDoneAt: true } });
     if (!order?.manualRefundDueAt || !order.manualRefundDoneAt) throw new NotFoundException({ code: "NO_MANUAL_REFUND", message: "This order has no manual refund to record." });
-    if (claimed.count === 1) await this.audit.record({ actorId: adminId, action: "payment.manual_refund_done", targetType: "ORDER", targetId: orderId });
+    if (claimed.count === 1) {
+      // PAY-07: only the call that claimed it tells the learner, so marking it twice cannot notify twice. The notice goes first: the money is sent, a failing audit write must not hide that from the learner.
+      await this.tell("refund sent (learner)", async () => {
+        const paid = await this.prisma.order.findUnique({ where: { id: orderId }, select: { amountVnd: true, learnerId: true, booking: { select: { learnerId: true, startsAt: true } } } });
+        const learnerId = paid?.learnerId ?? paid?.booking?.learnerId;
+        if (paid && learnerId) await this.notifications.notify({ userId: learnerId, category: "REQUESTED", kind: "payment.refund_sent", payload: { amountVnd: paid.amountVnd, ...(paid.booking ? { startsAt: paid.booking.startsAt.toISOString() } : {}) } });
+      });
+      await this.audit.record({ actorId: adminId, action: "payment.manual_refund_done", targetType: "ORDER", targetId: orderId });
+    }
     return { manualRefundDoneAt: order.manualRefundDoneAt.toISOString() };
   }
 
@@ -302,28 +331,13 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   async overview() {
     const [totals, orders, unapplied] = await Promise.all([
       this.ledgerTotals(),
-      this.prisma.order.findMany({
-        orderBy: { createdAt: "desc" },
-        take: 50,
-        select: {
-          id: true,
-          status: true,
-          amountVnd: true,
-          commissionBps: true,
-          commissionVnd: true,
-          tutorEarningVnd: true,
-          testMode: true,
-          provider: true,
-          createdAt: true,
-          paidAt: true,
-          refundedAt: true,
-          manualRefundDueAt: true,
-          manualRefundDoneAt: true,
-          refundPendingAt: true,
-          // The provider's transaction id, for matching against the bank statement.
-          events: { select: { eventId: true }, orderBy: { receivedAt: "desc" }, take: 1 },
-          booking: { select: { startsAt: true, status: true } },
-        },
+      // The latest 50, plus every refund still owed however old, so the admin's "to refund" list is never cut short.
+      Promise.all([
+        this.prisma.order.findMany({ orderBy: { createdAt: "desc" }, take: 50, select: ORDER_LIST_SELECT }),
+        this.prisma.order.findMany({ where: { manualRefundDueAt: { not: null }, manualRefundDoneAt: null }, orderBy: { createdAt: "desc" }, select: ORDER_LIST_SELECT }),
+      ]).then(([latest, owed]) => {
+        const seen = new Set(latest.map((order) => order.id));
+        return [...latest, ...owed.filter((order) => !seen.has(order.id))].sort((x, y) => y.createdAt.getTime() - x.createdAt.getTime());
       }),
       // PAY-03: money that arrived and could not be applied; unresolved first.
       this.prisma.paymentEvent.findMany({
@@ -360,7 +374,9 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         createdAt: order.createdAt.toISOString(),
         paidAt: order.paidAt?.toISOString() ?? null,
         refundedAt: order.refundedAt?.toISOString() ?? null,
-        booking: order.booking ? { startsAt: order.booking.startsAt.toISOString(), status: order.booking.status } : null,
+        // PAY-07: who to pay back (admin-only route).
+        learner: order.learner ?? (order.booking ? order.booking.learner : null),
+        booking: order.booking ? { startsAt: order.booking.startsAt.toISOString(), status: order.booking.status, tutor: { displayName: order.booking.tutorProfile.user.displayName } } : null,
       })),
     };
   }
