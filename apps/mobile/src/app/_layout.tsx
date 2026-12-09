@@ -61,6 +61,8 @@ export default function RootLayout() {
           <Stack.Screen name="tutors/index" options={{ headerShown: true, title: "Tìm tutor", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           <Stack.Screen name="tutors/[profileId]" options={{ headerShown: true, title: "Tutor", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           <Stack.Screen name="tutors/bookings" options={{ headerShown: true, title: "Buổi học của tôi", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
+          {/* MOB-15: account settings (password, sessions, leaving). */}
+          <Stack.Screen name="settings" options={{ headerShown: true, title: "Cài đặt tài khoản", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           <Stack.Screen name="notifications" options={{ headerShown: true, title: "Thông báo", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           <Stack.Screen
             name="tutor"
