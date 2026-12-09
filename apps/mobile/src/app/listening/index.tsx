@@ -37,7 +37,7 @@ export default function ListeningTestsScreen() {
       <View style={{ gap: 4 }}>
         <Eyebrow>Listening</Eyebrow>
         <Text style={type.title}>Chọn bài nghe</Text>
-        <Text style={type.body}>Luyện từng section: nghe, trả lời, rồi xem đáp án cùng lời thoại — bấm vào câu nào để nghe lại câu đó.</Text>
+        <Text style={type.body}>Luyện từng section: nghe, trả lời, rồi xem đáp án cùng lời thoại. Hoặc thi thử cả đề có giờ: nghe một lần, tự nộp khi hết giờ, có band ước tính.</Text>
       </View>
 
       {failed ? (
@@ -75,6 +75,14 @@ export default function ListeningTestsScreen() {
                 </Pressable>
               ))}
             </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${test.title}, thi thử cả đề`}
+              onPress={() => router.push({ pathname: "/listening/exam/[slug]", params: { slug: test.slug } })}
+              style={({ pressed }) => [styles.exam, pressed && { opacity: 0.85 }]}
+            >
+              <Text style={styles.examText}>Thi thử cả đề · {test.durationMinutes} phút</Text>
+            </Pressable>
           </Card>
         ))
       )}
@@ -96,5 +104,7 @@ const styles = StyleSheet.create({
     borderColor: colors.brandSoftBorder,
     backgroundColor: colors.brandSoft,
   },
+  exam: { minHeight: 48, alignItems: "center", justifyContent: "center", borderRadius: radius.md, backgroundColor: colors.brandStrong },
+  examText: { fontSize: 15, fontWeight: "700", color: "#fff" },
   sectionText: { fontSize: 14, fontWeight: "700", color: colors.brandInk },
 });

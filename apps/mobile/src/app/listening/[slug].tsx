@@ -1,17 +1,15 @@
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Icon } from "../../components/Icon";
+import { QuestionCard } from "../../components/ListeningQuestionCard";
 import { Button, Card, Loading, Notice } from "../../components/ui";
 import {
   getListeningTest,
   isCorrect,
-  QUESTION_TYPE_LABEL,
   saveListeningAttempt,
   scriptLines,
   toItem,
-  type ListeningItem,
   type ListeningTest,
 } from "../../lib/listening";
 import { useScriptPlayer } from "../../lib/useScriptPlayer";
@@ -230,89 +228,6 @@ function Shell({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
-function QuestionCard({
-  item,
-  showType,
-  answer,
-  submitted,
-  onAnswer,
-}: {
-  item: ListeningItem;
-  showType: boolean;
-  answer: string;
-  submitted: boolean;
-  onAnswer: (value: string) => void;
-}) {
-  const { question } = item;
-  const correct = submitted ? isCorrect(answer, question) : null;
-  // Matching and map options answer by letter: show the letter with its label. A multiple-choice option is its own text.
-  const keyOption = item.kind === "options" ? item.options.find((option) => option.key === question.correctAnswer) : undefined;
-  const keyLabel = keyOption && keyOption.label !== keyOption.key ? keyOption.label : undefined;
-
-  return (
-    <View style={{ gap: space.xs }}>
-      {showType ? <Text style={styles.typeLabel}>{QUESTION_TYPE_LABEL[question.questionType]}</Text> : null}
-      <Card style={correct === null ? undefined : { borderColor: correct ? "#a7f3d0" : "#fecdd3" }}>
-        <View style={styles.questionHead}>
-          <Text style={styles.number}>{question.questionNumber}</Text>
-          <Text style={[type.body, { flex: 1, color: colors.text }]}>{item.prompt}</Text>
-          {correct !== null ? (
-            <View style={[styles.verdict, { backgroundColor: correct ? colors.successSoft : colors.dangerSoft }]}>
-              <Icon name={correct ? "check" : "close"} size={16} color={correct ? colors.success : colors.danger} />
-            </View>
-          ) : null}
-        </View>
-
-        {item.kind === "options" ? (
-          <View style={{ gap: 8 }}>
-            {item.options.map((option) => {
-              const selected = answer === option.key;
-              const isKey = submitted && option.key === question.correctAnswer;
-              return (
-                <Pressable
-                  key={option.key}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected, disabled: submitted }}
-                  disabled={submitted}
-                  onPress={() => onAnswer(option.key)}
-                  style={[styles.choice, selected && styles.choiceSelected, isKey && styles.choiceKey, selected && submitted && !correct && styles.choiceWrong]}
-                >
-                  <Text style={[styles.choiceText, selected && { fontWeight: "700", color: colors.brandInk }]}>
-                    {option.key !== option.label ? `${option.key}. ${option.label}` : option.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        ) : (
-          <TextInput
-            value={answer}
-            onChangeText={onAnswer}
-            editable={!submitted}
-            placeholder="Nhập câu trả lời"
-            placeholderTextColor={colors.textFaint}
-            autoCapitalize="none"
-            autoCorrect={false}
-            accessibilityLabel={`Câu trả lời câu ${question.questionNumber}`}
-            style={styles.input}
-          />
-        )}
-
-        {submitted ? (
-          <View style={{ gap: space.xs }}>
-            <Text style={styles.key}>
-              Đáp án: <Text style={{ fontWeight: "800", color: colors.success }}>{keyLabel ? `${question.correctAnswer}. ${keyLabel}` : question.correctAnswer}</Text>
-              {question.acceptedAnswers.length ? <Text>{`  (hoặc ${question.acceptedAnswers.join(", ")})`}</Text> : null}
-              {!correct ? <Text style={{ color: colors.danger }}>{`   ·   Bạn trả lời: ${answer.trim() || "(bỏ trống)"}`}</Text> : null}
-            </Text>
-            {question.explanation ? <Text style={type.body}>{question.explanation}</Text> : null}
-          </View>
-        ) : null}
-      </Card>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   player: {
     flexDirection: "row",
@@ -334,36 +249,6 @@ const styles = StyleSheet.create({
   restartButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.brandSoft, alignItems: "center", justifyContent: "center" },
   restartText: { color: colors.brandInk, fontSize: 20, fontWeight: "800" },
   content: { padding: space.md, paddingTop: space.sm, gap: space.md, paddingBottom: space.xl * 2 },
-  typeLabel: { fontSize: 12, fontWeight: "800", color: colors.navy, paddingHorizontal: 4, paddingTop: space.xs },
-  questionHead: { flexDirection: "row", gap: space.sm, alignItems: "flex-start" },
-  number: {
-    minWidth: 28,
-    height: 28,
-    borderRadius: 14,
-    textAlign: "center",
-    lineHeight: 28,
-    fontWeight: "800",
-    color: colors.brandInk,
-    backgroundColor: colors.brandSoft,
-    overflow: "hidden",
-  },
-  verdict: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
-  choice: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingVertical: 11, paddingHorizontal: 14, backgroundColor: colors.surface },
-  choiceSelected: { borderColor: colors.brand, backgroundColor: colors.brandSoft },
-  choiceKey: { borderColor: "#6ee7b7", backgroundColor: colors.successSoft },
-  choiceWrong: { borderColor: "#fda4af", backgroundColor: colors.dangerSoft },
-  choiceText: { fontSize: 15, lineHeight: 21, color: colors.text },
-  input: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingVertical: 11,
-    paddingHorizontal: 14,
-    fontSize: 16,
-    color: colors.text,
-    backgroundColor: colors.surface,
-  },
-  key: { fontSize: 14, color: colors.textMuted },
   line: { paddingVertical: 8, paddingHorizontal: space.sm, borderRadius: radius.sm, gap: 2 },
   lineActive: { backgroundColor: "#fef9c3" },
   speaker: { fontSize: 12, fontWeight: "800", color: colors.brandStrong },

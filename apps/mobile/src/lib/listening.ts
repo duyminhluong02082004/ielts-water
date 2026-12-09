@@ -147,8 +147,21 @@ export async function saveListeningAttempt(input: {
   if (!started.ok) return started;
   if (started.data.status === "SUBMITTED") return started;
 
-  const responses = input.section.questions.map((question) => {
-    const answer = input.answers[question.questionNumber] ?? "";
+  const responses = buildResponses(input.section.questions, input.answers);
+  return api<{ id: string }>(`/attempts/${started.data.id}/submit`, {
+    body: {
+      submittedAt: input.submittedAt,
+      timeSpentSeconds: input.timeSpentSeconds,
+      score: responses.filter((response) => response.isCorrect).length,
+      maxScore: responses.length,
+      responses,
+    },
+  });
+}
+
+function buildResponses(questions: ListeningQuestion[], answers: Record<number, string>) {
+  return questions.map((question) => {
+    const answer = answers[question.questionNumber] ?? "";
     const correct = isCorrect(answer, question);
     return {
       responseType: toItem(question).kind === "options" ? "SELECT" : "TEXT",
@@ -161,12 +174,76 @@ export async function saveListeningAttempt(input: {
       maxScore: 1,
     };
   });
+}
+
+// Mirrors apps/web/src/lib/listening-exam/listeningBandScore.ts (change both together): an approximate table, full 40-question tests only.
+const BAND_THRESHOLDS: { minCorrect: number; band: number }[] = [
+  { minCorrect: 39, band: 9 },
+  { minCorrect: 37, band: 8.5 },
+  { minCorrect: 35, band: 8 },
+  { minCorrect: 32, band: 7.5 },
+  { minCorrect: 30, band: 7 },
+  { minCorrect: 26, band: 6.5 },
+  { minCorrect: 23, band: 6 },
+  { minCorrect: 18, band: 5.5 },
+  { minCorrect: 16, band: 5 },
+  { minCorrect: 13, band: 4.5 },
+  { minCorrect: 10, band: 4 },
+  { minCorrect: 7, band: 3.5 },
+  { minCorrect: 5, band: 3 },
+  { minCorrect: 3, band: 2.5 },
+  { minCorrect: 0, band: 2 },
+];
+
+export function listeningBandEstimate(correct: number, total: number): number | undefined {
+  if (total !== 40) return undefined;
+  return BAND_THRESHOLDS.find((threshold) => correct >= threshold.minCorrect)?.band;
+}
+
+/** Every question of the test, in the order the learner meets them. */
+export function allQuestions(test: ListeningTest): ListeningQuestion[] {
+  return test.sections
+    .flatMap((section) => section.questions)
+    .sort((a, b) => a.questionNumber - b.questionNumber);
+}
+
+/** Correct / total for each question type of the test, in the order the types first appear. */
+export function listeningStatsByType(questions: ListeningQuestion[], answers: Record<number, string>): { label: string; correct: number; total: number }[] {
+  const stats = new Map<string, { correct: number; total: number }>();
+  for (const question of questions) {
+    const entry = stats.get(question.questionType) ?? { correct: 0, total: 0 };
+    entry.total += 1;
+    if (isCorrect(answers[question.questionNumber] ?? "", question)) entry.correct += 1;
+    stats.set(question.questionType, entry);
+  }
+  return [...stats.entries()].map(([key, value]) => ({ label: QUESTION_TYPE_LABEL[key as ListeningQuestion["questionType"]] ?? "Dạng khác", ...value }));
+}
+
+/** Saves a finished full test (the website's Mock Test: mode EXAM, lessonId = the test's slug). */
+export async function saveListeningExamAttempt(input: {
+  clientRef: string;
+  test: ListeningTest;
+  answers: Record<number, string>;
+  startedAt: string;
+  submittedAt: string;
+  timeSpentSeconds: number;
+}): Promise<ApiResult<{ id: string }>> {
+  const started = await api<{ id: string; status: string }>("/attempts", {
+    body: { skill: "LISTENING", mode: "EXAM", contentRef: { lessonId: input.test.slug }, startedAt: input.startedAt, clientRef: input.clientRef },
+  });
+  if (!started.ok) return started;
+  if (started.data.status === "SUBMITTED") return started;
+
+  const responses = buildResponses(allQuestions(input.test), input.answers);
+  const score = responses.filter((response) => response.isCorrect).length;
+  const band = listeningBandEstimate(score, responses.length);
   return api<{ id: string }>(`/attempts/${started.data.id}/submit`, {
     body: {
       submittedAt: input.submittedAt,
       timeSpentSeconds: input.timeSpentSeconds,
-      score: responses.filter((response) => response.isCorrect).length,
+      score,
       maxScore: responses.length,
+      ...(band !== undefined ? { bandEstimate: band } : {}),
       responses,
     },
   });

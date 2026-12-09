@@ -65,5 +65,11 @@ export function useScriptPlayer(lines: ScriptLine[]) {
     restart: () => speakFrom(0),
     playLine: (index: number) => speakFrom(index, true),
     stop,
+    /** Rest at a line without playing (a resumed exam carries on from where it was). */
+    seek: (index: number) => {
+      setCurrent(Math.max(0, Math.min(index, Math.max(0, lines.length - 1))));
+      setStarted(true);
+      setFinished(false);
+    },
   };
 }
