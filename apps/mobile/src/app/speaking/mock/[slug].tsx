@@ -25,6 +25,7 @@ import {
 } from "../../../lib/examiner";
 import { recordingErrorMessage, uploadRecording, type SpeakingRecording } from "../../../lib/speaking";
 import { colors, radius, space, type } from "../../../lib/theme";
+import { useExamKeepAwake } from "../../../lib/useExamKeepAwake";
 import { useExaminerVoice } from "../../../lib/useExaminerVoice";
 import { ensureMicPermission, useTurnRecorder, type Take } from "../../../lib/useTurnRecorder";
 
@@ -72,6 +73,8 @@ export default function ExaminerRoomScreen() {
   const [resumeAt, setResumeAt] = useState<number | null>(null);
   const [started, setStarted] = useState(false);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
+  // MOB-17: the screen stays on while the examiner room is running (not when paused or finishing).
+  useExamKeepAwake(started && phase.kind !== "finishing" && phase.kind !== "finish-failed");
   const [lineIndex, setLineIndex] = useState(0);
   const [banner, setBanner] = useState<Banner | null>(null);
   const [captions, setCaptions] = useState(true);

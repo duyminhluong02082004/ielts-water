@@ -1,12 +1,12 @@
 import * as Linking from "expo-linking";
 import { router, Stack } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { AuthorAvatar } from "../../components/community";
 import { ReportLessonSheet, ReviewSheet, Stars } from "../../components/tutors";
 import { Button, Card, Loading, Notice } from "../../components/ui";
 import { confirmAction } from "../../lib/confirm";
-import { BOOKING_LABELS, cancelBooking, DISPUTE_STATUS_LABELS, formatVnd, lessonTime, myBookings, REPORT_WINDOW_HOURS, type LearnerBooking } from "../../lib/tutors";
+import { BOOKING_LABELS, cancelBooking, checkoutFor, DISPUTE_STATUS_LABELS, forgetCheckout, formatVnd, lessonTime, myBookings, REPORT_WINDOW_HOURS, type LearnerBooking } from "../../lib/tutors";
 import { colors, radius, space, type } from "../../lib/theme";
 
 const UPCOMING = new Set(["CONFIRMED", "PENDING_PAYMENT"]);
@@ -22,18 +22,27 @@ export default function MyLessonsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
+  // Several loads can overlap (first load, poll, coming back to the app); only the newest answer may be applied.
+  const loadSeq = useRef(0);
   const apply = useCallback((result: Awaited<ReturnType<typeof myBookings>>) => {
     if (result.ok) {
       setRows(result.data);
       setFailed(false);
+      // A lesson that is no longer waiting for payment has no checkout to come back to.
+      for (const row of result.data) if (row.status !== "PENDING_PAYMENT") forgetCheckout(row.id);
     } else setFailed(true);
   }, []);
-  const load = useCallback(async () => apply(await myBookings()), [apply]);
+  const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
+    const result = await myBookings();
+    if (seq === loadSeq.current) apply(result);
+  }, [apply]);
 
   useEffect(() => {
     let cancelled = false;
+    const seq = ++loadSeq.current;
     void myBookings().then((result) => {
-      if (!cancelled) apply(result);
+      if (!cancelled && seq === loadSeq.current) apply(result);
     });
     const tick = setInterval(() => setNow(Date.now()), 30_000);
     return () => {
@@ -49,6 +58,15 @@ export default function MyLessonsScreen() {
     const poll = setInterval(() => void load(), 5_000);
     return () => clearInterval(poll);
   }, [waiting, load]);
+
+  // MOB-17: payOS opens in the phone's browser and sends the learner back to the website, not to this app.
+  // So when the app comes back to the foreground, look at the bookings again right away instead of waiting for the poll.
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (next) => {
+      if (next === "active") void load();
+    });
+    return () => subscription.remove();
+  }, [load]);
 
   const cancel = (booking: LearnerBooking) => {
     const at = Date.now();
@@ -121,6 +139,13 @@ export default function MyLessonsScreen() {
               </View>
             </View>
             {canPay ? <Text style={type.small}>Nếu bạn vừa thanh toán, đợi một chút – lịch sẽ tự được xác nhận.</Text> : null}
+            {booking.status === "PENDING_PAYMENT" ? (
+              checkoutFor(booking.id) && holdLeft > 0 ? (
+                <Button label="Thanh toán tiếp" onPress={() => void Linking.openURL(checkoutFor(booking.id) as string)} />
+              ) : (
+                <Text style={type.small}>Không mở lại được trang thanh toán. Hãy đợi xác nhận, hoặc huỷ giữ chỗ và đặt lại.</Text>
+              )
+            ) : null}
             {booking.status === "CONFIRMED" && new Date(booking.endsAt).getTime() > now ? (
               booking.meetingUrl ? (
                 <Button label="Vào buổi học" onPress={() => void Linking.openURL(booking.meetingUrl as string)} />

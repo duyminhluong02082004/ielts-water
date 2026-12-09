@@ -9,6 +9,7 @@ import { useAccount } from "../../lib/account";
 import {
   bookingErrorText,
   bookSlot,
+  rememberCheckout,
   dayKey,
   dayLabel,
   formatVnd,
@@ -175,6 +176,7 @@ function BookingPanel({ profileId, tutorUserId }: { profileId: string; tutorUser
       const redirectUrl = result.data.redirectUrl;
       if (redirectUrl) {
         // payOS is a page the browser opens; the lesson is confirmed by its webhook, so wait for that on My lessons.
+        rememberCheckout(result.data.bookingId, redirectUrl);
         void Linking.openURL(redirectUrl);
         router.replace("/tutors/bookings");
       }
