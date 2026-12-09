@@ -3,6 +3,7 @@ import type { AuthenticatedUser } from "../auth/current-user";
 import { AuditLogService } from "../common/audit/audit-log.service";
 import { toAuthor } from "../community/community.service";
 import { NotificationsService } from "../notifications/notifications.service";
+import { refundsByHand } from "../payments/payment-provider";
 import { canOpenDispute, paymentSettings } from "../payments/payments.rules";
 import { PaymentsService } from "../payments/payments.service";
 import { PrismaService } from "../prisma/prisma.service";
@@ -83,7 +84,7 @@ export class DisputesService {
   }
 
   async resolve(admin: AuthenticatedUser, disputeId: string, decision: "REFUND" | "REJECT", note: string) {
-    const dispute = await this.prisma.dispute.findUnique({ where: { id: disputeId }, include: { booking: { include: { order: { select: { id: true } }, tutorProfile: { select: { userId: true } } } } } });
+    const dispute = await this.prisma.dispute.findUnique({ where: { id: disputeId }, include: { booking: { include: { order: { select: { id: true, provider: true } }, tutorProfile: { select: { userId: true } } } } } });
     if (!dispute) throw new NotFoundException({ code: "DISPUTE_NOT_FOUND", message: "Dispute not found." });
     if (dispute.status !== "OPEN") throw new ConflictException({ code: "ALREADY_RESOLVED", message: "This dispute is already resolved." });
 
@@ -100,7 +101,7 @@ export class DisputesService {
       [dispute.learnerId, "LEARNER"],
       [dispute.booking.tutorProfile.userId, "TUTOR"],
     ] as const) {
-      await this.notifications.notify({ userId, category: "REQUESTED", kind: "dispute.resolved", payload: { bookingId: dispute.bookingId, decision, note, role } });
+      await this.notifications.notify({ userId, category: "REQUESTED", kind: "dispute.resolved", payload: { bookingId: dispute.bookingId, decision, note, role, manual: decision === "REFUND" && !!dispute.booking.order && refundsByHand(dispute.booking.order.provider) } });
     }
     // A rejection lets the earning go on the next sweep (now, if the hold has passed).
     if (decision === "REJECT") await this.payments.sweep();

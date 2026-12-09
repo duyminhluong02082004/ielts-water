@@ -202,7 +202,7 @@ export class BookingsService {
 
     const other = by === "LEARNER" ? booking.tutorProfile.userId : booking.learnerId;
     if (booking.status === "CONFIRMED") {
-      await this.notifications.notify({ userId: other, category: "REQUESTED", kind: "booking.cancelled", payload: { bookingId: booking.id, startsAt: booking.startsAt.toISOString(), by, refunded: refund === "FULL" } });
+      await this.notifications.notify({ userId: other, category: "REQUESTED", kind: "booking.cancelled", payload: { bookingId: booking.id, startsAt: booking.startsAt.toISOString(), by, refunded: refund === "FULL", manual: refund === "FULL" && !!booking.order && refundsByHand(booking.order.provider) } });
     }
     // A bank transfer is sent back by hand by an admin: say so, so nobody waits for an automatic refund.
     return { status: "CANCELLED", refund, refundManual: refund === "FULL" && !!booking.order && refundsByHand(booking.order.provider) };
@@ -215,7 +215,7 @@ export class BookingsService {
     endsAt: Date;
     note: string | null;
     cancelReason: string | null;
-    order: { status: string; amountVnd: number; tutorEarningVnd: number; testMode: boolean; expiresAt: Date; providerReference: string | null; releasedAt: Date | null } | null;
+    order: { status: string; amountVnd: number; tutorEarningVnd: number; testMode: boolean; expiresAt: Date; providerReference: string | null; releasedAt: Date | null; manualRefundDueAt?: Date | null; manualRefundDoneAt?: Date | null } | null;
     dispute?: { status: string; reason: string; resolution: string | null } | null;
     review?: { rating: number; comment: string | null } | null;
   }) {
@@ -236,6 +236,9 @@ export class BookingsService {
             expiresAt: row.order.expiresAt.toISOString(),
             releasedAt: row.order.releasedAt?.toISOString() ?? null,
             releaseDueAt: releaseAt(row.endsAt, this.settings.payoutHoldHours).toISOString(),
+            // PAY-07: only the state of a by-hand refund (owed, or sent and when); never who sent it.
+            refundPending: !!row.order.manualRefundDueAt && !row.order.manualRefundDoneAt,
+            refundDoneAt: row.order.manualRefundDoneAt?.toISOString() ?? null,
           }
         : null,
       dispute: row.dispute ? { status: row.dispute.status, reason: row.dispute.reason, resolution: row.dispute.resolution } : null,

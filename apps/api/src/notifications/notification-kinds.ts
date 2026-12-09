@@ -21,6 +21,7 @@ export type NotificationKind =
   | "booking.cancelled"
   | "payment.refunded"
   | "payment.manual_refund"
+  | "payment.refund_sent"
   | "payment.unapplied"
   | "dispute.opened"
   | "dispute.resolved"
@@ -141,7 +142,7 @@ export function renderNotification(kind: string, payload: Payload): RenderedNoti
       return {
         icon: "community",
         title: "Một buổi học đã bị huỷ",
-        body: `${lessonTime(text(payload, "startsAt"))}${payload.refunded === true ? " · đã hoàn tiền" : ""}`,
+        body: `${lessonTime(text(payload, "startsAt"))}${payload.refunded === true ? (payload.manual === true ? (text(payload, "by") === "LEARNER" ? " · học viên sẽ được hoàn tiền" : " · sẽ được hoàn tiền") : " · đã hoàn tiền") : ""}`,
         href: text(payload, "by") === "LEARNER" ? "/tutors/dashboard" : "/bookings",
       };
     case "dispute.opened":
@@ -149,10 +150,13 @@ export function renderNotification(kind: string, payload: Payload): RenderedNoti
     case "dispute.resolved": {
       const refunded = text(payload, "decision") === "REFUND";
       const tutor = text(payload, "role") === "TUTOR";
+      // PAY-07: a bank transfer is only owed until an admin sends it back by hand; say so, and say when it is done (payment.refund_sent).
+      const manual = refunded && !tutor && payload.manual === true;
+      const note = text(payload, "note");
       return {
         icon: "community",
-        title: refunded ? (tutor ? "Khiếu nại được chấp nhận: học viên được hoàn tiền" : "Khiếu nại được chấp nhận: bạn đã được hoàn tiền") : "Khiếu nại đã được xem xét",
-        body: text(payload, "note"),
+        title: refunded ? (tutor ? "Khiếu nại được chấp nhận: học viên được hoàn tiền" : manual ? "Khiếu nại được chấp nhận: bạn sẽ được hoàn tiền" : "Khiếu nại được chấp nhận: bạn đã được hoàn tiền") : "Khiếu nại đã được xem xét",
+        body: manual ? `Quản trị viên sẽ chuyển khoản hoàn lại vào tài khoản bạn đã dùng để thanh toán và báo cho bạn khi xong.${note ? ` Ghi chú: ${note}` : ""}` : note,
         href: tutor ? "/tutors/dashboard" : "/bookings",
       };
     }
@@ -173,6 +177,16 @@ export function renderNotification(kind: string, payload: Payload): RenderedNoti
         : text(payload, "reason") === "LATE_REFUND_PENDING"
           ? { icon: "community", title: "Một khoản hoàn tiền chưa thực hiện được", body: "Hệ thống sẽ thử lại; kiểm tra các đơn đang chờ hoàn tiền.", href: "/admin/payments" }
           : { icon: "community", title: "Có khoản chuyển khoản cần xử lý", body: `${money} đã đến nhưng không áp dụng được cho đơn nào.`, href: "/admin/payments" };
+    }
+    case "payment.refund_sent": {
+      const amount = num(payload, "amountVnd");
+      const when = lessonTime(text(payload, "startsAt"));
+      return {
+        icon: "community",
+        title: when ? `Đã hoàn tiền buổi học ${when}` : "Đã hoàn tiền buổi học",
+        body: `Quản trị viên đã chuyển khoản hoàn lại${amount ? ` ${amount.toLocaleString("vi-VN")}đ` : ""} vào tài khoản bạn đã dùng để thanh toán. Nếu sau 2 ngày làm việc bạn vẫn chưa nhận được, hãy báo cho quản trị viên.`,
+        href: "/bookings",
+      };
     }
     case "payment.manual_refund":
       return { icon: "community", title: "Cần hoàn tiền thủ công", body: `Một khoản chuyển khoản ${num(payload, "amountVnd")?.toLocaleString("vi-VN") ?? ""}đ cần được hoàn lại cho người học.`, href: "/admin/payments" };

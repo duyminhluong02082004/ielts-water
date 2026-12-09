@@ -10,6 +10,8 @@ import styles from "./Tutors.module.css";
 const ACCOUNT_LABELS = { LEARNER: "Học viên đã trả", PLATFORM: "Phí nền tảng", TUTOR: "Phần của tutor" } as const;
 const ORDER_LABELS: Record<string, string> = { PENDING: "Chờ thanh toán", PAID: "Đã thanh toán", REFUNDED: "Đã hoàn tiền", EXPIRED: "Hết hạn", CANCELLED: "Đã huỷ" };
 
+const isManualDue = (order: PaymentsOverview["orders"][number]) => Boolean(order.manualRefundDueAt && !order.manualRefundDoneAt);
+
 /** PAY-01 — /admin/payments: money by account from the ledger (real and test apart) and the latest orders. */
 export function AdminPaymentsPage() {
   const { state: account } = useAccount();
@@ -17,6 +19,7 @@ export function AdminPaymentsPage() {
   const [data, setData] = useState<PaymentsOverview | null>(null);
   const [failed, setFailed] = useState(false);
   const [refundError, setRefundError] = useState(false);
+  const [onlyManual, setOnlyManual] = useState(false);
 
   const resolveItem = async (eventId: string) => {
     if (!window.confirm("Bạn đã hoàn tiền hoặc xử lý khoản này chưa?")) return;
@@ -124,6 +127,17 @@ export function AdminPaymentsPage() {
               ) : null}
               <section className={styles.profileBody} style={{ overflowX: "auto" }}>
                 <p className={styles.sectionLabel}>Đơn gần đây</p>
+                <div className={styles.hint} style={{ background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 8, padding: "0.5rem 0.75rem", margin: "0.5rem 0" }}>
+                  payOS không hoàn tiền tự động. Chuyển khoản hoàn lại cho học viên (tra tài khoản người trả trong giao dịch payOS theo mã giao dịch), rồi bấm Đã hoàn tiền.
+                </div>
+                <div className={styles.chips}>
+                  <button type="button" className={styles.chip} aria-pressed={!onlyManual} onClick={() => setOnlyManual(false)}>
+                    Tất cả
+                  </button>
+                  <button type="button" className={styles.chip} aria-pressed={onlyManual} onClick={() => setOnlyManual(true)}>
+                    Cần hoàn tiền thủ công ({data.orders.filter(isManualDue).length})
+                  </button>
+                </div>
                 {refundError ? <p className={styles.error}>Chưa ghi nhận được. Hãy thử lại.</p> : null}
                 <table className={styles.table}>
                   <thead>
@@ -131,6 +145,8 @@ export function AdminPaymentsPage() {
                       <th>Thời gian</th>
                       <th>Trạng thái</th>
                       <th>Cổng · Mã giao dịch</th>
+                      <th>Học viên</th>
+                      <th>Tutor</th>
                       <th>Số tiền</th>
                       <th>Phí ({"%"})</th>
                       <th>Tutor nhận</th>
@@ -138,7 +154,12 @@ export function AdminPaymentsPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {data.orders.map((order) => (
+                    {onlyManual && !data.orders.some(isManualDue) ? (
+                      <tr>
+                        <td colSpan={9}>Không có đơn nào cần hoàn tiền thủ công.</td>
+                      </tr>
+                    ) : null}
+                    {data.orders.filter((order) => !onlyManual || isManualDue(order)).map((order) => (
                       <tr key={order.id}>
                         <td>{new Date(order.createdAt).toLocaleString("vi-VN")}</td>
                         <td>
@@ -170,6 +191,18 @@ export function AdminPaymentsPage() {
                           {order.provider}
                           {order.transactionId ? ` · ${order.transactionId}` : ""}
                         </td>
+                        <td>
+                          {order.learner ? (
+                            <>
+                              {order.learner.displayName ?? "—"}
+                              <br />
+                              <small>{order.learner.email}</small>
+                            </>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td>{order.booking?.tutor.displayName ?? "—"}</td>
                         <td>{formatVnd(order.amountVnd)}</td>
                         <td>
                           {formatVnd(order.commissionVnd)} ({order.commissionBps / 100}%)

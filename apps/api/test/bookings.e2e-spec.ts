@@ -63,6 +63,16 @@ describe("money rules (PAY-01)", () => {
   });
 });
 
+describe("refund wording (PAY-07)", () => {
+  it("says a by-hand refund is coming, and an immediate one is done", async () => {
+    const { renderNotification } = await import("../src/notifications/notification-kinds");
+    expect(renderNotification("dispute.resolved", { decision: "REFUND", role: "LEARNER", manual: true, note: "" }).title).toBe("Khiếu nại được chấp nhận: bạn sẽ được hoàn tiền");
+    expect(renderNotification("dispute.resolved", { decision: "REFUND", role: "LEARNER", manual: false, note: "" }).title).toBe("Khiếu nại được chấp nhận: bạn đã được hoàn tiền");
+    expect(renderNotification("booking.cancelled", { startsAt: "2030-01-01T00:00:00Z", refunded: true, manual: true }).body).toContain("sẽ được hoàn tiền");
+    expect(renderNotification("booking.cancelled", { startsAt: "2030-01-01T00:00:00Z", refunded: true }).body).toContain("đã hoàn tiền");
+  });
+});
+
 describe("contact guard (TUT-03)", () => {
   it("finds phone numbers, emails, links and chat apps however they are written", () => {
     for (const [text, kind] of [
@@ -397,6 +407,9 @@ describe.skipIf(!DATABASE_URL)("booking and paying for a tutor (TUT-02 / PAY-01,
         await as("admin").post(`/api/v1/admin/disputes/${dispute.id}/resolve`).send({ decision: "REFUND", note: "Tutor vắng mặt." }).expect(200);
         expect(await prisma.order.findUniqueOrThrow({ where: { id: disputed.orderId } })).toMatchObject({ status: "REFUNDED", refundPendingAt: null, manualRefundDueAt: null });
         expect((await ledgerOf(disputed.orderId)).reduce((sum, row) => sum + row.amountVnd, 0)).toBe(0);
+        // PAY-07: an immediate refund keeps the "already refunded" wording and shows no pending state.
+        expect((await as("a").get("/api/v1/notifications").expect(200)).body.items[0].title).toBe("Khiếu nại được chấp nhận: bạn đã được hoàn tiền");
+        expect((await as("a").get("/api/v1/bookings/mine").expect(200)).body.find((row: { id: string }) => row.id === disputed.bookingId).order).toMatchObject({ status: "REFUNDED", refundPending: false, refundDoneAt: null });
 
         const upcoming = await seeded(freeSlot(9));
         const cancelled = await as("a").post(`/api/v1/bookings/${upcoming.bookingId}/cancel`).send({}).expect(200);
