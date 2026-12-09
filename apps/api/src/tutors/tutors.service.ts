@@ -6,6 +6,7 @@ import { toAuthor } from "../community/community.service";
 import { NotificationsService } from "../notifications/notifications.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { STORAGE_SERVICE, storageNotConfigured, type StorageService } from "../storage/storage.service";
+import { parseMeetingUrl } from "../bookings/meeting-link.rules";
 import { assertNoContactInfo } from "./contact-guard";
 import { IDENTITY_PROVIDER, IdentityUnavailableError, type IdentityProvider } from "./identity/identity-provider";
 import {
@@ -72,6 +73,7 @@ export class TutorsService {
         teachingYears: profile.teachingYears,
         languages: profile.languages,
         hourlyRateVnd: profile.hourlyRateVnd,
+        defaultMeetingUrl: profile.defaultMeetingUrl,
         identityStatus: profile.identityStatus,
         identityTestData: profile.identityTestData,
         identityCheckedAt: profile.identityCheckedAt?.toISOString() ?? null,
@@ -100,14 +102,46 @@ export class TutorsService {
 
   async updateMine(user: AuthenticatedUser, input: UpdateTutorProfile) {
     const profile = await this.ensureMine(user.id);
-    if (profile.status === "SUBMITTED") throw new ConflictException({ code: "UNDER_REVIEW", message: "The profile is being reviewed; it can be edited again after the decision." });
+    // Under review everything is locked except the lesson room, which is not part of what the reviewer checks (TUT-04).
+    if (profile.status === "SUBMITTED" && Object.entries(input).some(([field, value]) => value !== undefined && field !== "defaultMeetingUrl")) {
+      throw new ConflictException({ code: "UNDER_REVIEW", message: "The profile is being reviewed; it can be edited again after the decision." });
+    }
     // A listed tutor keeps the details shown to learners up to date; the band was checked against a document, so it cannot change without a new review.
     if ((profile.status === "APPROVED" || profile.status === "SUSPENDED") && input.ieltsOverall !== undefined && input.ieltsOverall !== profile.ieltsOverall) {
       throw new UnprocessableEntityException({ code: "REVIEW_REQUIRED", message: "A changed IELTS band needs a new review." });
     }
     assertNoContactInfo({ headline: input.headline, bio: input.bio });
-    await this.prisma.tutorProfile.update({ where: { id: profile.id }, data: input });
+    // TUT-04: the lesson room is not free text: only a known video-call link, so the contact guard does not apply to it.
+    const data: typeof input = { ...input };
+    if (input.defaultMeetingUrl !== undefined) {
+      const parsed = parseMeetingUrl(input.defaultMeetingUrl);
+      if (!parsed.ok) throw new UnprocessableEntityException({ code: "INVALID_MEETING_URL", message: parsed.message });
+      data.defaultMeetingUrl = parsed.url;
+    }
+    await this.prisma.tutorProfile.update({ where: { id: profile.id }, data });
+    if (input.defaultMeetingUrl !== undefined && data.defaultMeetingUrl !== profile.defaultMeetingUrl) await this.tellLearnersOfNewRoom(profile.id);
     return this.getMine(user.id);
+  }
+
+  /**
+   * TUT-04: the default room changed (or was cleared): tell the learners of upcoming confirmed lessons that use it,
+   * i.e. those without a link of their own. Bounded (the next 100 lessons) and best-effort: a failed notification
+   * must not undo the save.
+   */
+  private async tellLearnersOfNewRoom(profileId: string) {
+    try {
+      const lessons = await this.prisma.booking.findMany({
+        where: { tutorProfileId: profileId, status: "CONFIRMED", meetingUrl: null, endsAt: { gt: new Date() } },
+        orderBy: { startsAt: "asc" },
+        take: 100,
+        select: { id: true, learnerId: true, startsAt: true },
+      });
+      for (const lesson of lessons) {
+        await this.notifications.notify({ userId: lesson.learnerId, category: "REQUESTED", kind: "booking.meeting_link", groupKey: `booking.meeting_link:${lesson.id}`, payload: { bookingId: lesson.id, startsAt: lesson.startsAt.toISOString() } });
+      }
+    } catch {
+      /* best-effort */
+    }
   }
 
   async uploadDocument(user: AuthenticatedUser, kind: "IELTS_RESULT" | "TEACHING_CERTIFICATE" | "DEGREE", file: { buffer: Buffer; originalname?: string; size: number } | undefined) {

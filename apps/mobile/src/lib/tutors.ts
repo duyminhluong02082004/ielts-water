@@ -39,6 +39,9 @@ export type LearnerBooking = {
   endsAt: string;
   note: string | null;
   cancelReason: string | null;
+  // TUT-04: only on a confirmed lesson of the signed-in learner.
+  meetingUrl: string | null;
+  meetingUrlIsCustom: boolean;
   order: { status: "PENDING" | "PAID" | "REFUNDED" | "EXPIRED" | "CANCELLED"; amountVnd: number; tutorEarningVnd: number; testMode: boolean; expiresAt: string; releasedAt: string | null; releaseDueAt: string; refundPending?: boolean; refundDoneAt?: string | null } | null;
   dispute: DisputeInfo | null;
   canDispute: boolean;

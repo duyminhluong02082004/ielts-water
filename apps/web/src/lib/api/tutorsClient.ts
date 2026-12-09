@@ -40,6 +40,7 @@ export type MyApplication = {
     teachingYears: number;
     languages: string[];
     hourlyRateVnd: number | null;
+    defaultMeetingUrl: string | null;
     identityStatus: IdentityStatus;
     identityTestData: boolean;
     identityCheckedAt: string | null;
@@ -145,7 +146,7 @@ export function getMyApplication(): Promise<Result<MyApplication>> {
 }
 
 export function updateMyApplication(
-  input: Partial<Pick<NonNullable<MyApplication["profile"]>, "headline" | "bio" | "specialties" | "ieltsOverall" | "teachingYears" | "languages" | "hourlyRateVnd">>,
+  input: Partial<Pick<NonNullable<MyApplication["profile"]>, "headline" | "bio" | "specialties" | "ieltsOverall" | "teachingYears" | "languages" | "hourlyRateVnd" | "defaultMeetingUrl">>,
 ): Promise<Result<MyApplication>> {
   return request("/tutors/me", json("PATCH", input));
 }
@@ -230,6 +231,9 @@ export type LearnerBooking = {
   endsAt: string;
   note: string | null;
   cancelReason: string | null;
+  // TUT-04: only on a confirmed lesson, and only for its learner and tutor.
+  meetingUrl: string | null;
+  meetingUrlIsCustom: boolean;
   order: BookingOrder | null;
   dispute: DisputeInfo | null;
   canDispute: boolean;
@@ -266,6 +270,13 @@ export function getAvailability(): Promise<Result<{ timeZone: string; slots: Wee
 
 export function saveAvailability(slots: WeeklySlot[]): Promise<Result<{ timeZone: string; slots: WeeklySlot[] }>> {
   return request("/tutors/me/availability", json("PUT", { slots }));
+}
+
+/** TUT-04: the longest meeting link the server accepts (real Teams links are long). */
+export const MEETING_URL_MAX_LENGTH = 800;
+
+export function setMeetingLink(bookingId: string, url: string | null): Promise<Result<{ meetingUrl: string | null; meetingUrlIsCustom: boolean }>> {
+  return request(`/bookings/${encodeURIComponent(bookingId)}/meeting-link`, json("PUT", { url }));
 }
 
 export function tutorBookings(): Promise<Result<TutorBooking[]>> {

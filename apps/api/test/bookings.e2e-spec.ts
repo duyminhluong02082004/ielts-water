@@ -7,6 +7,7 @@ import { EMAIL_PROVIDER, type EmailProvider } from "../src/messaging/email-provi
 import { createPaymentProvider, InvalidSignatureError, PAYMENT_PROVIDER } from "../src/payments/payment-provider";
 import { paymentRows, paymentSettings, refundOnCancel, refundRows, splitAmount, sumRows } from "../src/payments/payments.rules";
 import { localDate, overlapping, upcomingSlots, zonedToUtc } from "../src/bookings/slots.rules";
+import { effectiveMeetingUrl, parseMeetingUrl } from "../src/bookings/meeting-link.rules";
 import { findContactInfo } from "../src/tutors/contact-guard";
 import { FAKE_SIGNATURE_HEADER, FakePaymentProvider } from "./support/fake-payment-provider";
 
@@ -94,6 +95,186 @@ describe("contact guard (TUT-03)", () => {
     for (const text of ["Band 6.5 → 7.5 trong 3 tháng", "Học phí 350.000đ/giờ", "Dạy từ năm 2018", "Bài Task 2 dài 250 từ", "8 năm kinh nghiệm, IELTS 8.0", null, ""]) {
       expect(findContactInfo(text), String(text)).toBeNull();
     }
+  });
+});
+
+describe("meeting link rules (TUT-04)", () => {
+  const TID = "0b3c9f2e-1a4d-4b8e-9c7f-2d5e6a7b8c9d";
+  const OID = "12345678-90ab-cdef-1234-567890abcdef";
+  // What Teams really puts in a meeting's thread id: the base64 of a GUID (48 characters).
+  const TOKEN = Buffer.from("746d38b0-2e57-48a4-9136-fac0de24b776").toString("base64");
+  const ctx = (value: object) => encodeURIComponent(JSON.stringify(value));
+  const teamsContext = ctx({ Tid: TID, Oid: OID });
+  const teamsJoin = `https://teams.microsoft.com/l/meetup-join/19%3ameeting_${TOKEN}%40thread.v2/0`;
+  const RANDOM = "Zk9QZ1hHbWJ0NUpDbnZ4a0wzZz0xYw"; // a random-looking 30-character token
+
+  it("accepts the exact room links Meet, Zoom and Teams give out", () => {
+    expect(TOKEN).toHaveLength(48);
+    for (const link of [
+      "https://meet.google.com/abc-defg-hij",
+      "https://meet.google.com/abc-defg-hij/",
+      "https://meet.google.com/ABC-DEFG-HIJ",
+      "  https://meet.google.com/abc-defg-hij  ",
+      "https://meet.google.com:443/abc-defg-hij",
+      "https://meet.google.com/abc-defg-hij?authuser=0",
+      "https://meet.google.com/sdt-abcd-efg?authuser=1&hs=122&pli=1&ijlm=1700000000000",
+      "https://zoom.us/j/8123456789",
+      "https://zoom.us/j/81234567890",
+      `https://us02web.zoom.us/j/81234567890?pwd=${RANDOM}${RANDOM.slice(0, 2)}.1`,
+      `https://us02web.zoom.us/j/81234567890?pwd=${RANDOM}&omn=81234567890`,
+      "https://zoom.us/j/81234567890?from=addon",
+      "https://us05web.zoom.us/s/81234567890",
+      "https://zoom.us/wc/join/81234567890",
+      `${teamsJoin}?context=${teamsContext}`,
+      `${teamsJoin}?context=${ctx({ Tid: TID, Oid: OID, IsBroadcastMeeting: false, role: "a" })}&anon=true&deeplinkId=${TID}&btype=a`,
+      `https://teams.microsoft.com/l/meetup-join/19%3ameeting_${Buffer.from("00000000-1111-2222-3333-444444444444").toString("base64")}%40thread.tacv2/1700000000000?context=${teamsContext}`,
+      `https://teams.microsoft.com/l/meetup-join/19:meeting_${TOKEN}@thread.v2/0?context=${teamsContext}`,
+      "https://teams.microsoft.com/l/meetup-join/19%3a0123456789abcdef0123456789abcdef%40thread.tacv2/0",
+      `https://teams.microsoft.com/meet/1234567890?p=${RANDOM}`,
+      "https://teams.microsoft.com/meet/2439745063239?p=kQqeNYbbwKNz5WWYwR",
+      "https://teams.live.com/meet/9876543210?p=AbCdEfGh12&anon=false",
+    ]) {
+      expect(parseMeetingUrl(link), link).toMatchObject({ ok: true, url: expect.stringMatching(/^https:\/\//) });
+    }
+    expect(parseMeetingUrl("  https://meet.google.com/ABC-DEFG-HIJ/  ")).toEqual({ ok: true, url: "https://meet.google.com/abc-defg-hij" });
+    expect(parseMeetingUrl("https://meet.google.com:443/abc-defg-hij?authuser=0")).toEqual({ ok: true, url: "https://meet.google.com/abc-defg-hij?authuser=0" });
+  });
+
+  it("clears on empty, and refuses everything else with a Vietnamese message", () => {
+    expect(parseMeetingUrl("   ")).toEqual({ ok: true, url: null });
+    expect(parseMeetingUrl(null)).toEqual({ ok: true, url: null });
+    const bypasses = [
+      // Contact details carried inside a link on an allowed host (found in review, rounds 1-4).
+      "https://teams.microsoft.com/l/meetup-join/0912345678/0",
+      "https://teams.microsoft.com/l/meetup-join/0912345678/lan@gmail.com",
+      "https://teams.live.com/l/meetup-join/0912345678",
+      "https://zoom.us/j/1?x=%ZZ&y=lan%2540gmail.com",
+      "https://zoom.us/my/x%ZZ/lan%40gmail.com",
+      "https://zoom.us/j/812345678?x=lan%25252540gmail.com",
+      "https://zoom.us/j/812345678?pwd=lan%25252540gmail.com",
+      "https://zalo-0912345678.zoom.us/j/812345678",
+      "https://0912345678.teams.microsoft.com/meet/1",
+      "https://x.meet.google.com/abc-defg-hij",
+      "https://zoom.us/j/1/evil.com/x",
+      "https://zoom.us/j/812345678/evil.com",
+      "https://zoom.us/my/zalo0912345678",
+      "https://zoom.us/my/lan.ielts.com",
+      "https://zoom.us/my/coha.ielts",
+      "https://zoom.us/my/coha.ielts?pwd=lan%2540gmail.com",
+      "https://meet.google.com/lookup/zalo0912345678",
+      "https://zoom.us/j/812345678?a=evil%E3%80%82com",
+      "https://zoom.us/j/812345678?evil.com=1",
+      // The Teams thread id is free text unless it is the base64 of a GUID.
+      "https://teams.microsoft.com/l/meetup-join/19:meeting_zalo-0912-345-678@thread.v2/0",
+      "https://teams.microsoft.com/l/meetup-join/19:meeting_lan_nguyen_gmail_com@thread.v2/0",
+      "https://teams.microsoft.com/l/meetup-join/19:add_zalo_lanielts_or_t_me_lanielts@thread.v2/0",
+      "https://teams.microsoft.com/l/meetup-join/19:meeting_call-09123-45678@thread.v2/0",
+      `https://teams.microsoft.com/l/meetup-join/19:meeting_${Buffer.from("zalo-0912-345-678-lan-ielts-gmail-com-ab").toString("base64")}@thread.v2/0`,
+      `https://teams.microsoft.com/l/meetup-join/19%3ameeting_${TOKEN}%40thread.v2/0912345678`,
+      `https://teams.microsoft.com/l/meetup-join/19%253ameeting_${TOKEN}%2540thread.v2/0`,
+      "https://teams.microsoft.com/l/meetup-join/19%3a0123456789abcdef0123456789abcdeg%40thread.tacv2/0",
+      // Zoom pwd and Teams p are random tokens.
+      "https://zoom.us/j/81234567890?pwd=0912345678",
+      "https://zoom.us/j/81234567890?pwd=zalo.0912345678",
+      "https://zoom.us/j/81234567890?pwd=lan.nguyen.gmail.com",
+      "https://zoom.us/j/81234567890?pwd=t.me_lanielts",
+      "https://zoom.us/j/81234567890?pwd=lannguyenzaloielts.1",
+      "https://zoom.us/j/81234567890?pwd=aBcDeFgHiJkL0912345678",
+      "https://zoom.us/j/81234567890?pwd=abc.1",
+      "https://teams.microsoft.com/meet/1234567890?p=zalo0912345678",
+      "https://teams.live.com/meet/9876543210?p=lannguyengmailcom",
+      "https://teams.microsoft.com/meet/1234567890?p=ab",
+      // Teams context: only Tid (required), Oid, IsBroadcastMeeting and role, with tight values.
+      `${teamsJoin}?context=${ctx({ Tid: TID, ZaloLanIeltsHanoi: true, GmailLanNguyen: true })}`,
+      `${teamsJoin}?context=${ctx({ zeroNineOneTwoThreeFourFive: true, sixSevenEight: false })}`,
+      `${teamsJoin}?context=${ctx({ Oid: OID })}`,
+      `${teamsJoin}?context=${ctx({ Tid: TID, MessageId: "0" })}`,
+      `${teamsJoin}?context=${ctx({ Tid: TID, role: "zalo" })}`,
+      `${teamsJoin}?context=${ctx({ Tid: "lan@gmail.com" })}`,
+      `${teamsJoin}?context=${ctx({ Tid: TID, IsBroadcastMeeting: "yes" })}`,
+      `${teamsJoin}?context={"Tid":"${TID}","CallZalo":true}`,
+      `${teamsJoin}?context=${[0, 1, 2, 3].reduce((text) => encodeURIComponent(text), JSON.stringify({ Tid: TID }))}`,
+      // Meet: a code that spells an app name, and numbers that are not the usual ones.
+      "https://meet.google.com/zal-olan-iel",
+      "https://meet.google.com/abc-defg-hij?pli=09",
+      "https://meet.google.com/abc-defg-hij?authuser=09&hs=1234&pli=5",
+      "https://meet.google.com/abc-defg-hij?ijlm=0912345678",
+      // Host spelling.
+      "https://ZOOM.US/j/81234567890",
+      "https://Meet.Google.com/abc-defg-hij",
+      "https://zoom。us/j/81234567890",
+      "https://xn--zoom-xx.us/j/81234567890",
+      "https://zоom.us/j/81234567890",
+      "https://meet.google.com./abc-defg-hij",
+      // Numeric ids: no leading zero.
+      "https://zoom.us/j/0912345678",
+      "https://teams.microsoft.com/meet/0912345678",
+    ];
+    const others = [
+      "http://meet.google.com/abc-defg-hij",
+      "https://example.com/room",
+      "https://evilzoom.us/j/812345678",
+      "https://zoom.us.evil.com/j/812345678",
+      "https://meet.google.com@evil.com/abc-defg-hij",
+      "https://user@meet.google.com/abc-defg-hij",
+      "https://user:pass@zoom.us/j/812345678",
+      "https://zoom.us:8443/j/812345678",
+      "https://zalo.me/0912345678",
+      "https://t.me/someone",
+      "https://bit.ly/abc",
+      "https://meet.google.com/a b",
+      "https://meet.google.com/abc-defg-hij#x",
+      "https://zoom.us/j/812345678#https://t.me/someone",
+      // Not a room, or not an exact host.
+      "https://meet.google.com/linkredirect?authuser=0&dest=https%3A%2F%2Fevil.example%2Fx",
+      "https://meet.google.com/",
+      "https://meet.google.com/abc-defg-hij/extra",
+      "https://meet.google.com/abc-defg-hi",
+      "https://scheduler.zoom.us/some-tutor/ielts",
+      "https://events.zoom.us/e/view/abc",
+      "https://coha.zoom.us/j/812345678",
+      "https://us2web.zoom.us/j/812345678",
+      "https://zoom.us/profile",
+      "https://zoom.us/j/12345",
+      "https://us02web.zoom.us/signin",
+      "https://teams.microsoft.com/l/invite/abc",
+      "https://teams.microsoft.com/",
+      "https://teams.microsoft.com/meet/123",
+      `https://teams.live.com/l/meetup-join/19%3ameeting_${TOKEN}%40thread.v2/0`,
+      // Query: only the keys of each service, with tight values.
+      "https://zoom.us/j/812345678?contact=0912345678",
+      "https://zoom.us/j/812345678?url=http://evil.example",
+      "https://zoom.us/j/812345678?pwd=a@b.com",
+      `https://zoom.us/j/812345678?pwd=${RANDOM}&pwd=${RANDOM}`,
+      "https://zoom.us/j/812345678?from=evil",
+      "https://zoom.us/j/812345678?pwd",
+      "https://zoom.us/j/812345678?",
+      "https://zoom.us/j/81234567890?pwd=abc&",
+      "https://zoom.us/j/81234567890?PWD=abc",
+      "https://meet.google.com/abc-defg-hij?authuser=abc",
+      "https://meet.google.com/abc-defg-hij?q=https%3A%2F%2Fevil.example",
+      "https://meet.google.com/abc-defg-hij?mail=co.lan@gmail.com",
+      "https://teams.microsoft.com/meet/1234567890?p=a.b",
+      "https://teams.microsoft.com/meet/1234567890?anon=yes",
+      // A "%" that is not an escape, a control character.
+      "https://zoom.us/j/812345678?pwd=ab%zz",
+      "https://zoom.us/j/81234567890?pwd=AbC%00",
+      "javascript:alert(1)",
+      "meet.google.com/abc-defg-hij",
+      "https://",
+    ];
+    for (const link of [...bypasses, ...others]) {
+      expect(parseMeetingUrl(link), link).toMatchObject({ ok: false, message: expect.stringContaining("Google Meet, Zoom hoặc Microsoft Teams") });
+    }
+    expect(parseMeetingUrl(`https://zoom.us/j/${"1".repeat(800)}`)).toMatchObject({ ok: false, message: expect.stringContaining("quá dài") });
+    expect(parseMeetingUrl("https://zoom.us/my/coha.ielts")).toMatchObject({ ok: false, message: expect.stringContaining("zoom.us/j/") });
+  });
+
+  it("shows the lesson's own link over the default, and only while confirmed", () => {
+    expect(effectiveMeetingUrl("CONFIRMED", "https://zoom.us/j/1", "https://meet.google.com/a")).toBe("https://zoom.us/j/1");
+    expect(effectiveMeetingUrl("CONFIRMED", null, "https://meet.google.com/a")).toBe("https://meet.google.com/a");
+    expect(effectiveMeetingUrl("CONFIRMED", null, null)).toBeNull();
+    for (const status of ["PENDING_PAYMENT", "CANCELLED", "EXPIRED", "COMPLETED"]) expect(effectiveMeetingUrl(status, "https://zoom.us/j/1", "https://meet.google.com/a")).toBeNull();
   });
 });
 
@@ -487,6 +668,190 @@ describe.skipIf(!DATABASE_URL)("booking and paying for a tutor (TUT-02 / PAY-01,
       const endsAt = new Date(Date.now() - 31 * 86_400_000);
       await prisma.booking.update({ where: { id: held.body.bookingId }, data: { startsAt: new Date(endsAt.getTime() - 3_600_000), endsAt, status: "COMPLETED" } });
       expect((await as("b").post(`/api/v1/bookings/${held.body.bookingId}/review`).send({ rating: 5 }).expect(422)).body.error.code).toBe("TOO_LATE");
+    });
+  });
+
+  describe("meeting link (TUT-04)", () => {
+    const DEFAULT = "https://meet.google.com/aaa-bbbb-ccc";
+    const OWN = "https://us02web.zoom.us/j/5551234567";
+    let confirmedId = "";
+    let pendingId = "";
+    const mine = async (who: keyof typeof emails, id: string) => (await as(who).get("/api/v1/bookings/mine").expect(200)).body.find((row: { id: string }) => row.id === id);
+
+    it("refuses a default link from a host that is not allowed, and a link in the booking note stays refused", async () => {
+      const bad = await as("tutor").patch("/api/v1/tutors/me").send({ defaultMeetingUrl: "https://zalo.me/0912345678" }).expect(422);
+      expect(bad.body.error.code).toBe("INVALID_MEETING_URL");
+      expect(bad.body.error.message).toContain("Google Meet, Zoom hoặc Microsoft Teams");
+      await as("tutor").patch("/api/v1/tutors/me").send({ defaultMeetingUrl: "http://meet.google.com/abc" }).expect(422);
+      expect((await as("a").post(`/api/v1/tutors/${profileId}/bookings`).send({ startsAt: slots[20].startsAt, note: `vào ${DEFAULT}` }).expect(422)).body.error.code).toBe("CONTACT_INFO");
+      expect((await as("tutor").patch("/api/v1/tutors/me").send({ bio: `Phòng học ${DEFAULT}` }).expect(422)).body.error.code).toBe("CONTACT_INFO");
+    });
+
+    it("lets the tutor set a default, which the learner sees on a confirmed lesson only", async () => {
+      const held = await book("a", slots[20].startsAt).expect(201);
+      pendingId = held.body.bookingId;
+      const pending = await book("b", slots[21].startsAt).expect(201);
+      await as("tutor").patch("/api/v1/tutors/me").send({ defaultMeetingUrl: `  ${DEFAULT}  ` }).expect(200).expect((res) => expect(res.body.profile.defaultMeetingUrl).toBe(DEFAULT));
+
+      // Still unpaid: nobody sees a link.
+      expect(await mine("a", pendingId)).toMatchObject({ status: "PENDING_PAYMENT", meetingUrl: null });
+      await pay("a", held.body.redirectUrl).expect(200);
+      confirmedId = pendingId;
+      expect(await mine("a", confirmedId)).toMatchObject({ status: "CONFIRMED", meetingUrl: DEFAULT, meetingUrlIsCustom: false });
+      expect((await as("tutor").get("/api/v1/tutors/me/bookings").expect(200)).body.find((row: { id: string }) => row.id === confirmedId)).toMatchObject({ meetingUrl: DEFAULT });
+      // b's unpaid hold on another slot shows nothing, even though the default is set.
+      expect(await mine("b", pending.body.bookingId)).toMatchObject({ status: "PENDING_PAYMENT", meetingUrl: null });
+      // The confirmation told the learner nothing about a link before it was set; later bookings would.
+      expect(JSON.stringify((await as("a").get("/api/v1/notifications").expect(200)).body)).not.toContain(DEFAULT);
+    });
+
+    it("lets the lesson's own link win, and tells the learner", async () => {
+      await as("a").put(`/api/v1/bookings/${confirmedId}/meeting-link`).send({ url: OWN }).expect(404);
+      await as("b").put(`/api/v1/bookings/${confirmedId}/meeting-link`).send({ url: OWN }).expect(404);
+      await as("admin").put(`/api/v1/bookings/${confirmedId}/meeting-link`).send({ url: OWN }).expect(404);
+      const refused = await as("tutor").put(`/api/v1/bookings/${confirmedId}/meeting-link`).send({ url: "https://t.me/tutor" }).expect(422);
+      expect(refused.body.error.code).toBe("INVALID_MEETING_URL");
+      await as("tutor").put(`/api/v1/bookings/${confirmedId}/meeting-link`).send({ url: "https://user@zoom.us/j/1" }).expect(422);
+      expect((await as("tutor").put(`/api/v1/bookings/${confirmedId}/meeting-link`).send({ url: OWN }).expect(200)).body).toEqual({ meetingUrl: OWN, meetingUrlIsCustom: true });
+      expect(await mine("a", confirmedId)).toMatchObject({ meetingUrl: OWN, meetingUrlIsCustom: true });
+      expect((await as("a").get("/api/v1/notifications").expect(200)).body.items[0]).toMatchObject({ title: "Gia sư đã cập nhật link buổi học", href: "/bookings" });
+      // Clearing the override falls back to the default.
+      expect((await as("tutor").put(`/api/v1/bookings/${confirmedId}/meeting-link`).send({ url: null }).expect(200)).body).toEqual({ meetingUrl: DEFAULT, meetingUrlIsCustom: false });
+      expect(await mine("a", confirmedId)).toMatchObject({ meetingUrl: DEFAULT });
+      await as("tutor").put(`/api/v1/bookings/${confirmedId}/meeting-link`).send({ url: OWN }).expect(200);
+    });
+
+    it("never shows the link to another learner, the public, or on a lesson that is not confirmed", async () => {
+      expect(await mine("b", confirmedId)).toBeUndefined();
+      const everything = [
+        (await http().get(`/api/v1/tutors/${profileId}`).expect(200)).text,
+        (await http().get(`/api/v1/tutors/${profileId}/slots`).expect(200)).text,
+        (await http().get("/api/v1/tutors").expect(200)).text,
+        (await http().get(`/api/v1/tutors/${profileId}/reviews`).expect(200)).text,
+      ].join("\n");
+      expect(everything).not.toContain("meet.google.com");
+      expect(everything).not.toContain("zoom.us");
+      // Learner b has lessons of their own (with the default room), but nothing of a lesson that is not theirs.
+      const bList = JSON.stringify((await as("b").get("/api/v1/bookings/mine").expect(200)).body);
+      expect(bList).not.toContain(confirmedId);
+      expect(bList).not.toContain(OWN);
+      await http().get("/api/v1/bookings/mine").expect(401);
+      await http().put(`/api/v1/bookings/${confirmedId}/meeting-link`).send({ url: OWN }).expect(401);
+
+      // A pending hold cannot take a link; a cancelled lesson stops showing one.
+      const hold = await book("b", slots[22].startsAt).expect(201);
+      await as("tutor").put(`/api/v1/bookings/${hold.body.bookingId}/meeting-link`).send({ url: OWN }).expect(409);
+      await pay("b", hold.body.redirectUrl).expect(200);
+      await as("tutor").put(`/api/v1/bookings/${hold.body.bookingId}/meeting-link`).send({ url: OWN }).expect(200);
+      await as("tutor").post(`/api/v1/bookings/${hold.body.bookingId}/cancel`).send({}).expect(200);
+      expect(await mine("b", hold.body.bookingId)).toMatchObject({ status: "CANCELLED", meetingUrl: null, meetingUrlIsCustom: false });
+      expect((await as("tutor").get("/api/v1/tutors/me/bookings").expect(200)).body.find((row: { id: string }) => row.id === hold.body.bookingId)).toMatchObject({ status: "CANCELLED", meetingUrl: null, meetingUrlIsCustom: false });
+      await as("tutor").put(`/api/v1/bookings/${hold.body.bookingId}/meeting-link`).send({ url: OWN }).expect(409);
+    });
+
+    it("closes once the lesson has ended", async () => {
+      const held = await book("a", slots[23].startsAt).expect(201);
+      await pay("a", held.body.redirectUrl).expect(200);
+      const endsAt = new Date(Date.now() - 3_600_000);
+      await prisma.booking.update({ where: { id: held.body.bookingId }, data: { startsAt: new Date(endsAt.getTime() - 3_600_000), endsAt } });
+      expect((await as("tutor").put(`/api/v1/bookings/${held.body.bookingId}/meeting-link`).send({ url: OWN }).expect(409)).body.error.code).toBe("LESSON_ENDED");
+    });
+
+    // Meeting-link notices are grouped per lesson while unread, so each call counts the unread ones and then reads them all: a delta since the last call.
+    const notices = async (who: keyof typeof emails) => {
+      const unread = (await as(who).get("/api/v1/notifications").expect(200)).body.items.filter((item: { title: string; readAt: string | null }) => item.title === "Gia sư đã cập nhật link buổi học" && !item.readAt).length as number;
+      await as(who).post("/api/v1/notifications/read").send({ all: true }).expect(200);
+      return unread;
+    };
+    const putLink = (id: string, url: string | null) => as("tutor").put(`/api/v1/bookings/${id}/meeting-link`).send({ url }).expect(200);
+    const setDefault = (value: string | null) => as("tutor").patch("/api/v1/tutors/me").send({ defaultMeetingUrl: value }).expect(200);
+
+    it("notifies the learner only when the link they would open changes", async () => {
+      const held = await book("a", slots[26].startsAt).expect(201);
+      await pay("a", held.body.redirectUrl).expect(200);
+      const id = held.body.bookingId as string;
+      await setDefault(DEFAULT);
+      await notices("a");
+
+      await putLink(id, OWN);
+      expect(await notices("a")).toBe(1);
+      await putLink(id, OWN); // the same link again
+      expect(await notices("a")).toBe(0);
+      await putLink(id, null); // back to the default room: a change
+      expect(await notices("a")).toBe(1);
+      await putLink(id, null); // nothing to clear
+      expect(await notices("a")).toBe(0);
+      await putLink(id, DEFAULT); // a link of its own that equals what they already had
+      expect(await notices("a")).toBe(0);
+      await putLink(id, null);
+      expect(await notices("a")).toBe(0);
+      expect((await as("tutor").get("/api/v1/tutors/me/bookings").expect(200)).body.find((row: { id: string }) => row.id === id)).toMatchObject({ meetingUrl: DEFAULT, meetingUrlIsCustom: false });
+
+      // Several changes to one lesson while the learner has not read the first collapse into one notice.
+      await putLink(id, OWN);
+      await putLink(id, "https://teams.live.com/meet/9876543210");
+      await putLink(id, null);
+      expect(await notices("a")).toBe(1);
+
+      // Changing the default notifies lessons that use it (one notice each); the same default again, and lessons with their own link, do not.
+      const unlinked = () => prisma.booking.count({ where: { tutorProfileId: profileId, learnerId: ids.a, status: "CONFIRMED", meetingUrl: null, endsAt: { gt: new Date() } } });
+      const other = "https://zoom.us/j/9998887777";
+      const before = await unlinked();
+      expect(before).toBeGreaterThanOrEqual(1);
+      await setDefault(other);
+      expect(await notices("a")).toBe(before);
+      await setDefault(other);
+      expect(await notices("a")).toBe(0);
+      await putLink(id, OWN);
+      expect(await notices("a")).toBe(1);
+      await setDefault(DEFAULT); // this lesson has its own link now: only the others are told
+      expect(await notices("a")).toBe(before - 1);
+      expect(await mine("a", id)).toMatchObject({ meetingUrl: OWN });
+      // Clearing the default also changes what the lessons without a link of their own show.
+      await putLink(id, null);
+      expect(await notices("a")).toBe(1);
+      await setDefault("");
+      expect(await notices("a")).toBe(before);
+      expect(await mine("a", id)).toMatchObject({ meetingUrl: null });
+      await setDefault(DEFAULT);
+    });
+
+    it("clears the default with null or an empty string", async () => {
+      await setDefault(DEFAULT);
+      expect((await setDefault(null)).body.profile.defaultMeetingUrl).toBeNull();
+      await setDefault(DEFAULT);
+      expect((await setDefault("   ")).body.profile.defaultMeetingUrl).toBeNull();
+      await setDefault(DEFAULT);
+    });
+
+    it("lets a tutor under review change only the lesson room", async () => {
+      await prisma.tutorProfile.update({ where: { id: profileId }, data: { status: "SUBMITTED" } });
+      try {
+        expect((await as("tutor").patch("/api/v1/tutors/me").send({ defaultMeetingUrl: "https://meet.google.com/zzz-zzzz-zzz" }).expect(200)).body.profile.defaultMeetingUrl).toBe("https://meet.google.com/zzz-zzzz-zzz");
+        expect((await as("tutor").patch("/api/v1/tutors/me").send({ headline: "Changed while reviewed" }).expect(409)).body.error.code).toBe("UNDER_REVIEW");
+        expect((await as("tutor").patch("/api/v1/tutors/me").send({ defaultMeetingUrl: DEFAULT, hourlyRateVnd: 1 }).expect(409)).body.error.code).toBe("UNDER_REVIEW");
+      } finally {
+        await prisma.tutorProfile.update({ where: { id: profileId }, data: { status: "APPROVED" } });
+      }
+      await setDefault(DEFAULT);
+    });
+
+    it("does not mention a link in the confirmation when the tutor has no default room", async () => {
+      await setDefault(null);
+      const held = await book("a", slots[27].startsAt).expect(201);
+      await pay("a", held.body.redirectUrl).expect(200);
+      const first = (await as("a").get("/api/v1/notifications").expect(200)).body.items[0];
+      expect(first).toMatchObject({ title: "Đã đặt lịch học thành công" });
+      expect(first.body).not.toContain("link buổi học");
+      await setDefault(DEFAULT);
+    });
+
+    it("mentions the link in the confirmation once the tutor has a default room", async () => {
+      await setDefault(DEFAULT);
+      const held = await book("b", slots[24].startsAt).expect(201);
+      await pay("b", held.body.redirectUrl).expect(200);
+      const first = (await as("b").get("/api/v1/notifications").expect(200)).body.items[0];
+      expect(first).toMatchObject({ title: "Đã đặt lịch học thành công", body: expect.stringContaining("link buổi học có trong mục Buổi học của tôi") });
     });
   });
 });

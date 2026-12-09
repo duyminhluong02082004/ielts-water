@@ -7,6 +7,7 @@ import { canOpenDispute, paymentSettings, refundOnCancel, releaseAt, splitAmount
 import { PaymentsService } from "../payments/payments.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { assertNoContactInfo } from "../tutors/contact-guard";
+import { effectiveMeetingUrl, parseMeetingUrl } from "./meeting-link.rules";
 import { REVIEW_WINDOW_DAYS } from "./reviews.service";
 import { overlapping, upcomingSlots, type WeeklySlot } from "./slots.rules";
 
@@ -33,7 +34,7 @@ export class BookingsService {
   // ---- availability -----------------------------------------------------------
 
   private async ownProfile(userId: string) {
-    const profile = await this.prisma.tutorProfile.findUnique({ where: { userId }, select: { id: true, status: true, timeZone: true, hourlyRateVnd: true } });
+    const profile = await this.prisma.tutorProfile.findUnique({ where: { userId }, select: { id: true, status: true, timeZone: true, hourlyRateVnd: true, defaultMeetingUrl: true } });
     if (!profile) throw new NotFoundException({ code: "NO_TUTOR_PROFILE", message: "Apply as a tutor first." });
     return profile;
   }
@@ -208,13 +209,14 @@ export class BookingsService {
     return { status: "CANCELLED", refund, refundManual: refund === "FULL" && !!booking.order && refundsByHand(booking.order.provider) };
   }
 
-  private bookingView(row: {
+  private bookingView(tutorDefaultMeetingUrl: string | null, row: {
     id: string;
     status: string;
     startsAt: Date;
     endsAt: Date;
     note: string | null;
     cancelReason: string | null;
+    meetingUrl: string | null;
     order: { status: string; amountVnd: number; tutorEarningVnd: number; testMode: boolean; expiresAt: Date; providerReference: string | null; releasedAt: Date | null; manualRefundDueAt?: Date | null; manualRefundDoneAt?: Date | null } | null;
     dispute?: { status: string; reason: string; resolution: string | null } | null;
     review?: { rating: number; comment: string | null } | null;
@@ -227,6 +229,9 @@ export class BookingsService {
       endsAt: row.endsAt.toISOString(),
       note: row.note,
       cancelReason: row.cancelReason,
+      // TUT-04: only the two sides of a confirmed lesson get here (both callers are scoped to them).
+      meetingUrl: effectiveMeetingUrl(row.status, row.meetingUrl, tutorDefaultMeetingUrl),
+      meetingUrlIsCustom: row.status === "CONFIRMED" && !!row.meetingUrl,
       order: row.order
         ? {
             status: row.order.status,
@@ -254,10 +259,10 @@ export class BookingsService {
       where: { learnerId: user.id },
       orderBy: { startsAt: "desc" },
       take: 100,
-      include: { order: true, dispute: { select: { status: true, reason: true, resolution: true } }, review: { select: { rating: true, comment: true } }, tutorProfile: { select: { id: true, headline: true, user: { select: authorSelect } } } },
+      include: { order: true, dispute: { select: { status: true, reason: true, resolution: true } }, review: { select: { rating: true, comment: true } }, tutorProfile: { select: { id: true, headline: true, defaultMeetingUrl: true, user: { select: authorSelect } } } },
     });
     return rows.map((row) => ({
-      ...this.bookingView(row),
+      ...this.bookingView(row.tutorProfile.defaultMeetingUrl, row),
       tutor: { profileId: row.tutorProfile.id, headline: row.tutorProfile.headline, ...toAuthor(row.tutorProfile.user) },
       // The provider's order code: payOS names it in the address it sends the learner back to, so the page can match the lesson.
       paymentReference: row.status === "PENDING_PAYMENT" ? row.order?.providerReference ?? null : null,
@@ -274,7 +279,31 @@ export class BookingsService {
       take: 100,
       include: { order: true, dispute: { select: { status: true, reason: true, resolution: true } }, review: { select: { rating: true, comment: true } }, learner: { select: authorSelect } },
     });
-    return rows.map((row) => ({ ...this.bookingView(row), learner: toAuthor(row.learner) }));
+    return rows.map((row) => ({ ...this.bookingView(profile.defaultMeetingUrl, row), learner: toAuthor(row.learner) }));
+  }
+
+  /**
+   * TUT-04: the tutor sets (or clears, with null) the link of one confirmed lesson that has not ended. Anyone but
+   * the lesson's tutor gets "not found": a lesson is nobody else's business. The learner is told when a link is set.
+   */
+  async setMeetingLink(user: AuthenticatedUser, bookingId: string, input: string | null) {
+    const parsed = parseMeetingUrl(input);
+    if (!parsed.ok) throw new UnprocessableEntityException({ code: "INVALID_MEETING_URL", message: parsed.message });
+    const booking = await this.prisma.booking.findUnique({ where: { id: bookingId }, select: { id: true, status: true, startsAt: true, endsAt: true, learnerId: true, meetingUrl: true, tutorProfile: { select: { userId: true, defaultMeetingUrl: true } } } });
+    if (!booking || booking.tutorProfile.userId !== user.id) throw new NotFoundException({ code: "BOOKING_NOT_FOUND", message: "Booking not found." });
+    if (booking.status !== "CONFIRMED") throw new ConflictException({ code: "NOT_CONFIRMED", message: "Only a confirmed lesson can have a meeting link." });
+    if (booking.endsAt <= new Date()) throw new ConflictException({ code: "LESSON_ENDED", message: "This lesson has already ended." });
+    // The "not ended" check is in the write itself, so a lesson that ends between the read and the write is refused too.
+    const updated = await this.prisma.booking.updateMany({ where: { id: booking.id, status: "CONFIRMED", endsAt: { gt: new Date() } }, data: { meetingUrl: parsed.url } });
+    if (updated.count === 0) throw new ConflictException({ code: "BOOKING_CHANGED", message: "This booking just changed (or the lesson has ended). Please try again." });
+    // Tell the learner only when the link they would open has changed: the same link again says nothing new, and
+    // clearing a lesson's own link changes it back to the default room (if there is one).
+    const before = booking.meetingUrl ?? booking.tutorProfile.defaultMeetingUrl;
+    const after = parsed.url ?? booking.tutorProfile.defaultMeetingUrl;
+    if (before !== after) {
+      await this.notifications.notify({ userId: booking.learnerId, category: "REQUESTED", kind: "booking.meeting_link", groupKey: `booking.meeting_link:${booking.id}`, payload: { bookingId: booking.id, startsAt: booking.startsAt.toISOString() } });
+    }
+    return { meetingUrl: parsed.url ?? booking.tutorProfile.defaultMeetingUrl, meetingUrlIsCustom: !!parsed.url };
   }
 
   /** The tutor's money: earned so far, by real and test, from the ledger itself. */

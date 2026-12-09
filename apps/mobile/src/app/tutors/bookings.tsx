@@ -1,3 +1,4 @@
+import * as Linking from "expo-linking";
 import { router, Stack } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -120,6 +121,13 @@ export default function MyLessonsScreen() {
               </View>
             </View>
             {canPay ? <Text style={type.small}>Nếu bạn vừa thanh toán, đợi một chút – lịch sẽ tự được xác nhận.</Text> : null}
+            {booking.status === "CONFIRMED" && new Date(booking.endsAt).getTime() > now ? (
+              booking.meetingUrl ? (
+                <Button label="Vào buổi học" onPress={() => void Linking.openURL(booking.meetingUrl as string)} />
+              ) : (
+                <Text style={type.small}>Gia sư chưa gắn link buổi học. Link sẽ hiện ở đây trước giờ học.</Text>
+              )
+            ) : null}
             <View style={styles.actions}>
               <Button label="Trang tutor" variant="secondary" onPress={() => router.push({ pathname: "/tutors/[profileId]", params: { profileId: booking.tutor.profileId } })} />
               {booking.canDispute ? <Button label="Báo cáo sự cố" variant="secondary" onPress={() => setReporting(booking.id)} /> : null}

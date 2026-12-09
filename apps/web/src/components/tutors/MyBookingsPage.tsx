@@ -131,6 +131,17 @@ export function MyBookingsPage() {
                       <p className={styles.hint}>Nếu bạn vừa thanh toán, đợi một chút – lịch sẽ tự được xác nhận.</p>
                     ) : null}
                   </div>
+                  {booking.status === "CONFIRMED" && (now === 0 || new Date(booking.endsAt).getTime() > now) ? (
+                    <div className={styles.joinRow}>
+                      {booking.meetingUrl ? (
+                        <a href={booking.meetingUrl} target="_blank" rel="noopener noreferrer" className={styles.joinButton}>
+                          Vào buổi học
+                        </a>
+                      ) : (
+                        <p className={styles.hint}>Gia sư chưa gắn link buổi học. Link sẽ hiện ở đây trước giờ học.</p>
+                      )}
+                    </div>
+                  ) : null}
                   <div className={styles.lessonActions}>
                     <Link href={`/tutors/${booking.tutor.profileId}`} className={styles.secondary}>
                       Trang tutor
