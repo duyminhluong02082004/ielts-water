@@ -35,7 +35,7 @@ export default function ReadingLessonsScreen() {
       <View style={{ gap: 4 }}>
         <Eyebrow>Reading</Eyebrow>
         <Text style={type.title}>Chọn bài đọc</Text>
-        <Text style={type.body}>Làm bài, xem đáp án kèm bằng chứng trong bài và cách câu hỏi diễn đạt lại bài đọc.</Text>
+        <Text style={type.body}>Luyện tập có đáp án kèm bằng chứng trong bài, hoặc thi thử có giờ (60 phút) với đề đủ 3 đoạn.</Text>
       </View>
 
       {failed ? (

@@ -3,9 +3,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Icon } from "../../components/Icon";
+import { ExamOverview, ExamResultCard, ExamTopBar, FlagButton, formatClock, useCountdown, useLeaveGuard } from "../../components/ExamKit";
 import { Button, Card, Loading, Notice } from "../../components/ui";
+import { confirmAction } from "../../lib/confirm";
+import { clearExamDraft, loadExamDraft, nowMs, saveExamDraft, toAnswerMap, type ExamDraft } from "../../lib/examDraft";
 import {
   answerKind,
+  canSitReadingExam,
+  passageNumbers,
+  READING_EXAM_MINUTES,
+  readingBandEstimate,
+  readingStatsByType,
   checkReadingAnswers,
   getReadingLesson,
   listParaphraseMaps,
@@ -24,6 +32,8 @@ import { colors, radius, shadow, space, type } from "../../lib/theme";
 type View_ = "passage" | "questions";
 type Highlight = { paragraphId: string | null; text: string } | null;
 type SaveState = "idle" | "saving" | "saved" | "failed";
+// MOB-13: "choose" is the first screen of a lesson — practice (the original flow) or a timed sitting.
+type Mode = "choose" | "practice" | "exam";
 
 /**
  * MOB-04 — one Reading lesson on a phone: the passage and the questions as
@@ -52,6 +62,117 @@ export default function ReadingLessonScreen() {
   const clientRef = useRef<string | null>(null);
   const scroll = useRef<ScrollView>(null);
   const paragraphY = useRef<Record<string, number>>({});
+
+  // MOB-13 — the timed sitting.
+  const [mode, setMode] = useState<Mode>("choose");
+  const [draft, setDraft] = useState<ExamDraft | null>(null);
+  const [draftLoaded, setDraftLoaded] = useState(false);
+  const [deadline, setDeadline] = useState<number | null>(null);
+  const [flagged, setFlagged] = useState<number[]>([]);
+  const [overview, setOverview] = useState(false);
+  const [timedOut, setTimedOut] = useState(false);
+  const startedMs = useRef(0);
+  const questionY = useRef<Record<number, number>>({});
+  const finished = useRef(false);
+  // One hand-in at a time: the clock running out and an open confirm dialog must not both submit.
+  const inFlight = useRef(false);
+  // A resumed sitting that was handed in but never saved goes straight to submitting again.
+  const resubmit = useRef(false);
+  const exam = mode === "exam";
+
+  useEffect(() => {
+    if (!slug) return;
+    let cancelled = false;
+    void loadExamDraft("reading", slug).then((saved) => {
+      if (cancelled) return;
+      setDraft(saved);
+      setDraftLoaded(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [slug]);
+
+  async function save(result: ReadingCheck) {
+    if (!lesson) return;
+    clientRef.current ??= newClientRef(lesson.slug);
+    setSaveState("saving");
+    const submittedAt = new Date().toISOString();
+    const elapsed = Math.max(0, Math.round((Date.parse(submittedAt) - Date.parse(startedAt.current)) / 1000));
+    const saved = await saveReadingAttempt({
+      mode: exam ? "EXAM" : "PRACTICE",
+      bandEstimate: exam ? readingBandEstimate(result.score, result.maxScore) : undefined,
+      clientRef: clientRef.current,
+      lesson,
+      check: result,
+      startedAt: startedAt.current,
+      submittedAt,
+      timeSpentSeconds: exam ? Math.min(READING_EXAM_MINUTES * 60, elapsed) : elapsed,
+    });
+    setSaveState(saved.ok ? "saved" : "failed");
+    // The sitting stays on the phone until the account has it.
+    if (saved.ok && exam) void clearExamDraft("reading", lesson.slug);
+  }
+
+  async function runCheck() {
+    if (!lesson || inFlight.current) return;
+    inFlight.current = true;
+    setChecking(true);
+    setCheckFailed(false);
+    const result = await checkReadingAnswers(lesson.slug, answers, startedAt.current);
+    setChecking(false);
+    if (!result.ok) {
+      inFlight.current = false;
+      setCheckFailed(true);
+      return;
+    }
+    if (exam) {
+      finished.current = true;
+      await saveExamDraft("reading", lesson.slug, {
+        v: 1,
+        startedAt: startedMs.current,
+        clientRef: clientRef.current ?? "",
+        answers: { ...answers },
+        flagged,
+        submitted: true,
+        check: result.data,
+      });
+    }
+    setCheck(result.data);
+    setView("questions");
+    scroll.current?.scrollTo({ y: 0, animated: false });
+    void save(result.data);
+    void listParaphraseMaps(lesson.slug).then((maps) => {
+      if (!maps.ok) return;
+      setMaps(Object.fromEntries(maps.data.items.filter((item) => item.map).map((item) => [item.questionId, item.map as ParaphraseMap])));
+    });
+  }
+
+  const remaining = useCountdown(exam && !check ? deadline : null, () => {
+    setTimedOut(true);
+    void runCheck();
+  });
+  useLeaveGuard(exam && !check);
+
+  useEffect(() => {
+    if (!resubmit.current || !exam || !check) return;
+    resubmit.current = false;
+    void save(check);
+    // save is re-created every render; this fires once per resumed sitting.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exam, check]);
+
+  // Keep the sitting on the phone as it goes, so a restart does not lose it.
+  useEffect(() => {
+    if (!exam || check || finished.current || !slug || deadline === null) return;
+    void saveExamDraft("reading", slug, {
+      v: 1,
+      startedAt: startedMs.current,
+      clientRef: clientRef.current ?? "",
+      answers: { ...answers },
+      flagged,
+    });
+  }, [exam, check, slug, deadline, answers, flagged]);
 
   useEffect(() => {
     if (!slug) return;
@@ -90,57 +211,114 @@ export default function ReadingLessonScreen() {
     );
   }
 
+  if (mode === "choose") {
+    return (
+      <Shell title={lesson.title}>
+        <ModeChoice
+          lesson={lesson}
+          draft={draft}
+          ready={draftLoaded}
+          onPractice={() => {
+            startedAt.current = new Date().toISOString();
+            clientRef.current = null;
+            setMode("practice");
+          }}
+          onStartExam={() => startExam(null)}
+          onResumeExam={() => startExam(draft)}
+          onDiscardDraft={() => {
+            void clearExamDraft("reading", lesson.slug);
+            setDraft(null);
+          }}
+        />
+      </Shell>
+    );
+  }
+
   const paragraphs = lesson.paragraphs.filter((paragraph) => paragraph.passageNumber === passage);
   const questions = lesson.questions.filter((question) => question.passageNumber === passage);
 
   function setAnswer(questionId: number, value: string) {
-    if (check) return;
+    if (check || (exam && remaining === 0)) return;
     setAnswers((current) => ({ ...current, [questionId]: value }));
     setConfirmEmpty(false);
   }
 
-  async function submit() {
+  function startExam(resume: ExamDraft | null) {
     if (!lesson) return;
+    finished.current = false;
+    inFlight.current = false;
+    // A handed-in sitting carries its marking: resume shows the results and retries the save only.
+    const handedIn = resume?.submitted && resume.check ? (resume.check as ReadingCheck) : null;
+    resubmit.current = handedIn !== null;
+    finished.current = handedIn !== null;
+    const started = resume?.startedAt ?? nowMs();
+    startedMs.current = started;
+    startedAt.current = new Date(started).toISOString();
+    clientRef.current = resume?.clientRef || newClientRef(lesson.slug);
+    setAnswers(resume ? toAnswerMap(resume.answers) : {});
+    setFlagged(resume?.flagged ?? []);
+    setCheck(handedIn);
+    setMaps({});
+    setHighlight(null);
+    setSaveState("idle");
+    setCheckFailed(false);
+    setTimedOut(false);
+    setConfirmEmpty(false);
+    setPassage(passages[0] ?? 1);
+    setView(handedIn ? "questions" : "passage");
+    setDeadline(handedIn ? null : started + READING_EXAM_MINUTES * 60_000);
+    setMode("exam");
+  }
+
+  function submit() {
+    if (!lesson) return;
+    if (exam) {
+      if (remaining === 0) {
+        void runCheck();
+        return;
+      }
+      const note = flagged.length ? `, ${flagged.length} câu đang đánh dấu` : "";
+      confirmAction(
+        {
+          title: "Nộp bài thi?",
+          message: `Bạn đã làm ${answeredCount}/${lesson.questions.length} câu${note}. Nộp rồi sẽ không sửa được.`,
+          confirmLabel: "Nộp bài",
+          cancelLabel: "Làm tiếp",
+        },
+        () => void runCheck(),
+      );
+      return;
+    }
     const unanswered = lesson.questions.length - answeredCount;
     if (unanswered > 0 && !confirmEmpty) {
       setConfirmEmpty(true);
       return;
     }
-    setChecking(true);
-    setCheckFailed(false);
-    const result = await checkReadingAnswers(lesson.slug, answers, startedAt.current);
-    setChecking(false);
-    if (!result.ok) {
-      setCheckFailed(true);
-      return;
-    }
-    setCheck(result.data);
-    setView("questions");
-    scroll.current?.scrollTo({ y: 0, animated: false });
-    void save(result.data);
-    void listParaphraseMaps(lesson.slug).then((maps) => {
-      if (!maps.ok) return;
-      setMaps(Object.fromEntries(maps.data.items.filter((item) => item.map).map((item) => [item.questionId, item.map as ParaphraseMap])));
-    });
+    void runCheck();
   }
 
-  async function save(result: ReadingCheck) {
-    if (!lesson) return;
-    clientRef.current ??= newClientRef(lesson.slug);
-    setSaveState("saving");
-    const submittedAt = new Date().toISOString();
-    const saved = await saveReadingAttempt({
-      clientRef: clientRef.current,
-      lesson,
-      check: result,
-      startedAt: startedAt.current,
-      submittedAt,
-      timeSpentSeconds: Math.max(0, Math.round((Date.parse(submittedAt) - Date.parse(startedAt.current)) / 1000)),
-    });
-    setSaveState(saved.ok ? "saved" : "failed");
+  function jumpToQuestion(question: ReadingQuestion) {
+    setPassage(question.passageNumber);
+    setView("questions");
+    setTimeout(() => scroll.current?.scrollTo({ y: Math.max(0, (questionY.current[question.id] ?? 0) - 8), animated: true }), 150);
+  }
+
+  function toggleFlag(questionId: number) {
+    setFlagged((current) => (current.includes(questionId) ? current.filter((id) => id !== questionId) : [...current, questionId]));
   }
 
   function restart() {
+    inFlight.current = false;
+    finished.current = false;
+    if (exam) {
+      // Back to the first screen: practice or a new sitting.
+      // An unsaved handed-in sitting is still on the phone: bring its resume card back.
+      if (slug) void loadExamDraft("reading", slug).then(setDraft);
+      setDeadline(null);
+      setFlagged([]);
+      setTimedOut(false);
+      setMode("choose");
+    }
     setAnswers({});
     setCheck(null);
     setMaps({});
@@ -167,6 +345,9 @@ export default function ReadingLessonScreen() {
 
   return (
     <Shell title={lesson.title}>
+      {exam && !check && remaining !== null ? (
+        <ExamTopBar remaining={remaining} answered={answeredCount} total={lesson.questions.length} onOverview={() => setOverview(true)} />
+      ) : null}
       <View style={styles.toolbar}>
         {passages.length > 1 ? (
           <View style={styles.passageTabs}>
@@ -195,28 +376,32 @@ export default function ReadingLessonScreen() {
           ))
         ) : (
           <>
-            {check ? (
+            {check && exam ? (
+              <ExamResultCard
+                score={check.score}
+                maxScore={check.maxScore}
+                band={readingBandEstimate(check.score, check.maxScore)}
+                stats={readingStatsByType(lesson, check)}
+                timedOut={timedOut}
+                saveLine={saveLine(saveState)}
+                onRetrySave={saveState === "failed" ? () => void save(check) : null}
+              />
+            ) : check ? (
               <Card tone="brand">
                 <Text style={styles.scoreLabel}>Kết quả</Text>
                 <Text style={styles.score}>
                   {check.score}/{check.maxScore} câu đúng
                 </Text>
-                <Text style={type.small}>
-                  {saveState === "saving"
-                    ? "Đang lưu vào tài khoản…"
-                    : saveState === "saved"
-                      ? "Đã lưu vào tài khoản — tính vào Tiến độ của bạn."
-                      : saveState === "failed"
-                        ? "Chưa lưu được vào tài khoản."
-                        : ""}
-                </Text>
+                <Text style={type.small}>{saveLine(saveState)}</Text>
                 {saveState === "failed" ? <Button label="Lưu lại" variant="secondary" onPress={() => void save(check)} /> : null}
               </Card>
             ) : null}
             {questions.map((question, index) => (
+              <View key={question.id} onLayout={(event) => (questionY.current[question.id] = event.nativeEvent.layout.y)}>
               <QuestionCard
-                key={question.id}
                 question={question}
+                lockedInput={exam && remaining === 0}
+                flag={exam && !check ? { on: flagged.includes(question.id), toggle: () => toggleFlag(question.id) } : undefined}
                 showInstruction={index === 0 || questions[index - 1].groupInstruction !== question.groupInstruction}
                 answer={answers[question.id] ?? ""}
                 duplicateLetter={isDuplicateLetter(question, questions, answers)}
@@ -226,14 +411,24 @@ export default function ReadingLessonScreen() {
                 onPick={() => setPicking(question)}
                 onShowInPassage={(paragraphId, text) => showInPassage(question, paragraphId, text)}
               />
+              </View>
             ))}
+            {exam && !check && passages.indexOf(passage) < passages.length - 1 ? (
+              <Button label={`Sang Passage ${passages[passages.indexOf(passage) + 1]} →`} variant="secondary" onPress={() => { setPassage(passages[passages.indexOf(passage) + 1]); scroll.current?.scrollTo({ y: 0, animated: false }); }} />
+            ) : null}
           </>
         )}
       </ScrollView>
 
       <View style={styles.footer}>
         {check ? (
-          <Button label="Làm lại bài này" variant="secondary" onPress={restart} />
+          <Button label={exam ? "Thi lại / đổi chế độ" : "Làm lại bài này"} variant="secondary" onPress={restart} />
+        ) : exam ? (
+          <>
+            {remaining === 0 ? <Text style={styles.warn}>{checkFailed ? "Hết giờ nhưng chưa nộp được. Kiểm tra mạng rồi bấm “Nộp bài” để thử lại; bài làm của bạn vẫn được giữ." : "Hết giờ. Đang nộp bài…"}</Text> : null}
+            {checkFailed && remaining !== 0 ? <Text style={styles.warn}>Chưa nộp được. Kiểm tra mạng rồi thử lại.</Text> : null}
+            <Button label={`Nộp bài (${answeredCount}/${lesson.questions.length})`} loading={checking} onPress={submit} />
+          </>
         ) : (
           <>
             {confirmEmpty ? (
@@ -242,10 +437,26 @@ export default function ReadingLessonScreen() {
               </Text>
             ) : null}
             {checkFailed ? <Text style={styles.warn}>Chưa nộp được. Kiểm tra mạng rồi thử lại.</Text> : null}
-            <Button label="Nộp bài" loading={checking} onPress={() => void submit()} />
+            <Button label="Nộp bài" loading={checking} onPress={submit} />
           </>
         )}
       </View>
+
+      <ExamOverview
+        visible={overview}
+        onClose={() => setOverview(false)}
+        groups={passages.map((number) => ({
+          title: `Passage ${number}`,
+          items: lesson.questions
+            .filter((question) => question.passageNumber === number)
+            .map((question) => ({
+              number: question.questionNumber,
+              answered: Boolean((answers[question.id] ?? "").trim()),
+              flagged: flagged.includes(question.id),
+              onPress: () => jumpToQuestion(question),
+            })),
+        }))}
+      />
 
       <Modal visible={picking !== null} transparent animationType="slide" onRequestClose={() => setPicking(null)}>
         <Pressable style={styles.backdrop} onPress={() => setPicking(null)} accessibilityLabel="Đóng" />
@@ -281,6 +492,89 @@ export default function ReadingLessonScreen() {
         </View>
       </Modal>
     </Shell>
+  );
+}
+
+function saveLine(state: SaveState): string {
+  if (state === "saving") return "Đang lưu vào tài khoản…";
+  if (state === "saved") return "Đã lưu vào tài khoản — tính vào Tiến độ của bạn.";
+  if (state === "failed") return "Chưa lưu được vào tài khoản.";
+  return "";
+}
+
+/** MOB-13: the first screen of a lesson — practise at your own pace, or sit it as a timed test. */
+function ModeChoice({
+  lesson,
+  draft,
+  ready,
+  onPractice,
+  onStartExam,
+  onResumeExam,
+  onDiscardDraft,
+}: {
+  lesson: ReadingLesson;
+  draft: ExamDraft | null;
+  ready: boolean;
+  onPractice: () => void;
+  onStartExam: () => void;
+  onResumeExam: () => void;
+  onDiscardDraft: () => void;
+}) {
+  const eligible = canSitReadingExam(lesson);
+  const [openedAt] = useState(() => nowMs());
+  const passageCount = passageNumbers(lesson).length;
+  const left = draft ? Math.max(0, Math.ceil((draft.startedAt + READING_EXAM_MINUTES * 60_000 - openedAt) / 1000)) : 0;
+  return (
+    <ScrollView contentContainerStyle={styles.content}>
+      <Text style={type.title}>{lesson.title}</Text>
+      <Text style={type.small}>
+        {passageCount} passage · {lesson.questions.length} câu hỏi
+      </Text>
+
+      {ready && draft && eligible ? (
+        <Card tone="brand">
+          <Text style={type.heading}>Bài thi đang làm dở</Text>
+          <Text style={type.body}>
+            {draft.submitted
+              ? "Bài này đã nộp nhưng chưa lưu được vào tài khoản. Bấm để nộp và lưu lại."
+              : left > 0
+                ? `Đồng hồ vẫn chạy: còn ${formatClock(left)}. Bài làm của bạn đã được lưu trên máy.`
+                : "Đã hết giờ. Bấm tiếp tục để nộp phần bạn đã làm."}
+          </Text>
+          <Button label={draft.submitted ? "Nộp và lưu lại" : left > 0 ? "Tiếp tục bài thi" : "Nộp phần đã làm"} onPress={onResumeExam} />
+          <Button
+            label="Bỏ bài này"
+            variant="ghost"
+            onPress={() =>
+              confirmAction(
+                { title: "Bỏ bài thi đang làm?", message: "Các câu trả lời đã lưu sẽ bị xoá.", confirmLabel: "Bỏ bài", destructive: true },
+                onDiscardDraft,
+              )
+            }
+          />
+        </Card>
+      ) : null}
+
+      <Card>
+        <Text style={type.heading}>Luyện tập</Text>
+        <Text style={type.body}>Làm theo nhịp của bạn, không tính giờ. Nộp bài để xem đáp án, lời giải thích và bằng chứng trong bài.</Text>
+        <Button label="Bắt đầu luyện tập" variant={eligible ? "secondary" : "primary"} onPress={onPractice} />
+      </Card>
+
+      <Card>
+        <Text style={type.heading}>Thi thử có giờ</Text>
+        <Text style={type.body}>
+          {READING_EXAM_MINUTES} phút cho cả đề như thi thật. Đồng hồ chạy ngay khi bạn bắt đầu và bài tự nộp khi hết giờ; đáp án chỉ hiện sau khi nộp. Có band ước tính.
+        </Text>
+        {!ready ? (
+          <Text style={type.small}>Đang kiểm tra bài đang làm dở…</Text>
+        ) : eligible ? (
+          <Button label={draft ? "Thi lại từ đầu" : "Bắt đầu thi thử"} onPress={() => (draft ? confirmAction({ title: "Thi lại từ đầu?", message: "Bài đang làm dở sẽ bị xoá.", confirmLabel: "Thi lại", destructive: true }, onStartExam) : onStartExam())} />
+        ) : (
+          <Notice>Bài này chưa đủ độ dài của một đề thi (cần 3 passage và 36–42 câu) nên chỉ luyện tập được. Hãy chọn một đề đầy đủ để thi thử có giờ.</Notice>
+        )}
+      </Card>
+    </ScrollView>
   );
 }
 
@@ -347,7 +641,11 @@ function QuestionCard({
   onAnswer,
   onPick,
   onShowInPassage,
+  lockedInput = false,
+  flag,
 }: {
+  lockedInput?: boolean;
+  flag?: { on: boolean; toggle: () => void };
   question: ReadingQuestion;
   showInstruction: boolean;
   answer: string;
@@ -359,7 +657,7 @@ function QuestionCard({
   onShowInPassage: (paragraphId: string | null, text: string) => void;
 }) {
   const kind = answerKind(question);
-  const locked = Boolean(result);
+  const locked = Boolean(result) || lockedInput;
   // After marking, show the server's answer: "choose N letters" letters are placed on the question they belong to.
   const shownAnswer = result ? result.userAnswer : answer;
   const picked = kind.kind === "pick" ? kind.choices.find((choice) => choice.value === shownAnswer) : undefined;
@@ -376,6 +674,7 @@ function QuestionCard({
         <View style={styles.questionHead}>
           <Text style={styles.number}>{question.questionNumber}</Text>
           <Text style={[type.body, { flex: 1, color: colors.text }]}>{question.questionText}</Text>
+          {flag ? <FlagButton on={flag.on} onPress={flag.toggle} /> : null}
           {result ? (
             <View style={[styles.verdict, { backgroundColor: result.isCorrect ? colors.successSoft : colors.dangerSoft }]}>
               <Icon name={result.isCorrect ? "check" : "close"} size={16} color={result.isCorrect ? colors.success : colors.danger} />

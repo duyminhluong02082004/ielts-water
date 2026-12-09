@@ -32,6 +32,8 @@ export default function RootLayout() {
           {/* MOB-05: Listening on the app. */}
           <Stack.Screen name="listening/index" options={{ headerShown: true, title: "Listening", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           <Stack.Screen name="listening/[slug]" options={{ headerShown: true, title: "Listening", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
+          {/* MOB-13: the whole Listening test as a timed sitting. */}
+          <Stack.Screen name="listening/exam/[slug]" options={{ headerShown: true, title: "Thi cả đề", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           {/* MOB-06: Writing on the app. */}
           <Stack.Screen name="writing/index" options={{ headerShown: true, title: "Writing", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           <Stack.Screen name="writing/[slug]" options={{ headerShown: true, title: "Writing", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />

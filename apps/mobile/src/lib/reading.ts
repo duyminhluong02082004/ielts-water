@@ -136,6 +136,9 @@ export const listParaphraseMaps = (slug: string) =>
  * the same attempt rather than a second one.
  */
 export async function saveReadingAttempt(input: {
+  /** MOB-13: "EXAM" for a timed sitting; everything else is practice. */
+  mode?: "PRACTICE" | "EXAM";
+  bandEstimate?: number;
   clientRef: string;
   lesson: ReadingLesson;
   check: ReadingCheck;
@@ -146,7 +149,7 @@ export async function saveReadingAttempt(input: {
   const started = await api<{ id: string; status: string }>("/attempts", {
     body: {
       skill: "READING",
-      mode: "PRACTICE",
+      mode: input.mode ?? "PRACTICE",
       contentRef: { lessonId: input.lesson.slug },
       startedAt: input.startedAt,
       clientRef: input.clientRef,
@@ -162,6 +165,7 @@ export async function saveReadingAttempt(input: {
       timeSpentSeconds: input.timeSpentSeconds,
       score: input.check.score,
       maxScore: input.check.maxScore,
+      ...(input.bandEstimate !== undefined ? { bandEstimate: input.bandEstimate } : {}),
       responses: input.check.results.map((result) => {
         const question = questions.get(result.questionId);
         return {
@@ -179,4 +183,37 @@ export async function saveReadingAttempt(input: {
 
 export function newClientRef(slug: string): string {
   return `app-${slug}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/** MOB-13: the website's timed test is the official 60 minutes, for a full 3-passage test only. */
+export const READING_EXAM_MINUTES = 60;
+
+export function passageNumbers(lesson: ReadingLesson): number[] {
+  return [...new Set(lesson.questions.map((question) => question.passageNumber))].sort((a, b) => a - b);
+}
+
+/** The website's getCanUseTimedTest: three passages and 36-42 questions. */
+export function canSitReadingExam(lesson: ReadingLesson): boolean {
+  const count = lesson.questions.length;
+  return passageNumbers(lesson).length === 3 && count >= 36 && count <= 42;
+}
+
+/** The website's getReadingBandEstimate: (correct / total) x 9 to the nearest half band, only for a full-length test. */
+export function readingBandEstimate(correct: number, total: number): number | undefined {
+  if (total < 36 || total > 42) return undefined;
+  return Math.round(((correct / total) * 9) * 2) / 2;
+}
+
+/** Correct / total for each question type of the lesson, in the order the types first appear. */
+export function readingStatsByType(lesson: ReadingLesson, check: ReadingCheck): { label: string; correct: number; total: number }[] {
+  const typeOf = new Map(lesson.questions.map((question) => [question.id, question.questionType]));
+  const stats = new Map<string, { correct: number; total: number }>();
+  for (const result of check.results) {
+    const key = typeOf.get(result.questionId) ?? "OTHER";
+    const entry = stats.get(key) ?? { correct: 0, total: 0 };
+    entry.total += 1;
+    if (result.isCorrect) entry.correct += 1;
+    stats.set(key, entry);
+  }
+  return [...stats.entries()].map(([key, value]) => ({ label: QUESTION_TYPE_LABEL[key] ?? "Dạng khác", ...value }));
 }
