@@ -22,6 +22,8 @@ export const UpdateTutorProfileSchema = z
     teachingYears: z.number().int().min(0).max(60).optional(),
     languages: z.array(z.string().trim().min(2).max(30)).max(6).optional(),
     hourlyRateVnd: z.number().int().min(0).max(10_000_000).nullable().optional(),
+    // TUT-04: checked against the video-call allowlist in the service (null or "" clears it).
+    defaultMeetingUrl: z.string().max(1000).nullable().optional(),
   })
   .strict();
 export type UpdateTutorProfile = z.infer<typeof UpdateTutorProfileSchema>;

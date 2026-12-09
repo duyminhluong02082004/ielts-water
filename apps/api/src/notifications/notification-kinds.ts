@@ -19,6 +19,7 @@ export type NotificationKind =
   | "tutor.reviewed"
   | "booking.confirmed"
   | "booking.cancelled"
+  | "booking.meeting_link"
   | "payment.refunded"
   | "payment.manual_refund"
   | "payment.refund_sent"
@@ -136,8 +137,10 @@ export function renderNotification(kind: string, payload: Payload): RenderedNoti
       const when = lessonTime(text(payload, "startsAt"));
       return text(payload, "role") === "TUTOR"
         ? { icon: "community", title: "Bạn có buổi học mới", body: when, href: "/tutors/dashboard" }
-        : { icon: "community", title: "Đã đặt lịch học thành công", body: when, href: "/bookings" };
+        : { icon: "community", title: "Đã đặt lịch học thành công", body: payload.hasMeetingLink === true ? `${when} · link buổi học có trong mục Buổi học của tôi` : when, href: "/bookings" };
     }
+    case "booking.meeting_link":
+      return { icon: "community", title: "Gia sư đã cập nhật link buổi học", body: `${lessonTime(text(payload, "startsAt"))} · mở mục Buổi học của tôi để vào học`, href: "/bookings" };
     case "booking.cancelled":
       return {
         icon: "community",

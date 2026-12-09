@@ -1757,6 +1757,8 @@ model TutorProfile {
   languages     String[]
   // Integer VND per hour; shown, not charged, until PAY-01.
   hourlyRateVnd Int?
+  // TUT-04: the tutor's usual lesson room (Meet, Zoom or Teams); shown only to the two sides of a confirmed lesson.
+  defaultMeetingUrl String?
 
   identityStatus    IdentityCheckStatus @default(NOT_STARTED)
   identityProvider  String?
@@ -1961,6 +1963,8 @@ model Booking {
   cancelledAt    DateTime?     @db.Timestamptz(3)
   cancelledById  String?       @db.Uuid
   cancelReason   String?
+  // TUT-04: a link for this lesson only; wins over the tutor's default room.
+  meetingUrl     String?
   createdAt      DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime      @updatedAt @db.Timestamptz(3)
 

@@ -98,7 +98,9 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     if (outcome.confirmed) {
       const { bookingId, startsAt, learnerId, tutorUserId } = outcome.confirmed;
       const payload = { bookingId, startsAt };
-      await this.tell("booking confirmed (learner)", () => this.notifications.notify({ userId: learnerId, category: "REQUESTED", kind: "booking.confirmed", payload: { ...payload, role: "LEARNER" } }));
+      // TUT-04: tell the learner when the tutor's lesson room is already there.
+      const room = await this.prisma.tutorProfile.findUnique({ where: { userId: tutorUserId }, select: { defaultMeetingUrl: true } }).catch(() => null);
+      await this.tell("booking confirmed (learner)", () => this.notifications.notify({ userId: learnerId, category: "REQUESTED", kind: "booking.confirmed", payload: { ...payload, role: "LEARNER", hasMeetingLink: !!room?.defaultMeetingUrl } }));
       await this.tell("booking confirmed (tutor)", () => this.notifications.notify({ userId: tutorUserId, category: "REQUESTED", kind: "booking.confirmed", payload: { ...payload, role: "TUTOR" } }));
     }
     if (outcome.refund) {

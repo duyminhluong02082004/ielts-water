@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ProductShell } from "../layout/ProductShell";
 import { useAccount } from "../auth/AccountProvider";
-import { BOOKING_LABELS, cancelBooking, DISPUTE_REASON_LABELS, DISPUTE_STATUS_LABELS, formatVnd, getAvailability, lessonTime, saveAvailability, tutorBookings, tutorEarnings, type Earnings, type TutorBooking, type WeeklySlot } from "../../lib/api/tutorsClient";
+import { BOOKING_LABELS, cancelBooking, DISPUTE_REASON_LABELS, DISPUTE_STATUS_LABELS, formatVnd, getAvailability, getMyApplication, lessonTime, MEETING_URL_MAX_LENGTH, saveAvailability, setMeetingLink, updateMyApplication, tutorBookings, tutorEarnings, type Earnings, type TutorBooking, type WeeklySlot } from "../../lib/api/tutorsClient";
 import { TutorAvatar } from "./TutorParts";
 import styles from "./Tutors.module.css";
 
@@ -12,6 +12,67 @@ const WEEKDAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 const HOURS = Array.from({ length: 17 }, (_, index) => index + 6); // 06:00 … 22:00
 const formatMinute = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
 const key = (weekday: number, hour: number) => `${weekday}:${hour}`;
+
+/** TUT-04: the link of one confirmed lesson: shown, and changed in place (empty goes back to the default room). */
+function LessonLink({ lesson, onSaved }: { lesson: TutorBooking; onSaved: () => void }) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    const result = await setMeetingLink(lesson.id, value.trim() || null);
+    setBusy(false);
+    if (result.ok) {
+      setEditing(false);
+      onSaved();
+    } else setError(result.code === "INVALID_MEETING_URL" && result.message ? result.message : result.code === "LESSON_ENDED" ? "Buổi học này đã kết thúc." : "Chưa lưu được link. Hãy thử lại.");
+  };
+
+  return (
+    <div className={styles.joinRow}>
+      {lesson.meetingUrl ? (
+        <p className={styles.linkText}>
+          Link buổi học{lesson.meetingUrlIsCustom ? " (riêng cho buổi này)" : " (phòng mặc định)"}:{" "}
+          <a href={lesson.meetingUrl} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>
+            {lesson.meetingUrl}
+          </a>
+        </p>
+      ) : (
+        <p className={styles.hint}>Chưa có link buổi học. Đặt “Link phòng học mặc định” bên dưới, hoặc gắn link riêng cho buổi này.</p>
+      )}
+      {editing ? null : (
+        <button
+          type="button"
+          className={styles.secondary}
+          onClick={() => {
+            setValue(lesson.meetingUrlIsCustom ? (lesson.meetingUrl ?? "") : "");
+            setEditing(true);
+          }}
+        >
+          Đổi link buổi này
+        </button>
+      )}
+      {editing ? (
+        <div className={styles.linkEdit}>
+          <input className={styles.input} type="url" inputMode="url" value={value} maxLength={MEETING_URL_MAX_LENGTH} placeholder="https://meet.google.com/…" aria-label="Link buổi học" onChange={(event) => setValue(event.target.value)} />
+          <button type="button" className={styles.primary} disabled={busy} onClick={save}>
+            {busy ? "Đang lưu…" : "Lưu"}
+          </button>
+          <button type="button" className={styles.secondary} disabled={busy} onClick={() => setEditing(false)}>
+            Huỷ
+          </button>
+          <p className={styles.hint} style={{ flex: "1 1 100%" }}>
+            Để trống rồi lưu để dùng lại phòng mặc định. Học viên sẽ được báo khi bạn đặt link mới.
+          </p>
+        </div>
+      ) : null}
+      {error ? <p className={styles.error} style={{ flex: "1 1 100%" }}>{error}</p> : null}
+    </div>
+  );
+}
 
 /**
  * TUT-02 — /tutors/dashboard: what a tutor needs day to day: money in (real
@@ -30,6 +91,11 @@ export function TutorDashboardPage() {
   const [extraSlots, setExtraSlots] = useState<WeeklySlot[]>([]);
   const [timeZone, setTimeZone] = useState("Asia/Ho_Chi_Minh");
   const [saving, setSaving] = useState(false);
+  // TUT-04: the default lesson room.
+  const [room, setRoom] = useState("");
+  const [savedRoom, setSavedRoom] = useState("");
+  const [roomBusy, setRoomBusy] = useState(false);
+  const [roomMessage, setRoomMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
   const loadLessons = useCallback(async () => {
@@ -40,7 +106,7 @@ export function TutorDashboardPage() {
   useEffect(() => {
     if (!signedIn) return;
     let cancelled = false;
-    void Promise.all([getAvailability(), tutorBookings(), tutorEarnings()]).then(([availability, bookings, earnings]) => {
+    void Promise.all([getAvailability(), tutorBookings(), tutorEarnings(), getMyApplication()]).then(([availability, bookings, earnings, application]) => {
       if (cancelled) return;
       if (!availability.ok && availability.status === 404) {
         setNoProfile(true);
@@ -54,6 +120,10 @@ export function TutorDashboardPage() {
       }
       if (bookings.ok) setLessons(bookings.data);
       if (earnings.ok) setMoney(earnings.data);
+      if (application.ok) {
+        setRoom(application.data.profile?.defaultMeetingUrl ?? "");
+        setSavedRoom(application.data.profile?.defaultMeetingUrl ?? "");
+      }
     });
     return () => {
       cancelled = true;
@@ -90,6 +160,22 @@ export function TutorDashboardPage() {
     const result = await saveAvailability(slots);
     setSaving(false);
     setMessage(result.ok ? { tone: "ok", text: `Đã lưu ${result.data.slots.length} khung giờ dạy mỗi tuần.` } : { tone: "error", text: result.code === "OVERLAPPING_SLOTS" ? "Có hai khung giờ trong cùng một ngày bị trùng nhau. Hãy bỏ bớt một khung giờ trong danh sách “Giờ dạy khác” rồi lưu lại." : "Chưa lưu được lịch." });
+  };
+
+  const saveRoom = async () => {
+    setRoomBusy(true);
+    setRoomMessage(null);
+    const result = await updateMyApplication({ defaultMeetingUrl: room.trim() || null });
+    setRoomBusy(false);
+    if (result.ok) {
+      const next = result.data.profile?.defaultMeetingUrl ?? "";
+      setRoom(next);
+      setSavedRoom(next);
+      setRoomMessage({ tone: "ok", text: next ? "Đã lưu phòng học mặc định." : "Đã xoá phòng học mặc định." });
+      await loadLessons();
+    } else {
+      setRoomMessage({ tone: "error", text: result.code === "INVALID_MEETING_URL" && result.message ? result.message : "Chưa lưu được link. Hãy thử lại." });
+    }
   };
 
   const cancel = async (lesson: TutorBooking) => {
@@ -149,6 +235,25 @@ export function TutorDashboardPage() {
             </div>
           ) : null}
 
+          {!noProfile && signedIn && lessons ? (
+            <section className={styles.profileBody}>
+              <p className={styles.sectionLabel}>Link phòng học mặc định</p>
+              <div className={`${styles.field} mt-2`}>
+                <label className={styles.label} htmlFor="default-room">
+                  Google Meet, Zoom hoặc Microsoft Teams
+                </label>
+                <div className={styles.linkEdit}>
+                  <input id="default-room" className={styles.input} type="url" inputMode="url" value={room} maxLength={MEETING_URL_MAX_LENGTH} placeholder="https://meet.google.com/abc-defg-hij" onChange={(event) => setRoom(event.target.value)} />
+                  <button type="button" className={styles.primary} disabled={roomBusy || room.trim() === savedRoom} onClick={saveRoom}>
+                    {roomBusy ? "Đang lưu…" : "Lưu link"}
+                  </button>
+                </div>
+                <p className={styles.hint}>Link này được dùng cho mọi buổi học, chỉ học viên đã thanh toán buổi đó mới thấy. Cần link khác cho một buổi? Dùng “Đổi link buổi này” ở từng buổi. Để trống rồi lưu để xoá.</p>
+                {roomMessage ? <p className={roomMessage.tone === "ok" ? styles.notice : styles.error}>{roomMessage.text}</p> : null}
+              </div>
+            </section>
+          ) : null}
+
           {!noProfile && lessons ? (
             <section className={styles.profileBody}>
               <p className={styles.sectionLabel}>Buổi dạy sắp tới</p>
@@ -169,6 +274,7 @@ export function TutorDashboardPage() {
                     <button type="button" className={`${styles.secondary} ${styles.danger}`} onClick={() => cancel(lesson)}>
                       Huỷ
                     </button>
+                    <LessonLink key={`${lesson.id}:${lesson.meetingUrl ?? ""}`} lesson={lesson} onSaved={() => void loadLessons()} />
                   </article>
                 ))}
               </div>

@@ -20,6 +20,7 @@ const WeeklySlotSchema = z
 const AvailabilitySchema = z.object({ slots: z.array(WeeklySlotSchema).max(40) }).strict();
 const BookSchema = z.object({ startsAt: z.iso.datetime(), note: z.string().trim().max(500).optional() }).strict();
 const CancelSchema = z.object({ reason: z.string().trim().max(500).optional() }).strict();
+const MeetingLinkSchema = z.object({ url: z.string().max(1000).nullable() }).strict();
 const DisputeSchema = z.object({ reason: z.enum(["TUTOR_NO_SHOW", "LESSON_CUT_SHORT", "NOT_AS_DESCRIBED", "OTHER"]), details: z.string().trim().max(1000).optional() }).strict();
 const DisputeQuerySchema = z.object({ status: z.enum(["OPEN", "REFUNDED", "REJECTED"]).default("OPEN") }).strict();
 const ResolveSchema = z.object({ decision: z.enum(["REFUND", "REJECT"]), note: z.string().trim().min(3).max(1000) }).strict();
@@ -102,6 +103,13 @@ export class BookingsController {
   @UseGuards(AuthenticatedUserGuard)
   mine(@CurrentUser() user: AuthenticatedUser) {
     return this.bookings.myBookings(user);
+  }
+
+  /** TUT-04: the tutor of a confirmed lesson sets or clears (null) its meeting link. */
+  @Put("bookings/:id/meeting-link")
+  @UseGuards(AuthenticatedUserGuard)
+  setMeetingLink(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Body(new ZodBodyPipe(MeetingLinkSchema)) body: z.infer<typeof MeetingLinkSchema>) {
+    return this.bookings.setMeetingLink(user, id, body.url);
   }
 
   @Post("bookings/:id/cancel")
