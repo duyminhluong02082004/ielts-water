@@ -42,6 +42,10 @@ export default function RootLayout() {
           <Stack.Screen name="speaking/index" options={{ headerShown: true, title: "Speaking", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           <Stack.Screen name="speaking/[slug]" options={{ headerShown: true, title: "Speaking", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           <Stack.Screen name="speaking/session/[attemptId]" options={{ headerShown: true, title: "Xem lại phần nói", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
+          {/* MOB-14: the AI examiner mock test and Speaking history. */}
+          <Stack.Screen name="speaking/mock/index" options={{ headerShown: true, title: "Thi thử Speaking", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
+          <Stack.Screen name="speaking/mock/[slug]" options={{ headerShown: true, title: "Thi với giám khảo AI", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
+          <Stack.Screen name="speaking/history" options={{ headerShown: true, title: "Lịch sử Speaking", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           {/* MOB-08: the word book's word and review screens (the book itself is a tab). */}
           <Stack.Screen name="words/[id]" options={{ headerShown: true, title: "Từ vựng", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           <Stack.Screen name="words/review" options={{ headerShown: true, title: "Ôn từ vựng", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />

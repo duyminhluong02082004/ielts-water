@@ -5,6 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Playback } from "../../../components/AnswerRecorder";
 import { PronunciationFeedback } from "../../../components/PronunciationFeedback";
 import { Button, Card, Loading, Notice } from "../../../components/ui";
+import { FOLLOW_UP_SUFFIX, getMockTest, type MockTest, isMockLesson, lessonKindLabel, mockSlugForLesson } from "../../../lib/examiner";
 import {
   getAiAssessment,
   getPronunciation,
@@ -16,7 +17,6 @@ import {
   type SpeakingAiAssessment,
   type SpeakingCriterion,
   type SpeakingSession,
-  type SpeakingTopic,
 } from "../../../lib/speaking";
 import { colors, radius, space, type } from "../../../lib/theme";
 
@@ -30,7 +30,9 @@ const POLL_MS = 4000;
 export default function SpeakingSessionScreen() {
   const { attemptId } = useLocalSearchParams<{ attemptId: string }>();
   const [session, setSession] = useState<SpeakingSession | null>(null);
-  const [topic, setTopic] = useState<SpeakingTopic | null>(null);
+  // What was asked: a topic's questions, or — for a mock test / AI examiner session — the test's
+  // questions in order with the examiner's follow-ups (MOB-14).
+  const [review, setReview] = useState<{ title: string; eyebrow: string; items: ReviewItem[] } | null>(null);
   const [pronunciation, setPronunciation] = useState<Record<string, Pronunciation>>({});
   const [assessment, setAssessment] = useState<SpeakingAiAssessment | null>(null);
   const [failed, setFailed] = useState(false);
@@ -57,8 +59,19 @@ export default function SpeakingSessionScreen() {
         return;
       }
       setSession(loaded.data);
-      const topicResult = await getTopic(loaded.data.attempt.lessonId);
-      if (!cancelled && topicResult.ok) setTopic(topicResult.data);
+      const lessonId = loaded.data.attempt.lessonId;
+      if (isMockLesson(lessonId)) {
+        const test = await getMockTest(mockSlugForLesson(lessonId));
+        if (cancelled) return;
+        setReview(test.ok ? { title: test.data.title, eyebrow: lessonKindLabel(lessonId), items: withUnmatched(mockItems(test.data, loaded.data.examinerTurns ?? []), loaded.data) } : fallbackReview(loaded.data, lessonId));
+      } else {
+        const topicResult = await getTopic(lessonId);
+        if (cancelled) return;
+        if (topicResult.ok) {
+          const topic = topicResult.data;
+          setReview({ title: topic.title, eyebrow: `Part ${topic.part}`, items: withUnmatched(topic.questions.map((question) => ({ key: question.key, text: question.questionText, label: "", part: topic.part, followUp: false })), loaded.data) });
+        } else setReview(fallbackReview(loaded.data, lessonId));
+      }
       if (!cancelled) await refresh(loaded.data);
     })();
     return () => {
@@ -111,17 +124,17 @@ export default function SpeakingSessionScreen() {
   }
 
   const byKey = new Map(session.recordings.map((recording) => [recording.questionKey, recording]));
-  const questions = topic ? topic.questions.filter((question) => byKey.has(question.key)) : [];
+  const questions = review ? review.items.filter((item) => byKey.has(item.key)) : [];
   const result = assessment?.status === "completed" ? assessment.result : null;
   const working = assessment?.status === "pending" || assessment?.status === "processing";
 
   return (
     <Shell>
       <ScrollView contentContainerStyle={styles.content}>
-        {topic ? (
+        {review ? (
           <View style={{ gap: 2 }}>
-            <Text style={type.eyebrow}>Part {topic.part}</Text>
-            <Text style={type.heading}>{topic.title}</Text>
+            <Text style={type.eyebrow}>{review.eyebrow}</Text>
+            <Text style={type.heading}>{review.title}</Text>
           </View>
         ) : null}
 
@@ -166,8 +179,11 @@ export default function SpeakingSessionScreen() {
           const feedback = result?.answers.find((answer) => answer.questionKey === question.key);
           return (
             <Card key={question.key}>
-              <Text style={type.eyebrow}>Câu {index + 1}</Text>
-              <Text style={styles.question}>{question.questionText}</Text>
+              <Text style={type.eyebrow}>
+                {question.followUp ? "Câu hỏi thêm của giám khảo" : `Câu ${questions.slice(0, index + 1).filter((entry) => !entry.followUp).length}`}
+                {question.label ? ` · ${question.label}` : ""}
+              </Text>
+              <Text style={styles.question}>{question.text}</Text>
               {recording ? <Playback uri={playbackUri(recording.playbackUrl)} label="Nghe câu trả lời" /> : null}
               {recording ? <PronunciationFeedback recordingId={recording.id} playbackUrl={recording.playbackUrl} /> : null}
               {feedback ? (
@@ -184,6 +200,43 @@ export default function SpeakingSessionScreen() {
   );
 }
 
+
+type ReviewItem = { key: string; text: string; label: string; part: number; followUp: boolean };
+
+/**
+ * When the questions cannot be loaded, the session still lists its recordings (with the examiner's
+ * follow-up questions, which the session itself carries), so a submitted session never shows empty.
+ */
+function fallbackReview(session: SpeakingSession, lessonId: string): { title: string; eyebrow: string; items: ReviewItem[] } {
+  return { title: "Phiên Speaking", eyebrow: lessonKindLabel(lessonId), items: withUnmatched([], session) };
+}
+
+/** Appends every recording that matches no listed question, so nothing recorded is hidden. */
+function withUnmatched(items: ReviewItem[], session: SpeakingSession): ReviewItem[] {
+  const known = new Set(items.map((item) => item.key));
+  const extra = session.recordings
+    .filter((recording) => !known.has(recording.questionKey))
+    .map((recording, index): ReviewItem => {
+      const turn = session.examinerTurns?.find((candidate) => candidate.key === recording.questionKey);
+      const followUp = Boolean(turn) || recording.questionKey.endsWith(FOLLOW_UP_SUFFIX);
+      return { key: recording.questionKey, text: turn?.questionText ?? (followUp ? "Câu hỏi thêm của giám khảo" : `Câu trả lời ${items.length + index + 1}`), label: "", part: turn?.part ?? 0, followUp };
+    });
+  return [...items, ...extra];
+}
+
+/** A mock test's questions in order, each followed by the examiner's follow-up when it asked one. */
+function mockItems(test: MockTest, turns: { key: string; parentKey: string; questionText: string }[]): ReviewItem[] {
+  const scripted = [
+    ...test.part1Topics.flatMap((topic) => topic.questions.map((question) => ({ part: 1, question }))),
+    ...test.part2Topic.questions.map((question) => ({ part: 2, question })),
+    ...test.part3Topic.questions.map((question) => ({ part: 3, question })),
+  ];
+  return scripted.flatMap(({ part, question }): ReviewItem[] => {
+    const item = { key: question.key, text: question.questionText, label: `Part ${part}`, part, followUp: false };
+    const turn = turns.find((candidate) => candidate.parentKey === question.key);
+    return turn ? [item, { key: turn.key, text: turn.questionText, label: `Part ${part}`, part, followUp: true }] : [item];
+  });
+}
 
 function Criterion({ name, criterion }: { name: string; criterion: SpeakingCriterion }) {
   return (

@@ -56,6 +56,8 @@ export type SpeakingRecording = {
 export type SpeakingSession = {
   attempt: { id: string; lessonId: string; status: string; submittedAt: string | null };
   recordings: SpeakingRecording[];
+  /** MOB-14: the follow-ups the AI examiner asked; empty for other sessions. */
+  examinerTurns?: { key: string; parentKey: string; part: number; questionText: string }[];
 };
 
 export type Pronunciation = {
