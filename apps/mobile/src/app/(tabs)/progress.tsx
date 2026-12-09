@@ -1,9 +1,9 @@
-import { useFocusEffect } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Icon } from "../../components/Icon";
-import { Card, Eyebrow, Loading, Notice } from "../../components/ui";
+import { Button, Card, Eyebrow, Loading, Notice } from "../../components/ui";
 import { api } from "../../lib/api";
 import { SKILLS, formatStudyTime, type SkillId } from "../../lib/skills";
 import { colors, radius, space, type } from "../../lib/theme";
@@ -93,6 +93,12 @@ export default function ProgressScreen() {
               })}
             </Card>
 
+            <Card tone="brand">
+              <Text style={type.heading}>Bạn hay sai ở đâu?</Text>
+              <Text style={type.body}>Xem dạng câu hay sai, lỗi lặp lại và nên luyện gì tiếp.</Text>
+              <Button label="Xem phân tích lỗi sai" onPress={() => router.push("/insights")} />
+            </Card>
+
             <Card>
               <Text style={type.heading}>Bài làm gần đây</Text>
               {history.length === 0 ? <Text style={type.body}>Chưa có bài nào. Làm một bài để bắt đầu nhé!</Text> : null}
@@ -113,6 +119,7 @@ export default function ProgressScreen() {
                   </View>
                 );
               })}
+              <Button label="Xem toàn bộ lịch sử" variant="secondary" onPress={() => router.push("/history")} />
             </Card>
           </>
         ) : null}
