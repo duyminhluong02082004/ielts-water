@@ -1,12 +1,11 @@
-import * as Linking from "expo-linking";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { Avatar } from "../../components/Avatar";
 import { Icon } from "../../components/Icon";
 import { Button, Card, Eyebrow, Screen } from "../../components/ui";
 import { displayNameOf, useAccount } from "../../lib/account";
-import { api, timeZone, WEB_BASE_URL } from "../../lib/api";
+import { api, timeZone } from "../../lib/api";
 import { pickAndUploadAvatar, removeAvatar } from "../../lib/avatar";
 import { getPreferences, savePreferences, type NotificationPreferences } from "../../lib/notifications";
 import { formatStudyTime } from "../../lib/skills";
@@ -27,9 +26,10 @@ type Streak = { currentStreak: number; longestStreak: number };
 /**
  * ACC-11 on the app — the profile (picture, name, achievements) and the
  * settings that matter on a phone (the vocabulary reminder), with the rest of
- * the account (password, sessions, deletion) one tap away on the website.
+ * the account (password, sessions, deletion) in /settings (MOB-15).
  */
 export default function AccountScreen() {
+  const router = useRouter();
   const { state, signOut, refresh } = useAccount();
   const [signingOut, setSigningOut] = useState(false);
   const [overview, setOverview] = useState<Overview | null>(null);
@@ -213,12 +213,12 @@ export default function AccountScreen() {
 
       <Card>
         <Text style={type.heading}>Bảo mật & tài khoản</Text>
-        <Text style={type.body}>Đổi mật khẩu, xem các phiên đăng nhập hoặc xoá tài khoản trên website.</Text>
+        <Text style={type.body}>Xác thực email, đổi mật khẩu, xem các phiên đăng nhập, tạm khoá hoặc xoá tài khoản.</Text>
         <Button
-          label="Mở cài đặt trên web"
+          label="Cài đặt tài khoản"
           variant="secondary"
-          icon={<Icon name="external" size={18} color={colors.brandStrong} />}
-          onPress={() => void Linking.openURL(`${WEB_BASE_URL}/settings`)}
+          icon={<Icon name="shield" size={18} color={colors.brandStrong} />}
+          onPress={() => router.push("/settings")}
         />
       </Card>
 
