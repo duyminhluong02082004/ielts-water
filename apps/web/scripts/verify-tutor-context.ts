@@ -2,7 +2,7 @@
 //
 //   cd apps/web && npm run verify:tutor-context
 
-import { isTutorHidden, pageContextFromPath } from "../src/components/tutor/tutorContext";
+import { isReadingPracticePath, isTutorHidden, pageContextFromPath } from "../src/components/tutor/tutorContext";
 
 let pass = 0;
 let fail = 0;

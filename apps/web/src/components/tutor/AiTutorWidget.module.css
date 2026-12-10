@@ -23,19 +23,6 @@
   pointer-events: auto;
 }
 
-/* Reading Practice: lift the owl above the fixed question navigator bar
-   (about 72px tall, taller when its buttons wrap) so it never covers it. */
-.rootPractice {
-  bottom: 128px;
-}
-
-@media (max-width: 640px) {
-  .rootPractice {
-    right: 10px;
-    bottom: 150px;
-  }
-}
-
 /* ---- mascot ---- */
 
 .mascot {
@@ -644,4 +631,28 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+/* Reading Practice (RD-TUT-01): lift the owl above the fixed question
+   navigator bar (about 72px tall, taller when its buttons wrap). Placed last
+   and at .root.rootPractice specificity so it beats the mobile .root rule. */
+.root.rootPractice {
+  bottom: 128px;
+}
+
+.root.rootPractice .panel {
+  height: min(560px, calc(100vh - 244px));
+  height: min(560px, calc(100dvh - 244px));
+}
+
+@media (max-width: 640px) {
+  .root.rootPractice {
+    right: 10px;
+    bottom: 150px;
+  }
+
+  .root.rootPractice .panel {
+    height: min(560px, calc(100vh - 226px));
+    height: min(560px, calc(100dvh - 226px));
+  }
 }

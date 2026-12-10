@@ -105,6 +105,11 @@ export function AiTutorWidget() {
     return () => timers.forEach(clearTimeout);
   }, [hidden, open, greetingKey, quiet]);
 
+  // Going hidden (e.g. practice -> exam) closes the chat, so it never re-opens by itself later.
+  useEffect(() => {
+    if (hidden) setOpen(false);
+  }, [hidden]);
+
   // Look around now and then, and fall asleep after a long quiet spell.
   useEffect(() => {
     if (hidden) return;
