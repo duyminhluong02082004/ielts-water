@@ -633,26 +633,26 @@
   gap: 6px;
 }
 
-/* Reading Practice (RD-TUT-01): lift the owl above the fixed question
-   navigator bar (about 72px tall, taller when its buttons wrap). Placed last
-   and at .root.rootPractice specificity so it beats the mobile .root rule. */
+/* Reading Practice (RD-TUT-01): the owl rides above the fixed question
+   navigator, whose height varies (passage tabs, wrapping buttons). The widget
+   measures it at runtime and sets --tutor-bottom-offset on the root (navigator
+   height + its bottom offset + a gap). Placed last, at .root.rootPractice
+   specificity, so it beats the mobile .root rule. The panel sits above the
+   mascot (92px, 72px on small screens) plus the 10px gap, and keeps a 16px
+   margin from the top; the 200px floor means very short screens scroll the
+   messages instead of collapsing the panel. */
 .root.rootPractice {
-  bottom: 128px;
+  bottom: var(--tutor-bottom-offset, 24px);
 }
 
 .root.rootPractice .panel {
-  height: min(560px, calc(100vh - 244px));
-  height: min(560px, calc(100dvh - 244px));
+  height: max(200px, min(560px, calc(100vh - var(--tutor-bottom-offset, 24px) - 118px)));
+  height: max(200px, min(560px, calc(100dvh - var(--tutor-bottom-offset, 24px) - 118px)));
 }
 
 @media (max-width: 640px) {
-  .root.rootPractice {
-    right: 10px;
-    bottom: 150px;
-  }
-
   .root.rootPractice .panel {
-    height: min(560px, calc(100vh - 226px));
-    height: min(560px, calc(100dvh - 226px));
+    height: max(200px, min(560px, calc(100vh - var(--tutor-bottom-offset, 10px) - 98px)));
+    height: max(200px, min(560px, calc(100dvh - var(--tutor-bottom-offset, 10px) - 98px)));
   }
 }

@@ -82,6 +82,7 @@ export function AiTutorWidget() {
   // Going hidden (e.g. practice -> exam) closes the chat, so it never re-opens by itself later.
   if (hidden && open) setOpen(false);
 
+  const rootRef = useRef<HTMLDivElement>(null);
   const mascotRef = useRef<HTMLButtonElement>(null);
   const pupilsRef = useRef<SVGGElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -107,6 +108,37 @@ export function AiTutorWidget() {
     timers.push(setTimeout(greet, FIRST_GREETING_MS));
     return () => timers.forEach(clearTimeout);
   }, [hidden, open, greetingKey, quiet]);
+
+  // RD-TUT-01: during Practice, keep the owl above the exam's fixed question
+  // navigator, whatever its height is (passage tabs, wrapping buttons). It
+  // mounts after the lesson loads, so look for it until it appears.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!duringPractice || !root) return;
+    let observed: Element | null = null;
+    const observer = new ResizeObserver(() => measure());
+    function measure() {
+      const nav = document.querySelector("[data-reading-question-navigator]");
+      if (nav !== observed) {
+        if (observed) observer.unobserve(observed);
+        observed = nav;
+        if (nav) observer.observe(nav);
+      }
+      if (!root) return;
+      if (!nav) return root.style.removeProperty("--tutor-bottom-offset");
+      const top = nav.getBoundingClientRect().top;
+      root.style.setProperty("--tutor-bottom-offset", `${Math.max(0, Math.round(window.innerHeight - top)) + 12}px`);
+    }
+    measure();
+    const timer = setInterval(measure, 500);
+    window.addEventListener("resize", measure);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("resize", measure);
+      observer.disconnect();
+      root.style.removeProperty("--tutor-bottom-offset");
+    };
+  }, [duringPractice]);
 
   // Look around now and then, and fall asleep after a long quiet spell.
   useEffect(() => {
@@ -327,7 +359,7 @@ export function AiTutorWidget() {
   const lastAssistant = ready ? [...ready.messages].reverse().find((message) => message.role === "assistant") : undefined;
 
   return (
-    <div className={`${styles.root} ${duringPractice ? styles.rootPractice : ""}`}>
+    <div ref={rootRef} className={`${styles.root} ${duringPractice ? styles.rootPractice : ""}`}>
       {open ? (
         <section className={styles.panel} role="dialog" aria-label="IELTS AI Tutor">
           <header className={styles.header}>
