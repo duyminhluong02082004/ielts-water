@@ -81,7 +81,7 @@ export function QuestionNavigator({
   const shouldShowPassageTabs = passageGroups.length > 1;
 
   return (
-    <nav className={styles.questionNavigator}>
+    <nav className={styles.questionNavigator} data-reading-question-navigator="">
       <div className={styles.navigatorInner}>
         <div className={styles.navigatorHeader}>
           <div className={styles.navigatorTitleGroup}>
