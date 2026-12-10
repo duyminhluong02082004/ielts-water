@@ -79,6 +79,9 @@ export function AiTutorWidget() {
   const [detachedKey, setDetachedKey] = useState<string | null>(null);
   const [askedKey, setAskedKey] = useState<string | null>(null);
 
+  // Going hidden (e.g. practice -> exam) closes the chat, so it never re-opens by itself later.
+  if (hidden && open) setOpen(false);
+
   const mascotRef = useRef<HTMLButtonElement>(null);
   const pupilsRef = useRef<SVGGElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -104,11 +107,6 @@ export function AiTutorWidget() {
     timers.push(setTimeout(greet, FIRST_GREETING_MS));
     return () => timers.forEach(clearTimeout);
   }, [hidden, open, greetingKey, quiet]);
-
-  // Going hidden (e.g. practice -> exam) closes the chat, so it never re-opens by itself later.
-  useEffect(() => {
-    if (hidden) setOpen(false);
-  }, [hidden]);
 
   // Look around now and then, and fall asleep after a long quiet spell.
   useEffect(() => {

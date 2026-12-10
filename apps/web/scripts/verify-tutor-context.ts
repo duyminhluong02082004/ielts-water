@@ -10,7 +10,22 @@ let fail = 0;
 function check(name: string, ok: boolean, detail = "") {
   if (ok) {
     pass += 1;
-    console.log(`  ok    ${name}`);
+    check("encoded slug is decoded", pageContextFromPath("/reading/a%20b/exam", q("mode=practice"))?.lessonSlug === "a b");
+let malformed: unknown = "unset";
+try {
+  malformed = pageContextFromPath("/reading/%E0%A4/exam", q("mode=practice"));
+} catch {
+  malformed = "threw";
+}
+check("malformed escape gives null, no throw", malformed === null);
+check("malformed escape on study route gives null", pageContextFromPath("/reading/%E0%A4/study") === null);
+check("extra path segment stays hidden", isTutorHidden("/reading/x/exam/foo", q("mode=practice")));
+// Missing/uppercase mode stays hidden on purpose, though the page treats it as practice.
+check("uppercase mode stays hidden", isTutorHidden(exam, q("mode=PRACTICE")));
+check("practice with minutes and scope shows", !isTutorHidden(exam, q("mode=practice&minutes=20&scope=passage-1")));
+check("isReadingPracticePath false for mode=exam", !isReadingPracticePath(exam, q("mode=exam")));
+
+console.log(`  ok    ${name}`);
   } else {
     fail += 1;
     console.log(`  FAIL  ${name}${detail ? ` — ${detail}` : ""}`);
