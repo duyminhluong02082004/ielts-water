@@ -15,7 +15,22 @@ const HIDDEN_ROUTES = [
   /^\/speaking\/(part-[123]|mock-test|examiner)\/[^/]+/,
 ];
 
-export function isTutorHidden(pathname: string): boolean {
+/** Anything with `get(name)`: URLSearchParams and Next's ReadonlyURLSearchParams both fit. */
+export type QueryLike = { get(name: string): string | null };
+
+const READING_EXAM_ROUTE = /^\/reading\/([^/]+)\/exam\/?$/;
+
+/**
+ * RD-TUT-01: Reading Practice shares the /exam route with the timed Exam and
+ * differs only by `?mode=practice`. Practice shows the tutor (pre-submit
+ * context only, no answers); a missing or any other mode stays hidden.
+ */
+export function isReadingPracticePath(pathname: string, query?: QueryLike | null): boolean {
+  return READING_EXAM_ROUTE.test(pathname) && query?.get("mode") === "practice";
+}
+
+export function isTutorHidden(pathname: string, query?: QueryLike | null): boolean {
+  if (isReadingPracticePath(pathname, query)) return false;
   return HIDDEN_ROUTES.some((route) => route.test(pathname));
 }
 
@@ -71,7 +86,10 @@ const PAGE_ROUTES: { pattern: RegExp; build: (match: RegExpExecArray) => PageCon
  * pointer: the server loads the content itself and decides what the tutor may
  * see — answers only for the learner's own submitted attempt.
  */
-export function pageContextFromPath(pathname: string): PageContext | null {
+export function pageContextFromPath(pathname: string, query?: QueryLike | null): PageContext | null {
+  // Practice before submission: the lesson only, never an attempt, so the server keeps the answer gate closed.
+  const practice = isReadingPracticePath(pathname, query) ? READING_EXAM_ROUTE.exec(pathname) : null;
+  if (practice) return { skill: "READING", lessonSlug: decodeURIComponent(practice[1]) };
   for (const route of PAGE_ROUTES) {
     const match = route.pattern.exec(pathname);
     if (match) {

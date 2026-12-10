@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Be_Vietnam_Pro, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { AccountProvider } from "../components/auth/AccountProvider";
@@ -44,7 +45,10 @@ export default function RootLayout({
           {/* VOC-04: saved words follow the account across devices. */}
           <VocabularySync />
           {/* AI-04: the IELTS AI Tutor mascot, on every page except timed work. */}
-          <AiTutorWidget />
+          {/* RD-TUT-01: the widget reads the query (Practice vs Exam), so it needs its own Suspense boundary. */}
+          <Suspense fallback={null}>
+            <AiTutorWidget />
+          </Suspense>
         </AccountProvider>
       </body>
     </html>

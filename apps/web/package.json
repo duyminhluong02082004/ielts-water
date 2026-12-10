@@ -26,7 +26,8 @@
     "verify:submissions": "tsx scripts/verify-writing-submissions.ts",
     "verify:provenance": "tsx scripts/verify-content-provenance.ts",
     "verify:reading-multi-select": "tsx scripts/verify-reading-multi-select.ts",
-    "verify:paged-lists": "tsx scripts/verify-paged-lists.ts"
+    "verify:paged-lists": "tsx scripts/verify-paged-lists.ts",
+    "verify:tutor-context": "tsx scripts/verify-tutor-context.ts"
   },
   "dependencies": {
     "next": "16.2.7",

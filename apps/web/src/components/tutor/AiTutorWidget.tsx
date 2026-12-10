@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useAccount } from "../auth/AccountProvider";
 import {
@@ -14,7 +14,7 @@ import {
   type TutorMessage,
 } from "../../lib/api/tutorClient";
 import { TutorOwl, type OwlPose } from "./TutorOwl";
-import { GREETING, SKILL_STARTERS, WELCOME, contextStarters, isTutorHidden, pageContextFromPath, skillFromPath } from "./tutorContext";
+import { GREETING, SKILL_STARTERS, WELCOME, contextStarters, isReadingPracticePath, isTutorHidden, pageContextFromPath, skillFromPath } from "./tutorContext";
 import styles from "./AiTutorWidget.module.css";
 
 /*
@@ -52,11 +52,14 @@ type ChatState =
 
 export function AiTutorWidget() {
   const pathname = usePathname() ?? "/";
-  const hidden = isTutorHidden(pathname);
+  const query = useSearchParams();
+  const hidden = isTutorHidden(pathname, query);
+  // RD-TUT-01: during Practice the exam's fixed question bar sits at the bottom, so the owl rides above it.
+  const duringPractice = isReadingPracticePath(pathname, query);
   const skill = skillFromPath(pathname);
   const greetingKey = skill ?? "DEFAULT";
   // AI-06: the lesson or attempt this page shows, as a pointer the server resolves.
-  const page = useMemo(() => pageContextFromPath(pathname), [pathname]);
+  const page = useMemo(() => pageContextFromPath(pathname, query), [pathname, query]);
   const pageKey = page ? JSON.stringify(page) : null;
   const { state: account } = useAccount();
 
@@ -321,7 +324,7 @@ export function AiTutorWidget() {
   const lastAssistant = ready ? [...ready.messages].reverse().find((message) => message.role === "assistant") : undefined;
 
   return (
-    <div className={styles.root}>
+    <div className={`${styles.root} ${duringPractice ? styles.rootPractice : ""}`}>
       {open ? (
         <section className={styles.panel} role="dialog" aria-label="IELTS AI Tutor">
           <header className={styles.header}>
