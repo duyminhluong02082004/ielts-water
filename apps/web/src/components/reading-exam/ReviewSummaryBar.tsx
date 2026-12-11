@@ -12,6 +12,8 @@ import type {
   SavedLexiconItem,
 } from "../../types/readingStudy.types";
 import styles from "../../styles/readingExam.module.css";
+import practiceStyles from "./ReviewPracticeLink.module.css";
+import { practiseTypeHref } from "../../lib/plan/planLabels";
 import {
   getLessonVocabularyBridgeSummary,
   getReviewSummary,
@@ -274,6 +276,17 @@ export function ReviewSummaryBar({
                   </strong>
                 </span>
               </button>
+
+              {level === "weak" || level === "okay" ? (
+                <div className={practiceStyles.row}>
+                  <Link
+                    href={practiseTypeHref("READING", type)}
+                    className={practiceStyles.link}
+                  >
+                    Luyện dạng này →
+                  </Link>
+                </div>
+              ) : null}
 
               {isOpen && (
                 <div className={styles.reviewQuestionChips}>

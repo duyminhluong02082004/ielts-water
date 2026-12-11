@@ -1,0 +1,196 @@
+/* PLAN-02 — the weekly study plan card. One column on a phone; each item stacks
+   its text, progress and button, and the button is full width there. */
+
+.card {
+  margin: 0 0 var(--space-lg);
+  border: 1px solid var(--color-brand-soft-border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  padding: var(--space-md);
+  box-shadow: var(--shadow-sm);
+  color: var(--color-text);
+}
+
+@media (min-width: 640px) {
+  .card {
+    padding: var(--space-lg);
+  }
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-md);
+}
+
+.title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 900;
+}
+
+.week {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--color-brand-strong);
+}
+
+.summary {
+  margin: var(--space-xs) 0 0;
+  font-size: 0.925rem;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
+
+.pace {
+  margin: var(--space-sm) 0 0;
+  border-radius: var(--radius-md);
+  background: var(--color-brand-soft);
+  padding: var(--space-sm) var(--space-md);
+  font-size: 0.925rem;
+  line-height: 1.6;
+}
+
+.paceWarn {
+  background: #fffbeb;
+  color: #78350f;
+}
+
+.totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-md);
+  margin-top: var(--space-sm);
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--color-text-muted);
+}
+
+.list {
+  display: grid;
+  gap: var(--space-sm);
+  margin: var(--space-md) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: grid;
+  gap: var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-sm) var(--space-md);
+}
+
+.itemDone {
+  background: var(--surface-muted);
+}
+
+@media (min-width: 640px) {
+  .item {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}
+
+.itemBody {
+  min-width: 0;
+}
+
+.itemTitle {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 900;
+  overflow-wrap: anywhere;
+}
+
+.itemReason {
+  margin: 2px 0 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.itemLesson {
+  margin: 2px 0 0;
+  font-size: 0.85rem;
+  color: var(--color-text-faint);
+  overflow-wrap: anywhere;
+}
+
+.itemMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+  margin-top: 6px;
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: var(--color-text-muted);
+}
+
+.meter {
+  flex: 1 1 80px;
+  max-width: 160px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.meterFill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-brand);
+}
+
+.check {
+  color: #047857;
+}
+
+.cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  border-radius: var(--radius-md);
+  padding: 0 18px;
+  background: var(--color-brand);
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 900;
+  text-decoration: none;
+}
+
+.cta:hover {
+  background: var(--color-brand-strong);
+}
+
+.ctaQuiet {
+  border: 1px solid var(--color-brand);
+  background: var(--surface);
+  color: var(--color-brand-strong);
+}
+
+.ctaQuiet:hover {
+  background: var(--color-brand-soft);
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-md);
+  margin-top: var(--space-md);
+  font-size: 0.85rem;
+  color: var(--color-text-faint);
+}
+
+.footLink {
+  font-weight: 800;
+  color: var(--color-brand-strong);
+}

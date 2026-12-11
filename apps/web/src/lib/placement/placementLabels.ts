@@ -71,9 +71,14 @@ export function localToday(now: Date = new Date()): string {
   return `${now.getFullYear()}-${month}-${day}`;
 }
 
+/** Band points still to cover to reach the target (halves); negative once above it. Mirrors the API's gapToTarget. */
+export function gapToTarget(targetBand: number, currentBand: number): number {
+  return Math.round((targetBand - currentBand) * 2) / 2;
+}
+
 /** The sentence under the result: where the learner stands against their goal. */
 export function gapMessage(targetBand: number, overallBand: number): string {
-  const gap = Math.round((targetBand - overallBand) * 2) / 2;
+  const gap = gapToTarget(targetBand, overallBand);
   if (gap > 0) return `Bạn đang cách mục tiêu ${formatBand(targetBand)} khoảng ${formatBand(gap)} band (ước tính).`;
   if (gap === 0) return `Mức ước tính hiện tại của bạn đã chạm mục tiêu ${formatBand(targetBand)}. Hãy giữ phong độ và luyện đủ cả 4 kỹ năng.`;
   return `Mức ước tính hiện tại của bạn đã vượt mục tiêu ${formatBand(targetBand)} khoảng ${formatBand(-gap)} band. Bạn có thể cân nhắc đặt mục tiêu cao hơn.`;

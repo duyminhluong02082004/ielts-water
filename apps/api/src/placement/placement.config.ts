@@ -26,6 +26,11 @@ export const PLACEMENT_CONFIG = {
       SENTENCE_COMPLETION: { maxWords: 1, hint: "Viết MỘT TỪ cho mỗi chỗ trống." },
       SHORT_ANSWER: { maxWords: 3, hint: "Viết TỐI ĐA BA TỪ cho mỗi câu trả lời." },
     } as Record<string, { maxWords: number; hint: string }>,
+    /**
+     * Authored spelling variants the exported lesson content does not carry (the Listening keys have their own
+     * acceptedAnswers column). Keyed by question number; "metres" is the key, but "meters" is the same word.
+     */
+    acceptedAnswers: { 6: ["meters"] } as Record<number, string[]>,
   },
   listening: {
     testSlug: "community-centre-enrolment",

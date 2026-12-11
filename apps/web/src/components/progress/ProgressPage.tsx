@@ -19,6 +19,7 @@ import { ActivityChart } from "./ActivityChart";
 import { ActivityList } from "./ActivityList";
 import { SKILL_META, SKILL_ORDER } from "./progressLabels";
 import { GoalPlacementCard } from "../placement/PlacementEntry";
+import { WeeklyPlanCard } from "../plan/WeeklyPlanCard";
 
 type Load<T> = { kind: "loading" } | { kind: "error" } | { kind: "ready"; data: T };
 
@@ -53,6 +54,9 @@ export function ProgressPage() {
           {account.status === "signed-in" ? (
             <div className="mt-6">
               <GoalPlacementCard />
+              <div className="mt-4">
+                <WeeklyPlanCard />
+              </div>
             </div>
           ) : null}
 

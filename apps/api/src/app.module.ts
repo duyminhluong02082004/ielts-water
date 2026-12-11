@@ -13,6 +13,7 @@ import { WritingModule } from "./writing/writing.module";
 import { SpeakingModule } from "./speaking/speaking.module";
 import { ProgressModule } from "./progress/progress.module";
 import { PlacementModule } from "./placement/placement.module";
+import { StudyPlanModule } from "./study-plan/study-plan.module";
 import { TutorModule } from "./tutor/tutor.module";
 import { ReadingModule } from "./reading/reading.module";
 import { NotificationsCoreModule } from "./notifications/notifications-core.module";
@@ -50,6 +51,7 @@ import { validateEnv } from "./config/env.schema";
     SpeakingModule,
     ProgressModule,
     PlacementModule,
+    StudyPlanModule,
     TutorModule,
     ReadingModule,
     NotificationsModule,

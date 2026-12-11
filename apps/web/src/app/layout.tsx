@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { Be_Vietnam_Pro, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { AccountProvider } from "../components/auth/AccountProvider";
-import { PlacementGate } from "../components/placement/PlacementGate";
+import { HideWhileGated, PlacementGate } from "../components/placement/PlacementGate";
 import { AiTutorWidget } from "../components/tutor/AiTutorWidget";
 import { PagePreloader } from "../components/layout/PagePreloader";
 import { VocabularySync } from "../components/vocabulary/VocabularySync";
@@ -49,7 +49,9 @@ export default function RootLayout({
           {/* AI-04: the IELTS AI Tutor mascot, on every page except timed work. */}
           {/* RD-TUT-01: the widget reads the query (Practice vs Exam), so it needs its own Suspense boundary. */}
           <Suspense fallback={null}>
-            <AiTutorWidget />
+            <HideWhileGated>
+              <AiTutorWidget />
+            </HideWhileGated>
           </Suspense>
         </AccountProvider>
       </body>

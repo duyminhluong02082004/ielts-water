@@ -16,6 +16,8 @@ import {
   listReadingAttemptDrafts,
   type ReadingAttemptDraft,
 } from "../../storage/reading-exam/attemptDraftStorage";
+import { sameScopeSet, type InitialStartScope } from "../../lib/reading/startScope";
+import { questionTypeLabel } from "../../lib/placement/placementLabels";
 type ReadingStartMode = "study" | "practice" | "timed";
 
 function getDraftContinueHref(draft: ReadingAttemptDraft) {
@@ -48,6 +50,8 @@ type ReadingLessonStartClientProps = {
   testId: string;
   lesson: ReadingLesson;
   setupSummary: ReadingLessonSetupSummary;
+  // PLAN-02: what a link (?scope=type:X) asked to have ticked on arrival. Absent: the whole lesson, as before.
+  initialScope?: InitialStartScope;
 };
 
 const PRACTICE_MIN_MINUTES = 10;
@@ -71,6 +75,7 @@ export function ReadingLessonStartClient({
   testId,
   lesson,
   setupSummary,
+  initialScope,
 }: ReadingLessonStartClientProps) {
   const {
     passageCount,
@@ -89,8 +94,13 @@ export function ReadingLessonStartClient({
     );
   }, [passageSections]);
 
-  const [selectedScopeIds, setSelectedScopeIds] =
-    useState<string[]>(allGroupScopeIds);
+  const [selectedScopeIds, setSelectedScopeIds] = useState<string[]>(
+    () => initialScope?.scopeIds ?? allGroupScopeIds,
+  );
+  const isPrefilledTypeSelected =
+    initialScope?.kind === "type" &&
+    Boolean(initialScope.questionType) &&
+    sameScopeSet(selectedScopeIds, initialScope.scopeIds);
   const [selectedMode, setSelectedMode] =
     useState<ReadingStartMode>("practice");
   const [selectedMinutes, setSelectedMinutes] = useState(
@@ -191,7 +201,9 @@ const selectedScopeOptions = useMemo(() => {
     ? "Mặc định: toàn bộ bài"
     : allQuestionsSelected
       ? "Toàn bộ bài"
-      : selectedPassageNumbers.length === 1 &&
+      : isPrefilledTypeSelected
+        ? `Dạng ${questionTypeLabel(initialScope?.questionType ?? "")}`
+        : selectedPassageNumbers.length === 1 &&
           selectedScopeIds.length ===
             passageSections.find(
               (passageSection) =>
@@ -302,6 +314,11 @@ function getMixedScopePayloadValue(hrefValue: string) {
 
 function getScopeValue(): string {
   if (allQuestionsSelected) return "full";
+
+    // PLAN-02: the lesson was opened for one question type and the learner kept it.
+    if (isPrefilledTypeSelected && initialScope?.questionType) {
+      return `type:${initialScope.questionType}`;
+    }
 
   if (selectedPassageNumbers.length === 1) {
     const targetPassage = passageSections.find(
@@ -795,6 +812,28 @@ function getScopeValue(): string {
             {notice ? (
               <div className="rounded-2xl bg-amber-50 p-4 text-xs font-bold leading-5 text-amber-800 ring-1 ring-amber-200">
                 {notice}
+              </div>
+            ) : null}
+
+            {isPrefilledTypeSelected ? (
+              <div
+                role="status"
+                className="rounded-2xl bg-cyan-50 p-4 text-xs font-bold leading-5 text-cyan-900 ring-1 ring-cyan-200"
+              >
+                Đã chọn sẵn {selectedQuestionCount} câu dạng{" "}
+                {questionTypeLabel(initialScope?.questionType ?? "")} trong bài
+                này. Bạn có thể đổi phạm vi ở bên trái.
+              </div>
+            ) : null}
+
+            {initialScope?.missingType ? (
+              <div
+                role="status"
+                className="rounded-2xl bg-amber-50 p-4 text-xs font-bold leading-5 text-amber-800 ring-1 ring-amber-200"
+              >
+                Bài này không có câu dạng{" "}
+                {questionTypeLabel(initialScope.missingType)} nên đang chọn toàn
+                bộ bài. Bạn có thể chọn bài khác trong danh sách.
               </div>
             ) : null}
 

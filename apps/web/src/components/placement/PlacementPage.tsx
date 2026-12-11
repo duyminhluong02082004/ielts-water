@@ -11,6 +11,7 @@ import {
   type PlacementResult,
   type PlacementTest,
 } from "../../lib/api/placementClient";
+import { gapToTarget } from "../../lib/placement/placementLabels";
 import { useAccount } from "../auth/AccountProvider";
 import { ProductShell } from "../layout/ProductShell";
 import { GoalForm } from "./GoalForm";
@@ -90,6 +91,8 @@ function Flow() {
       setLoadError(true);
       return;
     }
+    // Another tab may have finished the entry test: the server is right, so lift the gate here too.
+    if (!loaded.data.placementRequired) markPlacementDone();
     setSummary(loaded.data);
     setGoal(loaded.data.goal);
     if (loaded.data.latestPlacement) {
@@ -98,7 +101,7 @@ function Flow() {
     } else {
       setStep("goal");
     }
-  }, []);
+  }, [markPlacementDone]);
 
   useEffect(() => {
     // Loads the learner's goal and latest result once on arrival.
@@ -159,7 +162,10 @@ function Flow() {
     }
     markPlacementDone();
     setResult(submitted.data);
-    setSummary((previous) => ({ goal: previous?.goal ?? goal, latestPlacement: submitted.data, gapToGoal: null, placementRequired: false }));
+    setSummary((previous) => {
+      const currentGoal = previous?.goal ?? goal;
+      return { goal: currentGoal, latestPlacement: submitted.data, gapToGoal: currentGoal ? gapToTarget(currentGoal.targetBand, submitted.data.overallBand) : null, placementRequired: false };
+    });
     setStep("result");
     window.scrollTo({ top: 0 });
   }

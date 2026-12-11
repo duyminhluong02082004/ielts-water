@@ -36,6 +36,34 @@ export class InsightsService {
       },
     });
 
+    const typeOf = await this.resolveObjectiveTypes(attempts);
+
+    const answers: ObjectiveAnswer[] = [];
+    for (const attempt of attempts) {
+      for (const response of attempt.responses) {
+        if (response.isCorrect === null) continue;
+        const type = typeOf(attempt, response);
+        if (!type) continue; // content no longer exists: cannot say what kind of question it was
+        answers.push({
+          skill: attempt.skill as "READING" | "LISTENING",
+          type,
+          correct: response.isCorrect,
+          expected: response.correctAnswerSnapshot ?? undefined,
+          chosen: response.userAnswer,
+        });
+      }
+    }
+    return answers;
+  }
+
+  /**
+   * Which question type each answer of the given Reading and Listening attempts was — the one rule
+   * for "what kind of question was that", shared with the weekly plan (PLAN-02) so both agree.
+   * Returns undefined when the content no longer exists.
+   */
+  async resolveObjectiveTypes(
+    attempts: readonly { skill: string; lessonId: string }[],
+  ): Promise<(attempt: { skill: string; lessonId: string }, response: { questionId: number | null; questionNumber: number | null }) => string | undefined> {
     // Reading: the question type is in the exported lesson content.
     const readingTypes = new Map<string, string>();
     for (const lesson of readingLessons()) {
@@ -52,25 +80,12 @@ export class InsightsService {
       : [];
     const listeningTypes = new Map(listeningQuestions.map((question) => [`${question.section.test.slug}#${question.questionNumber}`, question.questionType as string]));
 
-    const answers: ObjectiveAnswer[] = [];
-    for (const attempt of attempts) {
-      for (const response of attempt.responses) {
-        if (response.isCorrect === null) continue;
-        const type =
-          attempt.skill === "READING"
-            ? readingTypes.get(`${attempt.lessonId}#${response.questionId}`)
-            : listeningTypes.get(`${slugOf(attempt.lessonId)}#${response.questionNumber}`);
-        if (!type) continue; // content no longer exists: cannot say what kind of question it was
-        answers.push({
-          skill: attempt.skill as "READING" | "LISTENING",
-          type,
-          correct: response.isCorrect,
-          expected: response.correctAnswerSnapshot ?? undefined,
-          chosen: response.userAnswer,
-        });
-      }
-    }
-    return answers;
+    return (attempt, response) =>
+      attempt.skill === "READING"
+        ? readingTypes.get(`${attempt.lessonId}#${response.questionId}`)
+        : attempt.skill === "LISTENING"
+          ? listeningTypes.get(`${slugOf(attempt.lessonId)}#${response.questionNumber}`)
+          : undefined;
   }
 
   private async assessedEssays(userId: string): Promise<AssessedEssay[]> {
