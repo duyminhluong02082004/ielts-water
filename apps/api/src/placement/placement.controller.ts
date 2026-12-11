@@ -39,7 +39,7 @@ export class LearnerController {
   /** Goal + latest placement + the gap between them, in one call (home banner, /progress, PLAN-02). */
   @Get("summary")
   getSummary(@CurrentUser() user: AuthenticatedUser): Promise<LearnerSummaryResource> {
-    return this.placement.getSummary(user.id);
+    return this.placement.getSummary(user.id, user.role);
   }
 }
 

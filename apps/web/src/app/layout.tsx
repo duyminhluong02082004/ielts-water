@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { Be_Vietnam_Pro, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { AccountProvider } from "../components/auth/AccountProvider";
+import { PlacementGate } from "../components/placement/PlacementGate";
 import { AiTutorWidget } from "../components/tutor/AiTutorWidget";
 import { PagePreloader } from "../components/layout/PagePreloader";
 import { VocabularySync } from "../components/vocabulary/VocabularySync";
@@ -41,7 +42,8 @@ export default function RootLayout({
         {/* The water preloader: on first load and on every page change. */}
         <PagePreloader />
         <AccountProvider>
-          {children}
+          {/* PLAN-01b: learners owe the entry test once; everything but account pages waits for it. */}
+          <PlacementGate>{children}</PlacementGate>
           {/* VOC-04: saved words follow the account across devices. */}
           <VocabularySync />
           {/* AI-04: the IELTS AI Tutor mascot, on every page except timed work. */}

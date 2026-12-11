@@ -747,9 +747,12 @@ export class AuthService {
     return { body: await this.storage.get(user.avatarKey), contentType: mimeForAvatarKey(user.avatarKey) };
   }
 
-  async getAccount(userId: string): Promise<AccountView | null> {
+  async getAccount(userId: string): Promise<(AccountView & { placementRequired: boolean }) | null> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
-    return user ? toAccountView(user) : null;
+    if (!user) return null;
+    // PLAN-01b: derived, never stored. Only learners are gated, and only until their first result.
+    const placementRequired = user.role === "LEARNER" && (await this.prisma.placementResult.count({ where: { userId } })) === 0;
+    return { ...toAccountView(user), placementRequired };
   }
 
   /**

@@ -41,6 +41,8 @@ type AccountContextValue = {
   /** Re-reads the session. Called after a successful sign-in or sign-up. */
   refresh: () => Promise<void>;
   signOut: () => Promise<void>;
+  /** PLAN-01b: the server accepted the entry test, so the learner is no longer gated. */
+  markPlacementDone: () => void;
 };
 
 const AccountContext = createContext<AccountContextValue | null>(null);
@@ -82,9 +84,15 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     setState({ status: "signed-out" });
   }, []);
 
+  const markPlacementDone = useCallback(() => {
+    setState((previous) =>
+      previous.status === "signed-in" ? { status: "signed-in", account: { ...previous.account, placementRequired: false } } : previous,
+    );
+  }, []);
+
   const value = useMemo<AccountContextValue>(
-    () => ({ state, refresh, signOut }),
-    [state, refresh, signOut],
+    () => ({ state, refresh, signOut, markPlacementDone }),
+    [state, refresh, signOut, markPlacementDone],
   );
 
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;

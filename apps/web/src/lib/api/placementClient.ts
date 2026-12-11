@@ -58,7 +58,7 @@ export type PlacementResult = {
   byType: PlacementTypeRow[];
 };
 
-export type LearnerSummary = { goal: Goal | null; latestPlacement: PlacementResult | null; gapToGoal: number | null };
+export type LearnerSummary = { goal: Goal | null; latestPlacement: PlacementResult | null; gapToGoal: number | null; placementRequired: boolean };
 
 export type PlacementSubmission = {
   readingAnswers: Record<string, string>;
