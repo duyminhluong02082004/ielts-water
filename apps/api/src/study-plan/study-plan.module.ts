@@ -3,6 +3,7 @@ import { AuthModule } from "../auth/auth.module";
 import { PlacementModule } from "../placement/placement.module";
 import { PrismaModule } from "../prisma/prisma.module";
 import { ProgressModule } from "../progress/progress.module";
+import { BandProgressService } from "./band-progress.service";
 import { StudyPlanController } from "./study-plan.controller";
 import { StudyPlanService } from "./study-plan.service";
 
@@ -10,6 +11,6 @@ import { StudyPlanService } from "./study-plan.service";
 @Module({
   imports: [AuthModule, PrismaModule, PlacementModule, ProgressModule],
   controllers: [StudyPlanController],
-  providers: [StudyPlanService],
+  providers: [StudyPlanService, BandProgressService],
 })
 export class StudyPlanModule {}

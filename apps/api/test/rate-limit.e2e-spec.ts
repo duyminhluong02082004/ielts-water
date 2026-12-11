@@ -81,6 +81,7 @@ describe("Rate limiting (QA-02)", () => {
       expect(tierForPath("/api/v1/placement/submit")).toBe("expensive");
       expect(tierForPath("/api/v1/placement/test")).toBe("default");
       expect(tierForPath("/api/v1/learner/plan")).toBe("default");
+      expect(tierForPath("/api/v1/learner/band-progress")).toBe("default"); // PLAN-03: computed on read, a plain GET
     });
 
     it("puts auth routes in their own tier", () => {

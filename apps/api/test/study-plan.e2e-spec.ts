@@ -121,6 +121,13 @@ describe("phase and pace", () => {
     expect(suggestedWeeklyHours(3, 1)).toBe(40);
   });
 
+  it("treats an exam date in the past as no exam date: no weeks left, never a SPRINT (PLAN-03)", () => {
+    const past = buildStudyPlan(input({ goal: { targetBand: 6.5, examDate: "2026-12-01", weeklyHours: 6 } }));
+    expect(past.pace).toEqual({ phase: "BUILD", weeksLeft: null, suggestedWeeklyHours: null, enoughTime: null });
+    const today = buildStudyPlan(input({ goal: { targetBand: 6.5, examDate: "2026-12-11", weeklyHours: 6 } }));
+    expect(today.pace).toMatchObject({ phase: "SPRINT", weeksLeft: 1 });
+  });
+
   it("reports pace only when there is a gap and an exam date", () => {
     const withDate = buildStudyPlan(input({ goal: { targetBand: 6.5, examDate: "2027-02-19", weeklyHours: 6 } }));
     expect(withDate.pace).toEqual({ phase: "BUILD", weeksLeft: 10, suggestedWeeklyHours: 10, enoughTime: false });
@@ -366,6 +373,7 @@ function makeFakePrisma() {
         Promise.resolve({ id: where.id, email: "x@example.test", displayName: null, role: "LEARNER", emailVerified: true, createdAt: new Date(0), avatarKey: null }),
     },
     placementResult: {
+      findMany: ({ where }: { where: { userId: string } }) => Promise.resolve(results.filter((row) => row.userId === where.userId)),
       findFirst: ({ where }: { where: { userId: string } }) =>
         Promise.resolve([...results].filter((row) => row.userId === where.userId).sort((a, b) => (b.takenAt as Date).getTime() - (a.takenAt as Date).getTime())[0] ?? null),
     },
@@ -491,6 +499,12 @@ describe("GET /learner/plan (e2e, in-memory database)", () => {
     expect(tfng.href).not.toContain(PLACEMENT_CONFIG.reading.lessonSlug);
     expect(response.body.items.map((item: { href: string }) => item.href).every((href: string) => href.startsWith("/"))).toBe(true);
     expect(response.body.minutesPlanned).toBeGreaterThan(0);
+  });
+
+  it("never links the entry test's own Listening section as a next step", async () => {
+    resolvedUser = LEARNER;
+    const text = JSON.stringify((await http().get("/api/v1/learner/plan")).body);
+    expect(text).not.toContain(`/listening/${PLACEMENT_CONFIG.listening.testSlug}/exam?section=${PLACEMENT_CONFIG.listening.sectionNumber}`);
   });
 
   it("never links a lesson an admin has hidden", async () => {

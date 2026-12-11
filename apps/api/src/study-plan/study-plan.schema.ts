@@ -48,3 +48,54 @@ export type StudyPlanResource = {
   completedItems: number;
   totalItems: number;
 };
+
+// --- GET /api/v1/learner/band-progress (PLAN-03) -------------------------------------
+// No user, attempt or result ids and no lesson slugs anywhere in the response (a lesson title is fine).
+
+export type BandProgressSnapshot = { date: string; overallBand: number; readingBand: number; listeningBand: number };
+
+export type BandProgressPoint =
+  | { date: string; source: "PLACEMENT"; overallBand: number; readingBand: number; listeningBand: number }
+  | { date: string; source: "FULL_TEST"; skill: "READING" | "LISTENING"; band: number; correct: number; total: number; title: string };
+
+export type BandProgressEta = {
+  /** Band points still to cover (> 0). */
+  gap: number;
+  hoursNeeded: number;
+  weeksAtCurrentHours: number;
+  /** More than two years at the current pace: no date is given. */
+  beyondHorizon: boolean;
+  /** YYYY-MM-DD in the learner's zone; null when beyondHorizon. */
+  estimatedReachDate: string | null;
+  /** Null without an exam date, or when the exam date has passed. */
+  weeksLeft: number | null;
+  examPassed: boolean;
+  onTrack: boolean | null;
+  /** Only when behind schedule for an upcoming exam. */
+  suggestedWeeklyHours: number | null;
+  exceedsMaxHours: boolean | null;
+};
+
+export type BandProgressTrend = {
+  sittings: number;
+  spanWeeks: number;
+  direction: "UP" | "FLAT" | "DOWN";
+  bandsPerMonth: number;
+  weeksToTarget: number | null;
+};
+
+export type BandProgressResource = {
+  status: "NO_GOAL" | "NO_BASELINE" | "REACHED" | "ESTIMATE";
+  timeZone: string;
+  goal: { targetBand: number; examDate: string | null; weeklyHours: number } | null;
+  baseline: BandProgressSnapshot | null;
+  current: BandProgressSnapshot | null;
+  points: BandProgressPoint[];
+  eta: BandProgressEta | null;
+  trend: BandProgressTrend | null;
+  retake: { availableNow: boolean; nextAvailableAt: string | null; cooldownDays: number };
+};
+
+/** Same query as the plan: an optional IANA time zone, nothing else. */
+export const BandProgressQuerySchema = StudyPlanQuerySchema;
+export type BandProgressQuery = StudyPlanQuery;

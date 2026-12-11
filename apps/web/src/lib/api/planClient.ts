@@ -1,4 +1,5 @@
 import { getApiBaseUrl } from "./apiConfig";
+import { fetchWithTimeZone } from "./timeZoneRetry";
 
 /**
  * Browser client for the weekly study plan (PLAN-02): GET /api/v1/learner/plan.
@@ -46,7 +47,7 @@ export type PlanResult = { ok: true; data: StudyPlan } | { ok: false; status: nu
 export async function getStudyPlan(timeZone: string): Promise<PlanResult> {
   let response: Response;
   try {
-    response = await fetch(`${getApiBaseUrl()}/api/v1/learner/plan?tz=${encodeURIComponent(timeZone)}`, { credentials: "include" });
+    response = await fetchWithTimeZone((tz) => `${getApiBaseUrl()}/api/v1/learner/plan?tz=${encodeURIComponent(tz)}`, timeZone);
   } catch {
     return { ok: false, status: null };
   }

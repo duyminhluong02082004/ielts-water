@@ -18,8 +18,10 @@ import {
   estimateListeningBand,
   estimateReadingBand,
   gapToTarget,
+  groupSittings,
   isAnswerCorrect,
   overallBand,
+  retakeStatus,
   roundToHalfBand,
   scaleToForty,
   scoreAnswers,
@@ -219,8 +221,13 @@ function makeFakePrisma() {
       },
       findFirst: ({ where }: { where: { userId: string } }) =>
         Promise.resolve([...results].filter((row) => row.userId === where.userId).sort((a, b) => b.takenAt.getTime() - a.takenAt.getTime())[0] ?? null),
-      findMany: ({ where, take }: { where: { userId: string }; take: number }) =>
-        Promise.resolve([...results].filter((row) => row.userId === where.userId).sort((a, b) => b.takenAt.getTime() - a.takenAt.getTime()).slice(0, take)),
+      findMany: ({ where, take }: { where: { userId: string; takenAt?: { gte: Date } }; take?: number }) =>
+        Promise.resolve(
+          [...results]
+            .filter((row) => row.userId === where.userId && (!where.takenAt || row.takenAt >= where.takenAt.gte))
+            .sort((a, b) => b.takenAt.getTime() - a.takenAt.getTime())
+            .slice(0, take),
+        ),
     },
     listeningSection: {
       findFirst: () =>
@@ -416,7 +423,7 @@ describe("goal and placement endpoints (e2e, in-memory database)", () => {
     resolvedUser = OTHER;
     expect((await http().get("/api/v1/placement/results")).body.items).toEqual([]);
     const emptySummary = await http().get("/api/v1/learner/summary");
-    expect(emptySummary.body).toEqual({ goal: null, latestPlacement: null, gapToGoal: null, placementRequired: true });
+    expect(emptySummary.body).toEqual({ goal: null, latestPlacement: null, gapToGoal: null, placementRequired: true, placementRetake: { availableNow: true, nextAvailableAt: null } });
 
     resolvedUser = LEARNER;
     const summary = await http().get("/api/v1/learner/summary");
@@ -455,5 +462,80 @@ describe("goal and placement endpoints (e2e, in-memory database)", () => {
     expect(refused.status).toBe(429);
     expect(refused.body.error.code).toBe("PLACEMENT_LIMIT_REACHED");
     resolvedUser = LEARNER;
+  });
+
+  it("refuses a retake inside the 14-day cooldown with the date it opens, but allows a redo and staff (PLAN-03)", async () => {
+    const day = 24 * 60 * 60 * 1000;
+    const seed = (userId: string, ageMs: number) => fake.results.push({ id: `seed-${userId}-${ageMs}`, userId, takenAt: new Date(Date.now() - ageMs), readingLessonSlug: "x", readingCorrect: 0, readingTotal: 13, readingBand: new Prisma.Decimal(4), listeningLessonSlug: "y", listeningSectionNumber: 1, listeningCorrect: 0, listeningTotal: 10, listeningBand: new Prisma.Decimal(4), overallBand: new Prisma.Decimal(4), answers: {}, durationSeconds: null });
+    const submit = () => http().post("/api/v1/placement/submit").send({ readingAnswers: {}, listeningAnswers: {} });
+
+    // A learner who sat the test two days ago: too soon, and the body says when.
+    const sat: AuthenticatedUser = { id: "0192f3a4-0000-7000-8000-0000000000f1", role: "LEARNER" };
+    seed(sat.id, 2 * day);
+    resolvedUser = sat;
+    const summary = await http().get("/api/v1/learner/summary");
+    expect(summary.body.placementRetake).toMatchObject({ availableNow: false });
+    const refused = await submit();
+    expect(refused.status).toBe(429);
+    expect(refused.body.error.code).toBe("PLACEMENT_RETAKE_TOO_SOON");
+    expect(new Date(refused.body.error.details.nextAvailableAt).getTime()).toBeCloseTo(Date.now() - 2 * day + 14 * day, -4);
+    expect(refused.body.error.details.nextAvailableAt).toBe(summary.body.placementRetake.nextAvailableAt);
+    expect(fake.results.filter((row) => row.userId === sat.id)).toHaveLength(1);
+
+    // 15 days after: allowed, and it is a new row; the gate stays off (a retake only adds a row).
+    const later: AuthenticatedUser = { id: "0192f3a4-0000-7000-8000-0000000000f2", role: "LEARNER" };
+    seed(later.id, 15 * day);
+    resolvedUser = later;
+    expect((await submit()).status).toBe(201);
+    expect((await http().get("/api/v1/learner/summary")).body.placementRequired).toBe(false);
+    expect((await http().get("/api/v1/auth/me")).body.placementRequired).toBe(false);
+    // ...and right after, a redo inside the same sitting is still fine.
+    expect((await submit()).status).toBe(201);
+    expect((await http().get("/api/v1/learner/summary")).body.placementRetake).toEqual({ availableNow: true, nextAvailableAt: null });
+
+    // A first-timer is always allowed; staff are exempt from the cooldown but not from the daily cap.
+    resolvedUser = { id: "0192f3a4-0000-7000-8000-0000000000f3", role: "LEARNER" };
+    expect((await submit()).status).toBe(201);
+    const admin: AuthenticatedUser = { id: "0192f3a4-0000-7000-8000-0000000000f4", role: "ADMIN" };
+    roles.set(admin.id, "ADMIN");
+    seed(admin.id, 2 * day);
+    resolvedUser = admin;
+    expect((await http().get("/api/v1/learner/summary")).body.placementRetake).toEqual({ availableNow: true, nextAvailableAt: null });
+    expect((await submit()).status).toBe(201);
+    for (let index = 0; index < PLACEMENT_CONFIG.maxSubmissionsPerDay; index++) await submit();
+    expect((await submit()).body.error.code).toBe("PLACEMENT_LIMIT_REACHED");
+    resolvedUser = LEARNER;
+  });
+});
+
+describe("retake sittings (PLAN-03)", () => {
+  const t0 = new Date("2026-12-01T08:00:00Z");
+  const at = (hours: number) => new Date(t0.getTime() + hours * 3_600_000);
+  const status = (takenAts: Date[], now: Date) => retakeStatus(takenAts, now, 14, 24);
+
+  it("groups results into sittings by the first result's 24-hour window, the last one representing it", () => {
+    expect(groupSittings([], 24)).toEqual([]);
+    expect(groupSittings([at(2), t0], 24)).toEqual([{ start: t0, last: at(2), count: 2 }]);
+    // 23h59 after the start is the same sitting; exactly 24h opens a new one.
+    expect(groupSittings([t0, at(23.9)], 24)).toHaveLength(1);
+    expect(groupSittings([t0, at(24)], 24)).toHaveLength(2);
+    // The window runs from the START, not the previous result: t0, +20h, +30h is two sittings.
+    expect(groupSittings([t0, at(20), at(30)], 24)).toEqual([
+      { start: t0, last: at(20), count: 2 },
+      { start: at(30), last: at(30), count: 1 },
+    ]);
+  });
+
+  it("pins the cooldown", () => {
+    expect(status([], t0)).toEqual({ availableNow: true, nextAvailableAt: null });
+    expect(status([t0], at(0))).toEqual({ availableNow: true, nextAvailableAt: null });
+    expect(status([t0, at(2)], at(2))).toEqual({ availableNow: true, nextAvailableAt: null }); // same sitting
+    const next = new Date(at(2).getTime() + 14 * 86_400_000);
+    expect(status([t0, at(2)], at(30))).toEqual({ availableNow: false, nextAvailableAt: next.toISOString() });
+    expect(status([t0, at(2)], new Date(next.getTime() - 1)).availableNow).toBe(false);
+    expect(status([t0, at(2)], next)).toEqual({ availableNow: true, nextAvailableAt: null });
+    // A later sitting resets the clock from its own last result.
+    const second = new Date(t0.getTime() + 20 * 86_400_000);
+    expect(status([t0, second], new Date(second.getTime() + 3 * 86_400_000)).availableNow).toBe(false);
   });
 });

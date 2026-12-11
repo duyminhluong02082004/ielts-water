@@ -38,6 +38,7 @@ export default async function Page({ params, searchParams }: PageProps) {
       <AppHeader />
 
       <ReadingLessonStartClient
+        key={JSON.stringify(initialScope)}
         testId={testId}
         lesson={lesson}
         setupSummary={setupSummary}

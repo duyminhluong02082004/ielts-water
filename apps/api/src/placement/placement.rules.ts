@@ -116,3 +116,46 @@ export function gapToTarget(targetBand: number, currentBand: number): number {
 
 export const TARGET_BANDS: readonly number[] = Array.from({ length: 11 }, (_, index) => 4 + index * 0.5);
 export const isValidTargetBand = (value: number): boolean => TARGET_BANDS.includes(value);
+
+// --- retakes (PLAN-03) -------------------------------------------------------------
+
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+
+export type Sitting = { start: Date; last: Date; count: number };
+
+/**
+ * Groups result times (any order) into sittings. A result belongs to the current sitting while it is less than
+ * `redoWindowHours` after the START of that sitting; otherwise it opens a new one. The sitting's representative
+ * result is its last one (`last`).
+ */
+export function groupSittings(takenAts: readonly Date[], redoWindowHours: number): Sitting[] {
+  const sorted = [...takenAts].sort((a, b) => a.getTime() - b.getTime());
+  const sittings: Sitting[] = [];
+  for (const takenAt of sorted) {
+    const current = sittings[sittings.length - 1];
+    if (current && takenAt.getTime() - current.start.getTime() < redoWindowHours * HOUR_MS) {
+      current.last = takenAt;
+      current.count += 1;
+    } else {
+      sittings.push({ start: takenAt, last: takenAt, count: 1 });
+    }
+  }
+  return sittings;
+}
+
+export type RetakeStatus = { availableNow: boolean; nextAvailableAt: string | null };
+
+/** Whether a learner may submit the entry test now: always the first time, a redo inside the sitting window, or once the cooldown has passed. */
+export function retakeStatus(takenAts: readonly Date[], now: Date, cooldownDays: number, redoWindowHours: number): RetakeStatus {
+  const sittings = groupSittings(takenAts, redoWindowHours);
+  const latest = sittings[sittings.length - 1];
+  if (!latest) return { availableNow: true, nextAvailableAt: null };
+  if (now.getTime() - latest.start.getTime() < redoWindowHours * HOUR_MS) return { availableNow: true, nextAvailableAt: null };
+  const nextAvailableAt = new Date(latest.last.getTime() + cooldownDays * DAY_MS);
+  if (now.getTime() >= nextAvailableAt.getTime()) return { availableNow: true, nextAvailableAt: null };
+  return { availableNow: false, nextAvailableAt: nextAvailableAt.toISOString() };
+}
+
+/** Staff accounts (demos, teachers checking the flow) are not held to the cooldown; the per-day cap still applies to everyone. */
+export const isCooldownExempt = (role: string): boolean => role === "ADMIN" || role === "TEACHER" || role === "MODERATOR";
