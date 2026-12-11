@@ -135,6 +135,8 @@ export type RateLimitTier = keyof typeof RATE_LIMIT_RULES;
 /** Which tier a path falls into. Longest-prefix wins; order matters. */
 export function tierForPath(path: string): RateLimitTier {
   if (path.includes("/quick-translate")) return "expensive";
+  // PLAN-01: writes a row per call; the service also caps rows per learner per day.
+  if (path.includes("/placement/submit")) return "expensive";
   if (path.includes("/auth/")) return "auth";
   return "default";
 }
