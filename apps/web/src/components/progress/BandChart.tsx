@@ -104,7 +104,7 @@ function ChartBody({ progress, width, timeZone }: { progress: BandProgress; widt
       {placements.map((point, index) => {
         const cx = x(new Date(point.date).getTime());
         const cy = y(point.overallBand);
-        const first = index === 0;
+        const first = progress.baseline !== null && point.date === progress.baseline.date;
         const lastOne = index === placements.length - 1;
         const label = first ? `Đầu vào ${formatBand(point.overallBand)}` : lastOne || placements.length <= 4 ? formatBand(point.overallBand) : null;
         const anchor = cx < left + 40 ? "start" : cx > right - 60 ? "end" : "middle";

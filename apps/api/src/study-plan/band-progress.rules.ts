@@ -156,7 +156,11 @@ export function buildBandProgress(input: BandProgressInput): BandProgressResourc
     if (result) fullTests.push({ date: attempt.submittedAt.toISOString(), source: "FULL_TEST", skill: "LISTENING", band: result.band, correct: result.correct, total: result.total, title: input.listeningTests.get(attempt.lessonId) ?? "Listening" });
   }
   const placementPoints: BandProgressPoint[] = reps.map((row) => ({ date: row.takenAt.toISOString(), source: "PLACEMENT", overallBand: row.overallBand, readingBand: row.readingBand, listeningBand: row.listeningBand }));
-  const points = [...placementPoints, ...fullTests].sort((a, b) => a.date.localeCompare(b.date)).slice(-MAX_POINTS);
+  // The most recent MAX_POINTS, but the baseline (first sitting) is always kept: it is what everything is measured from.
+  const all = [...placementPoints, ...fullTests].sort((a, b) => a.date.localeCompare(b.date));
+  const recent = all.slice(-MAX_POINTS);
+  const first = placementPoints[0];
+  const points = first && !recent.includes(first) ? [first, ...recent.slice(1)] : recent;
 
   const trend = computeTrend(reps.map((row) => ({ date: row.takenAt, overallBand: row.overallBand })), goal ? goal.targetBand : null);
   const goalResource = goal ? { targetBand: goal.targetBand, examDate: goal.examDate, weeklyHours: goal.weeklyHours } : null;

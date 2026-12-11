@@ -5,6 +5,12 @@ import type { BandProgress, BandTrend } from "../api/bandProgressClient";
 import type { PlacementResult } from "../api/placementClient";
 import { formatBand } from "../placement/placementLabels";
 
+/** The most a learner can sensibly study in a week; matches the API's MAX_SUGGESTED_WEEKLY_HOURS. */
+export const MAX_WEEKLY_HOURS = 40;
+export const DEFAULT_COOLDOWN_DAYS = 14;
+/** Opens the goal editor on the entry-test page without starting a test. */
+export const GOAL_EDIT_HREF = "/placement?goal=1";
+
 export const CHART_NOTE = "Band được quy đổi theo bảng điểm IELTS và chỉ là ước tính. Bài luyện từng phần không được quy đổi thành band.";
 export const RETAKE_CAVEAT = "Bài kiểm tra ngắn nên chênh lệch 0.5 band có thể chỉ là dao động.";
 
@@ -42,11 +48,11 @@ export type StateCopy = { text: string; cta: string; href: string };
 export function stateCopy(status: BandProgress["status"]): StateCopy | null {
   switch (status) {
     case "NO_GOAL":
-      return { text: "Đặt band mục tiêu để xem ước tính bạn cần bao lâu nữa.", cta: "Đặt mục tiêu", href: "/placement" };
+      return { text: "Đặt band mục tiêu để xem ước tính bạn cần bao lâu nữa.", cta: "Đặt mục tiêu", href: GOAL_EDIT_HREF };
     case "NO_BASELINE":
       return { text: "Làm bài kiểm tra đầu vào để có điểm xuất phát, rồi mình ước tính thời gian bạn cần để đạt mục tiêu.", cta: "Làm bài kiểm tra đầu vào", href: "/placement" };
     case "REACHED":
-      return { text: "Bạn đã đạt mục tiêu (ước tính) — giữ phong độ hoặc nâng mục tiêu.", cta: "Nâng mục tiêu", href: "/placement" };
+      return { text: "Bạn đã đạt mục tiêu (ước tính) — giữ phong độ hoặc nâng mục tiêu.", cta: "Nâng mục tiêu", href: GOAL_EDIT_HREF };
     case "ESTIMATE":
       return null;
   }
@@ -65,17 +71,17 @@ export function etaLine(progress: Pick<BandProgress, "goal" | "eta">): string | 
   return `Ước tính còn khoảng ${eta.weeksAtCurrentHours} tuần (${hoursText(eta.hoursNeeded)}) để đạt ${formatBand(goal.targetBand)} nếu học ${goal.weeklyHours} giờ/tuần${when}.`;
 }
 
-export type PaceAdvice = { tone: "ok" | "warn" | "info"; text: string };
+export type PaceAdvice = { tone: "ok" | "warn" | "info"; text: string; /** Where to fix it, for the "info" cases that need a goal edit. */ href?: string };
 
 /** What the exam date means for the ETA. */
 export function paceAdvice(progress: Pick<BandProgress, "goal" | "eta">): PaceAdvice | null {
   const { goal, eta } = progress;
   if (!goal || !eta) return null;
-  if (eta.examPassed) return { tone: "info", text: "Ngày thi đã qua — cập nhật ngày thi mới để biết bạn có kịp không." };
-  if (!goal.examDate || eta.weeksLeft === null) return { tone: "info", text: "Thêm ngày thi để biết có kịp không." };
+  if (eta.examPassed) return { tone: "info", text: "Ngày thi đã qua — cập nhật ngày thi mới để biết bạn có kịp không.", href: GOAL_EDIT_HREF };
+  if (!goal.examDate || eta.weeksLeft === null) return { tone: "info", text: "Thêm ngày thi để biết có kịp không.", href: GOAL_EDIT_HREF };
   if (eta.onTrack) return { tone: "ok", text: `Kỳ thi còn ${eta.weeksLeft} tuần — bạn đang đi đúng nhịp (ước tính).` };
   if (eta.exceedsMaxHours || eta.suggestedWeeklyHours === null) {
-    return { tone: "warn", text: `Kỳ thi còn ${eta.weeksLeft} tuần — để kịp, ước tính bạn cần hơn 40 giờ/tuần, rất khó thực hiện. Hãy cân nhắc lùi ngày thi hoặc điều chỉnh mục tiêu.` };
+    return { tone: "warn", text: `Kỳ thi còn ${eta.weeksLeft} tuần — để kịp, ước tính bạn cần hơn ${MAX_WEEKLY_HOURS} giờ/tuần, rất khó thực hiện. Hãy cân nhắc lùi ngày thi hoặc điều chỉnh mục tiêu.` };
   }
   return { tone: "warn", text: `Kỳ thi còn ${eta.weeksLeft} tuần — nên tăng lên khoảng ${eta.suggestedWeeklyHours} giờ/tuần (ước tính).` };
 }
@@ -105,10 +111,10 @@ export function retakeLine(retake: { availableNow: boolean; nextAvailableAt: str
 }
 
 /** The message under the form when the server refuses a retake that is too soon. */
-export function retakeTooSoonMessage(nextAvailableAt: string | undefined, timeZone?: string): string {
+export function retakeTooSoonMessage(nextAvailableAt: string | undefined, timeZone?: string, cooldownDays: number = DEFAULT_COOLDOWN_DAYS): string {
   return nextAvailableAt
-    ? `Bạn có thể làm lại bài kiểm tra sau ngày ${formatDate(nextAvailableAt, timeZone)} (14 ngày một lần).`
-    : "Bạn có thể làm lại bài kiểm tra 14 ngày một lần. Hãy quay lại sau nhé.";
+    ? `Bạn có thể làm lại bài kiểm tra sau ngày ${formatDate(nextAvailableAt, timeZone)} (${cooldownDays} ngày một lần).`
+    : `Bạn có thể làm lại bài kiểm tra ${cooldownDays} ngày một lần. Hãy quay lại sau nhé.`;
 }
 
 // --- comparison with the previous result ------------------------------------------
@@ -148,10 +154,13 @@ export function xScale(times: readonly number[], left: number, right: number): (
 export const targetLabel = (target: number) => `Mục tiêu ${formatBand(target)}`;
 
 /** The chart's text alternative: first and latest sitting and the goal. */
-export function chartSummary(progress: Pick<BandProgress, "baseline" | "current" | "goal">, timeZone?: string): string {
+export function chartSummary(progress: Pick<BandProgress, "baseline" | "current" | "goal" | "points">, timeZone?: string): string {
   const { baseline, current, goal } = progress;
-  if (!baseline || !current) return "Chưa có điểm band nào.";
   const goalPart = goal ? `, mục tiêu ${formatBand(goal.targetBand)}` : "";
+  if (!baseline || !current) {
+    const tests = progress.points.length;
+    return tests > 0 ? `Biểu đồ band ước tính: ${tests} bài cả đề (Reading hoặc Listening)${goalPart}. Chưa có bài kiểm tra đầu vào.` : "Chưa có điểm band nào.";
+  }
   if (baseline.date === current.date) return `Biểu đồ band ước tính: ${formatBand(current.overallBand)} ngày ${formatDate(current.date, timeZone)}${goalPart}.`;
   return `Biểu đồ band ước tính: từ ${formatBand(baseline.overallBand)} ngày ${formatDate(baseline.date, timeZone)} đến ${formatBand(current.overallBand)} ngày ${formatDate(current.date, timeZone)}${goalPart}.`;
 }

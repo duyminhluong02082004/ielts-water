@@ -6,6 +6,7 @@
 import { getBandProgress, type BandEta, type BandProgress } from "../src/lib/api/bandProgressClient";
 import { getStudyPlan } from "../src/lib/api/planClient";
 import { fetchWithTimeZone } from "../src/lib/api/timeZoneRetry";
+import { canStartTest, entryStep, stepAfterGoalSaved } from "../src/lib/placement/placementFlow";
 import {
   CHART_NOTE,
   RETAKE_CAVEAT,
@@ -78,7 +79,7 @@ check("a fall shows a minus", comparisonRows(side(6, 6, 6), side(5.5, 6, 6))[0].
 
 // --- the three empty states ---------------------------------------------------------
 
-check("NO_GOAL asks for a goal", stateCopy("NO_GOAL"), { text: "Đặt band mục tiêu để xem ước tính bạn cần bao lâu nữa.", cta: "Đặt mục tiêu", href: "/placement" });
+check("NO_GOAL asks for a goal", stateCopy("NO_GOAL"), { text: "Đặt band mục tiêu để xem ước tính bạn cần bao lâu nữa.", cta: "Đặt mục tiêu", href: "/placement?goal=1" });
 check("NO_BASELINE links to the entry test", [stateCopy("NO_BASELINE")?.href, stateCopy("NO_BASELINE")?.text.includes("bài kiểm tra đầu vào")], ["/placement", true]);
 check("REACHED says so, labelled as an estimate", stateCopy("REACHED")?.text, "Bạn đã đạt mục tiêu (ước tính) — giữ phong độ hoặc nâng mục tiêu.");
 check("ESTIMATE has no state copy", stateCopy("ESTIMATE"), null);
@@ -89,8 +90,8 @@ check("headline: weeks, hours, target, weekly hours, month", etaLine(view(eta({}
 check("headline beyond two years says so and offers options", etaLine(view(eta({ beyondHorizon: true, estimatedReachDate: null, weeksAtCurrentHours: 200 }), { ...goal, weeklyHours: 2 })), "Với 2 giờ/tuần, ước tính cần hơn 2 năm (≈200 giờ học) để đạt 7.0. Hãy cân nhắc học thêm giờ hoặc đặt mục tiêu gần hơn.");
 check("no headline without an ETA or a goal", [etaLine(view(null)), etaLine(view(eta({}), null))], [null, null]);
 
-check("no exam date asks for one", paceAdvice(view(eta({}))), { tone: "info", text: "Thêm ngày thi để biết có kịp không." });
-check("a passed exam asks for a new date", paceAdvice(view(eta({ examPassed: true }), { ...goal, examDate: "2026-12-01" })), { tone: "info", text: "Ngày thi đã qua — cập nhật ngày thi mới để biết bạn có kịp không." });
+check("no exam date asks for one", paceAdvice(view(eta({}))), { tone: "info", text: "Thêm ngày thi để biết có kịp không.", href: "/placement?goal=1" });
+check("a passed exam asks for a new date", paceAdvice(view(eta({ examPassed: true }), { ...goal, examDate: "2026-12-01" })), { tone: "info", text: "Ngày thi đã qua — cập nhật ngày thi mới để biết bạn có kịp không.", href: "/placement?goal=1" });
 check("on track is calm and labelled", paceAdvice(view(eta({ weeksLeft: 40, onTrack: true }), { ...goal, examDate: "2027-09-01" })), { tone: "ok", text: "Kỳ thi còn 40 tuần — bạn đang đi đúng nhịp (ước tính)." });
 check("behind: raise the hours (pinned example)", paceAdvice(view(eta({ weeksLeft: 16, onTrack: false, suggestedWeeklyHours: 13, exceedsMaxHours: false }), { ...goal, examDate: "2027-04-02" })), { tone: "warn", text: "Kỳ thi còn 16 tuần — nên tăng lên khoảng 13 giờ/tuần (ước tính)." });
 check("behind beyond what a week holds: move the exam or the goal", paceAdvice(view(eta({ weeksLeft: 8, onTrack: false, suggestedWeeklyHours: 40, exceedsMaxHours: true }), { ...goal, examDate: "2027-02-05" }))?.text.includes("cân nhắc lùi ngày thi hoặc điều chỉnh mục tiêu"), true);
@@ -117,8 +118,26 @@ check("one moment sits in the middle", xScale([5], 10, 110)(5), 60);
 check("target label", targetLabel(7), "Mục tiêu 7.0");
 
 const snap = (overallBand: number, date: string) => ({ date, overallBand, readingBand: overallBand, listeningBand: overallBand });
-check("chart summary is text for screen readers", chartSummary({ baseline: snap(5.5, "2026-10-01T00:00:00.000Z"), current: snap(6, "2026-12-01T00:00:00.000Z"), goal }, "UTC"), "Biểu đồ band ước tính: từ 5.5 ngày 01/10/2026 đến 6.0 ngày 01/12/2026, mục tiêu 7.0.");
-check("chart summary with no points", chartSummary({ baseline: null, current: null, goal: null }), "Chưa có điểm band nào.");
+check("chart summary is text for screen readers", chartSummary({ points: [], baseline: snap(5.5, "2026-10-01T00:00:00.000Z"), current: snap(6, "2026-12-01T00:00:00.000Z"), goal }, "UTC"), "Biểu đồ band ước tính: từ 5.5 ngày 01/10/2026 đến 6.0 ngày 01/12/2026, mục tiêu 7.0.");
+check("chart summary with no points", chartSummary({ points: [], baseline: null, current: null, goal: null }), "Chưa có điểm band nào.");
+
+check("chart summary describes full tests when there is no entry test", chartSummary({ points: [{ date: "2026-12-01T00:00:00.000Z", source: "FULL_TEST", skill: "READING", band: 6.5, correct: 27, total: 40, title: "T" }], baseline: null, current: null, goal: null }).includes("1 bài cả đề"), true);
+check("too-soon message uses the cooldown it is given", retakeTooSoonMessage("2026-12-25T10:00:00.000Z", "UTC", 21).includes("(21 ngày một lần)"), true);
+check("goal links open the editor, not the test", [stateCopy("NO_GOAL")?.href, stateCopy("REACHED")?.href], ["/placement?goal=1", "/placement?goal=1"]);
+
+// --- entry-test page decisions (cooldown) ----------------------------------------------
+
+check("saving a goal inside the cooldown returns to the result", stepAfterGoalSaved({ hasResult: true, retakeAvailable: false }), "result");
+check("saving a goal otherwise goes on to the intro", [stepAfterGoalSaved({ hasResult: true, retakeAvailable: true }), stepAfterGoalSaved({ hasResult: false, retakeAvailable: true })], ["intro", "intro"]);
+check("a test may not be started inside the cooldown, but a first test may", [canStartTest({ hasResult: true, retakeAvailable: false }), canStartTest({ hasResult: false, retakeAvailable: false }), canStartTest({ hasResult: true, retakeAvailable: true })], [false, true, true]);
+const st = { hasResult: true, hasGoal: true, retakeAvailable: false };
+check("?goal=1 opens the editor even in the cooldown; ?retake=1 only when open", [
+  entryStep(st, { goal: true, retake: false }),
+  entryStep(st, { goal: false, retake: true }),
+  entryStep({ ...st, retakeAvailable: true }, { goal: false, retake: true }),
+  entryStep({ ...st, hasResult: false }, { goal: false, retake: false }),
+  entryStep(st, { goal: false, retake: false }),
+], ["goal", "result", "intro", "goal", "result"]);
 
 // --- 400 -> "UTC" retry (stubbed fetch) ------------------------------------------------
 

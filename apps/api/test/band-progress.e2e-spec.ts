@@ -217,6 +217,9 @@ describe("buildBandProgress", () => {
     const result = buildBandProgress(input({ readingAttempts: attempts }));
     expect(result.points).toHaveLength(MAX_POINTS);
     expect(result.points.at(-1)?.date).toBe(at(1 + 39 * 0.1).toISOString());
+    // The baseline survives the trim even though 40 newer tests were taken.
+    expect(result.points[0]).toMatchObject({ source: "PLACEMENT", date: at(0).toISOString() });
+    expect(result.points.slice(1).every((point) => point.source === "FULL_TEST")).toBe(true);
   });
 
   it("does not turn a past exam date into 'one week left'", () => {

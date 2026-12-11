@@ -13,10 +13,12 @@ type PlacementResultViewProps = {
   /** Whether a new sitting is open (PLAN-03); defaults to open. */
   retake?: PlacementRetake;
   onRetake: () => void;
+  /** Opens the goal editor without starting a test; always available. */
+  onEditGoal?: () => void;
 };
 
 /** The baseline: estimated bands, the distance to the goal and how each question type went. */
-export function PlacementResultView({ result, goal, previous = null, retake = { availableNow: true, nextAvailableAt: null }, onRetake }: PlacementResultViewProps) {
+export function PlacementResultView({ result, goal, previous = null, retake = { availableNow: true, nextAvailableAt: null }, onRetake, onEditGoal }: PlacementResultViewProps) {
   const reading = result.byType.filter((row) => row.skill === "READING");
   const listening = result.byType.filter((row) => row.skill === "LISTENING");
   const examDays = goal?.examDate ? daysUntil(goal.examDate, localToday()) : null;
@@ -120,6 +122,11 @@ export function PlacementResultView({ result, goal, previous = null, retake = { 
         <Link href="/progress" className={goal ? styles.secondary : styles.primary}>
           Xem tiến độ
         </Link>
+        {onEditGoal ? (
+          <button type="button" className={styles.secondary} onClick={onEditGoal}>
+            Sửa mục tiêu
+          </button>
+        ) : null}
         {retakeCopy.available ? (
           <button type="button" className={styles.secondary} onClick={onRetake}>
             {retakeCopy.label}

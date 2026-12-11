@@ -14,7 +14,8 @@ import {
   type PlacementTest,
 } from "../../lib/api/placementClient";
 import { gapToTarget } from "../../lib/placement/placementLabels";
-import { retakeTooSoonMessage } from "../../lib/progress/bandProgressLabels";
+import { canStartTest, entryStep, stepAfterGoalSaved } from "../../lib/placement/placementFlow";
+import { retakeLine, retakeTooSoonMessage } from "../../lib/progress/bandProgressLabels";
 import { useAccount } from "../auth/AccountProvider";
 import { ProductShell } from "../layout/ProductShell";
 import { GoalForm } from "./GoalForm";
@@ -129,14 +130,12 @@ function Flow() {
       const latest = loaded.data.latestPlacement;
       setResult(latest);
       void loadPrevious(latest.id);
-      // "/placement?retake=1" (from the progress page): straight to the intro when a new sitting is open.
-      const wantsRetake = new URLSearchParams(window.location.search).get("retake") === "1";
-      if (wantsRetake && loaded.data.goal && (loaded.data.placementRetake?.availableNow ?? true)) {
-        setStep("intro");
-        void prepareTest();
-      } else {
-        setStep("result");
-      }
+      // "/placement?retake=1" (progress page): the intro when a new sitting is open. "?goal=1": the goal editor.
+      const params = new URLSearchParams(window.location.search);
+      const retakeInfo = loaded.data.placementRetake ?? { availableNow: true, nextAvailableAt: null };
+      const next = entryStep({ hasResult: true, retakeAvailable: retakeInfo.availableNow, hasGoal: Boolean(loaded.data.goal) }, { goal: params.get("goal") === "1", retake: params.get("retake") === "1" });
+      setStep(next);
+      if (next === "intro") void prepareTest();
     } else {
       setStep("goal");
     }
@@ -150,8 +149,10 @@ function Flow() {
 
   function handleGoalSaved(saved: Goal) {
     setGoal(saved);
-    setStep("intro");
-    void prepareTest();
+    const next = stepAfterGoalSaved({ hasResult: Boolean(summary?.latestPlacement), retakeAvailable: retake.availableNow });
+    setStep(next);
+    if (next === "intro") void prepareTest();
+    else window.scrollTo({ top: 0 });
   }
 
   function startReading() {
@@ -231,6 +232,7 @@ function Flow() {
 
   if (step === "loading") return <div aria-busy="true" style={{ minHeight: "50vh" }} />;
 
+  const canStart = canStartTest({ hasResult: Boolean(summary?.latestPlacement), retakeAvailable: retake.availableNow });
   const showSteps = step !== "reading" && step !== "listening";
 
   return (
@@ -300,9 +302,15 @@ function Flow() {
                   Tải lại đề
                 </button>
               ) : (
-                <button type="button" className={styles.primary} onClick={startReading} disabled={!test}>
-                  {test ? "Bắt đầu làm bài" : "Đang tải đề…"}
-                </button>
+                canStart ? (
+                  <button type="button" className={styles.primary} onClick={startReading} disabled={!test}>
+                    {test ? "Bắt đầu làm bài" : "Đang tải đề…"}
+                  </button>
+                ) : (
+                  <span className={styles.retakeLocked} aria-disabled="true">
+                    {retakeLine(retake).label}
+                  </span>
+                )
               )}
             </div>
           </div>
@@ -363,6 +371,10 @@ function Flow() {
           goal={goal ?? summary?.goal ?? null}
           previous={previous}
           retake={retake}
+          onEditGoal={() => {
+            setStep("goal");
+            window.scrollTo({ top: 0 });
+          }}
           onRetake={() => {
             setStep("goal");
             setResult(null);

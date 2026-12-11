@@ -84,11 +84,11 @@ export function BandProgressCard() {
       ) : null}
 
       {headline ? <p className={styles.headline}>{headline}</p> : null}
-      {advice ? <p className={`${styles.advice} ${advice.tone === "warn" ? styles.adviceWarn : advice.tone === "ok" ? styles.adviceOk : ""}`}>{advice.text}</p> : null}
+      {advice ? <p className={`${styles.advice} ${advice.tone === "warn" ? styles.adviceWarn : advice.tone === "ok" ? styles.adviceOk : ""}`}>{advice.text}{advice.href ? <> <Link href={advice.href}>Cập nhật mục tiêu</Link></> : null}</p> : null}
       {trend ? <p className={styles.trend}>{trend}</p> : null}
 
       {progress.points.length > 0 ? <BandChart progress={progress} timeZone={timeZone} /> : null}
-      {progress.points.length === 1 && baseline ? (
+      {progress.points.filter((point) => point.source === "PLACEMENT").length === 1 && baseline ? (
         <p className={styles.single}>
           {progress.retake.availableNow || !progress.retake.nextAvailableAt
             ? "Làm lại bài kiểm tra để thấy thay đổi so với điểm đầu vào."
