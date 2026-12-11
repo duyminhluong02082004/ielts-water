@@ -3,6 +3,7 @@ import { ProductShell } from "../layout/ProductShell";
 import { HomeContinueLearningStrip } from "./HomeContinueLearningStrip";
 import { HomeStreakCard } from "./HomeStreakCard";
 import { PlacementBanner } from "../placement/PlacementEntry";
+import { WeeklyPlanCard } from "../plan/WeeklyPlanCard";
 import { HomeSectionNav } from "./HomeSectionNav";
 import { HomeHero } from "./HomeHero";
 import { HomeValueProposition } from "./HomeValueProposition";
@@ -29,6 +30,7 @@ export function HomePage() {
           <HomeContinueLearningStrip />
           <HomeHero />
           <PlacementBanner />
+          <WeeklyPlanCard />
           <HomeStreakCard />
         </div>
       </div>

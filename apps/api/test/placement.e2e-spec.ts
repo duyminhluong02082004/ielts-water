@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Test } from "@nestjs/testing";
 import type { INestApplication } from "@nestjs/common";
 import type { NestExpressApplication } from "@nestjs/platform-express";
@@ -267,6 +267,11 @@ describe("goal and placement endpoints (e2e, in-memory database)", () => {
     await app.init();
   });
 
+  // A role set by one test (the staff accounts) must not leak into the next one.
+  beforeEach(() => {
+    roles.clear();
+  });
+
   afterAll(async () => {
     await app.close();
     if (originalDatabaseUrl === undefined) delete process.env.DATABASE_URL;
@@ -374,6 +379,18 @@ describe("goal and placement endpoints (e2e, in-memory database)", () => {
     expect(json).not.toContain("secretword");
     expect(json).not.toContain("correctAnswer");
     expect(wrong.body.reading.questions[0]).toEqual({ questionNumber: 1, questionType: "TRUE_FALSE_NOT_GIVEN", correct: false });
+  });
+
+  it("accepts the authored spelling variant 'meters' for question 6 (key: metres)", async () => {
+    resolvedUser = { id: "0192f3a4-0000-7000-8000-0000000000d1", role: "LEARNER" }; // a fresh learner: the daily cap counts the others' rows
+    const six = readingQuestions.find((question) => question.questionNumber === 6)!;
+    expect(six.correctAnswer).toBe("metres");
+    const submit = (answer: string) => http().post("/api/v1/placement/submit").send({ readingAnswers: { "6": answer }, listeningAnswers: {} });
+    const flagFor = (body: { reading: { questions: { questionNumber: number; correct: boolean }[] } }) => body.reading.questions.find((question) => question.questionNumber === 6)?.correct;
+    expect(flagFor((await submit("Meters")).body)).toBe(true);
+    expect(flagFor((await submit("metres")).body)).toBe(true);
+    expect(flagFor((await submit("meter")).body)).toBe(false);
+    resolvedUser = LEARNER;
   });
 
   it("validates the submission body", async () => {

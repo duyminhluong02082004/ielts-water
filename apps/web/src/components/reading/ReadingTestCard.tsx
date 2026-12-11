@@ -25,6 +25,8 @@ type ReadingTestCardProps = {
   // Undefined while learner state hasn't resolved yet (client-only read)
   // or for Coming Soon cards, which never have one.
   learnerState?: ReadingListingLearnerState;
+  // PLAN-02: set while the list is filtered by a question type, so the lesson opens with that type already chosen.
+  practiceType?: string | null;
 };
 
 const LEARNER_STATE_BADGE: Record<
@@ -52,6 +54,7 @@ export function ReadingTestCard({
   availability,
   description,
   learnerState,
+  practiceType,
 }: ReadingTestCardProps) {
   const isAvailable = availability === "available";
   const [isQuestionTypesExpanded, setIsQuestionTypesExpanded] = useState(false);
@@ -143,7 +146,7 @@ export function ReadingTestCard({
 
       <div className="mt-6">
   <a
-    href={isAvailable ? `/reading/${id}/start` : "#"}
+    href={isAvailable ? `/reading/${id}/start${practiceType ? `?scope=type:${encodeURIComponent(practiceType)}` : ""}` : "#"}
     className={`inline-flex rounded-2xl px-5 py-3 text-sm font-black ${
       isAvailable
         ? "bg-cyan-600 text-white hover:bg-cyan-700"

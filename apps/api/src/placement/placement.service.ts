@@ -222,6 +222,7 @@ const toReadingKey = (question: ReadingQuestion): KeyedQuestion => ({
   questionNumber: question.questionNumber,
   questionType: question.questionType,
   correctAnswer: question.correctAnswer,
+  acceptedAnswers: PLACEMENT_CONFIG.reading.acceptedAnswers[question.questionNumber],
 });
 
 const toListeningKey = (question: ListeningRow): KeyedQuestion => ({

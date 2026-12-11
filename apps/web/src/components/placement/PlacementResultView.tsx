@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Goal, PlacementResult } from "../../lib/api/placementClient";
 import { daysUntil, formatBand, formatExamDate, gapMessage, localToday, percent, questionTypeLabel } from "../../lib/placement/placementLabels";
+import { practiseTypeHref } from "../../lib/plan/planLabels";
 import styles from "./Placement.module.css";
 
 type PlacementResultViewProps = {
@@ -43,7 +44,7 @@ export function PlacementResultView({ result, goal, onRetake }: PlacementResultV
           </div>
         </div>
         <p className={styles.muted} style={{ marginTop: 12 }}>
-          Đây là band ước tính từ một bài ngắn (13 câu Reading, 10 câu Listening), quy đổi theo thang điểm IELTS. Nó cho bạn điểm xuất phát, không phải kết quả thi thật — Writing và Speaking chưa được tính.
+          Đây là band ước tính từ một bài ngắn ({result.reading.total} câu Reading, {result.listening.total} câu Listening), quy đổi theo thang điểm IELTS. Nó cho bạn điểm xuất phát, không phải kết quả thi thật — Writing và Speaking chưa được tính.
         </p>
       </section>
 
@@ -76,7 +77,12 @@ export function PlacementResultView({ result, goal, onRetake }: PlacementResultV
       </section>
 
       <div className={styles.actions}>
-        <Link href="/progress" className={styles.primary}>
+        {goal ? (
+          <Link href="/progress#weekly-plan" className={styles.primary}>
+            Xem kế hoạch tuần này
+          </Link>
+        ) : null}
+        <Link href="/progress" className={goal ? styles.secondary : styles.primary}>
           Xem tiến độ
         </Link>
         <button type="button" className={styles.secondary} onClick={onRetake}>
@@ -103,6 +109,11 @@ function TypeRows({ title, rows }: { title: string; rows: PlacementResult["byTyp
             <span className={styles.meter} role="img" aria-label={`${value}% câu đúng`}>
               <span className={`${styles.meterFill} ${value < 50 ? styles.meterLow : ""}`} style={{ width: `${value}%` }} />
             </span>
+            {value < 50 ? (
+              <Link href={practiseTypeHref(row.skill, row.questionType)} className={styles.typePractice}>
+                Luyện dạng này →
+              </Link>
+            ) : null}
           </div>
         );
       })}

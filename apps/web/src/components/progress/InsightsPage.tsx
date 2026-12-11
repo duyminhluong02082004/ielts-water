@@ -12,6 +12,7 @@ import {
   type TypeAccuracy,
   type WritingCriterionKey,
 } from "../../lib/api/progressClient";
+import { practiseTypeHref } from "../../lib/plan/planLabels";
 
 const QUESTION_TYPES: Record<string, string> = {
   TRUE_FALSE_NOT_GIVEN: "True / False / Not Given",
@@ -140,8 +141,8 @@ function Profile() {
     <div className="space-y-8">
       <Recommendations items={profile.recommendations} />
       <div className="grid gap-6 lg:grid-cols-2">
-        <Objective title="Reading" answered={profile.reading.answered} accuracy={profile.reading.accuracy} types={profile.reading.byType} href="/reading" />
-        <Objective title="Listening" answered={profile.listening.answered} accuracy={profile.listening.accuracy} types={profile.listening.byType} href="/listening" />
+        <Objective title="Reading" answered={profile.reading.answered} accuracy={profile.reading.accuracy} types={profile.reading.byType} href="/reading" skill="READING" />
+        <Objective title="Listening" answered={profile.listening.answered} accuracy={profile.listening.accuracy} types={profile.listening.byType} href="/listening" skill="LISTENING" />
       </div>
       {profile.reading.confusions.length > 0 ? <Confusions items={profile.reading.confusions} /> : null}
       <div className="grid gap-6 lg:grid-cols-2">
@@ -193,8 +194,9 @@ function describe(item: MistakeRecommendation): { eyebrow: string; title: string
         eyebrow: item.skill === "READING" ? "Reading" : "Listening",
         title: `Luyện thêm dạng ${typeLabel(item.type)}`,
         reason: `Gần đây bạn đúng ${pct(item.accuracy)} trong ${item.answered} câu dạng này — thấp nhất trong các dạng bạn đã làm.`,
-        href: item.skill === "READING" ? "/reading" : "/listening",
-        action: item.skill === "READING" ? "Luyện Reading" : "Luyện Listening",
+        // PLAN-02: straight to lessons that have this question type.
+        href: practiseTypeHref(item.skill, item.type),
+        action: "Luyện dạng này",
       };
     case "confusion":
       return {
@@ -231,7 +233,7 @@ function describe(item: MistakeRecommendation): { eyebrow: string; title: string
   }
 }
 
-function Objective({ title, answered, accuracy, types, href }: { title: string; answered: number; accuracy: number | null; types: TypeAccuracy[]; href: string }) {
+function Objective({ title, answered, accuracy, types, href, skill }: { title: string; answered: number; accuracy: number | null; types: TypeAccuracy[]; href: string; skill: "READING" | "LISTENING" }) {
   return (
     <section className="rounded-3xl bg-white p-5 ring-1 ring-slate-200">
       <div className="flex items-baseline justify-between gap-3">
@@ -262,6 +264,11 @@ function Objective({ title, answered, accuracy, types, href }: { title: string; 
                   style={{ width: `${Math.max(3, type.accuracy * 100)}%` }}
                 />
               </div>
+              {type.weak ? (
+                <Link href={practiseTypeHref(skill, type.type)} className="mt-1.5 inline-flex min-h-9 items-center text-xs font-black text-cyan-700 hover:underline">
+                  Luyện dạng này →
+                </Link>
+              ) : null}
             </li>
           ))}
         </ul>

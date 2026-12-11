@@ -28,7 +28,8 @@
     "verify:reading-multi-select": "tsx scripts/verify-reading-multi-select.ts",
     "verify:paged-lists": "tsx scripts/verify-paged-lists.ts",
     "verify:tutor-context": "tsx scripts/verify-tutor-context.ts",
-    "verify:placement": "tsx scripts/verify-placement.ts"
+    "verify:placement": "tsx scripts/verify-placement.ts",
+    "verify:plan": "tsx scripts/verify-plan.ts"
   },
   "dependencies": {
     "next": "16.2.7",

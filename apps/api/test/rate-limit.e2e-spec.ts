@@ -76,6 +76,13 @@ describe("Rate limiting (QA-02)", () => {
       expect(tierForPath("/api/v1/quick-translate")).toBe("expensive");
     });
 
+    it("keeps the entry test's submit strict, and the plan and test download on the default tier (PLAN-01, PLAN-02)", () => {
+      // Submit writes a row per call; the plan is computed on read and the test download is a plain GET.
+      expect(tierForPath("/api/v1/placement/submit")).toBe("expensive");
+      expect(tierForPath("/api/v1/placement/test")).toBe("default");
+      expect(tierForPath("/api/v1/learner/plan")).toBe("default");
+    });
+
     it("puts auth routes in their own tier", () => {
       expect(tierForPath("/api/v1/auth/login")).toBe("auth");
       expect(tierForPath("/api/v1/auth/register")).toBe("auth");

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ProductShell } from "../layout/ProductShell";
 import { listListeningTests } from "../../lib/api/listeningContentClient";
@@ -25,7 +26,9 @@ type LoadState =
 export function ListeningListPage() {
   const [topic, setTopic] = useState("");
   const [difficulty, setDifficulty] = useState("");
-  const [questionType, setQuestionType] = useState("");
+  // PLAN-02: "/listening?type=FORM_COMPLETION" opens the list already filtered to that question type.
+  const typeFromLink = useSearchParams().get("type") ?? "";
+  const [questionType, setQuestionType] = useState(typeFromLink in QUESTION_TYPE_LABELS ? typeFromLink : "");
   const [state, setState] = useState<LoadState>({ kind: "loading" });
 
   // Fetched once, unfiltered — the source for the topic/difficulty dropdown

@@ -8,7 +8,6 @@ const ALLOWED_WHILE_GATED = [
   "/verify-email",
   "/forgot-password",
   "/reset-password",
-  "/logout",
   "/terms",
   "/privacy",
   "/ai-policy",
@@ -22,7 +21,12 @@ export function isAllowedWhileGated(pathname: string | null): boolean {
   return ALLOWED_WHILE_GATED.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 
+/** True while a learner still owes the entry test, on any page (also where they are allowed to be). */
+export function isHeldAtPlacement(account: { role: string; placementRequired?: boolean }): boolean {
+  return account.role === "LEARNER" && account.placementRequired === true;
+}
+
 /** True when the signed-in account must be sent to /placement from this path. */
 export function shouldRedirectToPlacement(account: { role: string; placementRequired?: boolean }, pathname: string | null): boolean {
-  return account.role === "LEARNER" && account.placementRequired === true && !isAllowedWhileGated(pathname);
+  return isHeldAtPlacement(account) && !isAllowedWhileGated(pathname);
 }

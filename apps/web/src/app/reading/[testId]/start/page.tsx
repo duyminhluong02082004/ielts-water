@@ -7,13 +7,19 @@ import { AdminPreviewBanner, ContentHiddenNotice } from "../../../../components/
 import { contentGate } from "../../../../lib/content/serverAccess";
 import { getReadingLessonById } from "../../../../data/reading/reading-lessons";
 import { getLessonSetupSummary } from "../../../../lib/reading/lessonSetupUtils";
+import { getInitialScopeIds } from "../../../../lib/reading/startScope";
 
 type PageProps = {
   params: { testId: string } | Promise<{ testId: string }>;
+  // PLAN-02: "?scope=type:X" (or "?type=X") opens the lesson with that scope already chosen.
+  searchParams?: { scope?: string | string[]; type?: string | string[] } | Promise<{ scope?: string | string[]; type?: string | string[] }>;
 };
 
-export default async function Page({ params }: PageProps) {
+const firstOf = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
+
+export default async function Page({ params, searchParams }: PageProps) {
   const { testId } = await params;
+  const query = (await searchParams) ?? {};
   const readingLessonBundle = getReadingLessonById(testId);
 
   if (!readingLessonBundle) notFound();
@@ -24,6 +30,7 @@ export default async function Page({ params }: PageProps) {
 
   const lesson = readingLessonBundle.lesson;
   const setupSummary = getLessonSetupSummary(lesson);
+  const initialScope = getInitialScopeIds(setupSummary.passageSections, { scope: firstOf(query.scope), type: firstOf(query.type) });
 
   const startPage = (
     <main className="min-h-screen bg-slate-50">
@@ -34,6 +41,7 @@ export default async function Page({ params }: PageProps) {
         testId={testId}
         lesson={lesson}
         setupSummary={setupSummary}
+        initialScope={initialScope}
       />
 
       <AppFooter />

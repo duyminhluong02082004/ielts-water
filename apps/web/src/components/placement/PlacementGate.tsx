@@ -2,8 +2,15 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
-import { shouldRedirectToPlacement } from "../../lib/placement/placementGate";
+import { isHeldAtPlacement, shouldRedirectToPlacement } from "../../lib/placement/placementGate";
 import { useAccount } from "../auth/AccountProvider";
+
+/** Renders its children except while a learner is being held at the entry test (e.g. the AI tutor owl, which would float over a page they cannot use). */
+export function HideWhileGated({ children }: { children: ReactNode }) {
+  const { state } = useAccount();
+  if (state.status === "signed-in" && isHeldAtPlacement(state.account)) return null;
+  return <>{children}</>;
+}
 
 /**
  * PLAN-01b — the one place that enforces the mandatory entry test.

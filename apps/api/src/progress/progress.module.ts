@@ -9,7 +9,7 @@ import { InsightsService } from "./insights.service";
   imports: [AuthModule, PrismaModule],
   controllers: [ProgressController],
   providers: [ProgressService, InsightsService],
-  // SOC-02 reads the same facts for verified achievements and journal entries.
-  exports: [ProgressService],
+  // SOC-02 reads the same facts for verified achievements and journal entries; PLAN-02 reads the mistake profile.
+  exports: [ProgressService, InsightsService],
 })
 export class ProgressModule {}

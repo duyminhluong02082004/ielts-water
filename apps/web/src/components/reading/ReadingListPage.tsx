@@ -193,6 +193,7 @@ export function ReadingListPage() {
                   key={card.id}
                   {...card}
                   learnerState={learnerStatesById[card.id]?.learnerState}
+                  practiceType={query.type}
                 />
               ))}
             </div>
