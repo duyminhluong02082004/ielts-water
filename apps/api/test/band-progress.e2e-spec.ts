@@ -47,7 +47,7 @@ describe("honest ETA", () => {
 
   it("worked example: 6.0 to 7.0 at 6 h/week is 200 hours, 34 weeks; an exam in 16 weeks needs about 13 h/week", () => {
     const noExam = eta(7, 6, 6, null)!;
-    expect(noExam).toMatchObject({ gap: 1, hoursNeeded: 200, weeksAtCurrentHours: 34, beyondHorizon: false, weeksLeft: null, onTrack: null, suggestedWeeklyHours: null, exceedsMaxHours: null, examPassed: false });
+    expect(noExam).toMatchObject({ gap: 1, hoursNeeded: 200, weeksAtCurrentHours: 34, beyondHorizon: false, weeksLeft: null, onTrack: null, suggestedWeeklyHours: null, exceedsMaxHours: null, examPassed: false, maxWeeklyHours: 40 });
     expect(noExam.estimatedReachDate).toBe("2027-08-06"); // 34 weeks after 2026-12-11
 
     const behind = eta(7, 6, 6, "2027-04-02")!; // 16 weeks
@@ -194,6 +194,18 @@ describe("buildBandProgress", () => {
     expect(result.points.filter((point) => point.source === "PLACEMENT")).toHaveLength(2);
     expect(result.status).toBe("ESTIMATE");
     expect(result.eta?.gap).toBe(1);
+  });
+
+  it("keeps two sittings apart even when their rows share the same timestamp", () => {
+    const sameInstant = { ...row(6, 6.5), takenAt: at(6) };
+    const result = buildBandProgress(input({ results: [row(0, 5.5), row(6, 6), sameInstant] }));
+    // The last row of the second sitting wins; the first sitting is not overwritten by it.
+    expect(result.baseline).toMatchObject({ overallBand: 5.5 });
+    expect(result.current).toMatchObject({ overallBand: 6.5 });
+    expect(result.points.filter((point) => point.source === "PLACEMENT")).toHaveLength(2);
+    // Two rows at one instant in a single sitting: still the later-listed one.
+    const twins = buildBandProgress(input({ results: [{ ...row(0, 5), takenAt: at(0) }, { ...row(0, 5.5), takenAt: at(0) }] }));
+    expect(twins.baseline).toMatchObject({ overallBand: 5.5 });
   });
 
   it("plots full tests ascending beside the sittings, but they never move the ETA or the trend", () => {

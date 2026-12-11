@@ -74,6 +74,8 @@ export type BandProgressEta = {
   /** Only when behind schedule for an upcoming exam. */
   suggestedWeeklyHours: number | null;
   exceedsMaxHours: boolean | null;
+  /** The most hours a week the plan will ask for (the cap behind exceedsMaxHours). */
+  maxWeeklyHours: number;
 };
 
 export type BandProgressTrend = {

@@ -59,7 +59,7 @@ export type PlacementResult = {
 };
 
 /** PLAN-03: may the learner sit the entry test again now; if not, from when (ISO instant). Always available to staff. */
-export type PlacementRetake = { availableNow: boolean; nextAvailableAt: string | null };
+export type PlacementRetake = { availableNow: boolean; nextAvailableAt: string | null; /** Days between sittings, from the API; absent in older responses. */ cooldownDays?: number };
 
 export type LearnerSummary = {
   goal: Goal | null;
@@ -78,7 +78,7 @@ export type PlacementSubmission = {
 export type PlacementFailure =
   | { kind: "not_authenticated" }
   | { kind: "network" }
-  | { kind: "unexpected"; status: number; code?: string; nextAvailableAt?: string };
+  | { kind: "unexpected"; status: number; code?: string; nextAvailableAt?: string; cooldownDays?: number };
 export type PlacementApiResult<T> = { ok: true; data: T } | { ok: false; failure: PlacementFailure };
 
 async function call<T>(path: string, init?: { method: string; body: unknown }): Promise<PlacementApiResult<T>> {
@@ -96,9 +96,10 @@ async function call<T>(path: string, init?: { method: string; body: unknown }): 
   if (response.status === 401) return { ok: false, failure: { kind: "not_authenticated" } };
   if (!response.ok) {
     // Errors arrive as { error: { code, message } } (PLAT-02 §4.2).
-    const body = (await response.json().catch(() => null)) as { error?: { code?: string; details?: { nextAvailableAt?: unknown } } } | null;
+    const body = (await response.json().catch(() => null)) as { error?: { code?: string; details?: { nextAvailableAt?: unknown; cooldownDays?: unknown } } } | null;
     const next = body?.error?.details?.nextAvailableAt;
-    return { ok: false, failure: { kind: "unexpected", status: response.status, code: body?.error?.code, ...(typeof next === "string" ? { nextAvailableAt: next } : {}) } };
+    const days = body?.error?.details?.cooldownDays;
+    return { ok: false, failure: { kind: "unexpected", status: response.status, code: body?.error?.code, ...(typeof next === "string" ? { nextAvailableAt: next } : {}), ...(typeof days === "number" ? { cooldownDays: days } : {}) } };
   }
   return { ok: true, data: (await response.json()) as T };
 }

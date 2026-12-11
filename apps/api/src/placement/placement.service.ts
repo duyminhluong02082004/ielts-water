@@ -123,7 +123,7 @@ export class PlacementService {
         {
           code: "PLACEMENT_RETAKE_TOO_SOON",
           message: `The entry test can be retaken once every ${PLACEMENT_CONFIG.retakeCooldownDays} days.`,
-          details: { nextAvailableAt: retake.nextAvailableAt },
+          details: { nextAvailableAt: retake.nextAvailableAt, cooldownDays: retake.cooldownDays },
         },
         HttpStatus.TOO_MANY_REQUESTS,
       );
@@ -204,13 +204,13 @@ export class PlacementService {
   }
 
   /** PLAN-03: can this user submit the entry test right now? Staff roles are exempt from the cooldown (not from the daily cap). */
-  async retakeFor(userId: string, role: string, now: Date = new Date()): Promise<{ availableNow: boolean; nextAvailableAt: string | null }> {
-    if (isCooldownExempt(role)) return { availableNow: true, nextAvailableAt: null };
+  async retakeFor(userId: string, role: string, now: Date = new Date()): Promise<{ availableNow: boolean; nextAvailableAt: string | null; cooldownDays: number }> {
     const { retakeCooldownDays, redoWindowHours } = PLACEMENT_CONFIG;
+    if (isCooldownExempt(role)) return { availableNow: true, nextAvailableAt: null, cooldownDays: retakeCooldownDays };
     // One day more than the cooldown: a sitting whose first result is older than that cannot still be in its redo window.
     const since = new Date(now.getTime() - (retakeCooldownDays + 1) * DAY_MS);
     const rows = await this.prisma.placementResult.findMany({ where: { userId, takenAt: { gte: since } }, select: { takenAt: true } });
-    return retakeStatus(rows.map((row) => row.takenAt), now, retakeCooldownDays, redoWindowHours);
+    return { ...retakeStatus(rows.map((row) => row.takenAt), now, retakeCooldownDays, redoWindowHours), cooldownDays: retakeCooldownDays };
   }
 
   // --- content ----------------------------------------------------------------
