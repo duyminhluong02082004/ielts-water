@@ -11,6 +11,7 @@ import {
 } from "../../lib/api/paraphraseMapsClient";
 import { formatParagraphLabel } from "../../lib/reading/paragraphLabel";
 import styles from "./ParaphraseMap.module.css";
+import { UpgradePrompt } from "../premium/UpgradePrompt";
 
 const RELATION_LABEL: Record<ParaphraseRelation, string> = {
   same_meaning: "Cùng nghĩa, khác cách nói",
@@ -137,6 +138,7 @@ export function ParaphraseMapCard({ state, signedIn, asking, failure, onRequest,
         </button>
         {state?.status === "failed" && !working && !failure ? <p className={styles.error}>AI chưa tạo được bản đồ cho câu này. Hãy thử lại.</p> : null}
         {failure ? <p className={styles.error}>{FAILURE_TEXT[failure]}</p> : null}
+        {failure === "daily_limit" ? <UpgradePrompt feature="PARAPHRASE_MAP" /> : null}
       </section>
     );
   }

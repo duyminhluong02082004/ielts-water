@@ -23,6 +23,7 @@ export type NotificationKind =
   | "payment.refunded"
   | "payment.manual_refund"
   | "payment.refund_sent"
+  | "premium.activated"
   | "payment.unapplied"
   | "dispute.opened"
   | "dispute.resolved"
@@ -165,7 +166,21 @@ export function renderNotification(kind: string, payload: Payload): RenderedNoti
     }
     case "tutor.reviewed_by_learner":
       return { icon: "community", title: `Bạn nhận được đánh giá mới ${"★".repeat(Math.max(1, Math.min(5, num(payload, "rating") ?? 5)))}`, body: "Một học viên vừa đánh giá buổi học với bạn.", href: `/tutors/${seg(text(payload, "profileId"))}` };
+    // PREM-01: Premium is granted only for a payment that arrived while the link was still valid.
+    case "premium.activated": {
+      const until = text(payload, "premiumUntil");
+      const date = until && !Number.isNaN(new Date(until).getTime()) ? new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(until)) : "";
+      return { icon: "community", title: "Premium đã được kích hoạt", body: date ? `Bạn có thể dùng đầy đủ các tính năng AI đến hết ngày ${date}.` : "Bạn có thể dùng đầy đủ các tính năng AI.", href: "/premium" };
+    }
     case "payment.refunded":
+      if (text(payload, "product") === "PREMIUM") {
+        return {
+          icon: "community",
+          title: payload.manual === true ? "Khoản chuyển khoản Premium sẽ được hoàn lại" : "Bạn đã được hoàn tiền Premium",
+          body: payload.manual === true ? "Khoản chuyển khoản đến sau khi liên kết thanh toán đã hết hạn nên Premium không được kích hoạt. Quản trị viên sẽ hoàn lại tiền thủ công vào tài khoản đã chuyển." : "Khoản chuyển khoản đến sau khi liên kết thanh toán đã hết hạn nên Premium không được kích hoạt. Khoản tiền đã được hoàn lại cho bạn.",
+          href: "/premium",
+        };
+      }
       return {
         icon: "community",
         title: payload.manual === true ? "Khoản chuyển khoản sẽ được hoàn lại" : "Bạn đã được hoàn tiền",

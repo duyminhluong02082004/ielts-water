@@ -20,6 +20,7 @@ import { ActivityList } from "./ActivityList";
 import { SKILL_META, SKILL_ORDER } from "./progressLabels";
 import { GoalPlacementCard } from "../placement/PlacementEntry";
 import { WeeklyPlanCard } from "../plan/WeeklyPlanCard";
+import { AiCoachCard } from "./AiCoachCard";
 import { BandProgressCard } from "./BandProgressCard";
 
 type Load<T> = { kind: "loading" } | { kind: "error" } | { kind: "ready"; data: T };
@@ -60,6 +61,9 @@ export function ProgressPage() {
               </div>
               <div className="mt-4">
                 <BandProgressCard />
+              </div>
+              <div className="mt-4">
+                <AiCoachCard />
               </div>
             </div>
           ) : null}

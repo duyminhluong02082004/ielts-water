@@ -200,6 +200,8 @@ async function resetDemoData(prisma: PrismaService, storage: StorageService): Pr
     prisma.$executeRawUnsafe(`ALTER TABLE "LedgerEntry" ENABLE TRIGGER "LedgerEntry_append_only"`),
   ]);
   await prisma.paymentEvent.deleteMany({});
+  await prisma.premiumGrant.deleteMany({}); // PREM-01: restricts deleting its order
+  await prisma.aiCoachNote.deleteMany({});
   await prisma.order.deleteMany({});
   await prisma.arenaMatch.deleteMany({});
   await prisma.auditLog.deleteMany({});

@@ -14,6 +14,7 @@ import { clearAccountSaveFailed } from "../../lib/content/accountSaveNotice";
 import { syncReadingAttempt } from "../../lib/reading/syncReadingAttempt";
 import type { LearningAttempt } from "../../types/learning.types";
 import styles from "./ReadingAiExplanation.module.css";
+import { UpgradePrompt } from "../premium/UpgradePrompt";
 
 const ERROR_LABEL: Record<Exclude<ReadingErrorType, "UNKNOWN">, string> = {
   NOT_GIVEN_CONFUSION: "Nhầm giữa False/No và Not Given",
@@ -192,6 +193,7 @@ export function ReadingAiExplanation({ explanation, requesting, failure, onReque
         </>
       )}
       {failure ? <p className={styles.failed}>{FAILURE_TEXT[failure]}</p> : null}
+      {failure === "daily_limit" ? <UpgradePrompt feature="READING_EXPLANATION" /> : null}
     </div>
   );
 }

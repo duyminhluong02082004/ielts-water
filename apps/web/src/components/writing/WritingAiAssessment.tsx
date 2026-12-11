@@ -7,6 +7,7 @@ import type {
   WritingCorrection,
   WritingCriterionResult,
 } from "../../lib/api/writingAssessmentClient";
+import { UpgradePrompt } from "../premium/UpgradePrompt";
 
 /** Rubric criteria as the Writing framework names them (writingRubricFramework.ts). */
 export type RubricCriterionName = { id: string; name: string; nameVi: string };
@@ -93,6 +94,7 @@ export function WritingAiAssessment({ assessment, requesting, failure, rubric, o
             </>
           )}
           {failure ? <p className="mt-2 text-sm text-rose-700">{FAILURE_MESSAGE[failure.kind]}</p> : null}
+          {failure?.kind === "daily_limit" ? <UpgradePrompt feature="WRITING_ASSESSMENT" /> : null}
         </div>
       )}
     </section>

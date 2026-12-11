@@ -7,6 +7,7 @@ import {
   validateSentenceUpgrade,
   type SentenceUpgradeOutput,
 } from "../src/writing/upgrade/sentence-upgrade.rules";
+import { entitlementsFor } from "./support/entitlements";
 
 const ORIGINAL = "Many people thinks that gap year is very good for students.";
 
@@ -129,7 +130,7 @@ describe.skipIf(!DATABASE_URL)("sentence upgrades (WRT-10, real database)", () =
         return { data, provider: "fake", model: "fake-1", inputTokens: null, outputTokens: null };
       },
     };
-    service = new SentenceUpgradeService(prisma, ai as never);
+    service = new SentenceUpgradeService(prisma, ai as never, entitlementsFor());
     const task = await prisma.writingTask.findFirstOrThrow({ select: { slug: true } });
     userId = (await prisma.user.create({ data: { email: `wrt12-${stamp}@example.com` } })).id;
     attemptId = (

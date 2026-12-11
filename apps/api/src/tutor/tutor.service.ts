@@ -6,13 +6,13 @@ import { answerGuardReply, detectAnswerLeak, detectCompletionKeyLeak, mergeLeaks
 import { TutorContextService } from "./tutor-context.service";
 import type { TutorPageContext } from "./tutor-context.rules";
 import {
-  DAILY_MESSAGE_LIMIT,
   TUTOR_SYSTEM,
   TutorReplySchema,
   buildTutorPrompt,
   titleFrom,
   type TutorSkill,
 } from "./tutor.rules";
+import { EntitlementService } from "../premium/entitlement.service";
 
 export type TutorMessageResource = {
   id: string;
@@ -48,6 +48,7 @@ export class TutorService {
     private readonly prisma: PrismaService,
     private readonly ai: AiService,
     private readonly contexts: TutorContextService,
+    private readonly entitlements: EntitlementService,
   ) {}
 
   /** What the tutor would see for this page — shown to the learner before they ask. Never calls the AI. */
@@ -82,15 +83,7 @@ export class TutorService {
     if (!conversation) throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND", message: "Conversation not found." });
 
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const used = await this.prisma.tutorMessage.count({
-      where: { role: "USER", createdAt: { gte: since }, conversation: { userId } },
-    });
-    if (used >= DAILY_MESSAGE_LIMIT) {
-      throw new HttpException(
-        { code: "AI_DAILY_LIMIT", message: `You can send ${DAILY_MESSAGE_LIMIT} messages to the tutor per day.` },
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
-    }
+    await this.entitlements.assertUnder(userId, "TUTOR_MESSAGE", () => this.prisma.tutorMessage.count({ where: { role: "USER", createdAt: { gte: since }, conversation: { userId } } }));
 
     const text = content.trim();
     await this.prisma.$transaction([

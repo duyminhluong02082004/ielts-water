@@ -1,4 +1,4 @@
-import { HttpException, HttpStatus, Injectable, Logger, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
+import { Injectable, Logger, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { AiError } from "../../ai/ai.types";
 import { AiService } from "../../ai/ai.service";
 import { contentVersion } from "../../common/content/content-version";
@@ -14,9 +14,7 @@ import {
   validateParaphraseMap,
   type ParaphraseMapResult,
 } from "./paraphrase-map.rules";
-
-/** Maps one learner may start per rolling 24 hours. A map made once serves everyone, so this rarely binds. */
-export const DAILY_PARAPHRASE_MAP_LIMIT = 40;
+import { EntitlementService } from "../../premium/entitlement.service";
 
 const MAX_TRIES = 3;
 /** A map still "processing" after this long was lost (e.g. a restart) and may be asked for again. */
@@ -42,6 +40,7 @@ export class ParaphraseMapsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ai: AiService,
+    private readonly entitlements: EntitlementService,
   ) {}
 
   /** The maps that exist for a lesson's questions, at their current content version. */
@@ -157,10 +156,7 @@ export class ParaphraseMapsService {
 
   private async assertUnderDailyLimit(userId: string): Promise<void> {
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const used = await this.prisma.readingParaphraseMap.count({ where: { requestedById: userId, createdAt: { gte: since }, status: { not: "FAILED" } } });
-    if (used >= DAILY_PARAPHRASE_MAP_LIMIT) {
-      throw new HttpException({ code: "AI_DAILY_LIMIT", message: `You can ask for ${DAILY_PARAPHRASE_MAP_LIMIT} paraphrase maps per day.` }, HttpStatus.TOO_MANY_REQUESTS);
-    }
+    await this.entitlements.assertUnder(userId, "PARAPHRASE_MAP", () => this.prisma.readingParaphraseMap.count({ where: { requestedById: userId, createdAt: { gte: since }, status: { not: "FAILED" } } }));
   }
 }
 

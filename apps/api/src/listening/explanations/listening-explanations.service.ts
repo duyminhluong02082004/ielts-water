@@ -1,8 +1,6 @@
 import {
   BadRequestException,
   ConflictException,
-  HttpException,
-  HttpStatus,
   Injectable,
   NotFoundException,
   OnModuleDestroy,
@@ -26,9 +24,7 @@ import {
   type ListeningExplanationResult,
   type ListeningQuestionContext,
 } from "./listening-explanation.rules";
-
-/** New explanations one learner may ask for per rolling 24 hours — protects the free AI quota. */
-export const DAILY_EXPLANATION_LIMIT = 30;
+import { EntitlementService } from "../../premium/entitlement.service";
 
 export type ListeningExplanationStatus =
   | "not_requested"
@@ -85,6 +81,7 @@ export class ListeningExplanationsService implements OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly ai: AiService,
     private readonly notifications: NotificationsService,
+    private readonly entitlements: EntitlementService,
   ) {
     this.queue = new AiJobQueue(
       {
@@ -380,15 +377,8 @@ export class ListeningExplanationsService implements OnModuleDestroy {
 
   private async assertUnderDailyLimit(userId: string): Promise<void> {
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const used = await this.prisma.answerExplanation.count({
-      where: { requestedById: userId, updatedAt: { gte: since } },
-    });
-    if (used >= DAILY_EXPLANATION_LIMIT) {
-      throw new HttpException(
-        { code: "AI_DAILY_LIMIT", message: `You can ask for ${DAILY_EXPLANATION_LIMIT} AI explanations per day.` },
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
-    }
+    // PREM-01: the counter is Listening's own (it used to count every skill's explanations).
+    await this.entitlements.assertUnder(userId, "LISTENING_EXPLANATION", () => this.prisma.answerExplanation.count({ where: { requestedById: userId, skill: "LISTENING", updatedAt: { gte: since } } }));
   }
 }
 

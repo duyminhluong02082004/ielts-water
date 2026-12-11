@@ -1,8 +1,6 @@
 import {
   BadRequestException,
   ConflictException,
-  HttpException,
-  HttpStatus,
   Injectable,
   NotFoundException,
   OnModuleDestroy,
@@ -25,9 +23,7 @@ import {
   type ReadingExplanationResult,
   type ReadingQuestionContext,
 } from "./reading-explanation.rules";
-
-/** New explanations one learner may ask for per rolling 24 hours (shared free AI quota). */
-export const DAILY_READING_EXPLANATION_LIMIT = 30;
+import { EntitlementService } from "../../premium/entitlement.service";
 
 export type ReadingExplanationStatus = "not_requested" | "pending" | "processing" | "completed" | "insufficient_evidence" | "failed";
 
@@ -50,6 +46,7 @@ export class ReadingExplanationsService implements OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly ai: AiService,
     private readonly notifications: NotificationsService,
+    private readonly entitlements: EntitlementService,
   ) {
     this.queue = new AiJobQueue(
       { claim: (id) => this.claim(id), run: (id) => this.run(id), recordFailure: (id, failure) => this.recordFailure(id, failure) },
@@ -259,13 +256,7 @@ export class ReadingExplanationsService implements OnModuleDestroy {
 
   private async assertUnderDailyLimit(userId: string): Promise<void> {
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const used = await this.prisma.answerExplanation.count({ where: { requestedById: userId, skill: "READING", updatedAt: { gte: since } } });
-    if (used >= DAILY_READING_EXPLANATION_LIMIT) {
-      throw new HttpException(
-        { code: "AI_DAILY_LIMIT", message: `You can ask for ${DAILY_READING_EXPLANATION_LIMIT} AI explanations per day.` },
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
-    }
+    await this.entitlements.assertUnder(userId, "READING_EXPLANATION", () => this.prisma.answerExplanation.count({ where: { requestedById: userId, skill: "READING", updatedAt: { gte: since } } }));
   }
 }
 

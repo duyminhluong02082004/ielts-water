@@ -10,8 +10,10 @@ import { LeaveAccount } from "../auth/LeaveAccount";
 import { NotificationSettings } from "../auth/NotificationSettings";
 import { SessionList } from "../auth/SessionList";
 import { ProductShell } from "../layout/ProductShell";
+import { PlanBadge } from "../premium/PlanBadge";
 
 const SECTIONS = [
+  { id: "plan", label: "Gói của bạn" },
   { id: "notifications", label: "Thông báo & nhắc học" },
   { id: "security", label: "Bảo mật" },
   { id: "sessions", label: "Phiên đăng nhập" },
@@ -65,6 +67,10 @@ function Settings({ account }: { account: Account }) {
           </a>
         ))}
       </nav>
+
+      <section id="plan" className="mt-8 scroll-mt-24">
+        <PlanBadge />
+      </section>
 
       <NotificationSettings />
 

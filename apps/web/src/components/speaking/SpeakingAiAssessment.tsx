@@ -9,6 +9,7 @@ import {
   type SpeakingAnswerFeedback,
   type SpeakingCriterion,
 } from "../../lib/api/speakingAiClient";
+import { UpgradePrompt } from "../premium/UpgradePrompt";
 
 const CRITERION_NAMES = {
   fluencyCoherence: { name: "Fluency & Coherence", nameVi: "Trôi chảy và mạch lạc" },
@@ -162,6 +163,7 @@ export function SpeakingAiAssessmentPanel({
             </>
           )}
           {failure ? <p className="text-sm text-rose-700">{FAILURE_TEXT[failure]}</p> : null}
+          {failure === "daily_limit" ? <UpgradePrompt feature="SPEAKING_ASSESSMENT" /> : null}
         </div>
       )}
     </section>

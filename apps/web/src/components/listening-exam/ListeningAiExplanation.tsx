@@ -6,6 +6,7 @@ import type {
   ListeningErrorType,
   ListeningExplanation,
 } from "../../lib/api/listeningExplanationsClient";
+import { UpgradePrompt } from "../premium/UpgradePrompt";
 
 const ERROR_TYPE_LABEL: Record<Exclude<ListeningErrorType, "UNKNOWN">, string> = {
   MISHEARD_INFORMATION: "Nghe nhầm thông tin",
@@ -137,6 +138,7 @@ export function ListeningAiExplanation({ explanation, requesting, failure, hasRe
         </>
       )}
       {failure ? <p className="mt-2 text-sm text-rose-700">{FAILURE_MESSAGE[failure.kind]}</p> : null}
+      {failure?.kind === "daily_limit" ? <UpgradePrompt feature="LISTENING_EXPLANATION" /> : null}
     </div>
   );
 }

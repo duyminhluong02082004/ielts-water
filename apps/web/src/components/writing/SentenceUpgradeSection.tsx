@@ -12,6 +12,7 @@ import {
 import type { WritingCorrection } from "../../lib/api/writingAssessmentClient";
 import { diffAgainstOriginal } from "../../lib/writing/wordDiff";
 import styles from "./SentenceUpgradeSection.module.css";
+import { UpgradePrompt } from "../premium/UpgradePrompt";
 
 const CHANGE_LABELS: Record<SentenceChangeKind, string> = {
   correction: "Sửa lỗi",
@@ -132,6 +133,8 @@ export function SentenceUpgradeSection({ attemptId, corrections }: { attemptId: 
         </div>
         <span className={styles.quota}>Còn {data.remainingToday} lượt hôm nay</span>
       </div>
+
+      {data.remainingToday === 0 ? <UpgradePrompt feature="SENTENCE_UPGRADE" /> : null}
 
       <div className={styles.paragraphs}>
         {paragraphs.map((paragraph) => (

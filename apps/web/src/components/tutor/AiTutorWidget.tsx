@@ -16,6 +16,7 @@ import {
 import { TutorOwl, type OwlPose } from "./TutorOwl";
 import { GREETING, SKILL_STARTERS, WELCOME, contextStarters, isReadingNavigatorPage, isTutorHidden, pageContextFromPath, skillFromPath } from "./tutorContext";
 import styles from "./AiTutorWidget.module.css";
+import { UpgradePrompt } from "../premium/UpgradePrompt";
 
 /*
  * The IELTS AI Tutor: a mascot in the corner that is there before any chat
@@ -436,6 +437,7 @@ export function AiTutorWidget() {
               </>
             )}
             {failure ? <p className={styles.failure}>{FAILURE_TEXT[failure.kind]}</p> : null}
+            {failure?.kind === "daily_limit" ? <UpgradePrompt feature="TUTOR_MESSAGE" /> : null}
           </div>
 
           {attached && ready?.aiAvailable ? (

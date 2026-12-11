@@ -137,6 +137,8 @@ export function tierForPath(path: string): RateLimitTier {
   if (path.includes("/quick-translate")) return "expensive";
   // PLAN-01: writes a row per call; the service also caps rows per learner per day.
   if (path.includes("/placement/submit")) return "expensive";
+  // PREM-01: opens a payOS link, and the coach calls a paid model; both also have their own per-learner caps.
+  if (path.includes("/premium/checkout") || path.includes("/learner/coach")) return "expensive";
   if (path.includes("/auth/")) return "auth";
   return "default";
 }

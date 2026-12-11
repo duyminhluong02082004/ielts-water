@@ -202,7 +202,7 @@ export function AdminPaymentsPage() {
                             "—"
                           )}
                         </td>
-                        <td>{order.booking?.tutor.displayName ?? "—"}</td>
+                        <td>{order.product === "PREMIUM" ? "Premium 30 ngày" : (order.booking?.tutor.displayName ?? "—")}</td>
                         <td>{formatVnd(order.amountVnd)}</td>
                         <td>
                           {formatVnd(order.commissionVnd)} ({order.commissionBps / 100}%)

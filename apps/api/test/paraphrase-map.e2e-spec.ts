@@ -9,6 +9,7 @@ import {
   type ParaphraseMapOutput,
 } from "../src/reading/paraphrase/paraphrase-map.rules";
 import { findReadingLesson, passageFor } from "../src/reading/reading-content";
+import { entitlementsFor } from "./support/entitlements";
 
 // Real content: kakapo-demo Q1 — "There are other parrots that share the
 // kākāpō's inability to fly." (FALSE: "It is the world's only flightless parrot").
@@ -119,7 +120,7 @@ describe.skipIf(!DATABASE_URL)("paraphrase maps (RD-23, real database)", () => {
         return { data: output(), provider: "fake", model: "fake-1", inputTokens: null, outputTokens: null };
       },
     };
-    service = new ParaphraseMapsService(prisma, ai as never);
+    service = new ParaphraseMapsService(prisma, ai as never, entitlementsFor());
     // A clean slate for this question, so the test does not read a map made earlier.
     await prisma.readingParaphraseMap.deleteMany({ where: { contentSlug: "kakapo-demo", questionId: 1, provider: "fake" } });
     userId = (await prisma.user.create({ data: { email: `rd23-${Date.now()}@example.com` } })).id;
