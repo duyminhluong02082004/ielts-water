@@ -25,6 +25,8 @@ export type BandEta = {
   onTrack: boolean | null;
   suggestedWeeklyHours: number | null;
   exceedsMaxHours: boolean | null;
+  /** The weekly-hours cap the API uses; absent in older responses. */
+  maxWeeklyHours?: number;
 };
 
 export type BandTrend = { sittings: number; spanWeeks: number; direction: "UP" | "FLAT" | "DOWN"; bandsPerMonth: number; weeksToTarget: number | null };

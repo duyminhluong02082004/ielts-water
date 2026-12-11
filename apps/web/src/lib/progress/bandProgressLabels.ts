@@ -81,7 +81,7 @@ export function paceAdvice(progress: Pick<BandProgress, "goal" | "eta">): PaceAd
   if (!goal.examDate || eta.weeksLeft === null) return { tone: "info", text: "Thêm ngày thi để biết có kịp không.", href: GOAL_EDIT_HREF };
   if (eta.onTrack) return { tone: "ok", text: `Kỳ thi còn ${eta.weeksLeft} tuần — bạn đang đi đúng nhịp (ước tính).` };
   if (eta.exceedsMaxHours || eta.suggestedWeeklyHours === null) {
-    return { tone: "warn", text: `Kỳ thi còn ${eta.weeksLeft} tuần — để kịp, ước tính bạn cần hơn ${MAX_WEEKLY_HOURS} giờ/tuần, rất khó thực hiện. Hãy cân nhắc lùi ngày thi hoặc điều chỉnh mục tiêu.` };
+    return { tone: "warn", text: `Kỳ thi còn ${eta.weeksLeft} tuần — để kịp, ước tính bạn cần hơn ${eta.maxWeeklyHours ?? MAX_WEEKLY_HOURS} giờ/tuần, rất khó thực hiện. Hãy cân nhắc lùi ngày thi hoặc điều chỉnh mục tiêu.` };
   }
   return { tone: "warn", text: `Kỳ thi còn ${eta.weeksLeft} tuần — nên tăng lên khoảng ${eta.suggestedWeeklyHours} giờ/tuần (ước tính).` };
 }

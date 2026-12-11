@@ -104,6 +104,7 @@ export function computeEta(input: EtaInput): BandProgressEta | null {
     onTrack,
     suggestedWeeklyHours: behind ? suggestedWeeklyHours(gap, weeksLeft) : null,
     exceedsMaxHours: behind ? hoursNeeded / weeksLeft > MAX_SUGGESTED_WEEKLY_HOURS : null,
+    maxWeeklyHours: MAX_SUGGESTED_WEEKLY_HOURS,
   };
 }
 
@@ -137,9 +138,14 @@ export function buildBandProgress(input: BandProgressInput): BandProgressResourc
   const retake = { ...input.retake, cooldownDays: input.cooldownDays };
 
   // One representative result per sitting: the last one (a slip can be redone within the sitting window).
-  const sittings = groupSittings(input.results.map((row) => row.takenAt), input.redoWindowHours);
-  const byTime = new Map(input.results.map((row) => [row.takenAt.getTime(), row]));
-  const reps: PlacementRow[] = sittings.map((sitting) => byTime.get(sitting.last.getTime())!);
+  // Mapped by position, not by timestamp: two rows saved at the same instant must not collapse into one.
+  const ordered = [...input.results].sort((a, b) => a.takenAt.getTime() - b.takenAt.getTime());
+  const sittings = groupSittings(ordered.map((row) => row.takenAt), input.redoWindowHours);
+  let consumed = 0;
+  const reps: PlacementRow[] = sittings.map((sitting) => {
+    consumed += sitting.count;
+    return ordered[consumed - 1];
+  });
 
   const snapshot = (row: PlacementRow): BandProgressSnapshot => ({ date: row.takenAt.toISOString(), overallBand: row.overallBand, readingBand: row.readingBand, listeningBand: row.listeningBand });
   const baseline = reps.length ? snapshot(reps[0]) : null;

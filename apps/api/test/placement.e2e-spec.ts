@@ -423,7 +423,7 @@ describe("goal and placement endpoints (e2e, in-memory database)", () => {
     resolvedUser = OTHER;
     expect((await http().get("/api/v1/placement/results")).body.items).toEqual([]);
     const emptySummary = await http().get("/api/v1/learner/summary");
-    expect(emptySummary.body).toEqual({ goal: null, latestPlacement: null, gapToGoal: null, placementRequired: true, placementRetake: { availableNow: true, nextAvailableAt: null } });
+    expect(emptySummary.body).toEqual({ goal: null, latestPlacement: null, gapToGoal: null, placementRequired: true, placementRetake: { availableNow: true, nextAvailableAt: null, cooldownDays: 14 } });
 
     resolvedUser = LEARNER;
     const summary = await http().get("/api/v1/learner/summary");
@@ -474,11 +474,12 @@ describe("goal and placement endpoints (e2e, in-memory database)", () => {
     seed(sat.id, 2 * day);
     resolvedUser = sat;
     const summary = await http().get("/api/v1/learner/summary");
-    expect(summary.body.placementRetake).toMatchObject({ availableNow: false });
+    expect(summary.body.placementRetake).toMatchObject({ availableNow: false, cooldownDays: 14 });
     const refused = await submit();
     expect(refused.status).toBe(429);
     expect(refused.body.error.code).toBe("PLACEMENT_RETAKE_TOO_SOON");
     expect(new Date(refused.body.error.details.nextAvailableAt).getTime()).toBeCloseTo(Date.now() - 2 * day + 14 * day, -4);
+    expect(refused.body.error.details.cooldownDays).toBe(14);
     expect(refused.body.error.details.nextAvailableAt).toBe(summary.body.placementRetake.nextAvailableAt);
     expect(fake.results.filter((row) => row.userId === sat.id)).toHaveLength(1);
 
@@ -491,7 +492,7 @@ describe("goal and placement endpoints (e2e, in-memory database)", () => {
     expect((await http().get("/api/v1/auth/me")).body.placementRequired).toBe(false);
     // ...and right after, a redo inside the same sitting is still fine.
     expect((await submit()).status).toBe(201);
-    expect((await http().get("/api/v1/learner/summary")).body.placementRetake).toEqual({ availableNow: true, nextAvailableAt: null });
+    expect((await http().get("/api/v1/learner/summary")).body.placementRetake).toEqual({ availableNow: true, nextAvailableAt: null, cooldownDays: 14 });
 
     // A first-timer is always allowed; staff are exempt from the cooldown but not from the daily cap.
     resolvedUser = { id: "0192f3a4-0000-7000-8000-0000000000f3", role: "LEARNER" };
@@ -500,7 +501,7 @@ describe("goal and placement endpoints (e2e, in-memory database)", () => {
     roles.set(admin.id, "ADMIN");
     seed(admin.id, 2 * day);
     resolvedUser = admin;
-    expect((await http().get("/api/v1/learner/summary")).body.placementRetake).toEqual({ availableNow: true, nextAvailableAt: null });
+    expect((await http().get("/api/v1/learner/summary")).body.placementRetake).toEqual({ availableNow: true, nextAvailableAt: null, cooldownDays: 14 });
     expect((await submit()).status).toBe(201);
     for (let index = 0; index < PLACEMENT_CONFIG.maxSubmissionsPerDay; index++) await submit();
     expect((await submit()).body.error.code).toBe("PLACEMENT_LIMIT_REACHED");

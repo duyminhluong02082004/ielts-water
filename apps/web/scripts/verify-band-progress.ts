@@ -122,12 +122,15 @@ check("chart summary is text for screen readers", chartSummary({ points: [], bas
 check("chart summary with no points", chartSummary({ points: [], baseline: null, current: null, goal: null }), "Chưa có điểm band nào.");
 
 check("chart summary describes full tests when there is no entry test", chartSummary({ points: [{ date: "2026-12-01T00:00:00.000Z", source: "FULL_TEST", skill: "READING", band: 6.5, correct: 27, total: 40, title: "T" }], baseline: null, current: null, goal: null }).includes("1 bài cả đề"), true);
+check("the pace warning uses the API cap when given", paceAdvice(view(eta({ weeksLeft: 8, onTrack: false, suggestedWeeklyHours: 40, exceedsMaxHours: true, maxWeeklyHours: 30 }), { ...goal, examDate: "2027-02-05" }))?.text.includes("hơn 30 giờ/tuần"), true);
 check("too-soon message uses the cooldown it is given", retakeTooSoonMessage("2026-12-25T10:00:00.000Z", "UTC", 21).includes("(21 ngày một lần)"), true);
 check("goal links open the editor, not the test", [stateCopy("NO_GOAL")?.href, stateCopy("REACHED")?.href], ["/placement?goal=1", "/placement?goal=1"]);
 
 // --- entry-test page decisions (cooldown) ----------------------------------------------
 
 check("saving a goal inside the cooldown returns to the result", stepAfterGoalSaved({ hasResult: true, retakeAvailable: false }), "result");
+check("an edit-only goal editor always returns to the result, open sitting or not", [stepAfterGoalSaved({ hasResult: true, retakeAvailable: true, editOnly: true }), stepAfterGoalSaved({ hasResult: true, retakeAvailable: false, editOnly: true })], ["result", "result"]);
+check("the retake path (not edit-only) still goes to the intro when a sitting is open", stepAfterGoalSaved({ hasResult: true, retakeAvailable: true, editOnly: false }), "intro");
 check("saving a goal otherwise goes on to the intro", [stepAfterGoalSaved({ hasResult: true, retakeAvailable: true }), stepAfterGoalSaved({ hasResult: false, retakeAvailable: true })], ["intro", "intro"]);
 check("a test may not be started inside the cooldown, but a first test may", [canStartTest({ hasResult: true, retakeAvailable: false }), canStartTest({ hasResult: false, retakeAvailable: false }), canStartTest({ hasResult: true, retakeAvailable: true })], [false, true, true]);
 const st = { hasResult: true, hasGoal: true, retakeAvailable: false };

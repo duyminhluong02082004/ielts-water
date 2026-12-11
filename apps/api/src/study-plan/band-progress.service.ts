@@ -14,6 +14,8 @@ const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;
 /** Reading lessons as the eligibility rule sees them. Static content, so computed once. */
 let lessonFacts: ReadingLessonFacts[] | null = null;
 function readingLessonFacts(): ReadingLessonFacts[] {
+  // Admin-hidden lessons are included on purpose: this is the learner's own history, so a full test they already took
+  // keeps counting after a lesson is hidden from the catalogue.
   lessonFacts ??= readingLessons().map((lesson) => {
     const wordsByPassage = new Map<number, number>();
     for (const paragraph of lesson.paragraphs) wordsByPassage.set(paragraph.passageNumber, (wordsByPassage.get(paragraph.passageNumber) ?? 0) + wordCount(paragraph.text));

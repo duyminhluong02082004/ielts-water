@@ -91,6 +91,8 @@ function Flow() {
   const [previous, setPrevious] = useState<PlacementResult | null>(null);
   const [retake, setRetake] = useState<PlacementRetake>({ availableNow: true, nextAvailableAt: null });
   const [tooSoon, setTooSoon] = useState(false);
+  // True while the goal editor was opened on its own (not as part of a retake): saving or going back returns to the result.
+  const [editOnly, setEditOnly] = useState(false);
 
   const prepareTest = useCallback(async () => {
     setTestError(null);
@@ -135,6 +137,7 @@ function Flow() {
       const retakeInfo = loaded.data.placementRetake ?? { availableNow: true, nextAvailableAt: null };
       const next = entryStep({ hasResult: true, retakeAvailable: retakeInfo.availableNow, hasGoal: Boolean(loaded.data.goal) }, { goal: params.get("goal") === "1", retake: params.get("retake") === "1" });
       setStep(next);
+      setEditOnly(next === "goal");
       if (next === "intro") void prepareTest();
     } else {
       setStep("goal");
@@ -149,13 +152,31 @@ function Flow() {
 
   function handleGoalSaved(saved: Goal) {
     setGoal(saved);
-    const next = stepAfterGoalSaved({ hasResult: Boolean(summary?.latestPlacement), retakeAvailable: retake.availableNow });
+    const next = stepAfterGoalSaved({ hasResult: Boolean(summary?.latestPlacement), retakeAvailable: retake.availableNow, editOnly });
+    // The result may have been cleared when a retake began; the latest one is still on the summary.
+    if (next === "result" && !result && summary?.latestPlacement) setResult(summary.latestPlacement);
+    setSummary((before) => (before ? { ...before, goal: saved, gapToGoal: before.latestPlacement ? gapToTarget(saved.targetBand, before.latestPlacement.overallBand) : null } : before));
     setStep(next);
+    setEditOnly(false);
     if (next === "intro") void prepareTest();
     else window.scrollTo({ top: 0 });
   }
 
-  function startReading() {
+  function backToResult() {
+    setEditOnly(false);
+    setStep("result");
+    window.scrollTo({ top: 0 });
+  }
+
+  async function startReading() {
+    // The cooldown may have started in another tab since this page loaded: check before walking into a 30-minute test.
+    if (summary?.latestPlacement) {
+      const fresh = await getLearnerSummary();
+      if (fresh.ok) {
+        setRetake(fresh.data.placementRetake);
+        if (!fresh.data.placementRetake.availableNow) return;
+      }
+    }
     setReadingAnswers({});
     setListeningAnswers({});
     setSubmitError(null);
@@ -181,8 +202,8 @@ function Flow() {
       const failure = submitted.failure;
       if (failure.kind === "unexpected" && failure.code === "PLACEMENT_RETAKE_TOO_SOON") {
         setTooSoon(true);
-        setRetake({ availableNow: false, nextAvailableAt: failure.nextAvailableAt ?? null });
-        setSubmitError(retakeTooSoonMessage(failure.nextAvailableAt));
+        setRetake({ availableNow: false, nextAvailableAt: failure.nextAvailableAt ?? null, cooldownDays: failure.cooldownDays ?? retake.cooldownDays });
+        setSubmitError(retakeTooSoonMessage(failure.nextAvailableAt, undefined, failure.cooldownDays ?? retake.cooldownDays));
         return;
       }
       setLimitReached(submitted.failure.kind === "unexpected" && submitted.failure.code === "PLACEMENT_LIMIT_REACHED");
@@ -258,11 +279,20 @@ function Flow() {
               Bài kiểm tra đầu vào bắt buộc một lần để hệ thống lập lộ trình phù hợp cho bạn. Làm xong là bạn vào học bình thường.
             </p>
           ) : null}
-          <h1 className={styles.title}>Bạn muốn đạt band mấy?</h1>
+          <h1 className={styles.title}>{editOnly ? "Cập nhật mục tiêu của bạn" : "Bạn muốn đạt band mấy?"}</h1>
           <p className={styles.lead}>
-            Cho IELTS Water biết mục tiêu của bạn, rồi làm một bài kiểm tra ngắn (khoảng 30 phút) để biết bạn đang đứng ở đâu. Kết quả là điểm xuất phát để theo dõi sự tiến bộ.
+            {editOnly
+              ? "Chỉnh band mục tiêu, ngày thi hoặc số giờ học mỗi tuần. Lộ trình và ước tính tiến độ sẽ được tính lại theo mục tiêu mới."
+              : "Cho IELTS Water biết mục tiêu của bạn, rồi làm một bài kiểm tra ngắn (khoảng 30 phút) để biết bạn đang đứng ở đâu. Kết quả là điểm xuất phát để theo dõi sự tiến bộ."}
           </p>
-          <GoalForm initial={goal} onSaved={handleGoalSaved} />
+          <GoalForm initial={goal} onSaved={handleGoalSaved} submitLabel={editOnly ? "Lưu mục tiêu" : undefined} />
+          {editOnly && result ? (
+            <div className={styles.actions}>
+              <button type="button" className={styles.secondary} onClick={backToResult}>
+                Quay lại kết quả
+              </button>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -303,7 +333,7 @@ function Flow() {
                 </button>
               ) : (
                 canStart ? (
-                  <button type="button" className={styles.primary} onClick={startReading} disabled={!test}>
+                  <button type="button" className={styles.primary} onClick={() => void startReading()} disabled={!test}>
                     {test ? "Bắt đầu làm bài" : "Đang tải đề…"}
                   </button>
                 ) : (
@@ -372,10 +402,12 @@ function Flow() {
           previous={previous}
           retake={retake}
           onEditGoal={() => {
+            setEditOnly(true);
             setStep("goal");
             window.scrollTo({ top: 0 });
           }}
           onRetake={() => {
+            setEditOnly(false);
             setStep("goal");
             setResult(null);
           }}

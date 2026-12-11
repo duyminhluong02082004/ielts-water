@@ -4,8 +4,13 @@
 
 export type FlowState = { hasResult: boolean; retakeAvailable: boolean };
 
-/** Editing the goal of a learner who has a result and cannot retake yet returns to the result, not into the test. */
-export function stepAfterGoalSaved(state: FlowState): "intro" | "result" {
+/**
+ * Where saving the goal leads. A goal editor opened on its own ("Sửa mục tiêu" on the result, or ?goal=1) is edit-only:
+ * it always returns to the result. Otherwise a learner with a result who cannot retake yet also returns to the result,
+ * and everyone else goes on to the test intro.
+ */
+export function stepAfterGoalSaved(state: FlowState & { editOnly?: boolean }): "intro" | "result" {
+  if (state.hasResult && state.editOnly) return "result";
   return state.hasResult && !state.retakeAvailable ? "result" : "intro";
 }
 
