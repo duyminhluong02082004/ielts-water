@@ -130,7 +130,7 @@ export class AuthController {
    */
   @Get("me")
   @UseGuards(AuthenticatedUserGuard)
-  async me(@CurrentUser() user: AuthenticatedUser): Promise<AccountView | null> {
+  async me(@CurrentUser() user: AuthenticatedUser): Promise<(AccountView & { placementRequired: boolean }) | null> {
     return this.auth.getAccount(user.id);
   }
 

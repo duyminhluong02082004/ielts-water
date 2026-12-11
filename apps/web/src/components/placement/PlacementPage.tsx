@@ -65,6 +65,9 @@ function SignInPrompt() {
 }
 
 function Flow() {
+  const { state: account, signOut, markPlacementDone } = useAccount();
+  const gated = account.status === "signed-in" && account.account.role === "LEARNER" && account.account.placementRequired === true;
+  const [limitReached, setLimitReached] = useState(false);
   const [step, setStep] = useState<Step>("loading");
   const [summary, setSummary] = useState<LearnerSummary | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -146,6 +149,7 @@ function Flow() {
     const submitted = await submitPlacement({ readingAnswers, listeningAnswers, durationSeconds });
     setSubmitting(false);
     if (!submitted.ok) {
+      setLimitReached(submitted.failure.kind === "unexpected" && submitted.failure.code === "PLACEMENT_LIMIT_REACHED");
       setSubmitError(
         submitted.failure.kind === "unexpected" && submitted.failure.code === "PLACEMENT_LIMIT_REACHED"
           ? "Hôm nay bạn đã làm bài kiểm tra này nhiều lần. Hãy quay lại vào ngày mai."
@@ -153,8 +157,9 @@ function Flow() {
       );
       return;
     }
+    markPlacementDone();
     setResult(submitted.data);
-    setSummary((previous) => ({ goal: previous?.goal ?? goal, latestPlacement: submitted.data, gapToGoal: null }));
+    setSummary((previous) => ({ goal: previous?.goal ?? goal, latestPlacement: submitted.data, gapToGoal: null, placementRequired: false }));
     setStep("result");
     window.scrollTo({ top: 0 });
   }
@@ -196,6 +201,11 @@ function Flow() {
       {step === "goal" ? (
         <div className={styles.narrow}>
           <p className={styles.eyebrow}>Mục tiêu & kiểm tra đầu vào</p>
+          {gated ? (
+            <p className={`${styles.notice} ${styles.narrow}`} role="status" style={{ marginBottom: 12 }}>
+              Bài kiểm tra đầu vào bắt buộc một lần để hệ thống lập lộ trình phù hợp cho bạn. Làm xong là bạn vào học bình thường.
+            </p>
+          ) : null}
           <h1 className={styles.title}>Bạn muốn đạt band mấy?</h1>
           <p className={styles.lead}>
             Cho IELTS Water biết mục tiêu của bạn, rồi làm một bài kiểm tra ngắn (khoảng 30 phút) để biết bạn đang đứng ở đâu. Kết quả là điểm xuất phát để theo dõi sự tiến bộ.
@@ -276,6 +286,16 @@ function Flow() {
             <p className={`${styles.notice} ${styles.noticeError} ${styles.narrow}`} role="alert">
               {submitError}
             </p>
+          ) : null}
+          {limitReached ? (
+            <div className={`${styles.actions} ${styles.narrow}`}>
+              <button type="button" className={styles.secondary} onClick={() => void signOut()}>
+                Đăng xuất
+              </button>
+              <Link href="/settings" className={styles.secondary}>
+                Quản lý tài khoản
+              </Link>
+            </div>
           ) : null}
         </>
       ) : null}

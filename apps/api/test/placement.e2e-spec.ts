@@ -184,6 +184,8 @@ const seedSection = seedTest.sections.find((candidate) => candidate.sectionNumbe
 type GoalRow = { id: string; userId: string; targetBand: Prisma.Decimal; examDate: Date | null; weeklyHours: number; createdAt: Date; updatedAt: Date };
 type ResultRow = Record<string, unknown> & { id: string; userId: string; takenAt: Date };
 
+const roles = new Map<string, string>();
+
 function makeFakePrisma() {
   const goals: GoalRow[] = [];
   const results: ResultRow[] = [];
@@ -203,6 +205,10 @@ function makeFakePrisma() {
         goals.push(row);
         return Promise.resolve(row);
       },
+    },
+    user: {
+      findUnique: ({ where }: { where: { id: string } }) =>
+        Promise.resolve({ id: where.id, email: "x@example.test", displayName: null, role: roles.get(where.id) ?? "LEARNER", emailVerified: true, createdAt: new Date(0), avatarKey: null }),
     },
     placementResult: {
       count: ({ where }: { where: { userId: string } }) => Promise.resolve(results.filter((row) => row.userId === where.userId).length),
@@ -393,13 +399,35 @@ describe("goal and placement endpoints (e2e, in-memory database)", () => {
     resolvedUser = OTHER;
     expect((await http().get("/api/v1/placement/results")).body.items).toEqual([]);
     const emptySummary = await http().get("/api/v1/learner/summary");
-    expect(emptySummary.body).toEqual({ goal: null, latestPlacement: null, gapToGoal: null });
+    expect(emptySummary.body).toEqual({ goal: null, latestPlacement: null, gapToGoal: null, placementRequired: true });
 
     resolvedUser = LEARNER;
     const summary = await http().get("/api/v1/learner/summary");
     expect(summary.body.goal).toMatchObject({ targetBand: 9 });
     expect(summary.body.latestPlacement.id).toBe(mine.body.items[0].id);
     expect(summary.body.gapToGoal).toBe(9 - summary.body.latestPlacement.overallBand);
+  });
+
+  it("requires the entry test only from learners without a result (PLAN-01b)", async () => {
+    const fresh: AuthenticatedUser = { id: "0192f3a4-0000-7000-8000-0000000000a1", role: "LEARNER" };
+    resolvedUser = fresh;
+    expect((await http().get("/api/v1/learner/summary")).body.placementRequired).toBe(true);
+    expect((await http().get("/api/v1/auth/me")).body.placementRequired).toBe(true);
+
+    expect((await http().post("/api/v1/placement/submit").send({ readingAnswers: {}, listeningAnswers: {} })).status).toBe(201);
+    expect((await http().get("/api/v1/learner/summary")).body.placementRequired).toBe(false);
+    expect((await http().get("/api/v1/auth/me")).body.placementRequired).toBe(false);
+
+    for (const [index, role] of (["ADMIN", "TEACHER", "MODERATOR"] as const).entries()) {
+      const staff: AuthenticatedUser = { id: `0192f3a4-0000-7000-8000-0000000000b${index}`, role };
+      roles.set(staff.id, role);
+      resolvedUser = staff;
+      expect((await http().get("/api/v1/learner/summary")).body.placementRequired, role).toBe(false);
+      const me = await http().get("/api/v1/auth/me");
+      expect(me.body.role).toBe(role);
+      expect(me.body.placementRequired, role).toBe(false);
+    }
+    resolvedUser = LEARNER;
   });
 
   it("caps how many results one learner can store per day", async () => {

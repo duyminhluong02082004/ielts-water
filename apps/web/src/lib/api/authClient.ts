@@ -24,6 +24,8 @@ export type Account = {
   createdAt: string;
   /** ACC-11: "/api/v1/auth/avatar?v=…" (own session only), or null. */
   avatarUrl: string | null;
+  /** PLAN-01b: only sent by GET /auth/me; true for a learner who still owes the entry test. */
+  placementRequired?: boolean;
 };
 
 export type AuthFailure =

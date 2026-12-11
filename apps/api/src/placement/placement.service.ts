@@ -172,7 +172,7 @@ export class PlacementService {
   }
 
   /** Goal + current baseline in one call: what PLAN-02 and PLAN-03 start from. */
-  async getSummary(userId: string): Promise<LearnerSummaryResource> {
+  async getSummary(userId: string, role: string): Promise<LearnerSummaryResource> {
     const [goal, latest] = await Promise.all([
       this.getGoal(userId),
       this.prisma.placementResult.findFirst({ where: { userId }, orderBy: [{ takenAt: "desc" }, { id: "desc" }] }),
@@ -182,6 +182,7 @@ export class PlacementService {
       goal,
       latestPlacement,
       gapToGoal: goal && latestPlacement ? gapToTarget(goal.targetBand, latestPlacement.overallBand) : null,
+      placementRequired: role === "LEARNER" && !latest,
     };
   }
 
