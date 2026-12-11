@@ -255,6 +255,17 @@ CI has been green on `main` since `233a756`.
 | PROG-02 | Progress MVP (modest) | P2 | Blocked (PROG-01, RD-01, VOC-04, WRT-07) | PROG-01, RD-01, VOC-04, WRT-07 | FE + BE | Web+API | Recent attempts, basic accuracy, vocabulary activity, Writing submission count — deliberately small, built only on real data. |
 | PROG-03 | Weakness Detection & Recommendation Engine | P3 | In Review - @itsmire | PROG-02 | BE + FE | Web+API | Explicitly future — no fake analytics. **Built without AI, from stored work only** (`/progress/insights`, `apps/api/src/progress/insights.rules.ts`): accuracy per Reading/Listening question type (judged only from 5 answers up), True/False/Not Given confusion pairs, Writing criterion averages and recurring language issues across essays (from the AI assessments' grounded corrections), Speaking criterion averages and words mispronounced more than once (Azure word results), and at most three recommendations, each stated with the counts behind it. |
 
+### H2. Personalised Learning Plan
+
+*A series built on the learner's goal and an entry-test baseline. Each task reads what the one before it stored.*
+
+| ID | Task | Priority | Status | Dependencies | Surface | Likely Repo | Scope & Definition of Done |
+|---|---|---|---|---|---|---|---|
+| PLAN-01 | Learner Goal & Entry (Placement) Test | P1 | In Review - @itsmire | ACC-01, PROG-03 | FE + BE | Web+API | `LearnerGoal` (target band 4.0-9.0 in halves, optional exam date, weekly hours) and `PlacementResult` (one short Reading passage + one Listening part, server-scored, estimated Reading/Listening/overall band via the IELTS raw-to-band tables scaled to 40, answers stored as right/wrong per question type, never the keys). `GET/PUT /learner/goal`, `GET /learner/summary`, `GET /placement/test` (no answers), `POST /placement/submit`, `GET /placement/results`. Web `/placement` flow (goal, intro, 20-min Reading, play-once Listening, result), plus a home banner and cards on `/progress` and the profile. Mobile app out of scope. Content is named in `apps/api/src/placement/placement.config.ts`. |
+| PLAN-02 | Weekly Study Plan from Goal Gap & Weak Types | P1 | Ready | PLAN-01, PROG-03 | BE + FE | Web+API | Turn the gap between the latest placement/baseline and the goal band, the learner's weekly hours and exam date, and their weak question types (`/progress/insights`) into a weekly plan of concrete practice. Rule-based, no AI. Adds the plan call-to-action to the placement result. |
+| PLAN-03 | Progress vs Baseline | P2 | Ready | PLAN-01 | BE + FE | Web+API | Show progress against the entry-test baseline: band movement per skill over time, the remaining gap to the goal, and retake comparison using the stored `PlacementResult` history. |
+| PREM-01 | Paid AI Study Plan | P3 | Ready | PLAN-02, AI-01 | BE + FE | Web+API | Premium tier that personalises the weekly plan with the AI service on top of PLAN-02's rule-based plan. Payment gating is decided with the payments stream; not modelled here. |
+
 ### I. AI Services
 
 *Boundary preserved: `Web/TS → Application Backend/API → AI Service → Model/Provider`. The AI service may later use Python, but the contract stays language-independent. Do not build ahead of a concrete Writing use case.*

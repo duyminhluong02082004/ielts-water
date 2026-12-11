@@ -218,6 +218,9 @@ model User {
   knownDevices            KnownDevice[]
   // ADM-01
   suspensionAppeals       SuspensionAppeal[]
+  // PLAN-01
+  learnerGoal             LearnerGoal?
+  placementResults        PlacementResult[]
 }
 
 /// ACC-01 — a logged-in session, server-side and revocable.
@@ -2178,4 +2181,61 @@ model ContentVisibility {
   createdAt   DateTime @default(now()) @db.Timestamptz(3)
 
   @@unique([skill, contentId])
+}
+
+// --- learner goal and placement: PLAN-01 ---------------------------------------
+//
+// The starting point for the personalised plan (PLAN-02 weekly plan from the
+// goal gap and weak types, PLAN-03 progress against the baseline, PREM-01 paid
+// AI plan). Two small tables, both owned by the learner and removed with them.
+
+/// The band a learner is aiming for, by when, and how many hours a week they
+/// can give it. One row per learner; changing the goal overwrites it.
+model LearnerGoal {
+  id     String @id @default(uuid(7)) @db.Uuid
+  userId String @unique @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // 4.0-9.0 in steps of 0.5 (validated by the API, not the column).
+  targetBand  Decimal   @db.Decimal(2, 1)
+  // Calendar date of the exam, if the learner has one booked or in mind.
+  examDate    DateTime? @db.Date
+  weeklyHours Int
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+/// One sitting of the short entry test (one Reading passage + one Listening
+/// part). The bands are estimates scaled up from a short sample, not an IELTS
+/// result. Rows are never edited; a retake adds a row and the latest one is the
+/// current baseline, the earlier ones stay as history for PLAN-03.
+model PlacementResult {
+  id     String @id @default(uuid(7)) @db.Uuid
+  userId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  takenAt DateTime @default(now()) @db.Timestamptz(3)
+
+  // The content that was sat, so a result stays interpretable after the
+  // placement config moves to different lessons.
+  readingLessonSlug      String
+  readingCorrect         Int
+  readingTotal           Int
+  readingBand            Decimal @db.Decimal(2, 1)
+  listeningLessonSlug    String
+  listeningSectionNumber Int
+  listeningCorrect       Int
+  listeningTotal         Int
+  listeningBand          Decimal @db.Decimal(2, 1)
+  // Mean of the two, rounded to the nearest 0.5.
+  overallBand            Decimal @db.Decimal(2, 1)
+
+  // { version: 1, reading: [{questionNumber, questionType, answer, correct}],
+  //   listening: [...] } -- the learner's answers and whether each was right,
+  // never the answer keys. Per-type weaknesses are computed from this.
+  answers         Json
+  durationSeconds Int?
+
+  @@index([userId, takenAt(sort: Desc)])
 }

@@ -2,6 +2,7 @@ import styles from "../../styles/site.module.css";
 import { ProductShell } from "../layout/ProductShell";
 import { HomeContinueLearningStrip } from "./HomeContinueLearningStrip";
 import { HomeStreakCard } from "./HomeStreakCard";
+import { PlacementBanner } from "../placement/PlacementEntry";
 import { HomeSectionNav } from "./HomeSectionNav";
 import { HomeHero } from "./HomeHero";
 import { HomeValueProposition } from "./HomeValueProposition";
@@ -27,6 +28,7 @@ export function HomePage() {
         <div className={styles.container}>
           <HomeContinueLearningStrip />
           <HomeHero />
+          <PlacementBanner />
           <HomeStreakCard />
         </div>
       </div>

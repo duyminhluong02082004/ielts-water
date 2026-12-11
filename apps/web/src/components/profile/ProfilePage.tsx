@@ -10,6 +10,7 @@ import { useAccount } from "../auth/AccountProvider";
 import { ProductShell } from "../layout/ProductShell";
 import { formatStudyTime } from "../progress/progressLabels";
 import { Avatar } from "./Avatar";
+import { GoalPlacementCard } from "../placement/PlacementEntry";
 
 /**
  * ACC-11 — the learner's profile: who they are (picture, name, email, since
@@ -76,6 +77,8 @@ function Profile({ account }: { account: Account }) {
           </div>
         </div>
       </section>
+
+      <GoalPlacementCard />
 
       <section aria-labelledby="profile-stats">
         <div className="flex items-end justify-between gap-3">

@@ -18,6 +18,7 @@ import { OverallProgress, SkillCards } from "./ProgressOverviewCards";
 import { ActivityChart } from "./ActivityChart";
 import { ActivityList } from "./ActivityList";
 import { SKILL_META, SKILL_ORDER } from "./progressLabels";
+import { GoalPlacementCard } from "../placement/PlacementEntry";
 
 type Load<T> = { kind: "loading" } | { kind: "error" } | { kind: "ready"; data: T };
 
@@ -48,6 +49,12 @@ export function ProgressPage() {
           >
             Phân tích lỗi sai — bạn hay sai ở đâu? →
           </Link>
+
+          {account.status === "signed-in" ? (
+            <div className="mt-6">
+              <GoalPlacementCard />
+            </div>
+          ) : null}
 
           <div className="mt-8">
             {account.status === "loading" ? <PageSkeleton /> : null}
