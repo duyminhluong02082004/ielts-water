@@ -322,6 +322,7 @@ export const UNAPPLIED_LABELS: Record<string, string> = {
   UNKNOWN_CODE: "Không khớp đơn nào",
   AMOUNT_MISMATCH: "Sai số tiền",
   ALREADY_SETTLED: "Đơn đã được thanh toán",
+  NO_LEARNER: "Người mua không còn tài khoản",
   UNREADABLE: "Không đọc được dữ liệu",
 };
 
@@ -336,6 +337,8 @@ export type PaymentsOverview = {
     commissionVnd: number;
     tutorEarningVnd: number;
     testMode: boolean;
+    /** PREM-01: what the order sold; older servers omit it (a tutor lesson). */
+    product?: "TUTOR_LESSON" | "PREMIUM";
     provider: string;
     createdAt: string;
     paidAt: string | null;

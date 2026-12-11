@@ -1,7 +1,5 @@
 import {
   ConflictException,
-  HttpException,
-  HttpStatus,
   Injectable,
   NotFoundException,
   OnModuleDestroy,
@@ -23,9 +21,9 @@ import {
   type SpeakingAiResult,
   type SpokenAnswer,
 } from "./speaking-ai.rules";
+import { EntitlementService } from "../../premium/entitlement.service";
 
 /** AI session assessments one learner may start per rolling 24 hours. */
-export const DAILY_SPEAKING_AI_LIMIT = 10;
 
 export type SpeakingAiStatus = "not_requested" | "pending" | "processing" | "completed" | "failed";
 
@@ -57,6 +55,7 @@ export class SpeakingAiAssessmentService implements OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly ai: AiService,
     private readonly notifications: NotificationsService,
+    private readonly entitlements: EntitlementService,
   ) {
     this.queue = new AiJobQueue(
       {
@@ -273,13 +272,7 @@ export class SpeakingAiAssessmentService implements OnModuleDestroy {
 
   private async assertUnderDailyLimit(userId: string): Promise<void> {
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const used = await this.prisma.speakingAssessment.count({ where: { userId, assessor: "AI", updatedAt: { gte: since } } });
-    if (used >= DAILY_SPEAKING_AI_LIMIT) {
-      throw new HttpException(
-        { code: "AI_DAILY_LIMIT", message: `You can ask for ${DAILY_SPEAKING_AI_LIMIT} AI Speaking assessments per day.` },
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
-    }
+    await this.entitlements.assertUnder(userId, "SPEAKING_ASSESSMENT", () => this.prisma.speakingAssessment.count({ where: { userId, assessor: "AI", updatedAt: { gte: since } } }));
   }
 }
 

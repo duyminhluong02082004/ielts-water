@@ -1,4 +1,4 @@
-import { ConflictException, HttpException, HttpStatus, Injectable, Logger, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
+import { ConflictException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { AiError } from "../../ai/ai.types";
 import { AiService } from "../../ai/ai.service";
 import type { InputJsonValue } from "../../generated/prisma/internal/prismaNamespace";
@@ -16,9 +16,9 @@ import {
   validateSentenceUpgrade,
   type SentenceUpgradeResult,
 } from "./sentence-upgrade.rules";
+import { EntitlementService } from "../../premium/entitlement.service";
 
 /** Sentence rewrites one learner may ask for per rolling 24 hours — small requests, but on the free tier. */
-export const DAILY_SENTENCE_UPGRADE_LIMIT = 30;
 
 /** Tries for one rewrite: the free-tier model is often briefly overloaded. */
 const MAX_TRIES = 3;
@@ -55,6 +55,7 @@ export class SentenceUpgradeService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ai: AiService,
+    private readonly entitlements: EntitlementService,
   ) {}
 
   async list(userId: string, attemptId: string): Promise<SentenceUpgradesResource> {
@@ -67,7 +68,7 @@ export class SentenceUpgradeService {
     return {
       aiAvailable: this.ai.isConfigured,
       targetBands: targetBandsFor(estimatedBand),
-      remainingToday: Math.max(0, DAILY_SENTENCE_UPGRADE_LIMIT - (await this.usedToday(userId))),
+      remainingToday: await this.entitlements.remaining(userId, "SENTENCE_UPGRADE", () => this.usedToday(userId)),
       sentences: splitEssaySentences(essay).map((sentence) => {
         const row = byIndex.get(sentence.index);
         return {
@@ -187,12 +188,7 @@ export class SentenceUpgradeService {
   }
 
   private async assertUnderDailyLimit(userId: string): Promise<void> {
-    if ((await this.usedToday(userId)) >= DAILY_SENTENCE_UPGRADE_LIMIT) {
-      throw new HttpException(
-        { code: "AI_DAILY_LIMIT", message: `You can upgrade ${DAILY_SENTENCE_UPGRADE_LIMIT} sentences per day.` },
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
-    }
+    await this.entitlements.assertUnder(userId, "SENTENCE_UPGRADE", () => this.usedToday(userId));
   }
 
   /** Rewrites asked for in the last 24 hours; one that failed does not use up a turn. */

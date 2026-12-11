@@ -221,6 +221,9 @@ model User {
   // PLAN-01
   learnerGoal             LearnerGoal?
   placementResults        PlacementResult[]
+  // PREM-01
+  premiumGrants           PremiumGrant[]
+  aiCoachNotes            AiCoachNote[]
 }
 
 /// ACC-01 — a logged-in session, server-side and revocable.
@@ -1996,6 +1999,12 @@ model Booking {
   @@index([learnerId, startsAt])
 }
 
+/// PREM-01: what an order sells.
+enum OrderProduct {
+  TUTOR_LESSON
+  PREMIUM
+}
+
 enum OrderStatus {
   PENDING
   PAID
@@ -2017,6 +2026,9 @@ model Order {
   commissionBps        Int
   commissionVnd        Int
   tutorEarningVnd      Int
+  // PREM-01: TUTOR_LESSON (booking, tutor) or PREMIUM (learner only; premiumDays says how long it buys).
+  product              OrderProduct  @default(TUTOR_LESSON)
+  premiumDays          Int?
   status               OrderStatus   @default(PENDING)
   provider             String
   providerReference    String?       @unique
@@ -2038,10 +2050,46 @@ model Order {
   createdAt            DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt            DateTime      @updatedAt @db.Timestamptz(3)
 
-  events PaymentEvent[]
-  ledger LedgerEntry[]
+  events       PaymentEvent[]
+  ledger       LedgerEntry[]
+  premiumGrant PremiumGrant?
 
   @@index([status, expiresAt])
+  @@index([learnerId, product, status])
+}
+
+/// PREM-01: one row per 30-day Premium grant, append-only. orderId is unique, so one paid order grants at most once.
+/// A learner's plan is the latest endsAt; a later purchase starts where the previous one ends.
+model PremiumGrant {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orderId   String   @unique @db.Uuid
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  days      Int
+  startsAt  DateTime @db.Timestamptz(3)
+  endsAt    DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([userId, endsAt])
+}
+
+/// PREM-01: a weekly AI Coach note (Premium). Cached per user, week and input hash, so asking again with the same
+/// facts returns the stored note without using one of the daily AI Coach calls.
+model AiCoachNote {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  weekStart DateTime @db.Date
+  inputHash String
+  result    Json
+  guarded   Boolean  @default(false)
+  provider  String
+  model     String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([userId, weekStart, inputHash])
+  @@index([userId, createdAt])
 }
 
 /// Every notification from a payment provider, kept once: a repeated

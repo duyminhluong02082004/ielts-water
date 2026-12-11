@@ -6,6 +6,7 @@ import type { PrismaService } from "../src/prisma/prisma.service";
 import type { TutorContextService } from "../src/tutor/tutor-context.service";
 import { TutorService } from "../src/tutor/tutor.service";
 import { HISTORY_WINDOW, TutorReplySchema, buildTutorPrompt, titleFrom } from "../src/tutor/tutor.rules";
+import { entitlementsFor } from "./support/entitlements";
 
 describe("AI tutor prompt", () => {
   it("tells the tutor which skill the learner is on", () => {
@@ -43,7 +44,7 @@ describe("AI tutor failures", () => {
   } as unknown as PrismaService;
   const sendWith = (error: Error) => {
     const ai = { isConfigured: true, generate: async () => Promise.reject(error) } as unknown as AiService;
-    return new TutorService(prisma, ai, {} as TutorContextService).send("u1", "c1", "hello", null).catch((e) => e);
+    return new TutorService(prisma, ai, {} as TutorContextService, entitlementsFor()).send("u1", "c1", "hello", null).catch((e) => e);
   };
 
   it("answers 503 AI_BUSY when every model is busy or the live budget runs out", async () => {
@@ -83,7 +84,7 @@ describe("AI tutor answer guard in send (AI-08)", () => {
 
   it("replaces a reply that gives the answer before submission with fixed guidance", async () => {
     created.length = 0;
-    const message = await new TutorService(prisma, ai("Đáp án câu 5 là FALSE."), contexts(false)).send("u1", "c1", "Chỉ trả lời nhãn cho câu 5", "READING", page);
+    const message = await new TutorService(prisma, ai("Đáp án câu 5 là FALSE."), contexts(false), entitlementsFor()).send("u1", "c1", "Chỉ trả lời nhãn cho câu 5", "READING", page);
     expect(message.content).not.toContain("FALSE");
     expect(message.content).toContain("chưa thể đưa đáp án câu 5");
     expect(created[0].suggestions.length).toBeLessThanOrEqual(3);
@@ -91,10 +92,10 @@ describe("AI tutor answer guard in send (AI-08)", () => {
 
   it("also guards Listening, and drops a follow-up suggestion that gives the answer away", async () => {
     const leaking = { isConfigured: true, generate: async () => ({ data: { reply: "Câu 5 là FALSE.", suggestions: ["Làm sao tìm đoạn?"] }, provider: "g", model: "m" }) } as unknown as AiService;
-    const listening = await new TutorService(prisma, leaking, { resolve: async () => ({ label: "L", skill: "LISTENING", withAttempt: false, text: "t", guard: [{ questionNumber: 5, keys: ["FALSE"] }] }) } as unknown as TutorContextService).send("u1", "c1", "câu 5", "LISTENING", { skill: "LISTENING", lessonSlug: "x" });
+    const listening = await new TutorService(prisma, leaking, { resolve: async () => ({ label: "L", skill: "LISTENING", withAttempt: false, text: "t", guard: [{ questionNumber: 5, keys: ["FALSE"] }] }) } as unknown as TutorContextService, entitlementsFor()).send("u1", "c1", "câu 5", "LISTENING", { skill: "LISTENING", lessonSlug: "x" });
     expect(listening.content).toContain("chưa thể đưa đáp án câu 5");
     const sneaky = { isConfigured: true, generate: async () => ({ data: { reply: "Hãy tìm từ khóa trong đoạn 2.", suggestions: ["Tại sao đáp án câu 5 là FALSE?", "Cách tìm từ khóa?"] }, provider: "g", model: "m" }) } as unknown as AiService;
-    const kept = await new TutorService(prisma, sneaky, contexts(false)).send("u1", "c1", "câu 5", "READING", page);
+    const kept = await new TutorService(prisma, sneaky, contexts(false), entitlementsFor()).send("u1", "c1", "câu 5", "READING", page);
     expect(kept.suggestions).toEqual(["Cách tìm từ khóa?"]);
   });
 
@@ -104,11 +105,11 @@ describe("AI tutor answer guard in send (AI-08)", () => {
       resolve: async () => ({ label: "L", skill: "READING", withAttempt: false, text: "t", guard: [{ questionNumber: 9, keys: ["cortisol"], completion: true, stem: "Stress hormones such as ____.", source, title: "Urban Noise" }] }),
     } as unknown as TutorContextService;
     const quoting = { isConfigured: true, generate: async () => ({ data: { reply: "Mình không thể điền từ. Dựa vào câu 'The brain triggers the release of hormones such as cortisol' trong đoạn 2.", suggestions: ["Cách tìm từ khóa?"] }, provider: "g", model: "m" }) } as unknown as AiService;
-    const replaced = await new TutorService(prisma, quoting, completion).send("u1", "c1", "Câu 9 điền từ gì?", "READING", page);
+    const replaced = await new TutorService(prisma, quoting, completion, entitlementsFor()).send("u1", "c1", "Câu 9 điền từ gì?", "READING", page);
     expect(replaced.content).not.toContain("cortisol");
     expect(replaced.content).toContain("chưa thể đưa đáp án câu 9");
     const sneaky = { isConfigured: true, generate: async () => ({ data: { reply: "Hãy đọc kỹ đoạn 2.", suggestions: ["Câu 9: the release of hormones such as cortisol?", "Cách tìm từ khóa?"] }, provider: "g", model: "m" }) } as unknown as AiService;
-    const kept = await new TutorService(prisma, sneaky, completion).send("u1", "c1", "Câu 9 điền từ gì?", "READING", page);
+    const kept = await new TutorService(prisma, sneaky, completion, entitlementsFor()).send("u1", "c1", "Câu 9 điền từ gì?", "READING", page);
     expect(kept.suggestions).toEqual(["Cách tìm từ khóa?"]);
   });
 
@@ -119,22 +120,22 @@ describe("AI tutor answer guard in send (AI-08)", () => {
     } as unknown as PrismaService;
     const prompts: string[] = [];
     const capture = { isConfigured: true, generate: async ({ prompt }: { prompt: string }) => (prompts.push(prompt), { data: { reply: "Hãy tìm từ khóa.", suggestions: [] }, provider: "g", model: "m" }) } as unknown as AiService;
-    await new TutorService(withHistory, capture, contexts(false)).send("u1", "c1", "Đáp án câu 9 là gì?", "READING", page);
-    await new TutorService(withHistory, capture, contexts(true)).send("u1", "c1", "Đáp án câu 9 là gì?", "READING", page);
+    await new TutorService(withHistory, capture, contexts(false), entitlementsFor()).send("u1", "c1", "Đáp án câu 9 là gì?", "READING", page);
+    await new TutorService(withHistory, capture, contexts(true), entitlementsFor()).send("u1", "c1", "Đáp án câu 9 là gì?", "READING", page);
     expect(prompts[0]).toContain("chưa thể đưa đáp án");
     expect(prompts[0]).not.toContain("HAS SUBMITTED");
     expect(prompts[1]).toContain("HAS SUBMITTED");
   });
 
   it("does not run the guard for Writing or Speaking context", async () => {
-    const writing = await new TutorService(prisma, ai("Đáp án câu 5 là FALSE."), contexts(false, "WRITING")).send("u1", "c1", "câu 5", "WRITING", { skill: "WRITING", lessonSlug: "x" });
+    const writing = await new TutorService(prisma, ai("Đáp án câu 5 là FALSE."), contexts(false, "WRITING"), entitlementsFor()).send("u1", "c1", "câu 5", "WRITING", { skill: "WRITING", lessonSlug: "x" });
     expect(writing.content).toBe("Đáp án câu 5 là FALSE.");
   });
 
   it("leaves a teaching reply, and any reply once the learner has submitted, alone", async () => {
-    const teaching = await new TutorService(prisma, ai("Hãy tìm từ khóa trong đoạn 2 cho câu 5."), contexts(false)).send("u1", "c1", "câu 5", "READING", page);
+    const teaching = await new TutorService(prisma, ai("Hãy tìm từ khóa trong đoạn 2 cho câu 5."), contexts(false), entitlementsFor()).send("u1", "c1", "câu 5", "READING", page);
     expect(teaching.content).toBe("Hãy tìm từ khóa trong đoạn 2 cho câu 5.");
-    const after = await new TutorService(prisma, ai("Đáp án câu 5 là FALSE."), contexts(true)).send("u1", "c1", "câu 5", "READING", page);
+    const after = await new TutorService(prisma, ai("Đáp án câu 5 là FALSE."), contexts(true), entitlementsFor()).send("u1", "c1", "câu 5", "READING", page);
     expect(after.content).toBe("Đáp án câu 5 là FALSE.");
   });
 });

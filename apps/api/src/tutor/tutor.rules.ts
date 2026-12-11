@@ -12,8 +12,6 @@ export type TutorSkill = (typeof TUTOR_SKILLS)[number];
 export const MAX_MESSAGE_CHARS = 1_000;
 /** How many earlier messages the model sees — enough for follow-ups, bounded for the free quota. */
 export const HISTORY_WINDOW = 12;
-/** Learner messages per rolling 24 hours. */
-export const DAILY_MESSAGE_LIMIT = 40;
 
 export const TutorReplySchema = z.object({
   reply: z.string().min(1).max(4_000),

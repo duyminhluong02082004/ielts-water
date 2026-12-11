@@ -23,9 +23,8 @@ import {
   validateFollowUp,
   wordCount,
 } from "./examiner.rules";
+import { EntitlementService } from "../../premium/entitlement.service";
 
-/** AI-generated follow-ups one learner may get per rolling 24 hours (4 per test). */
-export const DAILY_AI_FOLLOW_UP_LIMIT = 40;
 /** Past this, the examiner asks a scripted follow-up instead of keeping the learner waiting. */
 const AI_FOLLOW_UP_TIMEOUT_MS = 9_000;
 /** How long to wait for the uploaded answer's own transcript when the browser sent none. */
@@ -82,6 +81,7 @@ export class ExaminerService {
     private readonly speaking: SpeakingService,
     private readonly ai: AiService,
     private readonly voice: ExaminerVoiceService,
+    private readonly entitlements: EntitlementService,
   ) {}
 
   async getScript(slug: string): Promise<ExaminerScriptResource> {
@@ -215,10 +215,10 @@ export class ExaminerService {
     return heard || null;
   }
 
+  /** Over the cap, the examiner falls back to the scripted question without any error (a mock test must not stop half way). */
   private async underDailyLimit(userId: string): Promise<boolean> {
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const used = await this.prisma.speakingExaminerTurn.count({ where: { source: "AI", createdAt: { gte: since }, attempt: { userId } } });
-    return used < DAILY_AI_FOLLOW_UP_LIMIT;
+    return this.entitlements.hasRoom(userId, "EXAMINER_FOLLOW_UP", () => this.prisma.speakingExaminerTurn.count({ where: { source: "AI", createdAt: { gte: since }, attempt: { userId } } }));
   }
 }
 

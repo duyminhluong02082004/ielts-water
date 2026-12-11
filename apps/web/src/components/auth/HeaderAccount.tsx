@@ -102,6 +102,9 @@ export function HeaderAccount({ variant = "menu", onNavigate }: { variant?: "men
       <Link href="/progress" role={variant === "menu" ? "menuitem" : undefined} className={styles.menuItem} onClick={close}>
         <HeaderIcon name="progress" size={16} /> Tiến độ học tập
       </Link>
+      <Link href="/premium" role={variant === "menu" ? "menuitem" : undefined} className={styles.menuItem} onClick={close}>
+        <HeaderIcon name="achievements" size={16} /> Premium
+      </Link>
       <Link href="/bookings" role={variant === "menu" ? "menuitem" : undefined} className={styles.menuItem} onClick={close}>
         <HeaderIcon name="tutors" size={16} /> Buổi học với tutor
       </Link>

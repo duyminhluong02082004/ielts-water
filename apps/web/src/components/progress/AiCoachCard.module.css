@@ -1,0 +1,118 @@
+/* PREM-01 — the AI Coach card on the progress page. One column; the buttons go full width on a phone. */
+
+.card {
+  border: 1px solid var(--color-brand-soft-border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  padding: var(--space-md);
+  box-shadow: var(--shadow-sm);
+  color: var(--color-text);
+}
+
+@media (min-width: 640px) {
+  .card {
+    padding: var(--space-lg);
+  }
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-md);
+}
+
+.title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 900;
+}
+
+.tag {
+  border-radius: var(--radius-pill);
+  background: var(--color-brand-soft);
+  padding: 2px 10px;
+  font-size: 0.75rem;
+  font-weight: 900;
+  color: var(--color-brand-ink);
+}
+
+.headline {
+  margin: var(--space-sm) 0 0;
+  font-size: 1.05rem;
+  font-weight: 900;
+}
+
+.points {
+  display: grid;
+  gap: var(--space-xs);
+  margin: var(--space-sm) 0 0;
+  padding-left: 1.2rem;
+  font-size: 0.95rem;
+  line-height: 1.65;
+  color: var(--color-text-muted);
+}
+
+.sample {
+  opacity: 0.85;
+}
+
+.meta {
+  margin: var(--space-sm) 0 0;
+  font-size: 0.82rem;
+  color: var(--color-text-faint);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+  margin-top: var(--space-md);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-brand);
+  padding: 10px 16px;
+  font-size: 0.925rem;
+  font-weight: 900;
+  color: #fff;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--color-brand-strong);
+}
+
+.button:disabled {
+  background: #94a3b8;
+  cursor: not-allowed;
+}
+
+@media (max-width: 480px) {
+  .button {
+    width: 100%;
+  }
+}
+
+.error {
+  margin: var(--space-sm) 0 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #b91c1c;
+}
+
+.quiet {
+  margin: var(--space-sm) 0 0;
+  font-size: 0.925rem;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}

@@ -11,6 +11,7 @@ import { ProductShell } from "../layout/ProductShell";
 import { formatStudyTime } from "../progress/progressLabels";
 import { Avatar } from "./Avatar";
 import { GoalPlacementCard } from "../placement/PlacementEntry";
+import { PlanBadge } from "../premium/PlanBadge";
 
 /**
  * ACC-11 — the learner's profile: who they are (picture, name, email, since
@@ -77,6 +78,8 @@ function Profile({ account }: { account: Account }) {
           </div>
         </div>
       </section>
+
+      <PlanBadge />
 
       <GoalPlacementCard />
 

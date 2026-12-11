@@ -5,16 +5,19 @@ import { PrismaService } from "../prisma/prisma.service";
 import type { TransactionClient } from "../generated/prisma/internal/prismaNamespace";
 import { AuditLogService } from "../common/audit/audit-log.service";
 import { PAYMENT_PROVIDER, refundsByHand, type PaymentProvider, type VerifiedEvent } from "./payment-provider";
-import { paymentRows, paymentSettings, refundRows, type LedgerRow, type Split } from "./payments.rules";
+import { paymentRows, paymentSettings, premiumRows, refundRows, type LedgerRow, type Split } from "./payments.rules";
+import { grantPremiumInTransaction } from "../premium/premium-grant";
 
-type OrderRow = { id: string; amountVnd: number; commissionBps: number; commissionVnd: number; tutorEarningVnd: number; tutorProfileId: string | null; testMode: boolean };
+type OrderRow = { id: string; amountVnd: number; commissionBps: number; commissionVnd: number; tutorEarningVnd: number; tutorProfileId: string | null; testMode: boolean; product: "TUTOR_LESSON" | "PREMIUM" };
 
 export type Tx = TransactionClient;
 type Outcome = {
   status: "applied" | "ignored";
   unapplied?: { reason: string; amountVnd: number; learnerId: string | null };
   confirmed?: { bookingId: string; startsAt: string; learnerId: string; tutorUserId: string };
-  refund?: { orderId: string; learnerId: string | null; amountVnd: number; stage: "reversed" | "settled" | "pending" | "none" };
+  refund?: { orderId: string; learnerId: string | null; amountVnd: number; stage: "reversed" | "settled" | "pending" | "none"; product: "TUTOR_LESSON" | "PREMIUM" };
+  /** PREM-01: a Premium grant was written in this transaction. */
+  premium?: { learnerId: string; premiumUntil: string; days: number; amountVnd: number };
 };
 
 const ORDER_LIST_SELECT = {
@@ -25,6 +28,7 @@ const ORDER_LIST_SELECT = {
           commissionVnd: true,
           tutorEarningVnd: true,
           testMode: true,
+          product: true,
           provider: true,
           createdAt: true,
           paidAt: true,
@@ -103,12 +107,16 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       await this.tell("booking confirmed (learner)", () => this.notifications.notify({ userId: learnerId, category: "REQUESTED", kind: "booking.confirmed", payload: { ...payload, role: "LEARNER", hasMeetingLink: !!room?.defaultMeetingUrl } }));
       await this.tell("booking confirmed (tutor)", () => this.notifications.notify({ userId: tutorUserId, category: "REQUESTED", kind: "booking.confirmed", payload: { ...payload, role: "TUTOR" } }));
     }
+    if (outcome.premium) {
+      const { learnerId, premiumUntil, days, amountVnd } = outcome.premium;
+      await this.tell("premium activated (learner)", () => this.notifications.notify({ userId: learnerId, category: "REQUESTED", kind: "premium.activated", payload: { premiumUntil, days, amountVnd } }));
+    }
     if (outcome.refund) {
       // Money for an order that expired, was cancelled, or lost its booking is real money: it was taken in and the refund
       // was recorded in the same transaction (reversed at once, or flagged as pending); here the refund is finished.
       await this.finishRefund(outcome.refund.orderId, outcome.refund.stage);
-      const { learnerId, amountVnd } = outcome.refund;
-      if (learnerId) await this.tell("late refund (learner)", () => this.notifications.notify({ userId: learnerId, category: "REQUESTED", kind: "payment.refunded", payload: { reason: "late", amountVnd, manual } }));
+      const { learnerId, amountVnd, product } = outcome.refund;
+      if (learnerId) await this.tell("late refund (learner)", () => this.notifications.notify({ userId: learnerId, category: "REQUESTED", kind: "payment.refunded", payload: { reason: "late", amountVnd, manual, product } }));
     }
     return { status: outcome.status };
   }
@@ -148,13 +156,13 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       // Test money from a provider that is not running (demo seed, old dev mock): no gateway, no real money. Reverse at once.
       const claimed = await tx.order.updateMany({ where: { id: order.id, status: "PAID", releasedAt: null }, data: { status: "REFUNDED", refundedAt: now, refundPendingAt: null } });
       if (claimed.count === 0) return "none";
-      await tx.ledgerEntry.createMany({ data: this.rowsFor(order, refundRows(splitOf(order))) });
+      await tx.ledgerEntry.createMany({ data: this.rowsFor(order, this.reversalRows(order)) });
       return "settled";
     }
     if (refundsByHand(order.provider)) {
       const claimed = await tx.order.updateMany({ where: { id: order.id, status: "PAID", releasedAt: null }, data: { status: "REFUNDED", refundedAt: now, manualRefundDueAt: now } });
       if (claimed.count === 0) return "none";
-      await tx.ledgerEntry.createMany({ data: this.rowsFor(order, refundRows(splitOf(order))) });
+      await tx.ledgerEntry.createMany({ data: this.rowsFor(order, this.reversalRows(order)) });
       return "reversed";
     }
     const flagged = await tx.order.updateMany({ where: { id: order.id, status: "PAID", releasedAt: null, refundPendingAt: null }, data: { refundPendingAt: now } });
@@ -190,7 +198,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       this.log.error(`Payment event ${event.eventId} (${event.amountVnd} VND) not applied: ${reason}${order ? ` (order ${order.id})` : ""}.`);
       if (!reconcile) return { status: "ignored" };
       await tx.paymentEvent.update({ where: { id: stored.id }, data: { unappliedReason: reason } });
-      return { status: "ignored", unapplied: { reason, amountVnd: event.amountVnd, learnerId: order?.booking?.learnerId ?? null } };
+      return { status: "ignored", unapplied: { reason, amountVnd: event.amountVnd, learnerId: order?.booking?.learnerId ?? order?.learnerId ?? null } };
     };
     if (event.type === "UNREADABLE") return unapplied("UNREADABLE");
     if (!order) return unapplied("UNKNOWN_CODE");
@@ -205,18 +213,30 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       return { status: "applied" };
     }
 
+    // PREM-01: a Premium order has no learner left to give Premium to (the account was deleted): kept for an admin.
+    const premium = order.product === "PREMIUM";
+    if (premium && !order.learnerId) return unapplied("NO_LEARNER");
+
     // Money: the order moves only from a state that still expects it. Anything else (already paid or refunded) is
     // a second payment for the same order: kept for an admin, never added to the ledger twice.
     const claimed = await tx.order.updateMany({ where: { id: order.id, status: { in: ["PENDING", "EXPIRED", "CANCELLED"] } }, data: { status: "PAID", paidAt: new Date() } });
     if (claimed.count === 0) return unapplied("ALREADY_SETTLED");
-    await tx.ledgerEntry.createMany({ data: this.rowsFor(order, paymentRows(splitOf(order))) });
+    await tx.ledgerEntry.createMany({ data: this.rowsFor(order, premium ? premiumRows(order.amountVnd) : paymentRows(splitOf(order))) });
+    // PREM-01: Premium is granted ONLY for an order that was still PENDING when the money arrived and whose amount is exact
+    // (checked above). A payment on an order that already EXPIRED or was CANCELLED (a lapsed or superseded link) falls through
+    // to the refund below, exactly like a late booking payment: no grant, flagged for a manual refund. This branch comes
+    // BEFORE the "no booking" refund so a normal Premium payment is never refunded.
+    if (premium && order.status === "PENDING" && order.learnerId) {
+      const period = await grantPremiumInTransaction(tx, order.learnerId, order.id, order.premiumDays ?? 0, new Date());
+      return { status: "applied", premium: { learnerId: order.learnerId, premiumUntil: period.endsAt.toISOString(), days: order.premiumDays ?? 0, amountVnd: order.amountVnd } };
+    }
     if (booking && order.status === "PENDING") {
       const confirmed = await tx.booking.updateMany({ where: { id: booking.id, status: "PENDING_PAYMENT" }, data: { status: "CONFIRMED" } });
       if (confirmed.count === 1) return { status: "applied", confirmed: { bookingId: booking.id, startsAt: booking.startsAt.toISOString(), learnerId: booking.learnerId, tutorUserId: booking.tutorProfile.userId } };
     }
     // No lesson to confirm: the money is taken in and the refund is recorded in this same transaction, so it cannot be forgotten.
     const stage = await this.recordRefundInTransaction(tx, order.id);
-    return { status: "applied", refund: { orderId: order.id, learnerId: booking?.learnerId ?? null, amountVnd: order.amountVnd, stage } };
+    return { status: "applied", refund: { orderId: order.id, learnerId: booking?.learnerId ?? order.learnerId ?? null, amountVnd: order.amountVnd, stage, product: order.product } };
   }
 
   private async notifyAdmins(kind: "payment.manual_refund" | "payment.unapplied", payload: Record<string, unknown>) {
@@ -239,7 +259,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     const done = await this.prisma.$transaction(async (tx) => {
       const claimed = await tx.order.updateMany({ where: { id: order.id, status: "PAID", releasedAt: null }, data: { status: "REFUNDED", refundedAt: now, refundPendingAt: null, ...(manual ? { manualRefundDueAt: now } : {}) } });
       if (claimed.count === 0) return false;
-      await tx.ledgerEntry.createMany({ data: this.rowsFor(order, refundRows(splitOf(order))) });
+      await tx.ledgerEntry.createMany({ data: this.rowsFor(order, this.reversalRows(order)) });
       return true;
     });
     if (done && manual) {
@@ -273,6 +293,12 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     if (!event?.unappliedReason || !event.resolvedAt) throw new NotFoundException({ code: "NO_UNAPPLIED_PAYMENT", message: "No unapplied payment to resolve." });
     if (claimed.count === 1) await this.audit.record({ actorId: adminId, action: "payment.unapplied_resolved", targetType: "PAYMENT_EVENT", targetId: eventId, metadata: { reason: event.unappliedReason, transactionId: event.eventId, amountVnd: event.amountVnd } });
     return { resolvedAt: event.resolvedAt.toISOString() };
+  }
+
+  /** The reversing rows of a paid order. A Premium order never had a tutor row, so it has none to reverse. */
+  private reversalRows(order: OrderRow): LedgerRow[] {
+    const rows = refundRows(splitOf(order));
+    return order.product === "PREMIUM" ? rows.filter((row) => row.account !== "TUTOR") : rows;
   }
 
   private rowsFor(order: OrderRow, rows: LedgerRow[]) {

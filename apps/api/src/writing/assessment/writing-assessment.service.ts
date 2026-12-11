@@ -1,7 +1,5 @@
 import {
   ConflictException,
-  HttpException,
-  HttpStatus,
   Injectable,
   NotFoundException,
   OnModuleDestroy,
@@ -25,9 +23,9 @@ import {
   type WritingAssessmentResult,
   type WritingTaskContext,
 } from "./writing-assessment.rules";
+import { EntitlementService } from "../../premium/entitlement.service";
 
 /** AI assessments one learner may start per rolling 24 hours — an essay is a large request on the free tier. */
-export const DAILY_ASSESSMENT_LIMIT = 10;
 
 export type WritingAssessmentStatus = "not_requested" | "pending" | "processing" | "completed" | "failed";
 
@@ -57,6 +55,7 @@ export class WritingAssessmentService implements OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly ai: AiService,
     private readonly notifications: NotificationsService,
+    private readonly entitlements: EntitlementService,
   ) {
     this.queue = new AiJobQueue(
       {
@@ -252,12 +251,6 @@ export class WritingAssessmentService implements OnModuleDestroy {
 
   private async assertUnderDailyLimit(userId: string): Promise<void> {
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const used = await this.prisma.writingAssessment.count({ where: { userId, updatedAt: { gte: since } } });
-    if (used >= DAILY_ASSESSMENT_LIMIT) {
-      throw new HttpException(
-        { code: "AI_DAILY_LIMIT", message: `You can ask for ${DAILY_ASSESSMENT_LIMIT} AI assessments per day.` },
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
-    }
+    await this.entitlements.assertUnder(userId, "WRITING_ASSESSMENT", () => this.prisma.writingAssessment.count({ where: { userId, updatedAt: { gte: since } } }));
   }
 }

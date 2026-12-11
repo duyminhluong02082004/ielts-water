@@ -27,6 +27,8 @@ import { TutorsModule } from "./tutors/tutors.module";
 import { ArenaModule } from "./arena/arena.module";
 import { PaymentsModule } from "./payments/payments.module";
 import { BookingsModule } from "./bookings/bookings.module";
+import { EntitlementModule } from "./premium/entitlement.module";
+import { PremiumModule } from "./premium/premium.module";
 import { RateLimitGuard } from "./common/rate-limit/rate-limit.guard";
 import { validateEnv } from "./config/env.schema";
 
@@ -61,6 +63,8 @@ import { validateEnv } from "./config/env.schema";
     ArenaModule,
     PaymentsModule,
     BookingsModule,
+    EntitlementModule,
+    PremiumModule,
     ContentVisibilityModule,
     AdminModule,
     SessionEventsModule,

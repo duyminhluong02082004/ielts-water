@@ -30,6 +30,14 @@ export function paymentRows(split: Split): LedgerRow[] {
   ];
 }
 
+/** PREM-01: a Premium purchase has no tutor. The learner pays, the platform keeps it all. Sums to zero. */
+export function premiumRows(amountVnd: number): LedgerRow[] {
+  return [
+    { account: "LEARNER", type: "CHARGE", amountVnd: -amountVnd },
+    { account: "PLATFORM", type: "COMMISSION", amountVnd },
+  ];
+}
+
 /** A full refund: new rows reversing the payment, never an edit. Sums to zero. */
 export function refundRows(split: Split): LedgerRow[] {
   return [

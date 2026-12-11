@@ -30,7 +30,8 @@
     "verify:tutor-context": "tsx scripts/verify-tutor-context.ts",
     "verify:placement": "tsx scripts/verify-placement.ts",
     "verify:plan": "tsx scripts/verify-plan.ts",
-    "verify:band-progress": "tsx scripts/verify-band-progress.ts"
+    "verify:band-progress": "tsx scripts/verify-band-progress.ts",
+    "verify:premium": "tsx scripts/verify-premium.ts"
   },
   "dependencies": {
     "next": "16.2.7",
