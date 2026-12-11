@@ -2,7 +2,7 @@
 //
 //   cd apps/web && npm run verify:tutor-context
 
-import { isReadingPracticePath, isTutorHidden, pageContextFromPath } from "../src/components/tutor/tutorContext";
+import { isReadingNavigatorPage, isReadingPracticePath, isTutorHidden, pageContextFromPath } from "../src/components/tutor/tutorContext";
 
 let pass = 0;
 let fail = 0;
@@ -56,6 +56,19 @@ check("extra path segment stays hidden", isTutorHidden("/reading/x/exam/foo", q(
 check("uppercase mode stays hidden", isTutorHidden(exam, q("mode=PRACTICE")));
 check("practice with minutes and scope shows", !isTutorHidden(exam, q("mode=practice&minutes=20&scope=passage-1")));
 check("isReadingPracticePath false for mode=exam", !isReadingPracticePath(exam, q("mode=exam")));
+
+const attempt = "/reading/demo-lesson/attempts/a1";
+check("navigator page: review route", isReadingNavigatorPage(attempt));
+check("navigator page: review route trailing slash", isReadingNavigatorPage(attempt + "/"));
+check("navigator page: practice", isReadingNavigatorPage(exam, q("mode=practice")));
+check("navigator page: timed exam false", !isReadingNavigatorPage(exam, q("mode=exam")));
+check("navigator page: exam without mode false", !isReadingNavigatorPage(exam));
+check("navigator page: study false", !isReadingNavigatorPage("/reading/demo-lesson/study"));
+check("navigator page: attempts list false", !isReadingNavigatorPage("/reading/demo-lesson/attempts"));
+check("navigator page: extra segment false", !isReadingNavigatorPage(attempt + "/x"));
+check("navigator page: other skill false", !isReadingNavigatorPage("/writing/x/attempts/a1"));
+check("navigator page: malformed encoding safe", !isReadingNavigatorPage("/reading/%E0%A4/study"));
+check("review route still shown", !isTutorHidden(attempt));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

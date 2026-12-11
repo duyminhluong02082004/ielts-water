@@ -14,7 +14,7 @@ import {
   type TutorMessage,
 } from "../../lib/api/tutorClient";
 import { TutorOwl, type OwlPose } from "./TutorOwl";
-import { GREETING, SKILL_STARTERS, WELCOME, contextStarters, isReadingPracticePath, isTutorHidden, pageContextFromPath, skillFromPath } from "./tutorContext";
+import { GREETING, SKILL_STARTERS, WELCOME, contextStarters, isReadingNavigatorPage, isTutorHidden, pageContextFromPath, skillFromPath } from "./tutorContext";
 import styles from "./AiTutorWidget.module.css";
 
 /*
@@ -55,7 +55,7 @@ export function AiTutorWidget() {
   const query = useSearchParams();
   const hidden = isTutorHidden(pathname, query);
   // RD-TUT-01: during Practice the exam's fixed question bar sits at the bottom, so the owl rides above it.
-  const duringPractice = isReadingPracticePath(pathname, query);
+  const aboveNavigator = isReadingNavigatorPage(pathname, query);
   const skill = skillFromPath(pathname);
   const greetingKey = skill ?? "DEFAULT";
   // AI-06: the lesson or attempt this page shows, as a pointer the server resolves.
@@ -109,12 +109,12 @@ export function AiTutorWidget() {
     return () => timers.forEach(clearTimeout);
   }, [hidden, open, greetingKey, quiet]);
 
-  // RD-TUT-01: during Practice, keep the owl above the exam's fixed question
+  // RD-TUT-01/02: on Practice and the review page, keep the owl above the exam's fixed question
   // navigator, whatever its height is (passage tabs, wrapping buttons). It
   // mounts after the lesson loads, so look for it until it appears.
   useEffect(() => {
     const root = rootRef.current;
-    if (!duringPractice || !root) return;
+    if (!aboveNavigator || !root) return;
     let observed: Element | null = null;
     const observer = new ResizeObserver(() => measure());
     function measure() {
@@ -138,7 +138,7 @@ export function AiTutorWidget() {
       observer.disconnect();
       root.style.removeProperty("--tutor-bottom-offset");
     };
-  }, [duringPractice]);
+  }, [aboveNavigator]);
 
   // Look around now and then, and fall asleep after a long quiet spell.
   useEffect(() => {
@@ -359,7 +359,7 @@ export function AiTutorWidget() {
   const lastAssistant = ready ? [...ready.messages].reverse().find((message) => message.role === "assistant") : undefined;
 
   return (
-    <div ref={rootRef} className={`${styles.root} ${duringPractice ? styles.rootPractice : ""}`}>
+    <div ref={rootRef} className={`${styles.root} ${aboveNavigator ? styles.rootAboveNavigator : ""}`}>
       {open ? (
         <section className={styles.panel} role="dialog" aria-label="IELTS AI Tutor">
           <header className={styles.header}>
