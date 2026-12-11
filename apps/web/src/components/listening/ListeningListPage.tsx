@@ -28,7 +28,7 @@ export function ListeningListPage() {
   const [difficulty, setDifficulty] = useState("");
   // PLAN-02: "/listening?type=FORM_COMPLETION" opens the list already filtered to that question type.
   const typeFromLink = useSearchParams().get("type") ?? "";
-  const [questionType, setQuestionType] = useState(typeFromLink in QUESTION_TYPE_LABELS ? typeFromLink : "");
+  const [questionType, setQuestionType] = useState(Object.hasOwn(QUESTION_TYPE_LABELS, typeFromLink) ? typeFromLink : "");
   const [state, setState] = useState<LoadState>({ kind: "loading" });
 
   // Fetched once, unfiltered — the source for the topic/difficulty dropdown

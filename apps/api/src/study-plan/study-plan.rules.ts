@@ -104,6 +104,15 @@ export function daysBetween(from: string, to: string): number {
 
 export const weeksUntil = (examDate: string, today: string): number => Math.max(1, Math.ceil(daysBetween(today, examDate) / 7));
 
+/**
+ * Whole weeks to the exam (at least one), or null when there is no exam date or it has already passed: a past
+ * date is "no exam date", never "one week left" (PLAN-03; the plan and the progress ETA both read it).
+ */
+export function weeksLeftUntilExam(examDate: string | null, today: string): number | null {
+  if (!examDate || daysBetween(today, examDate) < 0) return null;
+  return weeksUntil(examDate, today);
+}
+
 // --- pace ------------------------------------------------------------------------
 
 export function phaseOf(gap: number | null, weeksLeft: number | null): PlanPhase {
@@ -221,7 +230,7 @@ export function buildStudyPlan(input: PlanInput): StudyPlanResource {
   }
 
   const gap = baseline ? gapToTarget(goal.targetBand, baseline.overallBand) : null;
-  const weeksLeft = goal.examDate ? weeksUntil(goal.examDate, today) : null;
+  const weeksLeft = weeksLeftUntilExam(goal.examDate, today);
   const phase = phaseOf(gap, weeksLeft);
   const suggested = gap !== null && gap > 0 && weeksLeft !== null ? suggestedWeeklyHours(gap, weeksLeft) : null;
   const pace = { phase, weeksLeft, suggestedWeeklyHours: suggested, enoughTime: suggested === null ? null : goal.weeklyHours >= suggested };

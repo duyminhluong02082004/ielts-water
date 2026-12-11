@@ -5,13 +5,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   getLearnerSummary,
   getPlacementTest,
+  listPlacementResults,
   submitPlacement,
   type Goal,
   type LearnerSummary,
   type PlacementResult,
+  type PlacementRetake,
   type PlacementTest,
 } from "../../lib/api/placementClient";
 import { gapToTarget } from "../../lib/placement/placementLabels";
+import { canStartTest, entryStep, stepAfterGoalSaved } from "../../lib/placement/placementFlow";
+import { retakeLine, retakeTooSoonMessage } from "../../lib/progress/bandProgressLabels";
 import { useAccount } from "../auth/AccountProvider";
 import { ProductShell } from "../layout/ProductShell";
 import { GoalForm } from "./GoalForm";
@@ -83,6 +87,32 @@ function Flow() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [result, setResult] = useState<PlacementResult | null>(null);
   const [timedOut, setTimedOut] = useState(false);
+  // PLAN-03: the result before the latest one (to show the change) and whether another sitting is open yet.
+  const [previous, setPrevious] = useState<PlacementResult | null>(null);
+  const [retake, setRetake] = useState<PlacementRetake>({ availableNow: true, nextAvailableAt: null });
+  const [tooSoon, setTooSoon] = useState(false);
+
+  const prepareTest = useCallback(async () => {
+    setTestError(null);
+    const loaded = await getPlacementTest();
+    if (!loaded.ok) {
+      setTestError(
+        loaded.failure.kind === "unexpected" && loaded.failure.code === "PLACEMENT_UNAVAILABLE"
+          ? "Bài kiểm tra đầu vào tạm thời chưa sẵn sàng. Bạn hãy quay lại sau nhé."
+          : "Chưa tải được đề. Hãy kiểm tra kết nối và thử lại.",
+      );
+      return;
+    }
+    setTest(loaded.data);
+  }, []);
+
+  /** The result just before `latestId`, if the learner has one. Best effort: no comparison on a failed request. */
+  const loadPrevious = useCallback(async (latestId: string) => {
+    const loaded = await listPlacementResults(2);
+    if (!loaded.ok) return;
+    const [newest, older] = loaded.data.items;
+    setPrevious(newest?.id === latestId && older ? older : null);
+  }, []);
 
   const loadSummary = useCallback(async () => {
     setLoadError(false);
@@ -95,13 +125,21 @@ function Flow() {
     if (!loaded.data.placementRequired) markPlacementDone();
     setSummary(loaded.data);
     setGoal(loaded.data.goal);
+    setRetake(loaded.data.placementRetake ?? { availableNow: true, nextAvailableAt: null });
     if (loaded.data.latestPlacement) {
-      setResult(loaded.data.latestPlacement);
-      setStep("result");
+      const latest = loaded.data.latestPlacement;
+      setResult(latest);
+      void loadPrevious(latest.id);
+      // "/placement?retake=1" (progress page): the intro when a new sitting is open. "?goal=1": the goal editor.
+      const params = new URLSearchParams(window.location.search);
+      const retakeInfo = loaded.data.placementRetake ?? { availableNow: true, nextAvailableAt: null };
+      const next = entryStep({ hasResult: true, retakeAvailable: retakeInfo.availableNow, hasGoal: Boolean(loaded.data.goal) }, { goal: params.get("goal") === "1", retake: params.get("retake") === "1" });
+      setStep(next);
+      if (next === "intro") void prepareTest();
     } else {
       setStep("goal");
     }
-  }, [markPlacementDone]);
+  }, [markPlacementDone, loadPrevious, prepareTest]);
 
   useEffect(() => {
     // Loads the learner's goal and latest result once on arrival.
@@ -109,24 +147,12 @@ function Flow() {
     void loadSummary();
   }, [loadSummary]);
 
-  async function prepareTest() {
-    setTestError(null);
-    const loaded = await getPlacementTest();
-    if (!loaded.ok) {
-      setTestError(
-        loaded.failure.kind === "unexpected" && loaded.failure.code === "PLACEMENT_UNAVAILABLE"
-          ? "Bài kiểm tra đầu vào tạm thời chưa sẵn sàng. Bạn hãy quay lại sau nhé."
-          : "Chưa tải được đề. Hãy kiểm tra kết nối và thử lại.",
-      );
-      return;
-    }
-    setTest(loaded.data);
-  }
-
   function handleGoalSaved(saved: Goal) {
     setGoal(saved);
-    setStep("intro");
-    void prepareTest();
+    const next = stepAfterGoalSaved({ hasResult: Boolean(summary?.latestPlacement), retakeAvailable: retake.availableNow });
+    setStep(next);
+    if (next === "intro") void prepareTest();
+    else window.scrollTo({ top: 0 });
   }
 
   function startReading() {
@@ -152,6 +178,13 @@ function Flow() {
     const submitted = await submitPlacement({ readingAnswers, listeningAnswers, durationSeconds });
     setSubmitting(false);
     if (!submitted.ok) {
+      const failure = submitted.failure;
+      if (failure.kind === "unexpected" && failure.code === "PLACEMENT_RETAKE_TOO_SOON") {
+        setTooSoon(true);
+        setRetake({ availableNow: false, nextAvailableAt: failure.nextAvailableAt ?? null });
+        setSubmitError(retakeTooSoonMessage(failure.nextAvailableAt));
+        return;
+      }
       setLimitReached(submitted.failure.kind === "unexpected" && submitted.failure.code === "PLACEMENT_LIMIT_REACHED");
       setSubmitError(
         submitted.failure.kind === "unexpected" && submitted.failure.code === "PLACEMENT_LIMIT_REACHED"
@@ -161,10 +194,22 @@ function Flow() {
       return;
     }
     markPlacementDone();
+    setTooSoon(false);
     setResult(submitted.data);
-    setSummary((previous) => {
-      const currentGoal = previous?.goal ?? goal;
-      return { goal: currentGoal, latestPlacement: submitted.data, gapToGoal: currentGoal ? gapToTarget(currentGoal.targetBand, submitted.data.overallBand) : null, placementRequired: false };
+    setSummary((before) => {
+      const currentGoal = before?.goal ?? goal;
+      return {
+        goal: currentGoal,
+        latestPlacement: submitted.data,
+        gapToGoal: currentGoal ? gapToTarget(currentGoal.targetBand, submitted.data.overallBand) : null,
+        placementRequired: false,
+        placementRetake: before?.placementRetake ?? { availableNow: true, nextAvailableAt: null },
+      };
+    });
+    // Whether another sitting is open now (a redo within 24 hours still is) and what changed since last time.
+    void loadPrevious(submitted.data.id);
+    void getLearnerSummary().then((fresh) => {
+      if (fresh.ok) setRetake(fresh.data.placementRetake);
     });
     setStep("result");
     window.scrollTo({ top: 0 });
@@ -187,6 +232,7 @@ function Flow() {
 
   if (step === "loading") return <div aria-busy="true" style={{ minHeight: "50vh" }} />;
 
+  const canStart = canStartTest({ hasResult: Boolean(summary?.latestPlacement), retakeAvailable: retake.availableNow });
   const showSteps = step !== "reading" && step !== "listening";
 
   return (
@@ -256,9 +302,15 @@ function Flow() {
                   Tải lại đề
                 </button>
               ) : (
-                <button type="button" className={styles.primary} onClick={startReading} disabled={!test}>
-                  {test ? "Bắt đầu làm bài" : "Đang tải đề…"}
-                </button>
+                canStart ? (
+                  <button type="button" className={styles.primary} onClick={startReading} disabled={!test}>
+                    {test ? "Bắt đầu làm bài" : "Đang tải đề…"}
+                  </button>
+                ) : (
+                  <span className={styles.retakeLocked} aria-disabled="true">
+                    {retakeLine(retake).label}
+                  </span>
+                )
               )}
             </div>
           </div>
@@ -293,6 +345,13 @@ function Flow() {
               {submitError}
             </p>
           ) : null}
+          {tooSoon ? (
+            <div className={`${styles.actions} ${styles.narrow}`}>
+              <Link href="/progress" className={styles.secondary}>
+                Xem tiến độ
+              </Link>
+            </div>
+          ) : null}
           {limitReached ? (
             <div className={`${styles.actions} ${styles.narrow}`}>
               <button type="button" className={styles.secondary} onClick={() => void signOut()}>
@@ -310,6 +369,12 @@ function Flow() {
         <PlacementResultView
           result={result}
           goal={goal ?? summary?.goal ?? null}
+          previous={previous}
+          retake={retake}
+          onEditGoal={() => {
+            setStep("goal");
+            window.scrollTo({ top: 0 });
+          }}
           onRetake={() => {
             setStep("goal");
             setResult(null);

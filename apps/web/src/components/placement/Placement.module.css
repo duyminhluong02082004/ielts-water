@@ -622,3 +622,51 @@
 .typePractice:hover {
   text-decoration: underline;
 }
+
+/* PLAN-03 — comparison with the previous result, and the locked retake note. */
+
+.compare {
+  width: 100%;
+  margin-top: var(--space-sm);
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.compare th,
+.compare td {
+  padding: 8px 6px;
+  text-align: left;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.compare thead th {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--color-text-muted);
+}
+
+.compare tbody th {
+  font-weight: 800;
+}
+
+.deltaUp {
+  font-weight: 900;
+  color: #15803d;
+}
+
+.deltaDown {
+  font-weight: 900;
+  color: #b45309;
+}
+
+.retakeLocked {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--color-border);
+  padding: 0 var(--space-md);
+  font-size: 0.875rem;
+  font-weight: 800;
+  color: var(--color-text-faint);
+}

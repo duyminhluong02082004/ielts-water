@@ -14,7 +14,7 @@ const LABEL_SPACING_PX = 56;
  * viewBox scaled down), so axis text stays 11 px on a phone instead of
  * shrinking to an unreadable 5 px.
  */
-function useContainerWidth(fallback: number) {
+export function useContainerWidth(fallback: number) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(fallback);
   useEffect(() => {

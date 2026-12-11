@@ -7,6 +7,7 @@ import { getInitialScopeIds, sameScopeSet, type StartScopeSections } from "../sr
 import { gapToTarget } from "../src/lib/placement/placementLabels";
 import { isAllowedWhileGated, isHeldAtPlacement } from "../src/lib/placement/placementGate";
 import type { PlanItem, StudyPlan } from "../src/lib/api/planClient";
+import { getAllReadingLessons } from "../src/data/reading/reading-lessons";
 
 let pass = 0;
 let fail = 0;
@@ -101,6 +102,18 @@ check("passage, group and mixed scopes", [
   getInitialScopeIds(passages, { scope: "mixed:type:SENTENCE_COMPLETION,g4" }).scopeIds,
 ], [["scope-group-g3", "scope-group-g4"], ["scope-group-g2"], ["scope-group-g1", "scope-group-g4"], ["scope-group-g2", "scope-group-g4"]]);
 check("scope set comparison ignores order", [sameScopeSet(["a", "b"], ["b", "a"]), sameScopeSet(["a"], ["a", "b"])], [true, false]);
+
+// A "type:X" scope picks whole groups, so every group of the authored Reading data must hold a single question type
+// (see the note on StartScopeSections). A mixed-type group would make "practise this type" over-select.
+const mixedGroups: string[] = [];
+for (const { lesson } of getAllReadingLessons()) {
+  const typeOf = new Map(lesson.questions.map((question) => [question.id, question.questionType]));
+  for (const group of lesson.questionGroups ?? []) {
+    const types = new Set(group.questionIds.map((id) => typeOf.get(id)).filter(Boolean));
+    if (types.size > 1 || (types.size === 1 && !types.has(group.questionType))) mixedGroups.push(`${lesson.testId}/${group.id}`);
+  }
+}
+check("every authored Reading question group is single-type", mixedGroups, []);
 
 // --- PLAN-01b minors -----------------------------------------------------------------
 

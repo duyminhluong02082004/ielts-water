@@ -5,7 +5,13 @@
 // scripts/verify-plan.ts can check it without a browser. No parameter, or one we do not
 // understand, keeps today's behaviour: the whole lesson.
 
-/** The slice of the lesson setup this needs: its question groups in order. */
+/**
+ * The slice of the lesson setup this needs: its question groups in order.
+ *
+ * A "type:X" scope selects whole groups whose `questionType` is X, which is only the same as "every question of type
+ * X" while each group holds a single question type. That holds for all authored Reading content today;
+ * scripts/verify-plan.ts checks it, so a mixed-type group fails CI instead of silently over-selecting.
+ */
 export type StartScopeSections = {
   passageNumber: number;
   sections: { id: string; questionType: string }[];

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { getStudyPlan, type StudyPlan } from "../../lib/api/planClient";
 import { ctaLabel, gapLine, itemReason, itemTitle, minutesLabel, paceNote, progressPercent, progressText, weekLabel } from "../../lib/plan/planLabels";
 import { useAccount } from "../auth/AccountProvider";
+import { useScrollToHashOnce } from "../progress/useScrollToHashOnce";
 import styles from "./WeeklyPlan.module.css";
 
 /**
@@ -28,6 +29,9 @@ export function WeeklyPlanCard() {
       cancelled = true;
     };
   }, [accountId, timeZone]);
+
+  const visible = Boolean(accountId && plan && plan.status === "READY" && plan.items.length > 0);
+  useScrollToHashOnce("weekly-plan", visible);
 
   if (!accountId || !plan || plan.status !== "READY" || plan.items.length === 0) return null;
 

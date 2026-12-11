@@ -56,7 +56,7 @@ export class PlacementController {
   @Post("submit")
   @HttpCode(201)
   submit(@CurrentUser() user: AuthenticatedUser, @Body(new ZodBodyPipe(SubmitPlacementSchema)) body: SubmitPlacement): Promise<PlacementResultResource> {
-    return this.placement.submit(user.id, body);
+    return this.placement.submit(user.id, user.role, body);
   }
 
   @Get("results")

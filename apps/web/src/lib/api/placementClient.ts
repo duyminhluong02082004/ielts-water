@@ -58,7 +58,16 @@ export type PlacementResult = {
   byType: PlacementTypeRow[];
 };
 
-export type LearnerSummary = { goal: Goal | null; latestPlacement: PlacementResult | null; gapToGoal: number | null; placementRequired: boolean };
+/** PLAN-03: may the learner sit the entry test again now; if not, from when (ISO instant). Always available to staff. */
+export type PlacementRetake = { availableNow: boolean; nextAvailableAt: string | null };
+
+export type LearnerSummary = {
+  goal: Goal | null;
+  latestPlacement: PlacementResult | null;
+  gapToGoal: number | null;
+  placementRequired: boolean;
+  placementRetake: PlacementRetake;
+};
 
 export type PlacementSubmission = {
   readingAnswers: Record<string, string>;
@@ -69,7 +78,7 @@ export type PlacementSubmission = {
 export type PlacementFailure =
   | { kind: "not_authenticated" }
   | { kind: "network" }
-  | { kind: "unexpected"; status: number; code?: string };
+  | { kind: "unexpected"; status: number; code?: string; nextAvailableAt?: string };
 export type PlacementApiResult<T> = { ok: true; data: T } | { ok: false; failure: PlacementFailure };
 
 async function call<T>(path: string, init?: { method: string; body: unknown }): Promise<PlacementApiResult<T>> {
@@ -87,8 +96,9 @@ async function call<T>(path: string, init?: { method: string; body: unknown }): 
   if (response.status === 401) return { ok: false, failure: { kind: "not_authenticated" } };
   if (!response.ok) {
     // Errors arrive as { error: { code, message } } (PLAT-02 §4.2).
-    const body = (await response.json().catch(() => null)) as { error?: { code?: string } } | null;
-    return { ok: false, failure: { kind: "unexpected", status: response.status, code: body?.error?.code } };
+    const body = (await response.json().catch(() => null)) as { error?: { code?: string; details?: { nextAvailableAt?: unknown } } } | null;
+    const next = body?.error?.details?.nextAvailableAt;
+    return { ok: false, failure: { kind: "unexpected", status: response.status, code: body?.error?.code, ...(typeof next === "string" ? { nextAvailableAt: next } : {}) } };
   }
   return { ok: true, data: (await response.json()) as T };
 }
@@ -107,4 +117,9 @@ export function getPlacementTest(): Promise<PlacementApiResult<PlacementTest>> {
 
 export function submitPlacement(input: PlacementSubmission): Promise<PlacementApiResult<PlacementResult>> {
   return call<PlacementResult>("/placement/submit", { method: "POST", body: input });
+}
+
+/** The learner's own results, newest first (PLAN-03 compares the latest two). */
+export function listPlacementResults(limit = 2): Promise<PlacementApiResult<{ items: PlacementResult[]; nextCursor: string | null }>> {
+  return call<{ items: PlacementResult[]; nextCursor: string | null }>(`/placement/results?limit=${limit}`);
 }

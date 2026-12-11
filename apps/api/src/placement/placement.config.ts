@@ -38,4 +38,11 @@ export const PLACEMENT_CONFIG = {
   },
   /** Retakes are allowed, but not in a loop: a bound on stored rows per learner per day. */
   maxSubmissionsPerDay: 5,
+  /**
+   * PLAN-03 — the test is short (about +-0.5 band), so a learner can retake it, but not to chase a lucky score:
+   * after a sitting there is a 14-day cooldown. Results saved within `redoWindowHours` of the first result of a
+   * sitting belong to the same sitting (a slip or a crash can be redone); the LAST of them counts. Staff roles are exempt.
+   */
+  retakeCooldownDays: 14,
+  redoWindowHours: 24,
 } as const;

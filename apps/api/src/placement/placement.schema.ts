@@ -125,4 +125,6 @@ export type LearnerSummaryResource = {
   gapToGoal: number | null;
   /** PLAN-01b: true for a LEARNER who has never submitted the entry test; staff roles are never gated. */
   placementRequired: boolean;
+  /** PLAN-03: may the learner take the entry test again now, and if not, from when. Always available to staff roles. */
+  placementRetake: { availableNow: boolean; nextAvailableAt: string | null };
 };

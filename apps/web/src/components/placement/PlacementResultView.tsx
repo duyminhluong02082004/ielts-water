@@ -1,20 +1,28 @@
 import Link from "next/link";
-import type { Goal, PlacementResult } from "../../lib/api/placementClient";
+import type { Goal, PlacementResult, PlacementRetake } from "../../lib/api/placementClient";
 import { daysUntil, formatBand, formatExamDate, gapMessage, localToday, percent, questionTypeLabel } from "../../lib/placement/placementLabels";
 import { practiseTypeHref } from "../../lib/plan/planLabels";
+import { RETAKE_CAVEAT, comparisonRows, formatDate, retakeLine } from "../../lib/progress/bandProgressLabels";
 import styles from "./Placement.module.css";
 
 type PlacementResultViewProps = {
   result: PlacementResult;
   goal: Goal | null;
+  /** The result before this one, when there is one (PLAN-03). */
+  previous?: PlacementResult | null;
+  /** Whether a new sitting is open (PLAN-03); defaults to open. */
+  retake?: PlacementRetake;
   onRetake: () => void;
+  /** Opens the goal editor without starting a test; always available. */
+  onEditGoal?: () => void;
 };
 
 /** The baseline: estimated bands, the distance to the goal and how each question type went. */
-export function PlacementResultView({ result, goal, onRetake }: PlacementResultViewProps) {
+export function PlacementResultView({ result, goal, previous = null, retake = { availableNow: true, nextAvailableAt: null }, onRetake, onEditGoal }: PlacementResultViewProps) {
   const reading = result.byType.filter((row) => row.skill === "READING");
   const listening = result.byType.filter((row) => row.skill === "LISTENING");
   const examDays = goal?.examDate ? daysUntil(goal.examDate, localToday()) : null;
+  const retakeCopy = retakeLine(retake);
 
   return (
     <div className={styles.narrow}>
@@ -47,6 +55,35 @@ export function PlacementResultView({ result, goal, onRetake }: PlacementResultV
           Đây là band ước tính từ một bài ngắn ({result.reading.total} câu Reading, {result.listening.total} câu Listening), quy đổi theo thang điểm IELTS. Nó cho bạn điểm xuất phát, không phải kết quả thi thật — Writing và Speaking chưa được tính.
         </p>
       </section>
+
+      {previous ? (
+        <section className={styles.card} aria-label="So với lần trước">
+          <h2 className={styles.cardTitle}>So với lần trước ({formatDate(previous.takenAt)})</h2>
+          <table className={styles.compare}>
+            <thead>
+              <tr>
+                <th scope="col">Kỹ năng</th>
+                <th scope="col">Lần trước</th>
+                <th scope="col">Lần này</th>
+                <th scope="col">Thay đổi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {comparisonRows(previous, result).map((row) => (
+                <tr key={row.label}>
+                  <th scope="row">{row.label}</th>
+                  <td>{row.from}</td>
+                  <td>{row.to}</td>
+                  <td className={row.delta.startsWith("+") ? styles.deltaUp : row.delta.startsWith("-") ? styles.deltaDown : undefined}>{row.delta}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className={styles.muted} style={{ marginTop: 12 }}>
+            {RETAKE_CAVEAT}
+          </p>
+        </section>
+      ) : null}
 
       {goal ? (
         <section className={styles.card} aria-label="Khoảng cách tới mục tiêu">
@@ -85,9 +122,20 @@ export function PlacementResultView({ result, goal, onRetake }: PlacementResultV
         <Link href="/progress" className={goal ? styles.secondary : styles.primary}>
           Xem tiến độ
         </Link>
-        <button type="button" className={styles.secondary} onClick={onRetake}>
-          Làm lại bài kiểm tra
-        </button>
+        {onEditGoal ? (
+          <button type="button" className={styles.secondary} onClick={onEditGoal}>
+            Sửa mục tiêu
+          </button>
+        ) : null}
+        {retakeCopy.available ? (
+          <button type="button" className={styles.secondary} onClick={onRetake}>
+            {retakeCopy.label}
+          </button>
+        ) : (
+          <span className={styles.retakeLocked} aria-disabled="true">
+            {retakeCopy.label}
+          </span>
+        )}
       </div>
     </div>
   );
