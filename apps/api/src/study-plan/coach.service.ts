@@ -84,21 +84,20 @@ export class CoachService {
     if (!verdict.ok) this.log.warn(`coach reply refused by the guard: reason=${verdict.reason} model=${generated.model}`);
     const note = verdict.ok ? verdict.note : fallbackCoachNote(facts);
 
-    let saved: { id?: string; result: unknown; createdAt: Date };
-    try {
-      saved = await this.prisma.aiCoachNote.create({ data: { userId, weekStart, inputHash, result: note, guarded, provider: generated.provider, model: generated.model }, select: { id: true, result: true, createdAt: true } });
-      // Parallel requests can all pass the check above: count again now that this note exists, and give it back if it is over the cap.
+    // Lock order is User, then the rows below. Count and insert happen under the learner's row lock, so parallel requests
+    // are decided one after the other: none goes over the cap, and a request whose facts were already saved just reads that note.
+    const saved = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "User" WHERE id = ${userId}::uuid FOR UPDATE`;
+      const existing = await tx.aiCoachNote.findUnique({ where: { userId_weekStart_inputHash: { userId, weekStart, inputHash } }, select: { result: true, createdAt: true } });
+      if (existing) return existing;
       const { limit } = await this.entitlements.limitFor(userId, "AI_COACH", tier);
-      if ((await this.used(userId, now)) > limit) {
-        await this.prisma.aiCoachNote.delete({ where: { id: saved.id } });
+      const used = await tx.aiCoachNote.count({ where: { userId, createdAt: { gte: new Date(now.getTime() - WINDOW_MS) } } });
+      if (used >= limit) {
         const { status, body } = dailyLimitError("AI_COACH", tier);
         throw new HttpException(body, status);
       }
-    } catch (error) {
-      // A parallel request wrote the same facts first: use its note.
-      if ((error as { code?: string }).code !== "P2002") throw error;
-      saved = await this.prisma.aiCoachNote.findUniqueOrThrow({ where: { userId_weekStart_inputHash: { userId, weekStart, inputHash } }, select: { result: true, createdAt: true } });
-    }
+      return tx.aiCoachNote.create({ data: { userId, weekStart, inputHash, result: note, guarded, provider: generated.provider, model: generated.model }, select: { result: true, createdAt: true } });
+    });
     return { status: "READY", note: toNote(saved.result, saved.createdAt), remainingToday: await this.remaining(userId, now, tier), aiAvailable: true };
   }
 

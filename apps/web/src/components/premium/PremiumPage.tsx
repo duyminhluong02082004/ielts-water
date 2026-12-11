@@ -160,7 +160,7 @@ export function PremiumPage() {
           {signedIn && mine ? <span className={styles.status}>{planStatusLine(mine)}</span> : null}
         </section>
 
-        {confirm === "cancelled" ? <p className={`${styles.banner} ${styles.bannerInfo}`}>Bạn đã huỷ thanh toán. Chưa có khoản tiền nào bị trừ.</p> : null}
+        {confirm === "cancelled" ? <p className={`${styles.banner} ${styles.bannerInfo}`}>Bạn đã huỷ thanh toán. Nếu đã lỡ chuyển khoản, khoản tiền sẽ được xử lý theo hướng dẫn bên dưới.</p> : null}
         {confirm === "waiting" ? (
           <p className={`${styles.banner} ${styles.bannerInfo}`} role="status">
             Đang chờ xác nhận thanh toán… Trang sẽ tự cập nhật trong giây lát.

@@ -216,6 +216,9 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     // PREM-01: a Premium order has no learner left to give Premium to (the account was deleted): kept for an admin.
     const premium = order.product === "PREMIUM";
     if (premium && !order.learnerId) return unapplied("NO_LEARNER");
+    // Canonical lock order everywhere (webhook, checkout, coach): the User row first, then the Order rows. Checkout locks
+    // the learner and then changes their PENDING orders; taking the Order claim first here would deadlock against it.
+    if (premium) await tx.$queryRaw`SELECT 1 FROM "User" WHERE id = ${order.learnerId as string}::uuid FOR UPDATE`;
 
     // Money: the order moves only from a state that still expects it. Anything else (already paid or refunded) is
     // a second payment for the same order: kept for an admin, never added to the ledger twice.

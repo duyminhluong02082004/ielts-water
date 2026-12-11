@@ -34,7 +34,7 @@ const progress = (over: Partial<BandProgressResource> = {}): BandProgressResourc
   baseline: { date: "2026-11-01", overallBand: 6, readingBand: 5.5, listeningBand: 6 },
   current: { date: "2026-12-05", overallBand: 6.5, readingBand: 6, listeningBand: 6.5 },
   points: [],
-  eta: { gap: 0.5, hoursNeeded: 30, weeksAtCurrentHours: 5, beyondHorizon: false, estimatedReachDate: "2027-01-10", weeksLeft: null, examPassed: false, onTrack: null, suggestedWeeklyHours: null, exceedsMaxHours: null },
+  eta: { gap: 0.5, hoursNeeded: 30, weeksAtCurrentHours: 5, beyondHorizon: false, estimatedReachDate: "2027-01-10", weeksLeft: null, examPassed: false, onTrack: null, suggestedWeeklyHours: null, exceedsMaxHours: null, maxWeeklyHours: 40 },
   trend: { sittings: 3, spanWeeks: 5, direction: "UP", bandsPerMonth: 0.4, weeksToTarget: 5 },
   retake: { availableNow: true, nextAvailableAt: null, cooldownDays: 7 },
   ...over,
@@ -112,6 +112,8 @@ describe("CoachService", () => {
     const stored: Stored[] = [];
     const calls: { prompt: string }[] = [];
     const prisma = {
+      $transaction: async (callback: (tx: unknown) => unknown) => callback(prisma),
+      $queryRaw: async () => [],
       aiCoachNote: {
         count: async ({ where }: { where: { userId: string; createdAt: { gte: Date } } }) => stored.filter((row) => row.userId === where.userId && row.createdAt >= where.createdAt.gte).length,
         findUnique: async ({ where }: { where: { userId_weekStart_inputHash: { userId: string; weekStart: Date; inputHash: string } } }) => {
@@ -234,13 +236,16 @@ describe("CoachService", () => {
 });
 
 describe("CoachService parallel requests", () => {
-  it("gives back a note that went over the 3 a day cap when parallel requests all passed the first check", async () => {
+  it("refuses, under the user lock, a note that would go over the 3 a day cap when parallel requests all passed the first check", async () => {
     const stored: { id: string; userId: string; createdAt: Date; weekStart: Date; inputHash: string; result: unknown }[] = [];
     let seq = 0;
+    let counts = 0;
     const prisma = {
+      $transaction: async (callback: (tx: unknown) => unknown) => callback(prisma),
+      $queryRaw: async () => [],
       aiCoachNote: {
-        // The first check sees 2 (all parallel requests do); afterwards the real count.
-        count: async () => (seq === 0 ? 2 : stored.length),
+        // The first check (before the AI call) sees 2, as every parallel request does; under the lock the real count is 3.
+        count: async () => ((counts += 1) === 1 ? 2 : stored.length),
         findUnique: async () => null,
         findFirst: async () => null,
         findUniqueOrThrow: async () => stored[0],

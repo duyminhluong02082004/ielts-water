@@ -437,6 +437,23 @@ describe("Premium over HTTP (e2e, in-memory database)", () => {
     }
   });
 
+  it("fails closed: when the plan cannot be read, checkout answers 503 and creates no order", async () => {
+    const entitlements = app.get(EntitlementService, { strict: false }) as { resolveStrict: unknown };
+    const real = entitlements.resolveStrict;
+    entitlements.resolveStrict = () => Promise.reject(new Error("db down"));
+    try {
+      resolvedUser = TEACHER; // staff must not be able to buy just because the read failed
+      const before = fake.orders.length;
+      const response = await post("/api/v1/premium/checkout").send({});
+      expect(response.status).toBe(503);
+      expect(response.body.error).toMatchObject({ code: "PAYMENTS_UNAVAILABLE" });
+      expect(fake.orders).toHaveLength(before);
+    } finally {
+      entitlements.resolveStrict = real;
+      resolvedUser = LEARNER;
+    }
+  });
+
   it("uses the unavailable provider's own refusal as 503, and cancels the order it had created", async () => {
     const real = (app.get(PAYMENT_PROVIDER) as FakePaymentProvider).createCheckout;
     const target = app.get(PAYMENT_PROVIDER) as { createCheckout: () => Promise<unknown> };

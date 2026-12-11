@@ -27,6 +27,7 @@ function harness(options: { readStatus?: Status; actualStatus?: Status; learnerI
   const ledger: { account: string; type: string; amountVnd: number }[] = [];
   const grants: unknown[] = [];
   const events: { unappliedReason?: string }[] = [];
+  const calls: string[] = [];
   const matches = (where: { status?: string | { in: string[] } }) => (typeof where.status === "string" ? where.status === actual.status : where.status ? where.status.in.includes(actual.status) : true);
   const tx = {
     // The read the service decides from: possibly stale.
@@ -34,6 +35,7 @@ function harness(options: { readStatus?: Status; actualStatus?: Status; learnerI
       findMany: async () => [{ ...order, status: options.readStatus ?? "PENDING" }],
       findUniqueOrThrow: async () => ({ ...order, status: actual.status }),
       updateMany: async ({ where, data }: { where: { status?: string | { in: string[] } }; data: { status?: Status; manualRefundDueAt?: Date } }) => {
+        calls.push("claim");
         if (!matches(where)) return { count: 0 };
         if (data.status) actual.status = data.status;
         if (data.manualRefundDueAt) actual.manualRefundDueAt = data.manualRefundDueAt;
@@ -57,7 +59,7 @@ function harness(options: { readStatus?: Status; actualStatus?: Status; learnerI
         grants.push(data);
       },
     },
-    $queryRaw: async () => [],
+    $queryRaw: async () => void calls.push("lock"),
   };
   const prisma = {
     $transaction: async (callback: (t: unknown) => unknown) => callback(tx),
@@ -76,7 +78,7 @@ function harness(options: { readStatus?: Status; actualStatus?: Status; learnerI
     if (amountVnd !== undefined) provider.verifyWebhook = () => ({ eventId: "payos:l:b", reference: "ref1", type: "PAID" as const, amountVnd });
     return service.handleWebhook({}, JSON.stringify({ any: "body" }));
   };
-  return { run, actual, ledger, grants, events, notified };
+  return { run, actual, ledger, grants, events, notified, calls };
 }
 
 describe("Premium payments in applyInTransaction (in-memory)", () => {
@@ -115,6 +117,24 @@ describe("Premium payments in applyInTransaction (in-memory)", () => {
       expect(h.actual.manualRefundDueAt).toBeInstanceOf(Date);
       expect(sumRows(h.ledger)).toBe(0);
     }
+  });
+
+  it("locks the User row before the first order claim (lock order User, then Order), for a grant and for a late payment", async () => {
+    for (const readStatus of ["PENDING", "EXPIRED"] as const) {
+      const h = harness({ readStatus });
+      await h.run();
+      expect(h.calls[0]).toBe("lock");
+      expect(h.calls.indexOf("lock")).toBeLessThan(h.calls.indexOf("claim"));
+    }
+  });
+
+  it("neither locks nor claims for a wrong amount or a missing learner", async () => {
+    const wrong = harness();
+    await wrong.run(9_999);
+    expect(wrong.calls).toEqual([]);
+    const gone = harness({ learnerId: null });
+    await gone.run();
+    expect(gone.calls).toEqual([]);
   });
 
   it("keeps a second payment for an already PAID order for an admin, with no second grant or ledger row", async () => {

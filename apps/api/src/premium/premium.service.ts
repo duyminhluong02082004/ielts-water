@@ -90,13 +90,17 @@ export class PremiumService {
     // After the commit and never in the way of the checkout: the old links stop accepting money.
     for (const old of superseded) this.payments.cancelCheckout(old.provider, old.providerReference);
 
+    let reference: string | null = null;
     try {
       const checkout = await provider.createCheckout({ orderId, amountVnd: PREMIUM_PLAN.priceVnd, description: "IELTS Water Premium", returnUrl, expiresAt });
       if (!checkout.redirectUrl) throw new PaymentsUnavailableError();
+      reference = checkout.reference;
       await this.prisma.order.update({ where: { id: orderId }, data: { providerReference: checkout.reference } });
       return { redirectUrl: checkout.redirectUrl, amountVnd: PREMIUM_PLAN.priceVnd, days: PREMIUM_PLAN.days, expiresAt: expiresAt.toISOString() };
     } catch (error) {
       await this.prisma.order.updateMany({ where: { id: orderId, status: "PENDING" }, data: { status: "CANCELLED" } });
+      // The link exists at payOS but the order could not keep its reference: stop the link so it cannot be paid.
+      if (reference) this.payments.cancelCheckout(provider.name, reference);
       // An order code that collides with an earlier order (unique providerReference) is a failed checkout too.
       const collided = (error as { code?: string }).code === "P2002";
       if (error instanceof PaymentsUnavailableError || error instanceof PayosApiError || collided) throw new ServiceUnavailableException({ code: "PAYMENTS_UNAVAILABLE", message: "Payments are not available yet." });
