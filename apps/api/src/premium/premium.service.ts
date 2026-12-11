@@ -2,10 +2,9 @@ import { ConflictException, HttpException, HttpStatus, Injectable, ServiceUnavai
 import { PayosApiError, PaymentsUnavailableError } from "../payments/payment-provider";
 import { PaymentsService } from "../payments/payments.service";
 import { PrismaService } from "../prisma/prisma.service";
-import { canBuy } from "./entitlement.rules";
+import { canBuy, capFor } from "./entitlement.rules";
 import { EntitlementService } from "./entitlement.service";
 import { AI_DAILY_CAPS, PREMIUM_PLAN } from "./premium.config";
-import { capFor } from "./entitlement.rules";
 import type { CheckoutResource, PlansResource, PremiumMeResource } from "./premium.schema";
 
 /** PREM-01 — the Premium product: what is on sale, what a learner has, and opening a payOS checkout for it. */
@@ -51,16 +50,23 @@ export class PremiumService {
   async checkout(userId: string, returnUrl: string, now: Date = new Date()): Promise<CheckoutResource> {
     if (!this.payments.provider.available) throw new ServiceUnavailableException({ code: "PAYMENTS_UNAVAILABLE", message: "Payments are not available yet." });
 
-    const entitlement = await this.entitlements.resolve(userId, now);
+    // A purchase never guesses the plan: if it cannot be read, no link is opened (otherwise staff could buy or the 365-day cap be skipped).
+    let entitlement;
+    try {
+      entitlement = await this.entitlements.resolveStrict(userId, now);
+    } catch {
+      throw new ServiceUnavailableException({ code: "PAYMENTS_UNAVAILABLE", message: "Payments are not available yet." });
+    }
     const verdict = canBuy(entitlement.tier, now, entitlement.latestEndsAt);
     if (!verdict.ok) throw new ConflictException({ code: verdict.code, message: verdict.message });
-
-    const recent = await this.prisma.order.count({ where: { learnerId: userId, product: "PREMIUM", createdAt: { gte: new Date(now.getTime() - 3_600_000) } } });
-    if (recent >= PREMIUM_PLAN.checkoutsPerHour) throw new HttpException({ code: "CHECKOUT_LIMIT", message: "Too many payment links were opened. Please try again later." }, HttpStatus.TOO_MANY_REQUESTS);
 
     const expiresAt = new Date(now.getTime() + PREMIUM_PLAN.checkoutHoldMinutes * 60_000);
     const provider = this.payments.provider;
     const { orderId, superseded } = await this.prisma.$transaction(async (tx) => {
+      // The learner's row is locked first, so two parallel checkouts are counted and superseded one after the other.
+      await tx.$queryRaw`SELECT 1 FROM "User" WHERE id = ${userId}::uuid FOR UPDATE`;
+      const recent = await tx.order.count({ where: { learnerId: userId, product: "PREMIUM", createdAt: { gte: new Date(now.getTime() - 3_600_000) } } });
+      if (recent >= PREMIUM_PLAN.checkoutsPerHour) throw new HttpException({ code: "CHECKOUT_LIMIT", message: "Too many payment links were opened. Please try again later." }, HttpStatus.TOO_MANY_REQUESTS);
       const older = await tx.order.findMany({ where: { learnerId: userId, product: "PREMIUM", status: "PENDING" }, select: { id: true, provider: true, providerReference: true } });
       if (older.length) await tx.order.updateMany({ where: { id: { in: older.map((order) => order.id) }, status: "PENDING" }, data: { status: "CANCELLED" } });
       const created = await tx.order.create({

@@ -2,7 +2,9 @@ import { ConflictException, ForbiddenException, HttpException, HttpStatus, Injec
 import { AiService } from "../ai/ai.service";
 import { AiError } from "../ai/ai.types";
 import { PrismaService } from "../prisma/prisma.service";
+import { dailyLimitError } from "../premium/entitlement.rules";
 import { EntitlementService } from "../premium/entitlement.service";
+import type { Tier } from "../premium/premium.config";
 import { BandProgressService } from "./band-progress.service";
 import { COACH_SYSTEM, CoachNoteSchema, buildCoachFacts, buildCoachPrompt, fallbackCoachNote, guardCoachReply, inputHashOf, type CoachNote } from "./coach.rules";
 import type { StudyPlanQuery } from "./study-plan.schema";
@@ -39,7 +41,7 @@ export class CoachService {
     const { tier } = await this.entitlements.resolve(userId, now);
     if (tier === "FREE") return { status: "LOCKED", note: null, remainingToday: 0, aiAvailable };
     const plan = await this.plans.getPlan(userId, role, query, now);
-    const remainingToday = await this.remaining(userId, now);
+    const remainingToday = await this.remaining(userId, now, tier);
     if (!plan.goal) return { status: "NO_GOAL", note: null, remainingToday, aiAvailable };
     const latest = await this.prisma.aiCoachNote.findFirst({ where: { userId, weekStart: weekDate(plan.weekStart) }, orderBy: { createdAt: "desc" }, select: { result: true, createdAt: true } });
     const note = latest ? toNote(latest.result, latest.createdAt) : null;
@@ -60,9 +62,9 @@ export class CoachService {
     // The same facts again: the note already written, without using one of the day's calls.
     const cached = await this.prisma.aiCoachNote.findUnique({ where: { userId_weekStart_inputHash: { userId, weekStart, inputHash } }, select: { result: true, createdAt: true } });
     const cachedNote = cached ? toNote(cached.result, cached.createdAt) : null;
-    if (cachedNote) return { status: "READY", note: cachedNote, remainingToday: await this.remaining(userId, now), aiAvailable: true };
+    if (cachedNote) return { status: "READY", note: cachedNote, remainingToday: await this.remaining(userId, now, tier), aiAvailable: true };
 
-    await this.entitlements.assertUnder(userId, "AI_COACH", () => this.used(userId, now));
+    await this.entitlements.assertUnder(userId, "AI_COACH", () => this.used(userId, now), tier);
 
     let generated;
     try {
@@ -82,23 +84,30 @@ export class CoachService {
     if (!verdict.ok) this.log.warn(`coach reply refused by the guard: reason=${verdict.reason} model=${generated.model}`);
     const note = verdict.ok ? verdict.note : fallbackCoachNote(facts);
 
-    let saved: { result: unknown; createdAt: Date };
+    let saved: { id?: string; result: unknown; createdAt: Date };
     try {
-      saved = await this.prisma.aiCoachNote.create({ data: { userId, weekStart, inputHash, result: note, guarded, provider: generated.provider, model: generated.model }, select: { result: true, createdAt: true } });
+      saved = await this.prisma.aiCoachNote.create({ data: { userId, weekStart, inputHash, result: note, guarded, provider: generated.provider, model: generated.model }, select: { id: true, result: true, createdAt: true } });
+      // Parallel requests can all pass the check above: count again now that this note exists, and give it back if it is over the cap.
+      const { limit } = await this.entitlements.limitFor(userId, "AI_COACH", tier);
+      if ((await this.used(userId, now)) > limit) {
+        await this.prisma.aiCoachNote.delete({ where: { id: saved.id } });
+        const { status, body } = dailyLimitError("AI_COACH", tier);
+        throw new HttpException(body, status);
+      }
     } catch (error) {
       // A parallel request wrote the same facts first: use its note.
       if ((error as { code?: string }).code !== "P2002") throw error;
       saved = await this.prisma.aiCoachNote.findUniqueOrThrow({ where: { userId_weekStart_inputHash: { userId, weekStart, inputHash } }, select: { result: true, createdAt: true } });
     }
-    return { status: "READY", note: toNote(saved.result, saved.createdAt), remainingToday: await this.remaining(userId, now), aiAvailable: true };
+    return { status: "READY", note: toNote(saved.result, saved.createdAt), remainingToday: await this.remaining(userId, now, tier), aiAvailable: true };
   }
 
   private used(userId: string, now: Date): Promise<number> {
     return this.prisma.aiCoachNote.count({ where: { userId, createdAt: { gte: new Date(now.getTime() - WINDOW_MS) } } });
   }
 
-  private remaining(userId: string, now: Date): Promise<number> {
-    return this.entitlements.remaining(userId, "AI_COACH", () => this.used(userId, now));
+  private remaining(userId: string, now: Date, tier: Tier): Promise<number> {
+    return this.entitlements.remaining(userId, "AI_COACH", () => this.used(userId, now), tier);
   }
 }
 

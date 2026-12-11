@@ -296,6 +296,7 @@ function makeFakePrisma() {
         return Promise.resolve(row);
       },
     },
+    $queryRaw: () => Promise.resolve([]),
     $transaction: (callback: (tx: unknown) => unknown) => Promise.resolve(callback(fake)),
   };
   return fake;

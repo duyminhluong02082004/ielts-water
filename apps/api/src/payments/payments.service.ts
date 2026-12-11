@@ -219,14 +219,26 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
     // Money: the order moves only from a state that still expects it. Anything else (already paid or refunded) is
     // a second payment for the same order: kept for an admin, never added to the ledger twice.
-    const claimed = await tx.order.updateMany({ where: { id: order.id, status: { in: ["PENDING", "EXPIRED", "CANCELLED"] } }, data: { status: "PAID", paidAt: new Date() } });
-    if (claimed.count === 0) return unapplied("ALREADY_SETTLED");
+    // The status read above is not locked: a sweep or a newer checkout can change it before this claim. So for Premium the
+    // claim itself decides, in two steps: only a claim that really moved a PENDING order may grant; a claim that moved an
+    // EXPIRED/CANCELLED one is a late payment (refund path, no grant).
+    let wasPending = order.status === "PENDING";
+    let claimedCount: number;
+    if (premium) {
+      const first = await tx.order.updateMany({ where: { id: order.id, status: "PENDING" }, data: { status: "PAID", paidAt: new Date() } });
+      wasPending = first.count === 1;
+      claimedCount = first.count;
+      if (claimedCount === 0) claimedCount = (await tx.order.updateMany({ where: { id: order.id, status: { in: ["EXPIRED", "CANCELLED"] } }, data: { status: "PAID", paidAt: new Date() } })).count;
+    } else {
+      claimedCount = (await tx.order.updateMany({ where: { id: order.id, status: { in: ["PENDING", "EXPIRED", "CANCELLED"] } }, data: { status: "PAID", paidAt: new Date() } })).count;
+    }
+    if (claimedCount === 0) return unapplied("ALREADY_SETTLED");
     await tx.ledgerEntry.createMany({ data: this.rowsFor(order, premium ? premiumRows(order.amountVnd) : paymentRows(splitOf(order))) });
     // PREM-01: Premium is granted ONLY for an order that was still PENDING when the money arrived and whose amount is exact
     // (checked above). A payment on an order that already EXPIRED or was CANCELLED (a lapsed or superseded link) falls through
     // to the refund below, exactly like a late booking payment: no grant, flagged for a manual refund. This branch comes
     // BEFORE the "no booking" refund so a normal Premium payment is never refunded.
-    if (premium && order.status === "PENDING" && order.learnerId) {
+    if (premium && wasPending && order.learnerId) {
       const period = await grantPremiumInTransaction(tx, order.learnerId, order.id, order.premiumDays ?? 0, new Date());
       return { status: "applied", premium: { learnerId: order.learnerId, premiumUntil: period.endsAt.toISOString(), days: order.premiumDays ?? 0, amountVnd: order.amountVnd } };
     }

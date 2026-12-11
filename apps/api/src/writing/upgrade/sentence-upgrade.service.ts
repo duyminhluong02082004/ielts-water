@@ -18,8 +18,6 @@ import {
 } from "./sentence-upgrade.rules";
 import { EntitlementService } from "../../premium/entitlement.service";
 
-/** Sentence rewrites one learner may ask for per rolling 24 hours — small requests, but on the free tier. */
-
 /** Tries for one rewrite: the free-tier model is often briefly overloaded. */
 const MAX_TRIES = 3;
 

@@ -25,8 +25,6 @@ import {
 } from "./writing-assessment.rules";
 import { EntitlementService } from "../../premium/entitlement.service";
 
-/** AI assessments one learner may start per rolling 24 hours — an essay is a large request on the free tier. */
-
 export type WritingAssessmentStatus = "not_requested" | "pending" | "processing" | "completed" | "failed";
 
 export type WritingAssessmentResource = {

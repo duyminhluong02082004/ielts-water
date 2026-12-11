@@ -120,8 +120,12 @@ describe("CoachService", () => {
         },
         findUniqueOrThrow: async () => stored[stored.length - 1],
         findFirst: async () => stored[stored.length - 1] ?? null,
+        delete: async ({ where }: { where: { id: string } }) => {
+          const index = stored.findIndex((row) => (row as { id?: string }).id === where.id);
+          if (index >= 0) stored.splice(index, 1);
+        },
         create: async ({ data }: { data: Omit<Stored, "createdAt"> }) => {
-          const row = { ...data, createdAt: new Date() };
+          const row = { id: `n${stored.length + 1}`, ...data, createdAt: new Date() };
           stored.push(row);
           return row;
         },
@@ -226,5 +230,37 @@ describe("CoachService", () => {
     const { service, stored } = harness({ error: new AiError("TIMEOUT", "slow") });
     await service.generate("u1", "LEARNER", query).catch(() => undefined);
     expect(stored).toHaveLength(0);
+  });
+});
+
+describe("CoachService parallel requests", () => {
+  it("gives back a note that went over the 3 a day cap when parallel requests all passed the first check", async () => {
+    const stored: { id: string; userId: string; createdAt: Date; weekStart: Date; inputHash: string; result: unknown }[] = [];
+    let seq = 0;
+    const prisma = {
+      aiCoachNote: {
+        // The first check sees 2 (all parallel requests do); afterwards the real count.
+        count: async () => (seq === 0 ? 2 : stored.length),
+        findUnique: async () => null,
+        findFirst: async () => null,
+        findUniqueOrThrow: async () => stored[0],
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          seq += 1;
+          const row = { id: `n${seq}`, createdAt: new Date(), ...(data as object) } as (typeof stored)[number];
+          stored.push(row);
+          return row;
+        },
+        delete: async ({ where }: { where: { id: string } }) => {
+          stored.splice(stored.findIndex((row) => row.id === where.id), 1);
+        },
+      },
+    };
+    const ai = { isConfigured: true, generate: async () => ({ data: { headline: "Ổn", points: ["Band hiện tại là 6.5."], focusSkill: "GENERAL" }, provider: "t", model: "m" }) };
+    const service = new CoachService(prisma as never, ai as never, entitlementsFor("PREMIUM"), { getPlan: async () => plan() } as never, { getBandProgress: async () => progress() } as never);
+    // Three notes already exist by the time this one is written (the others raced in): this is the 4th.
+    stored.push(...[1, 2, 3].map((n) => ({ id: `x${n}`, userId: "u1", createdAt: new Date(), weekStart: new Date(0), inputHash: `h${n}`, result: {} })));
+    const refused = (await service.generate("u1", "LEARNER", { tz: "UTC" }).catch((e: unknown) => e)) as HttpException;
+    expect(refused.getStatus()).toBe(429);
+    expect(stored).toHaveLength(3);
   });
 });

@@ -25,8 +25,6 @@ import {
 } from "./reading-explanation.rules";
 import { EntitlementService } from "../../premium/entitlement.service";
 
-/** New explanations one learner may ask for per rolling 24 hours (shared free AI quota). */
-
 export type ReadingExplanationStatus = "not_requested" | "pending" | "processing" | "completed" | "insufficient_evidence" | "failed";
 
 export type ReadingExplanationResource = { questionId: number; status: ReadingExplanationStatus; result: ReadingExplanationResult | null };

@@ -23,8 +23,6 @@ import {
 } from "./speaking-ai.rules";
 import { EntitlementService } from "../../premium/entitlement.service";
 
-/** AI session assessments one learner may start per rolling 24 hours. */
-
 export type SpeakingAiStatus = "not_requested" | "pending" | "processing" | "completed" | "failed";
 
 export type SpeakingAiAssessmentResource = {

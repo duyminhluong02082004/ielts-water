@@ -16,8 +16,6 @@ import {
 } from "./paraphrase-map.rules";
 import { EntitlementService } from "../../premium/entitlement.service";
 
-/** Maps one learner may start per rolling 24 hours. A map made once serves everyone, so this rarely binds. */
-
 const MAX_TRIES = 3;
 /** A map still "processing" after this long was lost (e.g. a restart) and may be asked for again. */
 const STALE_AFTER_MS = 3 * 60 * 1000;

@@ -177,7 +177,7 @@ export function renderNotification(kind: string, payload: Payload): RenderedNoti
         return {
           icon: "community",
           title: payload.manual === true ? "Khoản chuyển khoản Premium sẽ được hoàn lại" : "Bạn đã được hoàn tiền Premium",
-          body: "Khoản chuyển khoản đến sau khi liên kết thanh toán đã hết hạn nên Premium không được kích hoạt. Quản trị viên sẽ hoàn lại tiền thủ công vào tài khoản đã chuyển.",
+          body: payload.manual === true ? "Khoản chuyển khoản đến sau khi liên kết thanh toán đã hết hạn nên Premium không được kích hoạt. Quản trị viên sẽ hoàn lại tiền thủ công vào tài khoản đã chuyển." : "Khoản chuyển khoản đến sau khi liên kết thanh toán đã hết hạn nên Premium không được kích hoạt. Khoản tiền đã được hoàn lại cho bạn.",
           href: "/premium",
         };
       }

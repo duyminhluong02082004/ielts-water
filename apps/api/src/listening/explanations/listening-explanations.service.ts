@@ -26,8 +26,6 @@ import {
 } from "./listening-explanation.rules";
 import { EntitlementService } from "../../premium/entitlement.service";
 
-/** New explanations one learner may ask for per rolling 24 hours — protects the free AI quota. */
-
 export type ListeningExplanationStatus =
   | "not_requested"
   | "pending"
