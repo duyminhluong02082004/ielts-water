@@ -633,25 +633,25 @@
   gap: 6px;
 }
 
-/* Reading Practice (RD-TUT-01): the owl rides above the fixed question
+/* Reading Practice and review (RD-TUT-01/02): the owl rides above the fixed question
    navigator, whose height varies (passage tabs, wrapping buttons). The widget
    measures it at runtime and sets --tutor-bottom-offset on the root (navigator
-   height + its bottom offset + a gap). Placed last, at .root.rootPractice
+   height + its bottom offset + a gap). Placed last, at .root.rootAboveNavigator
    specificity, so it beats the mobile .root rule. The panel sits above the
    mascot (92px, 72px on small screens) plus the 10px gap, and keeps a 16px
    margin from the top; the 200px floor means very short screens scroll the
    messages instead of collapsing the panel. */
-.root.rootPractice {
+.root.rootAboveNavigator {
   bottom: var(--tutor-bottom-offset, 24px);
 }
 
-.root.rootPractice .panel {
+.root.rootAboveNavigator .panel {
   height: max(200px, min(560px, calc(100vh - var(--tutor-bottom-offset, 24px) - 118px)));
   height: max(200px, min(560px, calc(100dvh - var(--tutor-bottom-offset, 24px) - 118px)));
 }
 
 @media (max-width: 640px) {
-  .root.rootPractice .panel {
+  .root.rootAboveNavigator .panel {
     height: max(200px, min(560px, calc(100vh - var(--tutor-bottom-offset, 10px) - 98px)));
     height: max(200px, min(560px, calc(100dvh - var(--tutor-bottom-offset, 10px) - 98px)));
   }

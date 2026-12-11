@@ -30,6 +30,17 @@ export function isReadingPracticePath(pathname: string, query?: QueryLike | null
   return READING_EXAM_ROUTE.test(pathname) && query?.get("mode") === "practice";
 }
 
+const READING_ATTEMPT_ROUTE = /^\/reading\/[^/]+\/attempts\/[^/]+\/?$/;
+
+/**
+ * RD-TUT-02: pages where the Reading QuestionNavigator is fixed to the bottom
+ * of the viewport (Practice, and the answer review page), so the owl must
+ * ride above it.
+ */
+export function isReadingNavigatorPage(pathname: string, query?: QueryLike | null): boolean {
+  return isReadingPracticePath(pathname, query) || READING_ATTEMPT_ROUTE.test(pathname);
+}
+
 export function isTutorHidden(pathname: string, query?: QueryLike | null): boolean {
   if (isReadingPracticePath(pathname, query)) return false;
   return HIDDEN_ROUTES.some((route) => route.test(pathname));
