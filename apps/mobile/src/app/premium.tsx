@@ -8,6 +8,7 @@ import { WEB_BASE_URL } from "../lib/api";
 import {
   clearAwaitingPayment,
   getAwaitingPayment,
+  isAwaitingSettled,
   getMyPlan,
   getPlans,
   markAwaitingPayment,
@@ -45,7 +46,12 @@ export default function PremiumScreen() {
   const [plans, setPlans] = useState<PremiumPlans | null>(null);
   const [plansFailed, setPlansFailed] = useState(false);
   const [mine, setMine] = useState<MyPlan | null>(null);
-  const [confirm, setConfirm] = useState<Confirm>("idle");
+  const [confirm, setConfirm] = useState<Confirm>(() => (isAwaitingSettled() ? "late" : "idle"));
+  // The poll reads this so a refresh in the middle of a wait never forgets what the plan was before paying.
+  const confirmRef = useRef<Confirm>(confirm);
+  useEffect(() => {
+    confirmRef.current = confirm;
+  });
   const [round, setRound] = useState(0);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<CheckoutFailure | null>(null);
@@ -60,7 +66,7 @@ export default function PremiumScreen() {
     } else setPlansFailed(true);
     if (m.ok) setMine(m.data);
     // A payment was started and the app has not seen it confirmed yet: keep waiting for the server's word.
-    if (resumableAwaitingPayment()) {
+    if (confirmRef.current === "waiting" || resumableAwaitingPayment()) {
       setConfirm((current) => (current === "idle" || current === "late" ? "waiting" : current));
       setRound((current) => current + 1);
     }
@@ -76,7 +82,7 @@ export default function PremiumScreen() {
   // back to the foreground, look at the plan again right away.
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (next) => {
-      if (next === "active" && resumableAwaitingPayment()) void load();
+      if (next === "active" && (confirmRef.current === "waiting" || resumableAwaitingPayment())) void load();
     });
     return () => subscription.remove();
   }, [load]);
@@ -87,13 +93,20 @@ export default function PremiumScreen() {
     if (confirm !== "waiting") return;
     let cancelled = false;
     const startedAt = Date.now();
+    // Captured once: the baseline must not change (or vanish) while this wait runs.
+    const before = getAwaitingPayment();
+    if (!before) {
+      // Nothing to compare against (should not happen): stop waiting rather than guess.
+      const stop = setTimeout(() => setConfirm("idle"), 0);
+      return () => clearTimeout(stop);
+    }
     const tick = async () => {
       if (cancelled) return;
       const result = await getMyPlan();
       if (cancelled) return;
       if (result.ok) {
         setMine(result.data);
-        if (premiumActivated(getAwaitingPayment(), result.data)) {
+        if (premiumActivated(before, result.data)) {
           clearAwaitingPayment();
           setConfirm("activated");
           return;

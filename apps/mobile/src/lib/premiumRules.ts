@@ -151,7 +151,9 @@ export function isSafeRedirect(url: unknown): url is string {
  */
 export function premiumActivated(before: { tier: PlanTier; until: string | null } | null, plan: Pick<MyPlan, "tier" | "premiumUntil">): boolean {
   if (plan.tier !== "PREMIUM") return false;
-  if (!before || before.tier !== "PREMIUM") return true;
+  // Without a baseline nothing can be said: a renewing Premium learner already has the tier, so never read null as "activated".
+  if (!before) return false;
+  if (before.tier !== "PREMIUM") return true;
   return (plan.premiumUntil ?? "") > (before.until ?? "");
 }
 

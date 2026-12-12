@@ -236,13 +236,14 @@ function AudioOnce({ uri }: { uri: string }) {
   const status = useAudioPlayerStatus(player);
   const [started, setStarted] = useState(false);
   const [finished, setFinished] = useState(false);
-  const [broken, setBroken] = useState(false);
+  const [timedOut, setTimedOut] = useState(false);
+  const [failedToPlay, setFailedToPlay] = useState(false);
   const loaded = status.isLoaded;
 
-  // A recording that has not loaded after a while, or fails to start, is reported instead of waiting forever.
+  // A recording that has not loaded after a while is reported, but the start button stays: if it loads late it still plays.
   useEffect(() => {
     if (loaded) return;
-    const timer = setTimeout(() => setBroken(true), AUDIO_LOAD_TIMEOUT_MS);
+    const timer = setTimeout(() => setTimedOut(true), AUDIO_LOAD_TIMEOUT_MS);
     return () => clearTimeout(timer);
   }, [loaded]);
 
@@ -259,12 +260,18 @@ function AudioOnce({ uri }: { uri: string }) {
       await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
       player.play();
     } catch {
-      setBroken(true);
+      setFailedToPlay(true);
     }
   }
 
-  if (broken && !finished) return <Notice tone="danger">{AUDIO_BROKEN_TEXT}</Notice>;
-  return <OncePlayer started={started} finished={finished} loading={!status.isLoaded} onStart={() => void start()} />;
+  // Not shown once playback began (isLoaded can flicker mid-playback), only before it or when starting failed.
+  const showNotice = !finished && (failedToPlay || (timedOut && !loaded && !started));
+  return (
+    <View style={{ gap: space.xs }}>
+      {showNotice ? <Notice tone="danger">{AUDIO_BROKEN_TEXT}</Notice> : null}
+      {failedToPlay ? null : <OncePlayer started={started} finished={finished} loading={!loaded} onStart={() => void start()} />}
+    </View>
+  );
 }
 
 function OncePlayer({ started, finished, loading = false, onStart }: { started: boolean; finished: boolean; loading?: boolean; onStart: () => void }) {

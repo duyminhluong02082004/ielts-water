@@ -67,6 +67,8 @@ export const reopenAwaitingPayment = (): void => {
 };
 /** The plan to compare against when deciding whether Premium came on. */
 export const getAwaitingPayment = (): PlanBefore | null => awaiting?.before ?? null;
+/** A wait that ran its window was shown as "late"; a later visit shows that notice again with the re-check button. */
+export const isAwaitingSettled = (): boolean => awaiting?.settled === true;
 /** True when a new wait should start now; also forgets a payment whose link expired unpaid long ago. */
 export function resumableAwaitingPayment(): boolean {
   const now = Date.now();
