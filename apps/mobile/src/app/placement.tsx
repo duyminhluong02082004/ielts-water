@@ -319,7 +319,7 @@ function Flow() {
               : "Cho IELTS Water biết mục tiêu của bạn, rồi làm một bài kiểm tra ngắn (khoảng 30 phút) để biết bạn đang đứng ở đâu. Kết quả là điểm xuất phát để theo dõi sự tiến bộ."}
           </Text>
           <GoalForm initial={goal} onSaved={handleGoalSaved} submitLabel={editOnly ? "Lưu mục tiêu" : undefined} />
-          {editOnly && result ? <Button label="Quay lại kết quả" variant="secondary" onPress={backToResult} /> : null}
+          {result ? <Button label="Quay lại kết quả" variant="secondary" onPress={backToResult} /> : null}
         </>
       ) : null}
 
@@ -371,8 +371,8 @@ function Flow() {
           }}
           onRetake={() => {
             setEditOnly(false);
+            // The previous result stays: the goal step offers "Quay lại kết quả" while one exists.
             setStep("goal");
-            setResult(null);
           }}
         />
       ) : null}

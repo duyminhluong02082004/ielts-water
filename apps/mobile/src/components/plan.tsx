@@ -45,7 +45,7 @@ const COMPACT_ITEMS = 3;
  * adds to the page: nothing while loading, without a goal, or when the request fails (a placeholder plan would be
  * worse than none). `compact` (Home) shows the next few unfinished items and a way to the whole plan.
  */
-export function WeeklyPlanCard({ compact = false }: { compact?: boolean }) {
+export function WeeklyPlanCard({ compact = false, refreshKey = 0 }: { compact?: boolean; /** Bump to reload (pull-to-refresh). */ refreshKey?: number }) {
   const [plan, setPlan] = useState<StudyPlan | null>(null);
 
   useFocusEffect(
@@ -57,7 +57,8 @@ export function WeeklyPlanCard({ compact = false }: { compact?: boolean }) {
       return () => {
         cancelled = true;
       };
-    }, []),
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [refreshKey]),
   );
 
   if (!plan || plan.status !== "READY" || plan.items.length === 0) return null;
@@ -119,7 +120,7 @@ export function WeeklyPlanCard({ compact = false }: { compact?: boolean }) {
  * "Tiến bộ band (ước tính)" — the entry-test baseline against the latest sitting, an honest ETA to the goal and the
  * retake button. Nothing while loading or when the request fails.
  */
-export function BandProgressCard() {
+export function BandProgressCard({ refreshKey = 0 }: { refreshKey?: number }) {
   const [progress, setProgress] = useState<BandProgress | null>(null);
 
   useFocusEffect(
@@ -131,7 +132,8 @@ export function BandProgressCard() {
       return () => {
         cancelled = true;
       };
-    }, []),
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [refreshKey]),
   );
 
   if (!progress) return null;

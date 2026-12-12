@@ -76,7 +76,7 @@ export function AiLimitNotice({ limit }: { limit: AiLimit }) {
  * "AI Coach" — a short weekly note written from the learner's own goal, entry test and plan. Premium and staff can
  * ask for one; a Free learner sees an example and the way to upgrade. Nothing while loading or when the first read fails.
  */
-export function AiCoachCard() {
+export function AiCoachCard({ refreshKey = 0 }: { refreshKey?: number }) {
   const [coach, setCoach] = useState<Coach | null>(null);
   const [busy, setBusy] = useState(false);
   const [failureText, setFailureText] = useState<string | null>(null);
@@ -91,7 +91,8 @@ export function AiCoachCard() {
       return () => {
         cancelled = true;
       };
-    }, []),
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [refreshKey]),
   );
 
   if (!coach) return null;

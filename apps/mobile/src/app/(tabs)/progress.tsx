@@ -27,6 +27,8 @@ export default function ProgressScreen() {
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  // Bumped on pull-to-refresh so the plan, band and coach cards reload with the rest.
+  const [refreshKey, setRefreshKey] = useState(0);
 
   const load = useCallback(async () => {
     const [o, h] = await Promise.all([api<Overview>("/progress"), api<{ items: HistoryItem[] }>("/progress/history?limit=10")]);
@@ -54,16 +56,16 @@ export default function ProgressScreen() {
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.tint }} edges={["top"]}>
       <ScrollView
         contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} tintColor={colors.brand} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); setRefreshKey((key) => key + 1); await load(); setRefreshing(false); }} tintColor={colors.brand} />}
       >
         <View style={{ gap: 4, paddingTop: space.sm }}>
           <Eyebrow>Tiến độ</Eyebrow>
           <Text style={type.title}>Bạn đã đi được bao xa</Text>
         </View>
 
-        <WeeklyPlanCard />
-        <BandProgressCard />
-        <AiCoachCard />
+        <WeeklyPlanCard refreshKey={refreshKey} />
+        <BandProgressCard refreshKey={refreshKey} />
+        <AiCoachCard refreshKey={refreshKey} />
 
         {failed ? <Notice tone="danger">Không tải được tiến độ. Kéo xuống để thử lại.</Notice> : null}
         {!overview && !failed ? <Loading /> : null}

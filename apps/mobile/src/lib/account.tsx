@@ -83,8 +83,16 @@ export function authErrorMessage(failure: ApiFailure): string {
  * (`placementRequired`), so ask it once; if that fails, fall back to what the sign-in itself returned.
  */
 async function signedInAccount(fromSignIn: Account): Promise<Account> {
-  const me = await api<Account>("/auth/me");
-  return me.ok ? me.data : fromSignIn;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const me = await api<Account>("/auth/me");
+    if (me.ok) return me.data;
+  }
+  // /auth/me is down: the learner summary carries the same flag, and only a LEARNER can owe the test.
+  if (fromSignIn.role === "LEARNER") {
+    const summary = await api<{ placementRequired?: boolean }>("/learner/summary");
+    if (summary.ok && typeof summary.data?.placementRequired === "boolean") return { ...fromSignIn, placementRequired: summary.data.placementRequired };
+  }
+  return fromSignIn;
 }
 
 /** The signed-in account, read once at launch from the session cookie (GET /auth/me) and shared. */

@@ -5,7 +5,18 @@ import { AppState, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View
 import { Button, Card, Eyebrow, Loading, Notice } from "../components/ui";
 import { useAccount } from "../lib/account";
 import { WEB_BASE_URL } from "../lib/api";
-import { clearAwaitingPayment, getAwaitingPayment, getMyPlan, getPlans, markAwaitingPayment, startCheckout } from "../lib/premium";
+import {
+  clearAwaitingPayment,
+  getAwaitingPayment,
+  getMyPlan,
+  getPlans,
+  markAwaitingPayment,
+  reopenAwaitingPayment,
+  resumableAwaitingPayment,
+  setAwaitingExpiry,
+  settleAwaitingPayment,
+  startCheckout,
+} from "../lib/premium";
 import {
   CHECKOUT_FAILURE_TEXT,
   comparisonRows,
@@ -49,7 +60,7 @@ export default function PremiumScreen() {
     } else setPlansFailed(true);
     if (m.ok) setMine(m.data);
     // A payment was started and the app has not seen it confirmed yet: keep waiting for the server's word.
-    if (getAwaitingPayment()) {
+    if (resumableAwaitingPayment()) {
       setConfirm((current) => (current === "idle" || current === "late" ? "waiting" : current));
       setRound((current) => current + 1);
     }
@@ -65,7 +76,7 @@ export default function PremiumScreen() {
   // back to the foreground, look at the plan again right away.
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (next) => {
-      if (next === "active" && getAwaitingPayment()) void load();
+      if (next === "active" && resumableAwaitingPayment()) void load();
     });
     return () => subscription.remove();
   }, [load]);
@@ -89,6 +100,8 @@ export default function PremiumScreen() {
         }
       }
       if (Date.now() - startedAt >= POLL_FOR_MS) {
+        // Say "late" once; later visits do not start another wait unless the learner asks to check again.
+        settleAwaitingPayment();
         setConfirm("late");
         return;
       }
@@ -112,6 +125,7 @@ export default function PremiumScreen() {
     const result = await startCheckout();
     setBusy(false);
     if (result.ok) {
+      setAwaitingExpiry(result.data.expiresAt);
       setConfirm("waiting");
       setRound((current) => current + 1);
       return;
@@ -166,6 +180,7 @@ export default function PremiumScreen() {
             label="Kiểm tra lại"
             variant="secondary"
             onPress={() => {
+              reopenAwaitingPayment();
               setConfirm("waiting");
               setRound((current) => current + 1);
             }}

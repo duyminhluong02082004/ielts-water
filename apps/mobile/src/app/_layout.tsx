@@ -29,9 +29,13 @@ function PlacementGate() {
   const segments = useSegments();
   const navigationReady = Boolean(useRootNavigationState()?.key);
   const gated = state.status === "signed-in" && shouldRedirectToPlacement(state.account, segments);
+  // The tab bar's own <Redirect> handles the (tabs) group; this covers every other route.
+  const inTabs = segments[0] === "(tabs)";
+  const where = segments.join("/");
   useEffect(() => {
-    if (gated && navigationReady) router.replace("/placement");
-  }, [gated, navigationReady, router]);
+    // `where` re-runs this after any navigation, so a replace that was blocked is tried again.
+    if (gated && navigationReady && !inTabs) router.replace("/placement");
+  }, [gated, navigationReady, inTabs, where, router]);
   return null;
 }
 

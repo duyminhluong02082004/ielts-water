@@ -217,3 +217,27 @@ export const COACH_SAMPLE = {
   headline: "Tuần này bạn tiến bộ đều",
   points: ["Bạn đã hoàn thành hơn một nửa kế hoạch tuần, giữ nhịp này nhé.", "Dạng True/False/Not Given vẫn là điểm yếu: hãy luyện thêm một bài trước cuối tuần.", "Nghe lại các phần Listening bạn sai nhiều nhất để củng cố."],
 };
+
+// ---- waiting for a payment ---------------------------------------------------------------------------------------
+
+/** A payment the app sent the learner off to make, and whether the wait for it has been given up on. */
+export type AwaitingPayment = {
+  before: { tier: PlanTier; until: string | null };
+  /** When the payOS link stops working (epoch ms); null until the checkout answered. */
+  expiresAt: number | null;
+  /** The wait ran its whole window once (the "late" text was shown): do not start another one on its own. */
+  settled: boolean;
+};
+
+/** A paid link can still be confirmed a little after it expires (the webhook may be late). */
+export const AWAITING_GRACE_MS = 10 * 60_000;
+
+/**
+ * Whether opening the Premium screen (or coming back to the app) should start a new wait. Not for a wait that already
+ * ran its window, nor for a link that expired unpaid long ago: otherwise every visit would wait a minute for nothing.
+ */
+export function shouldResumeWaiting(awaiting: AwaitingPayment | null, nowMs: number): boolean {
+  if (!awaiting || awaiting.settled) return false;
+  if (awaiting.expiresAt !== null && nowMs > awaiting.expiresAt + AWAITING_GRACE_MS) return false;
+  return true;
+}

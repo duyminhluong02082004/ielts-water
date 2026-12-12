@@ -1,7 +1,7 @@
 import * as Linking from "expo-linking";
 import { api, timeZone, type ApiResult } from "./api";
 import { getWithTimeZone } from "./learner";
-import { checkoutFailureOf, isSafeRedirect, type Checkout, type CheckoutFailure, type Coach, type MyPlan, type PlanTier, type PremiumPlans } from "./premiumRules";
+import { checkoutFailureOf, isSafeRedirect, shouldResumeWaiting, type AwaitingPayment, type Checkout, type CheckoutFailure, type Coach, type MyPlan, type PlanTier, type PremiumPlans } from "./premiumRules";
 
 /**
  * MOB-19 — Premium and the AI Coach on the app (the website's PREM-01 client). The server decides the plan, the
@@ -12,7 +12,13 @@ export const getPlans = (): Promise<ApiResult<PremiumPlans>> => api<PremiumPlans
 export const getMyPlan = (): Promise<ApiResult<MyPlan>> => api<MyPlan>("/premium/me");
 
 export const getCoach = (): Promise<ApiResult<Coach>> => getWithTimeZone<Coach>("/learner/coach");
-export const requestCoach = (): Promise<ApiResult<Coach>> => api<Coach>("/learner/coach", { body: { tz: timeZone() }, timeoutMs: 120_000 });
+export async function requestCoach(): Promise<ApiResult<Coach>> {
+  const zone = timeZone();
+  const first = await api<Coach>("/learner/coach", { body: { tz: zone }, timeoutMs: 120_000 });
+  // A time zone the server does not know answers 400 (VALIDATION_FAILED): ask once more in UTC, as the GETs do.
+  if (first.ok || zone === "UTC" || first.failure.kind !== "http" || first.failure.status !== 400) return first;
+  return api<Coach>("/learner/coach", { body: { tz: "UTC" }, timeoutMs: 120_000 });
+}
 
 export type CheckoutOutcome = { ok: true; data: Checkout } | { ok: false; failure: CheckoutFailure };
 
@@ -37,13 +43,34 @@ export async function startCheckout(): Promise<CheckoutOutcome> {
 /** The plan the learner had when they left for the payment page: a renewal is confirmed by the expiry moving on. */
 export type PlanBefore = { tier: PlanTier; until: string | null };
 
-let awaiting: PlanBefore | null = null;
+let awaiting: AwaitingPayment | null = null;
 
 /** Remembered while the app lives, so coming back to the Premium screen (or the app) picks the wait up again. */
 export const markAwaitingPayment = (before: PlanBefore): void => {
-  awaiting = before;
+  awaiting = { before, expiresAt: null, settled: false };
+};
+/** The checkout answered: the link works until `expiresAt` (ISO). */
+export const setAwaitingExpiry = (expiresAtIso: string): void => {
+  const time = Date.parse(expiresAtIso);
+  if (awaiting && Number.isFinite(time)) awaiting = { ...awaiting, expiresAt: time };
 };
 export const clearAwaitingPayment = (): void => {
   awaiting = null;
 };
-export const getAwaitingPayment = (): PlanBefore | null => awaiting;
+/** The wait ran its whole window: keep what to compare against, but do not wait again unprompted. */
+export const settleAwaitingPayment = (): void => {
+  if (awaiting) awaiting = { ...awaiting, settled: true };
+};
+/** The learner asked to check again. */
+export const reopenAwaitingPayment = (): void => {
+  if (awaiting) awaiting = { ...awaiting, settled: false };
+};
+/** The plan to compare against when deciding whether Premium came on. */
+export const getAwaitingPayment = (): PlanBefore | null => awaiting?.before ?? null;
+/** True when a new wait should start now; also forgets a payment whose link expired unpaid long ago. */
+export function resumableAwaitingPayment(): boolean {
+  const now = Date.now();
+  if (shouldResumeWaiting(awaiting, now)) return true;
+  if (awaiting && !awaiting.settled) awaiting = null;
+  return false;
+}

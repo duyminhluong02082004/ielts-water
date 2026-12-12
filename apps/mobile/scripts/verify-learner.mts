@@ -33,6 +33,8 @@ import {
   otherLimitText,
   planStatusLine,
   premiumActivated,
+  shouldResumeWaiting,
+  AWAITING_GRACE_MS,
 } from "../src/lib/premiumRules.ts";
 
 let fail = 0;
@@ -165,5 +167,15 @@ check("STAFF is not an activation", !premiumActivated({ tier: "FREE", until: nul
 check("plan status line", planStatusLine({ tier: "FREE", premiumUntil: null }) === "Gói Miễn phí" && planStatusLine({ tier: "STAFF", premiumUntil: null }) === "Nhân viên – đã gồm Premium" && planStatusLine({ tier: "PREMIUM", premiumUntil: "2027-01-12T00:00:00.000Z" }) === "Premium · hết hạn 12/01/2027");
 check("checkout failures", checkoutFailureOf({ kind: "http", status: 409, code: "PREMIUM_INCLUDED" }) === "included" && checkoutFailureOf({ kind: "http", status: 409, code: "PREMIUM_MAX_AHEAD" }) === "max_ahead" && checkoutFailureOf({ kind: "http", status: 429, code: "CHECKOUT_LIMIT" }) === "too_many" && checkoutFailureOf({ kind: "http", status: 503, code: "PAYMENTS_UNAVAILABLE" }) === "unavailable" && checkoutFailureOf({ kind: "network" }) === "network" && checkoutFailureOf({ kind: "http", status: 500, code: null }) === "unexpected");
 check("coach failures", coachFailureOf({ kind: "http", status: 403, code: "PREMIUM_REQUIRED" }) === "premium_required" && coachFailureOf({ kind: "http", status: 429, code: "AI_DAILY_LIMIT" }) === "daily_limit" && coachFailureOf({ kind: "http", status: 503, code: "AI_NOT_CONFIGURED" }) === "ai_unavailable" && coachFailureOf({ kind: "http", status: 503, code: "AI_BUSY" }) === "busy" && coachFailureOf({ kind: "http", status: 409, code: "COACH_IN_PROGRESS" }) === "in_progress" && coachFailureOf({ kind: "http", status: 409, code: "NO_GOAL" }) === "no_goal" && coachFailureOf({ kind: "http", status: 502, code: "AI_FAILED" }) === "failed" && coachFailureOf({ kind: "network" }) === "network");
+
+// ---- waiting for a payment ----------------------------------------------------------------------------------------
+const NOW = 1_800_000_000_000;
+const before = { tier: "FREE" as const, until: null };
+check("no payment started: no wait", !shouldResumeWaiting(null, NOW));
+check("a fresh payment resumes the wait", shouldResumeWaiting({ before, expiresAt: NOW + 600_000, settled: false }, NOW));
+check("a payment whose link is not known yet resumes the wait", shouldResumeWaiting({ before, expiresAt: null, settled: false }, NOW));
+check("a link just expired still resumes (the webhook may be late)", shouldResumeWaiting({ before, expiresAt: NOW - 60_000, settled: false }, NOW));
+check("a link expired long ago does not start a wait", !shouldResumeWaiting({ before, expiresAt: NOW - AWAITING_GRACE_MS - 1, settled: false }, NOW));
+check("a wait that already ran its window does not restart on its own", !shouldResumeWaiting({ before, expiresAt: NOW + 600_000, settled: true }, NOW));
 
 process.exitCode = fail === 0 ? 0 : 1;

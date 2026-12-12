@@ -35,6 +35,9 @@ function PartBar({ title, answered, total, remaining }: { title: string; answere
   );
 }
 
+const AUDIO_LOAD_TIMEOUT_MS = 15_000;
+const AUDIO_BROKEN_TEXT = "Không phát được bài nghe trên máy này. Bạn vẫn có thể trả lời các câu hỏi và nộp bài, nhưng kết quả Listening sẽ thấp.";
+
 /** Part 1: one passage with its questions and a countdown that moves on by itself at 0. */
 export function PlacementReading({
   part,
@@ -233,6 +236,15 @@ function AudioOnce({ uri }: { uri: string }) {
   const status = useAudioPlayerStatus(player);
   const [started, setStarted] = useState(false);
   const [finished, setFinished] = useState(false);
+  const [broken, setBroken] = useState(false);
+  const loaded = status.isLoaded;
+
+  // A recording that has not loaded after a while, or fails to start, is reported instead of waiting forever.
+  useEffect(() => {
+    if (loaded) return;
+    const timer = setTimeout(() => setBroken(true), AUDIO_LOAD_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [loaded]);
 
   useEffect(() => {
     const subscription = player.addListener("playbackStatusUpdate", (update) => {
@@ -243,10 +255,15 @@ function AudioOnce({ uri }: { uri: string }) {
 
   async function start() {
     setStarted(true);
-    await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
-    player.play();
+    try {
+      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
+      player.play();
+    } catch {
+      setBroken(true);
+    }
   }
 
+  if (broken && !finished) return <Notice tone="danger">{AUDIO_BROKEN_TEXT}</Notice>;
   return <OncePlayer started={started} finished={finished} loading={!status.isLoaded} onStart={() => void start()} />;
 }
 
