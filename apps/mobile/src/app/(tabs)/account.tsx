@@ -3,10 +3,13 @@ import { useCallback, useState } from "react";
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { Avatar } from "../../components/Avatar";
 import { Icon } from "../../components/Icon";
+import { PlanBadge } from "../../components/premium";
 import { Button, Card, Eyebrow, Screen } from "../../components/ui";
 import { displayNameOf, useAccount } from "../../lib/account";
 import { api, timeZone } from "../../lib/api";
 import { pickAndUploadAvatar, removeAvatar } from "../../lib/avatar";
+import { getLearnerSummary } from "../../lib/learner";
+import { formatBand, formatExamDate, type Goal } from "../../lib/learnerRules";
 import { getPreferences, savePreferences, type NotificationPreferences } from "../../lib/notifications";
 import { formatStudyTime } from "../../lib/skills";
 import { colors, radius, space, type } from "../../lib/theme";
@@ -38,12 +41,15 @@ export default function AccountScreen() {
   const [editingName, setEditingName] = useState<string | null>(null);
   const [busy, setBusy] = useState<"avatar" | "name" | "prefs" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  // undefined: not loaded yet (or the request failed, then the goal card stays out); null: no goal set.
+  const [goal, setGoal] = useState<Goal | null | undefined>(undefined);
 
   useFocusEffect(
     useCallback(() => {
       void api<Overview>("/progress").then((result) => result.ok && setOverview(result.data));
       void api<Streak>(`/progress/streak?tz=${encodeURIComponent(timeZone())}`).then((result) => result.ok && setStreak(result.data));
       void getPreferences().then((result) => result.ok && setPreferences(result.data));
+      void getLearnerSummary().then((result) => result.ok && setGoal(result.data.goal));
     }, []),
   );
 
@@ -155,6 +161,25 @@ export default function AccountScreen() {
         </View>
         {message ? <Text style={styles.warn}>{message}</Text> : null}
       </Card>
+
+      <PlanBadge />
+
+      {goal !== undefined ? (
+        <Card>
+          <Text style={type.heading}>Mục tiêu học tập</Text>
+          {goal ? (
+            <>
+              <Text style={styles.goalLine}>
+                Band {formatBand(goal.targetBand)} · {goal.weeklyHours} giờ/tuần
+              </Text>
+              <Text style={type.body}>{goal.examDate ? `Ngày thi dự kiến: ${formatExamDate(goal.examDate)}` : "Chưa có ngày thi."}</Text>
+            </>
+          ) : (
+            <Text style={type.body}>Bạn chưa đặt band mục tiêu. Đặt mục tiêu để có kế hoạch tuần và ước tính tiến độ.</Text>
+          )}
+          <Button label={goal ? "Sửa mục tiêu" : "Đặt mục tiêu"} variant="secondary" onPress={() => router.push({ pathname: "/placement", params: { goal: "1" } })} />
+        </Card>
+      ) : null}
 
       <Card>
         <Text style={type.heading}>Thành tích học</Text>
@@ -270,6 +295,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  goalLine: { fontSize: 17, fontWeight: "800", color: colors.brandInk },
   link: { fontSize: 14, fontWeight: "700", color: colors.brandStrong },
   input: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingVertical: 8, paddingHorizontal: 12, fontSize: 16, color: colors.text },
   warn: { fontSize: 13, color: colors.danger },

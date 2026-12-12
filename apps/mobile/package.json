@@ -41,6 +41,7 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "verify:paged-list": "node scripts/verify-paged-list.mts",
+    "verify:learner": "node scripts/verify-learner.mts",
     "lint": "expo lint",
     "export:web": "expo export --platform web"
   },

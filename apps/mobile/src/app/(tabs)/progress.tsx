@@ -3,6 +3,8 @@ import { useCallback, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Icon } from "../../components/Icon";
+import { BandProgressCard, WeeklyPlanCard } from "../../components/plan";
+import { AiCoachCard } from "../../components/premium";
 import { Button, Card, Eyebrow, Loading, Notice } from "../../components/ui";
 import { api } from "../../lib/api";
 import { SKILLS, formatStudyTime, type SkillId } from "../../lib/skills";
@@ -58,6 +60,10 @@ export default function ProgressScreen() {
           <Eyebrow>Tiến độ</Eyebrow>
           <Text style={type.title}>Bạn đã đi được bao xa</Text>
         </View>
+
+        <WeeklyPlanCard />
+        <BandProgressCard />
+        <AiCoachCard />
 
         {failed ? <Notice tone="danger">Không tải được tiến độ. Kéo xuống để thử lại.</Notice> : null}
         {!overview && !failed ? <Loading /> : null}

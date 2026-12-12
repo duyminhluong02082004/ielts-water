@@ -4,6 +4,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Playback } from "../../../components/AnswerRecorder";
 import { PronunciationFeedback } from "../../../components/PronunciationFeedback";
+import { AiLimitNotice } from "../../../components/premium";
 import { Button, Card, Loading, Notice } from "../../../components/ui";
 import { FOLLOW_UP_SUFFIX, getMockTest, type MockTest, isMockLesson, lessonKindLabel, mockSlugForLesson } from "../../../lib/examiner";
 import {
@@ -18,6 +19,7 @@ import {
   type SpeakingCriterion,
   type SpeakingSession,
 } from "../../../lib/speaking";
+import { aiLimitOf, otherLimitText, type AiLimit } from "../../../lib/premiumRules";
 import { colors, radius, space, type } from "../../../lib/theme";
 
 const POLL_MS = 4000;
@@ -38,6 +40,8 @@ export default function SpeakingSessionScreen() {
   const [failed, setFailed] = useState(false);
   const [requesting, setRequesting] = useState(false);
   const [requestError, setRequestError] = useState<string | null>(null);
+  // MOB-19: the daily cap (HTTP 429 AI_DAILY_LIMIT) is its own notice, with the upgrade offer for a Free learner.
+  const [aiLimit, setAiLimit] = useState<AiLimit | null>(null);
 
   const refresh = useCallback(async (current: SpeakingSession) => {
     const [scores, ai] = await Promise.all([
@@ -95,15 +99,16 @@ export default function SpeakingSessionScreen() {
     if (!attemptId) return;
     setRequesting(true);
     setRequestError(null);
+    setAiLimit(null);
     const result = await requestAiAssessment(attemptId);
     setRequesting(false);
-    if (result.ok) setAssessment(result.data);
-    else
-      setRequestError(
-        result.failure.kind === "http" && (result.failure.status === 429 || result.failure.code === "AI_DAILY_LIMIT")
-          ? "Hôm nay bạn đã dùng hết lượt chấm AI. Hãy quay lại vào ngày mai."
-          : "AI tạm thời chưa chấm được. Hãy thử lại sau.",
-      );
+    if (result.ok) {
+      setAssessment(result.data);
+      return;
+    }
+    const cap = aiLimitOf(result.failure);
+    if (cap) setAiLimit(cap);
+    else setRequestError(otherLimitText(result.failure) ?? "AI tạm thời chưa chấm được. Hãy thử lại sau.");
   }
 
   if (failed) {
@@ -170,6 +175,7 @@ export default function SpeakingSessionScreen() {
               <Button label={assessment.status === "failed" ? "Thử chấm lại" : "Chấm bằng AI"} loading={requesting} onPress={() => void ask()} />
             ) : null}
             {working || assessment.readiness === "waiting" ? <Loading label="Đang xử lý…" /> : null}
+            {aiLimit ? <AiLimitNotice limit={aiLimit} /> : null}
             {requestError ? <Text style={styles.warn}>{requestError}</Text> : null}
           </Card>
         ) : null}

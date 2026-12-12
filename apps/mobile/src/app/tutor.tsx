@@ -4,9 +4,11 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Icon } from "../components/Icon";
 import { Owl } from "../components/Owl";
+import { AiLimitNotice } from "../components/premium";
 import { Loading, Notice } from "../components/ui";
 import { useAccount } from "../lib/account";
 import { api } from "../lib/api";
+import { aiLimitOf, otherLimitText, type AiLimit } from "../lib/premiumRules";
 import { colors, radius, space } from "../lib/theme";
 
 type Message = { id: string; role: "user" | "assistant"; content: string; suggestions: string[] };
@@ -19,8 +21,8 @@ const STARTERS = [
   "Làm sao nói đủ 2 phút ở Speaking Part 2?",
 ];
 
+/** The text for a failure that is not the daily cap and not a rate limit (those are read first: see send). */
 function failureText(code: string | null, status: number): string {
-  if (code === "AI_DAILY_LIMIT" || status === 429) return "Hôm nay bạn đã hỏi nhiều rồi — quay lại vào ngày mai nhé!";
   if (code === "AI_BUSY" || status === 503) return "AI Tutor đang bận một chút. Thử gửi lại sau vài giây nhé.";
   if (code === "AI_NOT_CONFIGURED") return "AI Tutor đang tạm nghỉ.";
   return "AI Tutor chưa trả lời được câu này. Thử hỏi cách khác nhé.";
@@ -35,6 +37,8 @@ export default function TutorScreen() {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // MOB-19: the daily cap (HTTP 429 AI_DAILY_LIMIT) is its own notice, with the upgrade offer for a Free learner.
+  const [limit, setLimit] = useState<AiLimit | null>(null);
   const scroll = useRef<ScrollView>(null);
 
   useEffect(() => {
@@ -60,6 +64,7 @@ export default function TutorScreen() {
     const content = text.trim();
     if (!content || sending) return;
     setError(null);
+    setLimit(null);
     setSending(true);
     setDraft("");
     let id = conversationId;
@@ -77,7 +82,12 @@ export default function TutorScreen() {
     const reply = await api<Message>(`/tutor/conversations/${id}/messages`, { body: { content, skill: null }, timeoutMs: 120_000 });
     setSending(false);
     if (reply.ok) setMessages((current) => [...current, reply.data]);
-    else setError(reply.failure.kind === "network" ? "Không kết nối được. Kiểm tra mạng rồi thử lại." : failureText(reply.failure.code, reply.failure.status));
+    else {
+      const failure = reply.failure;
+      const cap = aiLimitOf(failure);
+      if (cap) setLimit(cap);
+      else setError(failure.kind === "network" ? "Không kết nối được. Kiểm tra mạng rồi thử lại." : (otherLimitText(failure) ?? failureText(failure.code, failure.status)));
+    }
   }
 
   async function newConversation() {
@@ -139,6 +149,7 @@ export default function TutorScreen() {
               ))}
             </View>
           ) : null}
+          {limit ? <AiLimitNotice limit={limit} /> : null}
           {error ? <Notice tone="danger">{error}</Notice> : null}
         </ScrollView>
 

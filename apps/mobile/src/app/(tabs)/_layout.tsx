@@ -6,6 +6,7 @@ import { TutorFab } from "../../components/TutorFab";
 import { Button, Notice, Screen } from "../../components/ui";
 import { useAccount } from "../../lib/account";
 import { API_BASE_URL } from "../../lib/api";
+import { isHeldAtPlacement } from "../../lib/learnerRules";
 import { colors } from "../../lib/theme";
 
 const TABS: { name: string; title: string; icon: IconName }[] = [
@@ -30,6 +31,8 @@ export default function TabsLayout() {
     );
   }
   if (state.status === "signed-out") return <Redirect href="/login" />;
+  // PLAN-01b: the entry test is owed — no tabs (and no tutor owl) until it is done.
+  if (isHeldAtPlacement(state.account)) return <Redirect href="/placement" />;
 
   return (
     <View style={{ flex: 1 }}>

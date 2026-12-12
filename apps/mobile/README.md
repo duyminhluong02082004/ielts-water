@@ -26,10 +26,14 @@ finds it by itself; anywhere else, set `EXPO_PUBLIC_API_URL` in `.env` — see
 ```bash
 npm run typecheck
 npm run lint
+npm run verify:paged-list
+npm run verify:learner     # entry-test gate and flow, goal form, plan links, Premium and AI-cap rules (MOB-19)
 ```
 
 ## Screens
 
 - `(auth)` — sign in, sign up, the emailed 6-digit code (ACC-09), forgot password
-- `(tabs)` — Home (streak, today's study time), Practice, Vocabulary, Progress, Account
+- `(tabs)` — Home (streak, this week's plan), Practice, Vocabulary, Progress (weekly plan, band progress, AI Coach), Account (plan, goal)
+- `placement` — the entry test (MOB-19): goal, a timed Reading part, a Listening part played once, the result. Mandatory once for a learner: the root layout sends a learner who still owes it here from every screen except settings and sign-in; also the goal editor (`?goal=1`) and the retake (`?retake=1`)
+- `premium` — what Premium costs and adds; pays through payOS in the phone's browser and waits for the server to confirm
 - `tutor` — the IELTS AI Tutor chat, opened from the owl button

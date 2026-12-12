@@ -1,9 +1,10 @@
-import { Stack } from "expo-router";
+import { Stack, useRootNavigationState, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AccountProvider, useAccount } from "../lib/account";
+import { shouldRedirectToPlacement } from "../lib/learnerRules";
 import { colors } from "../lib/theme";
 
 // The launch screen (the "W" mark) stays up until the app knows who is signed in.
@@ -17,11 +18,29 @@ function HideSplashWhenReady() {
   return null;
 }
 
+/**
+ * PLAN-01b on the app: a LEARNER who has not done the entry test is sent to it from every screen except the test
+ * itself, the account settings and sign-in. Staff and signed-out visitors are never touched. (The tab bar holds the
+ * same line for the first screen; this catches deep links and every other route.)
+ */
+function PlacementGate() {
+  const { state } = useAccount();
+  const router = useRouter();
+  const segments = useSegments();
+  const navigationReady = Boolean(useRootNavigationState()?.key);
+  const gated = state.status === "signed-in" && shouldRedirectToPlacement(state.account, segments);
+  useEffect(() => {
+    if (gated && navigationReady) router.replace("/placement");
+  }, [gated, navigationReady, router]);
+  return null;
+}
+
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AccountProvider>
         <HideSplashWhenReady />
+        <PlacementGate />
         <StatusBar style="dark" />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.tint } }}>
           <Stack.Screen name="(tabs)" />
@@ -61,6 +80,9 @@ export default function RootLayout() {
           <Stack.Screen name="tutors/index" options={{ headerShown: true, title: "Tìm tutor", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           <Stack.Screen name="tutors/[profileId]" options={{ headerShown: true, title: "Tutor", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           <Stack.Screen name="tutors/bookings" options={{ headerShown: true, title: "Buổi học của tôi", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
+          {/* MOB-19: the entry test, and Premium. */}
+          <Stack.Screen name="placement" options={{ headerShown: true, title: "Kiểm tra đầu vào", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
+          <Stack.Screen name="premium" options={{ headerShown: true, title: "Premium", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           {/* MOB-15: account settings (password, sessions, leaving). */}
           <Stack.Screen name="settings" options={{ headerShown: true, title: "Cài đặt tài khoản", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
           <Stack.Screen name="insights" options={{ headerShown: true, title: "Phân tích lỗi sai", headerTintColor: colors.text, headerBackTitle: "Quay lại" }} />
