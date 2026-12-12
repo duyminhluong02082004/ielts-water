@@ -9,6 +9,7 @@ import { AppModule } from "../src/app.module";
 import { HttpExceptionFilter } from "../src/common/filters/http-exception.filter";
 import { AUTHENTICATED_USER_PROVIDER, type AuthenticatedUser } from "../src/auth/current-user";
 import { EMAIL_PROVIDER, type EmailProvider } from "../src/messaging/email-provider";
+import { PaymentsService } from "../src/payments/payments.service";
 import { PAYMENT_PROVIDER, PayosPaymentProvider, UnavailablePaymentProvider, type PayosConfig } from "../src/payments/payment-provider";
 import { premiumRows, sumRows } from "../src/payments/payments.rules";
 import { signPayos, payosSignatureString } from "../src/payments/payos.rules";
@@ -269,6 +270,7 @@ function makeFakePrisma() {
   const roles = new Map<string, string>([[TEACHER.id, "TEACHER"], [ADMIN.id, "ADMIN"]]);
   const fake = {
     orders,
+    grants,
     user: {
       findUnique: ({ where }: { where: { id: string } }) => {
         const mine = grants.filter((grant) => grant.userId === where.id).sort((a, b) => (b.endsAt as Date).getTime() - (a.endsAt as Date).getTime());
@@ -450,6 +452,78 @@ describe("Premium over HTTP (e2e, in-memory database)", () => {
       expect(fake.orders).toHaveLength(before);
     } finally {
       entitlements.resolveStrict = real;
+      resolvedUser = LEARNER;
+    }
+  });
+
+  it("cancels a link that was created but came back without a redirect address, and the order with it", async () => {
+    const payments = app.get(PaymentsService);
+    const target = app.get(PAYMENT_PROVIDER) as { createCheckout: () => Promise<unknown> };
+    const real = target.createCheckout;
+    const cancelled: unknown[][] = [];
+    const realCancel = payments.cancelCheckout;
+    payments.cancelCheckout = ((...args: unknown[]) => void cancelled.push(args)) as never;
+    target.createCheckout = () => Promise.resolve({ reference: "ref-no-url", redirectUrl: "" });
+    try {
+      resolvedUser = PREMIUM_LEARNER;
+      const response = await post("/api/v1/premium/checkout").send({});
+      expect(response.status).toBe(503);
+      expect(cancelled).toContainEqual(["fake", "ref-no-url"]);
+      expect(fake.orders.filter((row) => row.learnerId === PREMIUM_LEARNER.id).at(-1)).toMatchObject({ status: "CANCELLED" });
+    } finally {
+      target.createCheckout = real as never;
+      payments.cancelCheckout = realCancel;
+      resolvedUser = LEARNER;
+    }
+  });
+
+  it("still cancels the payment link when marking the order CANCELLED fails", async () => {
+    const payments = app.get(PaymentsService);
+    const target = app.get(PAYMENT_PROVIDER) as { createCheckout: () => Promise<unknown> };
+    const realCreate = target.createCheckout;
+    const realCancel = payments.cancelCheckout;
+    const realUpdateMany = fake.order.updateMany;
+    const cancelled: unknown[][] = [];
+    payments.cancelCheckout = ((...args: unknown[]) => void cancelled.push(args)) as never;
+    // The order cannot keep the reference, and the cleanup update fails as well.
+    target.createCheckout = () => Promise.resolve({ reference: "ref-orphan", redirectUrl: "https://fake-gateway.test/pay?ref=ref-orphan" });
+    const realUpdate = fake.order.update;
+    fake.order.update = () => Promise.reject(new Error("db down"));
+    fake.order.updateMany = ((args: { where: { id: string | { in: string[] }; status?: string }; data: Row }) =>
+      typeof args.where.id === "string" && args.data.status === "CANCELLED" ? Promise.reject(new Error("db down")) : realUpdateMany(args)) as never;
+    try {
+      resolvedUser = PREMIUM_LEARNER;
+      const response = await post("/api/v1/premium/checkout").send({});
+      expect(response.status).toBe(500);
+      expect(cancelled).toContainEqual(["fake", "ref-orphan"]);
+    } finally {
+      target.createCheckout = realCreate as never;
+      payments.cancelCheckout = realCancel;
+      fake.order.updateMany = realUpdateMany;
+      fake.order.update = realUpdate;
+      resolvedUser = LEARNER;
+    }
+  });
+
+  it("re-checks the 365-day cap and the staff rule under the learner's lock, so a grant that landed in between is not sold over", async () => {
+    const entitlements = app.get(EntitlementService, { strict: false }) as { resolveStrict: (...args: unknown[]) => Promise<unknown> };
+    const real = entitlements.resolveStrict;
+    // The first, unlocked read sees a learner with nothing; by the locked re-read a far-ahead grant has landed.
+    entitlements.resolveStrict = (userId, now, client) => {
+      if (client) return real.call(entitlements, userId, now, client);
+      return Promise.resolve({ tier: "FREE", premiumUntil: null, latestEndsAt: null });
+    };
+    fake.grants.push({ userId: LEARNER.id, endsAt: new Date(Date.now() + 400 * DAY) });
+    try {
+      resolvedUser = LEARNER;
+      const before = fake.orders.length;
+      const refused = await post("/api/v1/premium/checkout").send({});
+      expect(refused.status).toBe(409);
+      expect(refused.body.error).toMatchObject({ code: "PREMIUM_MAX_AHEAD" });
+      expect(fake.orders).toHaveLength(before);
+    } finally {
+      entitlements.resolveStrict = real;
+      fake.grants.pop();
       resolvedUser = LEARNER;
     }
   });

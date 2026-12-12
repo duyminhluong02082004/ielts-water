@@ -133,12 +133,14 @@ export const RATE_LIMIT_RULES = {
 export type RateLimitTier = keyof typeof RATE_LIMIT_RULES;
 
 /** Which tier a path falls into. Longest-prefix wins; order matters. */
-export function tierForPath(path: string): RateLimitTier {
+export function tierForPath(path: string, method: string = "GET"): RateLimitTier {
   if (path.includes("/quick-translate")) return "expensive";
   // PLAN-01: writes a row per call; the service also caps rows per learner per day.
   if (path.includes("/placement/submit")) return "expensive";
-  // PREM-01: opens a payOS link, and the coach calls a paid model; both also have their own per-learner caps.
-  if (path.includes("/premium/checkout") || path.includes("/learner/coach")) return "expensive";
+  // PREM-01: opens a payOS link, and generating a coach note (POST) calls a paid model; both also have their own per-learner caps.
+  // Reading the saved note (GET) is a plain read and stays on the default tier.
+  if (path.includes("/premium/checkout")) return "expensive";
+  if (path.includes("/learner/coach") && method.toUpperCase() === "POST") return "expensive";
   if (path.includes("/auth/")) return "auth";
   return "default";
 }

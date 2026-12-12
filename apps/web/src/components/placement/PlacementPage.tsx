@@ -91,6 +91,9 @@ function Flow() {
   const [previous, setPrevious] = useState<PlacementResult | null>(null);
   const [retake, setRetake] = useState<PlacementRetake>({ availableNow: true, nextAvailableAt: null });
   const [tooSoon, setTooSoon] = useState(false);
+  // True while the cooldown is being re-checked just before the test starts; and what to tell the learner if it turns out to be closed.
+  const [checkingRetake, setCheckingRetake] = useState(false);
+  const [lockedNotice, setLockedNotice] = useState<string | null>(null);
   // True while the goal editor was opened on its own (not as part of a retake): saving or going back returns to the result.
   const [editOnly, setEditOnly] = useState(false);
 
@@ -171,10 +174,20 @@ function Flow() {
   async function startReading() {
     // The cooldown may have started in another tab since this page loaded: check before walking into a 30-minute test.
     if (summary?.latestPlacement) {
-      const fresh = await getLearnerSummary();
-      if (fresh.ok) {
-        setRetake(fresh.data.placementRetake);
-        if (!fresh.data.placementRetake.availableNow) return;
+      setCheckingRetake(true);
+      setLockedNotice(null);
+      try {
+        const fresh = await getLearnerSummary();
+        if (fresh.ok) {
+          const freshRetake = fresh.data.placementRetake ?? { availableNow: true, nextAvailableAt: null };
+          setRetake(freshRetake);
+          if (!freshRetake.availableNow) {
+            setLockedNotice(retakeTooSoonMessage(freshRetake.nextAvailableAt ?? undefined, undefined, freshRetake.cooldownDays));
+            return;
+          }
+        }
+      } finally {
+        setCheckingRetake(false);
       }
     }
     setReadingAnswers({});
@@ -254,7 +267,8 @@ function Flow() {
   if (step === "loading") return <div aria-busy="true" style={{ minHeight: "50vh" }} />;
 
   const canStart = canStartTest({ hasResult: Boolean(summary?.latestPlacement), retakeAvailable: retake.availableNow });
-  const showSteps = step !== "reading" && step !== "listening";
+  // The goal editor opened on its own (edit-only) is not part of the test flow, so it shows no progress steps.
+  const showSteps = step !== "reading" && step !== "listening" && !(step === "goal" && editOnly);
 
   return (
     <>
@@ -323,6 +337,11 @@ function Flow() {
                 {testError}
               </p>
             ) : null}
+            {lockedNotice ? (
+              <p className={styles.notice} role="status">
+                {lockedNotice}
+              </p>
+            ) : null}
             <div className={styles.actions}>
               <button type="button" className={styles.secondary} onClick={() => setStep("goal")}>
                 Sửa mục tiêu
@@ -333,8 +352,8 @@ function Flow() {
                 </button>
               ) : (
                 canStart ? (
-                  <button type="button" className={styles.primary} onClick={() => void startReading()} disabled={!test}>
-                    {test ? "Bắt đầu làm bài" : "Đang tải đề…"}
+                  <button type="button" className={styles.primary} onClick={() => void startReading()} disabled={!test || checkingRetake}>
+                    {checkingRetake ? "Đang kiểm tra…" : test ? "Bắt đầu làm bài" : "Đang tải đề…"}
                   </button>
                 ) : (
                   <span className={styles.retakeLocked} aria-disabled="true">

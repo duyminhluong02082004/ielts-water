@@ -84,6 +84,13 @@ describe("Rate limiting (QA-02)", () => {
       expect(tierForPath("/api/v1/learner/band-progress")).toBe("default"); // PLAN-03: computed on read, a plain GET
     });
 
+    it("puts only generating a coach note (POST) and opening a checkout in the strict tier; reading the note stays default (PREM-01b)", () => {
+      expect(tierForPath("/api/v1/learner/coach", "POST")).toBe("expensive");
+      expect(tierForPath("/api/v1/learner/coach", "GET")).toBe("default");
+      expect(tierForPath("/api/v1/learner/coach")).toBe("default");
+      expect(tierForPath("/api/v1/premium/checkout", "POST")).toBe("expensive");
+    });
+
     it("puts auth routes in their own tier", () => {
       expect(tierForPath("/api/v1/auth/login")).toBe("auth");
       expect(tierForPath("/api/v1/auth/register")).toBe("auth");

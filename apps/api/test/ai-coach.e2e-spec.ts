@@ -228,6 +228,27 @@ describe("CoachService", () => {
     expect(off.getResponse()).toMatchObject({ code: "AI_NOT_CONFIGURED" });
   });
 
+  it("lets only one paid call per learner run at a time: a parallel POST gets 409 and the model is called once", async () => {
+    const { service, calls, stored } = harness();
+    const results = await Promise.allSettled([service.generate("u1", "LEARNER", query), service.generate("u1", "LEARNER", query)]);
+    const refused = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(refused).toHaveLength(1);
+    expect((refused[0].reason as HttpException).getStatus()).toBe(409);
+    expect((refused[0].reason as HttpException).getResponse()).toMatchObject({ code: "COACH_IN_PROGRESS" });
+    expect(calls).toHaveLength(1);
+    expect(stored).toHaveLength(1);
+    // The guard is released afterwards (and after a failure too).
+    expect(await service.generate("u1", "LEARNER", query)).toMatchObject({ status: "READY" });
+  });
+
+  it("releases the in-flight guard when the model fails", async () => {
+    const { service } = harness({ error: new AiError("TIMEOUT", "slow") });
+    await service.generate("u1", "LEARNER", query).catch(() => undefined);
+    const again = (await service.generate("u1", "LEARNER", query).catch((e: unknown) => e)) as HttpException;
+    expect(again.getStatus()).toBe(503);
+  });
+
   it("does not use up a daily call when the model fails", async () => {
     const { service, stored } = harness({ error: new AiError("TIMEOUT", "slow") });
     await service.generate("u1", "LEARNER", query).catch(() => undefined);
