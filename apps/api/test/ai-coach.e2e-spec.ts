@@ -111,12 +111,14 @@ describe("CoachService", () => {
   function harness(options: { tier?: "FREE" | "PREMIUM" | "STAFF"; reply?: unknown; error?: Error; goal?: boolean; configured?: boolean } = {}) {
     const stored: Stored[] = [];
     const calls: { prompt: string }[] = [];
+    const reads = { findUnique: 0, count: 0 };
     const prisma = {
       $transaction: async (callback: (tx: unknown) => unknown) => callback(prisma),
       $queryRaw: async () => [],
       aiCoachNote: {
-        count: async ({ where }: { where: { userId: string; createdAt: { gte: Date } } }) => stored.filter((row) => row.userId === where.userId && row.createdAt >= where.createdAt.gte).length,
+        count: async ({ where }: { where: { userId: string; createdAt: { gte: Date } } }) => (reads.count += 1) && stored.filter((row) => row.userId === where.userId && row.createdAt >= where.createdAt.gte).length,
         findUnique: async ({ where }: { where: { userId_weekStart_inputHash: { userId: string; weekStart: Date; inputHash: string } } }) => {
+          reads.findUnique += 1;
           const key = where.userId_weekStart_inputHash;
           return stored.find((row) => row.userId === key.userId && row.weekStart.getTime() === key.weekStart.getTime() && row.inputHash === key.inputHash) ?? null;
         },
@@ -150,7 +152,7 @@ describe("CoachService", () => {
       { getPlan: async () => (goal ? plan() : plan({ goal: null, status: "NO_GOAL" })) } as never,
       { getBandProgress: async () => progress() } as never,
     );
-    return { service, stored, calls };
+    return { service, stored, calls, reads };
   }
   const query = { tz: "UTC" };
 
@@ -242,14 +244,37 @@ describe("CoachService", () => {
     expect(await service.generate("u1", "LEARNER", query)).toMatchObject({ status: "READY" });
   });
 
-  it("takes the guard before the cache read and the cap check: a parallel request never reads the cache or the count", async () => {
+  it("takes the guard before the cache read and the cap check: a refused parallel request reads neither the cache nor the count", async () => {
+    const { service, calls, reads } = harness();
+    // A learner whose paid call is running right now (the guard is held).
+    (service as unknown as { inFlight: Set<string> }).inFlight.add("u1");
+    const refused = (await service.generate("u1", "LEARNER", query).catch((e: unknown) => e)) as HttpException;
+    expect(refused.getStatus()).toBe(409);
+    expect(refused.getResponse()).toMatchObject({ code: "COACH_IN_PROGRESS", message: expect.stringMatching(/^[\x00-\x7f]+$/) });
+    expect(reads).toEqual({ findUnique: 0, count: 0 });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("releases the guard after a cached-note return", async () => {
     const { service, calls } = harness();
-    const first = service.generate("u1", "LEARNER", query);
-    const second = (await service.generate("u1", "LEARNER", query).catch((e: unknown) => e)) as HttpException;
-    expect(second.getStatus()).toBe(409);
-    expect(second.getResponse()).toMatchObject({ code: "COACH_IN_PROGRESS", message: expect.stringMatching(/^[\x00-\x7f]+$/) });
-    await first;
+    await service.generate("u1", "LEARNER", query);
+    await service.generate("u1", "LEARNER", query); // cached
+    expect(await service.generate("u1", "LEARNER", query)).toMatchObject({ status: "READY" });
     expect(calls).toHaveLength(1);
+  });
+
+  it("releases the guard after a NO_GOAL rejection and after an AI_DAILY_LIMIT rejection", async () => {
+    const noGoal = harness({ goal: false });
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const refused = (await noGoal.service.generate("u1", "LEARNER", query).catch((e: unknown) => e)) as HttpException;
+      expect(refused.getResponse()).toMatchObject({ code: "NO_GOAL" });
+    }
+    const capped = harness();
+    for (let index = 0; index < 3; index += 1) capped.stored.push({ userId: "u1", weekStart: new Date("2026-11-30T00:00:00Z"), inputHash: `old-${index}`, result: {}, createdAt: new Date() });
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const refused = (await capped.service.generate("u1", "LEARNER", query).catch((e: unknown) => e)) as HttpException;
+      expect(refused.getResponse()).toMatchObject({ code: "AI_DAILY_LIMIT" });
+    }
   });
 
   it("releases the in-flight guard when the model fails", async () => {
