@@ -194,11 +194,11 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     const stored = await tx.paymentEvent.create({
       data: { provider: this.provider.name, eventId: event.eventId, orderId: order?.id ?? null, type: event.type, payload: JSON.parse(rawBody) as InputJsonValue, amountVnd: event.type === "UNREADABLE" ? null : event.amountVnd },
     });
-    const unapplied = async (reason: string): Promise<Outcome> => {
+    const unapplied = async (reason: string, noLearner = false): Promise<Outcome> => {
       this.log.error(`Payment event ${event.eventId} (${event.amountVnd} VND) not applied: ${reason}${order ? ` (order ${order.id})` : ""}.`);
       if (!reconcile) return { status: "ignored" };
       await tx.paymentEvent.update({ where: { id: stored.id }, data: { unappliedReason: reason } });
-      return { status: "ignored", unapplied: { reason, amountVnd: event.amountVnd, learnerId: order?.booking?.learnerId ?? order?.learnerId ?? null } };
+      return { status: "ignored", unapplied: { reason, amountVnd: event.amountVnd, learnerId: noLearner ? null : (order?.booking?.learnerId ?? order?.learnerId ?? null) } };
     };
     if (event.type === "UNREADABLE") return unapplied("UNREADABLE");
     if (!order) return unapplied("UNKNOWN_CODE");
@@ -215,13 +215,13 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
     // PREM-01: a Premium order has no learner left to give Premium to (the account was deleted): kept for an admin.
     const premium = order.product === "PREMIUM";
-    if (premium && !order.learnerId) return unapplied("NO_LEARNER");
+    if (premium && !order.learnerId) return unapplied("NO_LEARNER", true);
     // Canonical lock order everywhere (webhook, checkout, coach): the User row first, then the Order rows. Checkout locks
     // the learner and then changes their PENDING orders; taking the Order claim first here would deadlock against it.
     if (premium) {
       const locked = await tx.$queryRaw<unknown[]>`SELECT 1 FROM "User" WHERE id = ${order.learnerId as string}::uuid FOR UPDATE`;
       // The learner was deleted between the read and the lock: nobody to give Premium to (a grant would fail on its foreign key). Kept for an admin.
-      if (!locked || locked.length === 0) return unapplied("NO_LEARNER");
+      if (!locked || locked.length === 0) return unapplied("NO_LEARNER", true);
     }
 
     // Money: the order moves only from a state that still expects it. Anything else (already paid or refunded) is

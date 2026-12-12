@@ -66,7 +66,13 @@ export class PremiumService {
       // The learner's row is locked first, so two parallel checkouts are counted and superseded one after the other.
       await tx.$queryRaw`SELECT 1 FROM "User" WHERE id = ${userId}::uuid FOR UPDATE`;
       // The first check ran before this lock: a grant that landed meanwhile (a payment, an admin) must still respect the cap and the staff rule.
-      const fresh = await this.entitlements.resolveStrict(userId, now, tx);
+      let fresh;
+      try {
+        fresh = await this.entitlements.resolveStrict(userId, now, tx);
+      } catch {
+        // Same answer as the first read: the plan cannot be read, so no link is opened (the transaction rolls back, no order is written).
+        throw new ServiceUnavailableException({ code: "PAYMENTS_UNAVAILABLE", message: "Payments are not available yet." });
+      }
       const again = canBuy(fresh.tier, now, fresh.latestEndsAt);
       if (!again.ok) throw new ConflictException({ code: again.code, message: again.message });
       const recent = await tx.order.count({ where: { learnerId: userId, product: "PREMIUM", createdAt: { gte: new Date(now.getTime() - 3_600_000) } } });

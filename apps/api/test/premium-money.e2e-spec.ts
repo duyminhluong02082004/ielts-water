@@ -67,7 +67,7 @@ function harness(options: { readStatus?: Status; actualStatus?: Status; learnerI
   const prisma = {
     $transaction: async (callback: (t: unknown) => unknown) => callback(tx),
     order: { findUnique: async () => ({ amountVnd: order.amountVnd }) },
-    user: { findMany: async () => [] },
+    user: { findMany: async () => [{ id: "admin1" }] },
   };
   const provider = {
     name: "payos",
@@ -75,13 +75,14 @@ function harness(options: { readStatus?: Status; actualStatus?: Status; learnerI
     verifyWebhook: () => ({ eventId: "payos:l:b", reference: "ref1", type: "PAID" as const, amountVnd: options.amount ?? 10_000 }),
   };
   const notified: string[] = [];
-  const notifications = { notify: async (input: { kind: string }) => void notified.push(input.kind) };
+  const recipients: string[] = [];
+  const notifications = { notify: async (input: { kind: string; userId: string }) => void (notified.push(input.kind), recipients.push(input.userId)) };
   const service = new PaymentsService(prisma as never, notifications as never, {} as never, provider as never);
   const run = (amountVnd?: number) => {
     if (amountVnd !== undefined) provider.verifyWebhook = () => ({ eventId: "payos:l:b", reference: "ref1", type: "PAID" as const, amountVnd });
     return service.handleWebhook({}, JSON.stringify({ any: "body" }));
   };
-  return { run, actual, ledger, grants, events, notified, calls };
+  return { run, actual, ledger, grants, events, notified, recipients, calls };
 }
 
 describe("Premium payments in applyInTransaction (in-memory)", () => {
@@ -152,6 +153,8 @@ describe("Premium payments in applyInTransaction (in-memory)", () => {
     const h = harness({ learnerId: null });
     expect(await h.run()).toEqual({ status: "ignored" });
     expect(h.events[0].unappliedReason).toBe("NO_LEARNER");
+    expect(h.notified).toEqual(["payment.unapplied"]);
+    expect(h.recipients).toEqual(["admin1"]);
     expect(h.actual.status).toBe("PENDING");
     expect(h.grants).toHaveLength(0);
     expect(h.ledger).toHaveLength(0);
@@ -162,6 +165,9 @@ describe("Premium payments in applyInTransaction (in-memory)", () => {
     expect(await h.run()).toEqual({ status: "ignored" });
     expect(h.events[0].unappliedReason).toBe("NO_LEARNER");
     expect(h.calls).toEqual(["lock"]);
+    // The learner is gone: the admins are told, but no notification is attempted to the deleted user.
+    expect(h.notified).toEqual(["payment.unapplied"]);
+    expect(h.recipients).toEqual(["admin1"]);
     expect(h.actual.status).toBe("PENDING");
     expect(h.grants).toHaveLength(0);
     expect(h.ledger).toHaveLength(0);

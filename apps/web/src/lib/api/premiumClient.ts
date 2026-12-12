@@ -90,7 +90,7 @@ export async function startCheckout(navigate: (url: string) => void = (url) => w
 
 export type CoachNote = { headline: string; points: string[]; focusSkill: "READING" | "LISTENING" | "WRITING" | "SPEAKING" | "GENERAL"; generatedAt: string };
 export type Coach = { status: "LOCKED" | "NO_GOAL" | "NOT_GENERATED" | "READY"; note: CoachNote | null; remainingToday: number; aiAvailable: boolean };
-export type CoachFailure = "not_authenticated" | "premium_required" | "daily_limit" | "ai_unavailable" | "busy" | "no_goal" | "failed" | "network";
+export type CoachFailure = "not_authenticated" | "premium_required" | "daily_limit" | "ai_unavailable" | "busy" | "in_progress" | "no_goal" | "failed" | "network";
 export type CoachResult<T> = { ok: true; data: T } | { ok: false; failure: CoachFailure };
 
 export async function getCoach(timeZone: string): Promise<CoachResult<Coach>> {
@@ -118,6 +118,7 @@ export async function requestCoach(timeZone: string): Promise<CoachResult<Coach>
   if (code === "AI_DAILY_LIMIT") return { ok: false, failure: "daily_limit" };
   if (code === "AI_NOT_CONFIGURED") return { ok: false, failure: "ai_unavailable" };
   if (code === "AI_BUSY") return { ok: false, failure: "busy" };
+  if (code === "COACH_IN_PROGRESS") return { ok: false, failure: "in_progress" };
   if (code === "NO_GOAL") return { ok: false, failure: "no_goal" };
   return { ok: false, failure: "failed" };
 }
