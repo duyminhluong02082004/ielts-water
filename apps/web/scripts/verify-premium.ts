@@ -50,7 +50,7 @@ const everyState = new Set([returnState(new URLSearchParams("status=PAID")), ret
 check("no address ever produces an active state", [...everyState].includes("active" as never), false);
 
 check("only https redirects are followed", [isSafeRedirect("https://pay.payos.vn/web/1"), isSafeRedirect("http://pay.payos.vn/web/1"), isSafeRedirect("javascript:alert(1)"), isSafeRedirect(null), isSafeRedirect("not a url")], [true, false, false, false, false]);
-check("coach messages exist for every failure", Object.keys(COACH_FAILURE_TEXT).sort(), ["ai_unavailable", "busy", "daily_limit", "failed", "network", "no_goal", "not_authenticated", "premium_required"]);
+check("coach messages exist for every failure", Object.keys(COACH_FAILURE_TEXT).sort(), ["ai_unavailable", "busy", "daily_limit", "failed", "in_progress", "network", "no_goal", "not_authenticated", "premium_required"]);
 
 // --- the client, against a stubbed fetch ---------------------------------------------
 
@@ -101,6 +101,7 @@ async function main() {
 
   check("coach: premium required", await withFetch(error(403, "PREMIUM_REQUIRED"), () => requestCoach("UTC")), { ok: false, failure: "premium_required" });
   check("coach: daily limit", await withFetch(error(429, "AI_DAILY_LIMIT"), () => requestCoach("UTC")), { ok: false, failure: "daily_limit" });
+  check("coach: already being written", await withFetch(error(409, "COACH_IN_PROGRESS"), () => requestCoach("UTC")), { ok: false, failure: "in_progress" });
   check("coach: busy and off", [await withFetch(error(503, "AI_BUSY"), () => requestCoach("UTC")), await withFetch(error(503, "AI_NOT_CONFIGURED"), () => requestCoach("UTC"))], [{ ok: false, failure: "busy" }, { ok: false, failure: "ai_unavailable" }]);
 
   console.log(`\n${pass} passed, ${fail} failed`);

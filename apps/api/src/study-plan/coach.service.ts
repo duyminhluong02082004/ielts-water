@@ -55,6 +55,18 @@ export class CoachService {
     if (tier === "FREE") throw new ForbiddenException({ code: "PREMIUM_REQUIRED", message: "The AI Coach is a Premium feature.", details: { upgradeUrl: "/premium" } });
     if (!this.ai.isConfigured) throw new ServiceUnavailableException({ code: "AI_NOT_CONFIGURED", message: "The AI Coach is not available." });
 
+    // The guard comes first, before the cache read and the cap check: a second request then cannot read a count that the running one
+    // is about to change and start another paid call. It is released in finally, whatever happens.
+    if (this.inFlight.has(userId)) throw new ConflictException({ code: "COACH_IN_PROGRESS", message: "A note is already being written. Please wait a moment." });
+    this.inFlight.add(userId);
+    try {
+      return await this.generateGuarded(userId, role, query, now, tier);
+    } finally {
+      this.inFlight.delete(userId);
+    }
+  }
+
+  private async generateGuarded(userId: string, role: string, query: StudyPlanQuery, now: Date, tier: Tier): Promise<CoachResource> {
     const [plan, progress] = await Promise.all([this.plans.getPlan(userId, role, query, now), this.progress.getBandProgress(userId, role, query, now)]);
     const facts = buildCoachFacts(plan, progress);
     if (!facts) throw new ConflictException({ code: "NO_GOAL", message: "Set a goal first." });
@@ -68,45 +80,38 @@ export class CoachService {
 
     await this.entitlements.assertUnder(userId, "AI_COACH", () => this.used(userId, now), tier);
 
-    if (this.inFlight.has(userId)) throw new ConflictException({ code: "COACH_IN_PROGRESS", message: "Nhận xét đang được tạo, vui lòng chờ một chút." });
-    this.inFlight.add(userId);
-    let saved;
+    let generated;
     try {
-      let generated;
-      try {
-        generated = await this.ai.generate({ name: "ai-coach", system: COACH_SYSTEM, prompt: buildCoachPrompt(facts), schema: CoachNoteSchema, temperature: 0.4, maxOutputTokens: 1_024, lowLatency: true, live: true });
-      } catch (error: unknown) {
-        const code = error instanceof AiError ? error.code : "INTERNAL_ERROR";
-        const busy = code === "RATE_LIMITED" || code === "PROVIDER_ERROR" || code === "TIMEOUT";
-        throw new HttpException(
-          { code: busy ? "AI_BUSY" : "AI_FAILED", message: busy ? "The coach is busy right now. Please try again." : "The coach could not write a note." },
-          busy ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.BAD_GATEWAY,
-        );
-      }
-
-      const verdict = guardCoachReply(generated.data, facts);
-      const guarded = !verdict.ok;
-      // Reason only: neither the learner's facts nor the model's text is logged.
-      if (!verdict.ok) this.log.warn(`coach reply refused by the guard: reason=${verdict.reason} model=${generated.model}`);
-      const note = verdict.ok ? verdict.note : fallbackCoachNote(facts);
-
-      // Lock order is User, then the rows below. Count and insert happen under the learner's row lock, so parallel requests
-      // are decided one after the other: none goes over the cap, and a request whose facts were already saved just reads that note.
-      saved = await this.prisma.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT 1 FROM "User" WHERE id = ${userId}::uuid FOR UPDATE`;
-        const existing = await tx.aiCoachNote.findUnique({ where: { userId_weekStart_inputHash: { userId, weekStart, inputHash } }, select: { result: true, createdAt: true } });
-        if (existing) return existing;
-        const { limit } = await this.entitlements.limitFor(userId, "AI_COACH", tier);
-        const used = await tx.aiCoachNote.count({ where: { userId, createdAt: { gte: new Date(now.getTime() - WINDOW_MS) } } });
-        if (used >= limit) {
-          const { status, body } = dailyLimitError("AI_COACH", tier);
-          throw new HttpException(body, status);
-        }
-        return tx.aiCoachNote.create({ data: { userId, weekStart, inputHash, result: note, guarded, provider: generated.provider, model: generated.model }, select: { result: true, createdAt: true } });
-      });
-    } finally {
-      this.inFlight.delete(userId);
+      generated = await this.ai.generate({ name: "ai-coach", system: COACH_SYSTEM, prompt: buildCoachPrompt(facts), schema: CoachNoteSchema, temperature: 0.4, maxOutputTokens: 1_024, lowLatency: true, live: true });
+    } catch (error: unknown) {
+      const code = error instanceof AiError ? error.code : "INTERNAL_ERROR";
+      const busy = code === "RATE_LIMITED" || code === "PROVIDER_ERROR" || code === "TIMEOUT";
+      throw new HttpException(
+        { code: busy ? "AI_BUSY" : "AI_FAILED", message: busy ? "The coach is busy right now. Please try again." : "The coach could not write a note." },
+        busy ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.BAD_GATEWAY,
+      );
     }
+
+    const verdict = guardCoachReply(generated.data, facts);
+    const guarded = !verdict.ok;
+    // Reason only: neither the learner's facts nor the model's text is logged.
+    if (!verdict.ok) this.log.warn(`coach reply refused by the guard: reason=${verdict.reason} model=${generated.model}`);
+    const note = verdict.ok ? verdict.note : fallbackCoachNote(facts);
+
+    // Lock order is User, then the rows below. Count and insert happen under the learner's row lock, so parallel requests
+    // are decided one after the other: none goes over the cap, and a request whose facts were already saved just reads that note.
+    const saved = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "User" WHERE id = ${userId}::uuid FOR UPDATE`;
+      const existing = await tx.aiCoachNote.findUnique({ where: { userId_weekStart_inputHash: { userId, weekStart, inputHash } }, select: { result: true, createdAt: true } });
+      if (existing) return existing;
+      const { limit } = await this.entitlements.limitFor(userId, "AI_COACH", tier);
+      const used = await tx.aiCoachNote.count({ where: { userId, createdAt: { gte: new Date(now.getTime() - WINDOW_MS) } } });
+      if (used >= limit) {
+        const { status, body } = dailyLimitError("AI_COACH", tier);
+        throw new HttpException(body, status);
+      }
+      return tx.aiCoachNote.create({ data: { userId, weekStart, inputHash, result: note, guarded, provider: generated.provider, model: generated.model }, select: { result: true, createdAt: true } });
+    });
     return { status: "READY", note: toNote(saved.result, saved.createdAt), remainingToday: await this.remaining(userId, now, tier), aiAvailable: true };
   }
 

@@ -242,6 +242,16 @@ describe("CoachService", () => {
     expect(await service.generate("u1", "LEARNER", query)).toMatchObject({ status: "READY" });
   });
 
+  it("takes the guard before the cache read and the cap check: a parallel request never reads the cache or the count", async () => {
+    const { service, calls } = harness();
+    const first = service.generate("u1", "LEARNER", query);
+    const second = (await service.generate("u1", "LEARNER", query).catch((e: unknown) => e)) as HttpException;
+    expect(second.getStatus()).toBe(409);
+    expect(second.getResponse()).toMatchObject({ code: "COACH_IN_PROGRESS", message: expect.stringMatching(/^[\x00-\x7f]+$/) });
+    await first;
+    expect(calls).toHaveLength(1);
+  });
+
   it("releases the in-flight guard when the model fails", async () => {
     const { service } = harness({ error: new AiError("TIMEOUT", "slow") });
     await service.generate("u1", "LEARNER", query).catch(() => undefined);

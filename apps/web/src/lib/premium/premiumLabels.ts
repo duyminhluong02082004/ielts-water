@@ -84,6 +84,7 @@ export const COACH_FAILURE_TEXT = {
   daily_limit: "Hôm nay bạn đã nhận đủ nhận xét. Hãy quay lại vào ngày mai nhé.",
   ai_unavailable: "AI Coach tạm thời chưa hoạt động.",
   busy: "AI Coach đang bận. Bạn thử lại sau ít phút nhé.",
+  in_progress: "Đang tạo nhận xét, vui lòng đợi vài giây…",
   no_goal: "Hãy đặt mục tiêu band trước để AI Coach có cái để bám theo.",
   failed: "AI Coach chưa viết được nhận xét lần này. Bạn thử lại sau nhé.",
   network: "Không kết nối được. Kiểm tra mạng rồi thử lại.",

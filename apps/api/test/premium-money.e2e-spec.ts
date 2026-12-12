@@ -162,6 +162,8 @@ describe("Premium payments in applyInTransaction (in-memory)", () => {
     expect(await h.run()).toEqual({ status: "ignored" });
     expect(h.events[0].unappliedReason).toBe("NO_LEARNER");
     expect(h.calls).toEqual(["lock"]);
+    // The learner is gone: the admins are told, but no notification is attempted to the deleted user.
+    expect(h.notified).toEqual([]);
     expect(h.actual.status).toBe("PENDING");
     expect(h.grants).toHaveLength(0);
     expect(h.ledger).toHaveLength(0);

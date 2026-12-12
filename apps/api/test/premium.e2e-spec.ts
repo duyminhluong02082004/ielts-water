@@ -528,6 +528,27 @@ describe("Premium over HTTP (e2e, in-memory database)", () => {
     }
   });
 
+  it("answers 503 and creates no order when the locked re-read of the plan fails", async () => {
+    const entitlements = app.get(EntitlementService, { strict: false }) as { resolveStrict: (...args: unknown[]) => Promise<unknown> };
+    const real = entitlements.resolveStrict;
+    // The first, unlocked read works; the one under the learner's lock hits a database error.
+    entitlements.resolveStrict = (userId, now, client) => {
+      if (client) return Promise.reject(new Error("db down"));
+      return real.call(entitlements, userId, now);
+    };
+    try {
+      resolvedUser = LEARNER;
+      const before = fake.orders.length;
+      const response = await post("/api/v1/premium/checkout").send({});
+      expect(response.status).toBe(503);
+      expect(response.body.error).toMatchObject({ code: "PAYMENTS_UNAVAILABLE" });
+      expect(fake.orders).toHaveLength(before);
+    } finally {
+      entitlements.resolveStrict = real;
+      resolvedUser = LEARNER;
+    }
+  });
+
   it("uses the unavailable provider's own refusal as 503, and cancels the order it had created", async () => {
     const real = (app.get(PAYMENT_PROVIDER) as FakePaymentProvider).createCheckout;
     const target = app.get(PAYMENT_PROVIDER) as { createCheckout: () => Promise<unknown> };
