@@ -130,6 +130,7 @@ check("goal links open the editor, not the test", [stateCopy("NO_GOAL")?.href, s
 
 check("saving a goal inside the cooldown returns to the result", stepAfterGoalSaved({ hasResult: true, retakeAvailable: false }), "result");
 check("an edit-only goal editor always returns to the result, open sitting or not", [stepAfterGoalSaved({ hasResult: true, retakeAvailable: true, editOnly: true }), stepAfterGoalSaved({ hasResult: true, retakeAvailable: false, editOnly: true })], ["result", "result"]);
+check("edit-only with no result yet still goes on to the intro", stepAfterGoalSaved({ hasResult: false, retakeAvailable: true, editOnly: true }), "intro");
 check("the retake path (not edit-only) still goes to the intro when a sitting is open", stepAfterGoalSaved({ hasResult: true, retakeAvailable: true, editOnly: false }), "intro");
 check("saving a goal otherwise goes on to the intro", [stepAfterGoalSaved({ hasResult: true, retakeAvailable: true }), stepAfterGoalSaved({ hasResult: false, retakeAvailable: true })], ["intro", "intro"]);
 check("a test may not be started inside the cooldown, but a first test may", [canStartTest({ hasResult: true, retakeAvailable: false }), canStartTest({ hasResult: false, retakeAvailable: false }), canStartTest({ hasResult: true, retakeAvailable: true })], [false, true, true]);

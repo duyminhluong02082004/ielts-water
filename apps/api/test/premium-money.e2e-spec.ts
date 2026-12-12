@@ -7,7 +7,7 @@ import { sumRows } from "../src/payments/payments.rules";
 
 type Status = "PENDING" | "PAID" | "REFUNDED" | "EXPIRED" | "CANCELLED";
 
-function harness(options: { readStatus?: Status; actualStatus?: Status; learnerId?: string | null; grantFails?: boolean; amount?: number } = {}) {
+function harness(options: { readStatus?: Status; actualStatus?: Status; learnerId?: string | null; grantFails?: boolean; amount?: number; learnerDeleted?: boolean } = {}) {
   const actual = { status: (options.actualStatus ?? options.readStatus ?? "PENDING") as Status, manualRefundDueAt: null as Date | null };
   const order = {
     id: "o1",
@@ -59,7 +59,10 @@ function harness(options: { readStatus?: Status; actualStatus?: Status; learnerI
         grants.push(data);
       },
     },
-    $queryRaw: async () => void calls.push("lock"),
+    $queryRaw: async () => {
+      calls.push("lock");
+      return options.learnerDeleted ? [] : [{ "?column?": 1 }];
+    },
   };
   const prisma = {
     $transaction: async (callback: (t: unknown) => unknown) => callback(tx),
@@ -149,6 +152,16 @@ describe("Premium payments in applyInTransaction (in-memory)", () => {
     const h = harness({ learnerId: null });
     expect(await h.run()).toEqual({ status: "ignored" });
     expect(h.events[0].unappliedReason).toBe("NO_LEARNER");
+    expect(h.actual.status).toBe("PENDING");
+    expect(h.grants).toHaveLength(0);
+    expect(h.ledger).toHaveLength(0);
+  });
+
+  it("keeps the money for an admin when the learner is deleted after the order was read (the lock finds no row), without a grant or a failure", async () => {
+    const h = harness({ learnerDeleted: true });
+    expect(await h.run()).toEqual({ status: "ignored" });
+    expect(h.events[0].unappliedReason).toBe("NO_LEARNER");
+    expect(h.calls).toEqual(["lock"]);
     expect(h.actual.status).toBe("PENDING");
     expect(h.grants).toHaveLength(0);
     expect(h.ledger).toHaveLength(0);

@@ -32,7 +32,7 @@ export class RateLimitGuard implements CanActivate {
     if (context.getType() !== "http") return true;
 
     const request = context.switchToHttp().getRequest<Request>();
-    const tier = tierForPath(request.path);
+    const tier = tierForPath(request.path, request.method);
     const rule = RATE_LIMIT_RULES[tier];
 
     const decision = this.limiter.check(`${tier}:${clientAddress(request)}`, rule);

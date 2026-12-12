@@ -65,6 +65,10 @@ export class PremiumService {
     const { orderId, superseded } = await this.prisma.$transaction(async (tx) => {
       // The learner's row is locked first, so two parallel checkouts are counted and superseded one after the other.
       await tx.$queryRaw`SELECT 1 FROM "User" WHERE id = ${userId}::uuid FOR UPDATE`;
+      // The first check ran before this lock: a grant that landed meanwhile (a payment, an admin) must still respect the cap and the staff rule.
+      const fresh = await this.entitlements.resolveStrict(userId, now, tx);
+      const again = canBuy(fresh.tier, now, fresh.latestEndsAt);
+      if (!again.ok) throw new ConflictException({ code: again.code, message: again.message });
       const recent = await tx.order.count({ where: { learnerId: userId, product: "PREMIUM", createdAt: { gte: new Date(now.getTime() - 3_600_000) } } });
       if (recent >= PREMIUM_PLAN.checkoutsPerHour) throw new HttpException({ code: "CHECKOUT_LIMIT", message: "Too many payment links were opened. Please try again later." }, HttpStatus.TOO_MANY_REQUESTS);
       const older = await tx.order.findMany({ where: { learnerId: userId, product: "PREMIUM", status: "PENDING" }, select: { id: true, provider: true, providerReference: true } });
@@ -93,14 +97,19 @@ export class PremiumService {
     let reference: string | null = null;
     try {
       const checkout = await provider.createCheckout({ orderId, amountVnd: PREMIUM_PLAN.priceVnd, description: "IELTS Water Premium", returnUrl, expiresAt });
-      if (!checkout.redirectUrl) throw new PaymentsUnavailableError();
+      // Remember the link before anything can fail, so a created link is always cancelled on failure.
       reference = checkout.reference;
+      if (!checkout.redirectUrl) throw new PaymentsUnavailableError();
       await this.prisma.order.update({ where: { id: orderId }, data: { providerReference: checkout.reference } });
       return { redirectUrl: checkout.redirectUrl, amountVnd: PREMIUM_PLAN.priceVnd, days: PREMIUM_PLAN.days, expiresAt: expiresAt.toISOString() };
     } catch (error) {
-      await this.prisma.order.updateMany({ where: { id: orderId, status: "PENDING" }, data: { status: "CANCELLED" } });
-      // The link exists at payOS but the order could not keep its reference: stop the link so it cannot be paid.
+      // The link may exist at payOS without the order keeping its reference: stop it first, whatever happens to the order update.
       if (reference) this.payments.cancelCheckout(provider.name, reference);
+      try {
+        await this.prisma.order.updateMany({ where: { id: orderId, status: "PENDING" }, data: { status: "CANCELLED" } });
+      } catch {
+        // The hold sweep expires the order later; the original error below is the one the caller needs.
+      }
       // An order code that collides with an earlier order (unique providerReference) is a failed checkout too.
       const collided = (error as { code?: string }).code === "P2002";
       if (error instanceof PaymentsUnavailableError || error instanceof PayosApiError || collided) throw new ServiceUnavailableException({ code: "PAYMENTS_UNAVAILABLE", message: "Payments are not available yet." });

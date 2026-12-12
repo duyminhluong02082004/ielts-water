@@ -26,6 +26,8 @@ const WINDOW_MS = 24 * 60 * 60 * 1000;
 @Injectable()
 export class CoachService {
   private readonly log = new Logger("AiCoach");
+  /** Learners with a paid model call running right now (this process): a second parallel POST is refused, so the cap holds before any money is spent. */
+  private readonly inFlight = new Set<string>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -66,38 +68,45 @@ export class CoachService {
 
     await this.entitlements.assertUnder(userId, "AI_COACH", () => this.used(userId, now), tier);
 
-    let generated;
+    if (this.inFlight.has(userId)) throw new ConflictException({ code: "COACH_IN_PROGRESS", message: "Nhận xét đang được tạo, vui lòng chờ một chút." });
+    this.inFlight.add(userId);
+    let saved;
     try {
-      generated = await this.ai.generate({ name: "ai-coach", system: COACH_SYSTEM, prompt: buildCoachPrompt(facts), schema: CoachNoteSchema, temperature: 0.4, maxOutputTokens: 1_024, lowLatency: true, live: true });
-    } catch (error: unknown) {
-      const code = error instanceof AiError ? error.code : "INTERNAL_ERROR";
-      const busy = code === "RATE_LIMITED" || code === "PROVIDER_ERROR" || code === "TIMEOUT";
-      throw new HttpException(
-        { code: busy ? "AI_BUSY" : "AI_FAILED", message: busy ? "The coach is busy right now. Please try again." : "The coach could not write a note." },
-        busy ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.BAD_GATEWAY,
-      );
-    }
-
-    const verdict = guardCoachReply(generated.data, facts);
-    const guarded = !verdict.ok;
-    // Reason only: neither the learner's facts nor the model's text is logged.
-    if (!verdict.ok) this.log.warn(`coach reply refused by the guard: reason=${verdict.reason} model=${generated.model}`);
-    const note = verdict.ok ? verdict.note : fallbackCoachNote(facts);
-
-    // Lock order is User, then the rows below. Count and insert happen under the learner's row lock, so parallel requests
-    // are decided one after the other: none goes over the cap, and a request whose facts were already saved just reads that note.
-    const saved = await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT 1 FROM "User" WHERE id = ${userId}::uuid FOR UPDATE`;
-      const existing = await tx.aiCoachNote.findUnique({ where: { userId_weekStart_inputHash: { userId, weekStart, inputHash } }, select: { result: true, createdAt: true } });
-      if (existing) return existing;
-      const { limit } = await this.entitlements.limitFor(userId, "AI_COACH", tier);
-      const used = await tx.aiCoachNote.count({ where: { userId, createdAt: { gte: new Date(now.getTime() - WINDOW_MS) } } });
-      if (used >= limit) {
-        const { status, body } = dailyLimitError("AI_COACH", tier);
-        throw new HttpException(body, status);
+      let generated;
+      try {
+        generated = await this.ai.generate({ name: "ai-coach", system: COACH_SYSTEM, prompt: buildCoachPrompt(facts), schema: CoachNoteSchema, temperature: 0.4, maxOutputTokens: 1_024, lowLatency: true, live: true });
+      } catch (error: unknown) {
+        const code = error instanceof AiError ? error.code : "INTERNAL_ERROR";
+        const busy = code === "RATE_LIMITED" || code === "PROVIDER_ERROR" || code === "TIMEOUT";
+        throw new HttpException(
+          { code: busy ? "AI_BUSY" : "AI_FAILED", message: busy ? "The coach is busy right now. Please try again." : "The coach could not write a note." },
+          busy ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.BAD_GATEWAY,
+        );
       }
-      return tx.aiCoachNote.create({ data: { userId, weekStart, inputHash, result: note, guarded, provider: generated.provider, model: generated.model }, select: { result: true, createdAt: true } });
-    });
+
+      const verdict = guardCoachReply(generated.data, facts);
+      const guarded = !verdict.ok;
+      // Reason only: neither the learner's facts nor the model's text is logged.
+      if (!verdict.ok) this.log.warn(`coach reply refused by the guard: reason=${verdict.reason} model=${generated.model}`);
+      const note = verdict.ok ? verdict.note : fallbackCoachNote(facts);
+
+      // Lock order is User, then the rows below. Count and insert happen under the learner's row lock, so parallel requests
+      // are decided one after the other: none goes over the cap, and a request whose facts were already saved just reads that note.
+      saved = await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM "User" WHERE id = ${userId}::uuid FOR UPDATE`;
+        const existing = await tx.aiCoachNote.findUnique({ where: { userId_weekStart_inputHash: { userId, weekStart, inputHash } }, select: { result: true, createdAt: true } });
+        if (existing) return existing;
+        const { limit } = await this.entitlements.limitFor(userId, "AI_COACH", tier);
+        const used = await tx.aiCoachNote.count({ where: { userId, createdAt: { gte: new Date(now.getTime() - WINDOW_MS) } } });
+        if (used >= limit) {
+          const { status, body } = dailyLimitError("AI_COACH", tier);
+          throw new HttpException(body, status);
+        }
+        return tx.aiCoachNote.create({ data: { userId, weekStart, inputHash, result: note, guarded, provider: generated.provider, model: generated.model }, select: { result: true, createdAt: true } });
+      });
+    } finally {
+      this.inFlight.delete(userId);
+    }
     return { status: "READY", note: toNote(saved.result, saved.createdAt), remainingToday: await this.remaining(userId, now, tier), aiAvailable: true };
   }
 
