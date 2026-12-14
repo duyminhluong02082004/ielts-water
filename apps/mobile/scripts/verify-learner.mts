@@ -34,6 +34,7 @@ import {
   planStatusLine,
   premiumActivated,
   shouldResumeWaiting,
+  activationAfterLoad,
   AWAITING_GRACE_MS,
 } from "../src/lib/premiumRules.ts";
 
@@ -172,10 +173,21 @@ check("coach failures", coachFailureOf({ kind: "http", status: 403, code: "PREMI
 const NOW = 1_800_000_000_000;
 const before = { tier: "FREE" as const, until: null };
 check("no payment started: no wait", !shouldResumeWaiting(null, NOW));
-check("a fresh payment resumes the wait", shouldResumeWaiting({ before, expiresAt: NOW + 600_000, settled: false }, NOW));
-check("a payment whose link is not known yet resumes the wait", shouldResumeWaiting({ before, expiresAt: null, settled: false }, NOW));
-check("a link just expired still resumes (the webhook may be late)", shouldResumeWaiting({ before, expiresAt: NOW - 60_000, settled: false }, NOW));
-check("a link expired long ago does not start a wait", !shouldResumeWaiting({ before, expiresAt: NOW - AWAITING_GRACE_MS - 1, settled: false }, NOW));
-check("a wait that already ran its window does not restart on its own", !shouldResumeWaiting({ before, expiresAt: NOW + 600_000, settled: true }, NOW));
+check("a fresh payment resumes the wait", shouldResumeWaiting({ before, accountId: null, expiresAt: NOW + 600_000, settled: false }, NOW));
+check("a payment whose link is not known yet resumes the wait", shouldResumeWaiting({ before, accountId: null, expiresAt: null, settled: false }, NOW));
+check("a link just expired still resumes (the webhook may be late)", shouldResumeWaiting({ before, accountId: null, expiresAt: NOW - 60_000, settled: false }, NOW));
+check("a link expired long ago does not start a wait", !shouldResumeWaiting({ before, accountId: null, expiresAt: NOW - AWAITING_GRACE_MS - 1, settled: false }, NOW));
+check("a wait that already ran its window does not restart on its own", !shouldResumeWaiting({ before, accountId: null, expiresAt: NOW + 600_000, settled: true }, NOW));
+
+// ---- a payment confirmed after the wait ran out ---------------------------------------------------------------------
+const mk = (beforePlan: { tier: "FREE" | "PREMIUM"; until: string | null } | null, accountId: string | null = "u1") => (beforePlan ? { before: beforePlan, accountId, expiresAt: null, settled: true } : null);
+const nowPremium = { tier: "PREMIUM" as const, premiumUntil: "2027-01-12T00:00:00.000Z" };
+check("settled + server PREMIUM (from FREE) -> activated", activationAfterLoad(mk({ tier: "FREE", until: null }), nowPremium, "u1"));
+check("settled + renewal with a later expiry -> activated", activationAfterLoad(mk({ tier: "PREMIUM", until: "2026-12-20T00:00:00.000Z" }), nowPremium, "u1"));
+check("settled + renewal, expiry unchanged -> stays late", !activationAfterLoad(mk({ tier: "PREMIUM", until: "2027-01-12T00:00:00.000Z" }), nowPremium, "u1"));
+check("settled + still Free -> stays late", !activationAfterLoad(mk({ tier: "FREE", until: null }), { tier: "FREE", premiumUntil: null }, "u1"));
+check("nothing remembered -> never activated", !activationAfterLoad(null, nowPremium, "u1"));
+check("another account's payment is ignored", !activationAfterLoad(mk({ tier: "FREE", until: null }, "u1"), nowPremium, "u2"));
+check("a payment with no account id still counts", activationAfterLoad(mk({ tier: "FREE", until: null }, null), nowPremium, "u2"));
 
 process.exitCode = fail === 0 ? 0 : 1;

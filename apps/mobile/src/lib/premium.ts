@@ -46,8 +46,17 @@ export type PlanBefore = { tier: PlanTier; until: string | null };
 let awaiting: AwaitingPayment | null = null;
 
 /** Remembered while the app lives, so coming back to the Premium screen (or the app) picks the wait up again. */
-export const markAwaitingPayment = (before: PlanBefore): void => {
-  awaiting = { before, expiresAt: null, settled: false };
+export const markAwaitingPayment = (before: PlanBefore, accountId: string | null): void => {
+  awaiting = { before, accountId, expiresAt: null, settled: false };
+};
+/** The whole remembered payment, to put back when a new checkout fails. */
+export const getAwaitingEntry = (): AwaitingPayment | null => awaiting;
+export const restoreAwaitingPayment = (previous: AwaitingPayment | null): void => {
+  awaiting = previous;
+};
+/** A payment started by another account (the app was signed out and in again) is forgotten. */
+export const dropAwaitingForOtherAccount = (accountId: string | null): void => {
+  if (awaiting && awaiting.accountId !== null && awaiting.accountId !== accountId) awaiting = null;
 };
 /** The checkout answered: the link works until `expiresAt` (ISO). */
 export const setAwaitingExpiry = (expiresAtIso: string): void => {

@@ -225,6 +225,8 @@ export const COACH_SAMPLE = {
 /** A payment the app sent the learner off to make, and whether the wait for it has been given up on. */
 export type AwaitingPayment = {
   before: { tier: PlanTier; until: string | null };
+  /** Whose payment it is: a different signed-in account never inherits it. */
+  accountId: string | null;
   /** When the payOS link stops working (epoch ms); null until the checkout answered. */
   expiresAt: number | null;
   /** The wait ran its whole window once (the "late" text was shown): do not start another one on its own. */
@@ -242,4 +244,15 @@ export function shouldResumeWaiting(awaiting: AwaitingPayment | null, nowMs: num
   if (!awaiting || awaiting.settled) return false;
   if (awaiting.expiresAt !== null && nowMs > awaiting.expiresAt + AWAITING_GRACE_MS) return false;
   return true;
+}
+
+/**
+ * After the plan was read again (opening the screen, pull to refresh, coming back to the app): is there a remembered
+ * payment of THIS account that the server now shows as done? True also for a payment whose wait already ran out ("late"):
+ * a bank transfer can take longer than the minute the app waits. A missing baseline or another account's payment never counts.
+ */
+export function activationAfterLoad(awaiting: AwaitingPayment | null, plan: Pick<MyPlan, "tier" | "premiumUntil">, accountId: string | null): boolean {
+  if (!awaiting) return false;
+  if (awaiting.accountId !== null && awaiting.accountId !== accountId) return false;
+  return premiumActivated(awaiting.before, plan);
 }

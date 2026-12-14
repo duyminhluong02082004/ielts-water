@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, type ApiFailure } from "./api";
+import { clearAwaitingPayment } from "./premium";
 
 /** The server's rule (apps/api/src/auth/password.ts). */
 export const PASSWORD_MIN_LENGTH = 10;
@@ -163,6 +164,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     await api("/auth/logout", { body: {} });
+    // A payment the app was waiting for belongs to the account that is leaving.
+    clearAwaitingPayment();
     setState({ status: "signed-out" });
   }, []);
 

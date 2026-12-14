@@ -7,12 +7,15 @@ import { useAccount } from "../lib/account";
 import { WEB_BASE_URL } from "../lib/api";
 import {
   clearAwaitingPayment,
+  dropAwaitingForOtherAccount,
+  getAwaitingEntry,
   getAwaitingPayment,
   isAwaitingSettled,
   getMyPlan,
   getPlans,
   markAwaitingPayment,
   reopenAwaitingPayment,
+  restoreAwaitingPayment,
   resumableAwaitingPayment,
   setAwaitingExpiry,
   settleAwaitingPayment,
@@ -20,6 +23,7 @@ import {
 } from "../lib/premium";
 import {
   CHECKOUT_FAILURE_TEXT,
+  activationAfterLoad,
   comparisonRows,
   formatPrice,
   formatVnDate,
@@ -57,6 +61,7 @@ export default function PremiumScreen() {
   const [failure, setFailure] = useState<CheckoutFailure | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const signedIn = state.status === "signed-in";
+  const accountId = state.status === "signed-in" ? state.account.id : null;
 
   const load = useCallback(async () => {
     const [p, m] = await Promise.all([getPlans(), getMyPlan()]);
@@ -64,13 +69,22 @@ export default function PremiumScreen() {
       setPlans(p.data);
       setPlansFailed(false);
     } else setPlansFailed(true);
-    if (m.ok) setMine(m.data);
+    dropAwaitingForOtherAccount(accountId);
+    if (m.ok) {
+      setMine(m.data);
+      // The transfer may land after the minute the app waits: the server's plan decides, whatever the screen was showing.
+      if (activationAfterLoad(getAwaitingEntry(), m.data, accountId)) {
+        clearAwaitingPayment();
+        setConfirm("activated");
+        return;
+      }
+    }
     // A payment was started and the app has not seen it confirmed yet: keep waiting for the server's word.
     if (confirmRef.current === "waiting" || resumableAwaitingPayment()) {
       setConfirm((current) => (current === "idle" || current === "late" ? "waiting" : current));
       setRound((current) => current + 1);
     }
-  }, []);
+  }, [accountId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -82,7 +96,7 @@ export default function PremiumScreen() {
   // back to the foreground, look at the plan again right away.
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (next) => {
-      if (next === "active" && (confirmRef.current === "waiting" || resumableAwaitingPayment())) void load();
+      if (next === "active" && (confirmRef.current === "waiting" || getAwaitingEntry() !== null)) void load();
     });
     return () => subscription.remove();
   }, [load]);
@@ -134,7 +148,8 @@ export default function PremiumScreen() {
     setBusy(true);
     setFailure(null);
     // What the plan was before paying: a renewal is confirmed by the expiry moving on, not by the tier alone.
-    markAwaitingPayment({ tier: mine?.tier ?? "FREE", until: mine?.premiumUntil ?? null });
+    const previous = getAwaitingEntry();
+    markAwaitingPayment({ tier: mine?.tier ?? "FREE", until: mine?.premiumUntil ?? null }, accountId);
     const result = await startCheckout();
     setBusy(false);
     if (result.ok) {
@@ -143,7 +158,8 @@ export default function PremiumScreen() {
       setRound((current) => current + 1);
       return;
     }
-    clearAwaitingPayment();
+    // The earlier payment (if any) is still being tracked: a failed new checkout does not erase it.
+    restoreAwaitingPayment(previous);
     setFailure(result.failure);
   }
 
@@ -238,7 +254,7 @@ export default function PremiumScreen() {
         )}
 
         {tier === "STAFF" ? <Notice tone="success">Tài khoản của bạn đã gồm Premium. Bạn không cần mua thêm.</Notice> : null}
-        {cta ? <Button label={busy ? "Đang mở trang thanh toán…" : cta.label} onPress={() => void onBuy()} loading={busy} disabled={cta.disabled} /> : null}
+        {cta ? <Button label={busy ? "Đang mở trang thanh toán…" : cta.label} onPress={() => void onBuy()} loading={busy} disabled={cta.disabled || confirm === "waiting"} /> : null}
         {cta && !cta.disabled ? <Text style={type.small}>Trang thanh toán payOS (VietQR) sẽ mở trong trình duyệt. Thanh toán xong, hãy quay lại ứng dụng — gói của bạn sẽ tự cập nhật.</Text> : null}
         {failure ? <Notice tone="danger">{CHECKOUT_FAILURE_TEXT[failure]}</Notice> : null}
 

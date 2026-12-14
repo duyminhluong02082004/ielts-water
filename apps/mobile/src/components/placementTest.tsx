@@ -254,7 +254,10 @@ function AudioOnce({ uri }: { uri: string }) {
     return () => subscription.remove();
   }, [player]);
 
+  const startedRef = useRef(false);
   async function start() {
+    if (startedRef.current) return;
+    startedRef.current = true;
     setStarted(true);
     try {
       await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
