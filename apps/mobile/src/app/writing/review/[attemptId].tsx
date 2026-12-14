@@ -2,8 +2,10 @@ import { Stack, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { AiLimitNotice } from "../../../components/premium";
 import { Button, Card, Loading, Notice } from "../../../components/ui";
 import { getAssessment, getAttempt, getWritingTask, requestAssessment, type CriterionResult, type WritingAssessment, type WritingAttempt, type WritingTask } from "../../../lib/writing";
+import { aiLimitOf, otherLimitText, type AiLimit } from "../../../lib/premiumRules";
 import { colors, radius, space, type } from "../../../lib/theme";
 
 const POLL_MS = 4000;
@@ -31,6 +33,8 @@ export default function WritingReviewScreen() {
   const [failed, setFailed] = useState(false);
   const [requesting, setRequesting] = useState(false);
   const [requestError, setRequestError] = useState<string | null>(null);
+  // MOB-19: the daily cap (HTTP 429 AI_DAILY_LIMIT) is its own notice, with the upgrade offer for a Free learner.
+  const [aiLimit, setAiLimit] = useState<AiLimit | null>(null);
 
   useEffect(() => {
     if (!attemptId) return;
@@ -69,6 +73,7 @@ export default function WritingReviewScreen() {
     if (!attemptId) return;
     setRequesting(true);
     setRequestError(null);
+    setAiLimit(null);
     const result = await requestAssessment(attemptId);
     setRequesting(false);
     if (result.ok) {
@@ -76,15 +81,13 @@ export default function WritingReviewScreen() {
       return;
     }
     const failure = result.failure;
-    setRequestError(
-      failure.kind === "network"
-        ? "Không kết nối được máy chủ. Thử lại sau."
-        : failure.code === "AI_DAILY_LIMIT" || failure.status === 429
-          ? "Hôm nay bạn đã dùng hết lượt chấm AI. Hãy quay lại vào ngày mai."
-          : failure.code === "ESSAY_TOO_SHORT"
-            ? "Bài quá ngắn để chấm."
-            : "AI tạm thời chưa chấm được. Hãy thử lại sau.",
-    );
+    const cap = aiLimitOf(failure);
+    if (cap) {
+      setAiLimit(cap);
+      return;
+    }
+    if (failure.kind === "network") setRequestError("Không kết nối được máy chủ. Thử lại sau.");
+    else setRequestError(otherLimitText(failure) ?? (failure.code === "ESSAY_TOO_SHORT" ? "Bài quá ngắn để chấm." : "AI tạm thời chưa chấm được. Hãy thử lại sau."));
   }, [attemptId]);
 
   if (failed) {
@@ -172,6 +175,7 @@ export default function WritingReviewScreen() {
               <Button label={assessment.status === "failed" ? "Thử chấm lại" : "Chấm bài bằng AI"} loading={requesting} onPress={() => void ask()} />
             ) : null}
             {working ? <Loading label="Đang chấm…" /> : null}
+            {aiLimit ? <AiLimitNotice limit={aiLimit} /> : null}
             {requestError ? <Text style={styles.warn}>{requestError}</Text> : null}
           </Card>
         ) : null}

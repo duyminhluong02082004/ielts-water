@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, type ApiFailure } from "./api";
+import { clearAwaitingPayment } from "./premium";
 
 /** The server's rule (apps/api/src/auth/password.ts). */
 export const PASSWORD_MIN_LENGTH = 10;
@@ -16,6 +17,8 @@ export type Account = {
   createdAt: string;
   /** ACC-11: "/api/v1/auth/avatar?v=…" (own session only), or null. */
   avatarUrl: string | null;
+  /** PLAN-01b: true for a LEARNER who has not done the entry test yet. Only GET /auth/me says so. */
+  placementRequired?: boolean;
 };
 
 export type AccountState = { status: "loading" } | { status: "signed-out" } | { status: "signed-in"; account: Account } | { status: "offline" };
@@ -38,6 +41,8 @@ type AccountContextValue = {
   register: (email: string, password: string, displayName?: string) => Promise<AuthOutcome>;
   verifyEmail: (email: string, code: string) => Promise<string | null>;
   signOut: () => Promise<void>;
+  /** The entry test has been submitted (or the server says it is not owed): lift the gate without another round trip. */
+  markPlacementDone: () => void;
 };
 
 const AccountContext = createContext<AccountContextValue | null>(null);
@@ -72,6 +77,23 @@ export function authErrorMessage(failure: ApiFailure): string {
       if (failure.status === 429) return "Bạn thử quá nhiều lần. Đợi một chút rồi thử lại.";
       return "Đã có lỗi. Hãy thử lại.";
   }
+}
+
+/**
+ * The account right after signing in or up. Only GET /auth/me says whether the entry test is still owed
+ * (`placementRequired`), so ask it once; if that fails, fall back to what the sign-in itself returned.
+ */
+async function signedInAccount(fromSignIn: Account): Promise<Account> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const me = await api<Account>("/auth/me");
+    if (me.ok) return me.data;
+  }
+  // /auth/me is down: the learner summary carries the same flag, and only a LEARNER can owe the test.
+  if (fromSignIn.role === "LEARNER") {
+    const summary = await api<{ placementRequired?: boolean }>("/learner/summary");
+    if (summary.ok && typeof summary.data?.placementRequired === "boolean") return { ...fromSignIn, placementRequired: summary.data.placementRequired };
+  }
+  return fromSignIn;
 }
 
 /** The signed-in account, read once at launch from the session cookie (GET /auth/me) and shared. */
@@ -117,7 +139,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       }
       return { kind: "error", message: authErrorMessage(failure) };
     }
-    setState({ status: "signed-in", account: result.data });
+    setState({ status: "signed-in", account: await signedInAccount(result.data) });
     return { kind: "signed-in" };
   }, []);
 
@@ -129,23 +151,32 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     if (!result.ok) return { kind: "error", message: authErrorMessage(result.failure) };
     // 202: no session yet — a code was emailed and signs the account in once entered.
     if ("verificationRequired" in result.data) return { kind: "verify-email", email: result.data.email };
-    setState({ status: "signed-in", account: result.data });
+    setState({ status: "signed-in", account: await signedInAccount(result.data) });
     return { kind: "signed-in" };
   }, []);
 
   const verifyEmail = useCallback(async (email: string, code: string) => {
     const result = await api<Account>("/auth/email-verification/verify", { body: { email, code } });
     if (!result.ok) return authErrorMessage(result.failure);
-    setState({ status: "signed-in", account: result.data });
+    setState({ status: "signed-in", account: await signedInAccount(result.data) });
     return null;
   }, []);
 
   const signOut = useCallback(async () => {
     await api("/auth/logout", { body: {} });
+    // A payment the app was waiting for belongs to the account that is leaving.
+    clearAwaitingPayment();
     setState({ status: "signed-out" });
   }, []);
 
-  const value = useMemo(() => ({ state, refresh, signIn, register, verifyEmail, signOut }), [state, refresh, signIn, register, verifyEmail, signOut]);
+  const markPlacementDone = useCallback(() => {
+    setState((current) => (current.status === "signed-in" && current.account.placementRequired ? { status: "signed-in", account: { ...current.account, placementRequired: false } } : current));
+  }, []);
+
+  const value = useMemo(
+    () => ({ state, refresh, signIn, register, verifyEmail, signOut, markPlacementDone }),
+    [state, refresh, signIn, register, verifyEmail, signOut, markPlacementDone],
+  );
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
 }
 

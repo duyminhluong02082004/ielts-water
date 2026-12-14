@@ -51,13 +51,13 @@ export function useCountdown(deadline: number | null, onExpire: () => void): num
 }
 
 /** Asks before leaving the screen (header back, iOS swipe, Android back) while `active`. */
-export function useLeaveGuard(active: boolean) {
+export function useLeaveGuard(active: boolean, message: string = "Bài làm được lưu trên máy này nhưng đồng hồ vẫn chạy. Bạn có thể quay lại làm tiếp nếu còn giờ.") {
   const navigation = useNavigation();
   usePreventRemove(active, ({ data }) => {
     confirmAction(
       {
         title: "Rời khỏi bài thi?",
-        message: "Bài làm được lưu trên máy này nhưng đồng hồ vẫn chạy. Bạn có thể quay lại làm tiếp nếu còn giờ.",
+        message,
         confirmLabel: "Rời đi",
         cancelLabel: "Ở lại làm bài",
         destructive: true,

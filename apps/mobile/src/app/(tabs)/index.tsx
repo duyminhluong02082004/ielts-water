@@ -5,6 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Icon } from "../../components/Icon";
 import { NotificationBell } from "../../components/NotificationBell";
 import { Owl } from "../../components/Owl";
+import { WeeklyPlanCard } from "../../components/plan";
 import { Card, Eyebrow } from "../../components/ui";
 import { displayNameOf, useAccount } from "../../lib/account";
 import { api, timeZone } from "../../lib/api";
@@ -104,6 +105,8 @@ export default function HomeScreen() {
           ) : null}
           {streak ? <Text style={type.small}>Dài nhất: {streak.longestStreak} ngày</Text> : null}
         </Card>
+
+        <WeeklyPlanCard compact />
 
         <Text style={type.heading}>Luyện kỹ năng</Text>
         <View style={styles.grid}>
