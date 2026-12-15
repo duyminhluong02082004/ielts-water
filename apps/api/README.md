@@ -1,6 +1,10 @@
 # apps/api
 
-The backend application. Delivered by `BE-01` (backend stack & development environment foundation) — a NestJS foundation with a local PostgreSQL dev environment and a Prisma ORM toolchain wired up, and **zero business models, migrations, or endpoints beyond liveness**. Real data models are `BE-02`'s job.
+The IELTS Water backend: a NestJS modular monolith over PostgreSQL (Prisma), serving versioned REST under `/api/v1` to the web and mobile apps, plus a Socket.IO channel for Arena.
+
+Each folder in `src/` is one module: `auth` (accounts, sessions, email codes, roles), `reading`, `listening`, `writing`, `speaking`, `vocabulary`, `attempts`, `placement`, `study-plan` (weekly plan, band progress, AI Coach), `progress`, `notifications`, `arena`, `community` (posts, reports, moderation), `tutors`, `tutor` (AI Tutor chat), `bookings`, `payments` (payOS), `premium` (plan and AI daily caps), `admin`, `ai` (Gemini), `quick-translate` (DeepL), `storage` (S3/MinIO), `content-visibility`, `messaging` (email). The schema is `prisma/schema.prisma`; migrations are in `prisma/migrations/`.
+
+For a full local setup with demo accounts, follow [`docs/demo/README.md`](../../docs/demo/README.md). This file covers the development environment.
 
 ## Prerequisites
 
@@ -29,6 +33,8 @@ cp .env.example .env
 
 `NODE_ENV`, `PORT` and `DATABASE_URL` are validated at startup (Zod, in [`src/config/env.schema.ts`](src/config/env.schema.ts) via `@nestjs/config`) — a missing or malformed value fails the app immediately with a clear error rather than falling back to something misleading. Never commit `.env`.
 
+Every external service is optional and documented in `.env.example`: storage (`STORAGE_DRIVER`, `S3_*`), AI (`AI_PROVIDER`, `GEMINI_API_KEY`), pronunciation and examiner voice (`PRONUNCIATION_PROVIDER`, `AZURE_SPEECH_*`), Quick Translate (`DEEPL_API_KEY`), email (`SMTP_*`), payments (`PAYMENT_PROVIDER`, `PAYOS_*`). Left empty, the feature reports that it is not available; the rest of the API runs normally.
+
 ## Local PostgreSQL
 
 A local, disposable Postgres 16 for development only — not production infrastructure. Start it from `apps/api`:
@@ -53,7 +59,7 @@ npx prisma validate   # checks prisma/schema.prisma is well-formed
 npx prisma generate   # regenerates the client into src/generated/prisma (git-ignored)
 ```
 
-`BE-01` shipped the toolchain; `BE-02` added the first real models and the first migration. The schema is **Core Data Model V1** — identity, attempts (Reading and Writing), and vocabulary — and it is documented in [`docs/architecture/be-02-core-data-model.md`](../../docs/architecture/be-02-core-data-model.md). Read that before adding or changing a model: it records what the shape implements (`PLAT-02`, `VOC-03`, `WRT-01`), what is deliberately left out and to which task, and the reasons behind the choices that are not obvious from the schema alone.
+The first models (identity, attempts, vocabulary) and the reasoning behind them are recorded in [`docs/architecture/be-02-core-data-model.md`](../../docs/architecture/be-02-core-data-model.md). Later tasks added the models for every other module; their decision records are in [`docs/architecture/`](../../docs/architecture/).
 
 ```bash
 npx prisma migrate dev            # apply pending migrations to the local Postgres, creating a new one if the schema changed
@@ -78,6 +84,11 @@ From `apps/api`:
 | `npm run db:check` | Real database connectivity proof — see below |
 | `npm run db:model-check` | Real behavioural proof of the V1 data model — see below |
 | `npm run api:check` | Real behavioural proof of the endpoints, over HTTP — see below |
+| `npm run start` / `start:prod` | Serve the build with the database in `.env` (`start:prod` runs `prisma migrate deploy` first) |
+| `npm run db:seed-listening` / `db:seed-writing` / `db:seed-speaking` | Load the Listening, Writing and Speaking content into the database in `.env` |
+| `npm run storage:init` | Create the storage bucket once |
+| `npm run ai:check` | Check the AI configuration with one real call |
+| `npm run demo:setup` / `demo:start` | Build and run the isolated demo database — see [`docs/demo/README.md`](../../docs/demo/README.md) |
 
 ## Health vs. database connectivity — two different questions
 
@@ -107,13 +118,9 @@ npm run db:model-check
 
 ## Endpoints
 
-`BE-03` adds the first real `/api/v1` endpoints over those models, plus the conventions every later endpoint reuses — Zod request validation, cursor pagination, and the identity seam `ACC-01` plugs into. See [`docs/architecture/be-03-api-endpoints.md`](../../docs/architecture/be-03-api-endpoints.md).
+All endpoints live under `/api/v1` and share the conventions from [`docs/architecture/be-03-api-endpoints.md`](../../docs/architecture/be-03-api-endpoints.md): Zod request validation, cursor pagination, one error shape.
 
-**Identity while `ACC-01` is being built.** Every endpoint is behind a guard and returns `401 UNAUTHENTICATED` when the request cannot be attributed. Until `ACC-01` lands, the bound provider reads a user id from an `x-dev-user-id` header — no authentication of any kind — and it **refuses to start in production**. Locally:
-
-```bash
-curl -H "x-dev-user-id: <a User.id from your database>" http://localhost:3001/api/v1/vocabulary
-```
+**Identity.** Accounts sign in with email and password and receive a session cookie ([`docs/architecture/acc-01-identity-and-sessions.md`](../../docs/architecture/acc-01-identity-and-sessions.md)). A route that needs an account returns `401 UNAUTHENTICATED` without a valid session. Roles (`LEARNER`, `TEACHER`, `MODERATOR`, `ADMIN`) are enforced by `@Roles(...)` ([`docs/architecture/acc-09-role-authorization.md`](../../docs/architecture/acc-09-role-authorization.md)); only an admin can change a role. The old development header `x-dev-user-id` no longer exists.
 
 Same two proof layers as the data model:
 

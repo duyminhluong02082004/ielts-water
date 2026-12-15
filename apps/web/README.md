@@ -6,10 +6,9 @@ Start at the [repository README](../../README.md) for what the product is, how t
 
 ## Commands
 
-Run from this directory. Requires Node 24.
+Requires Node 24. Install once from the **repository root** (`npm ci`): this app is part of the root npm workspace. Then, from this directory:
 
 ```bash
-npm ci                             # install from the lockfile
 npm run dev                        # dev server on http://localhost:3000
 npm run build                      # production build
 npm run start                      # serve the build
@@ -17,38 +16,32 @@ npx tsc --noEmit -p tsconfig.json  # typecheck
 npm run lint                       # ESLint
 ```
 
-There is no root `package.json` — this application is installed and run from its own directory. `PLAT-01` puts the npm workspace root at Stage 1, arriving with `apps/api`.
+The web needs the API (`apps/api`, port 3001) for accounts and everything stored on the server. For a complete local setup with demo data, follow [`docs/demo/README.md`](../../docs/demo/README.md).
+
+## Talking to the API
+
+The browser calls the API on the web's own origin: `next.config.ts` proxies `/api/v1/*` to `API_INTERNAL_URL` (default `http://localhost:3001`). One public URL therefore serves both web and API. See [`.env.example`](.env.example) for the optional variables. Typed clients for each API area live in `src/lib/api/`.
 
 ## Where things are
 
 ```
-src/app/                    routes
-src/components/
-  home/                     landing page, destination cards, nav config
-  reading-exam/             Exam, Practice and Review surfaces
-  reading-study/            Study Mode and the Lexicon surfaces
-  vocabulary/               the /vocabulary destination
-src/data/reading/           lessons as structured data
-src/lib/                    pure logic — scoring, scheduling, resolvers, no React
-src/storage/                localStorage adapters
+src/app/                    routes (reading, listening, writing, speaking, vocabulary, placement,
+                            progress, arena, community, tutors, bookings, premium, admin, account pages, ...)
+src/components/             UI, one folder per area (admin, arena, community, placement, premium,
+                            reading-exam, reading-study, listening-exam, speaking, tutors, vocabulary, writing, ...)
+src/data/reading/           Reading lessons as structured data
+src/lib/                    logic: scoring, scheduling, resolvers; src/lib/api holds the API clients
+src/storage/                localStorage adapters (Reading, Study Mode, Writing drafts)
 src/types/                  shared types
 src/styles/                 CSS Modules
 ```
 
-`src/lib` is deliberately free of React and DOM access so it stays testable and reusable by a future backend.
+## Guest data and account data
 
-## Data lives in the browser
-
-There is no API yet. Everything a learner produces is written to `localStorage` under the `ielts-water:*` key namespace — attempt drafts, saved vocabulary, manual selections, review logs and schedules.
-
-Consequences worth knowing while developing:
-
-- Clearing site data resets a learner completely.
-- Nothing is shared between browsers, devices or profiles.
-- A private window always starts empty, which is the fastest way to test a first-run state.
-- Storage reads must tolerate absent or malformed values — the adapters in `src/storage` already do; do not bypass them and read keys directly.
-
-Backend persistence is `BE-01` → `BE-02` → `BE-03`, then `BE-04` for the migration.
+- **Signed-out visitors** can open the skill lists, do Reading exercises and save vocabulary. That work is kept only in this browser's `localStorage` (keys under `ielts-water:*`): clearing site data removes it, and it is not shared between browsers or devices.
+- **Signed-in accounts** are stored on the server (PostgreSQL through the API): Reading and Listening attempts, Writing submissions, Speaking recordings, saved vocabulary (synced on sign-in and periodically), placement result and goal, study plan, community, Arena, bookings, payments, Premium.
+- Some pages still read the browser copy as well. For example, the Reading attempt review page reads attempts saved in this browser.
+- Storage reads must tolerate absent or malformed values. The adapters in `src/storage` already do: do not bypass them and read keys directly.
 
 ## Adding a Reading lesson
 
