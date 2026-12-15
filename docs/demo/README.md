@@ -1,15 +1,66 @@
-# Môi trường demo (QA-06)
+# Hướng dẫn cài đặt và khởi chạy (môi trường demo, QA-06)
 
 Hướng dẫn dựng một môi trường demo sạch, lặp lại được, chạy hoàn toàn trên máy cá nhân (Windows, 8 GB RAM). Demo dùng một database riêng tên `ielts_water_demo`, **không đụng tới** database phát triển `ielts_water`.
+
+Sau khi cài xong, xem [Hướng dẫn sử dụng](user-guide.md) để thử các chức năng theo từng vai trò.
+
+**Hai môi trường khác nhau, đừng nhầm:**
+
+| | Demo local (tài liệu này) | Môi trường chia sẻ của nhóm |
+|---|---|---|
+| Database | `ielts_water_demo` trên máy bạn | `ielts_water_shared` trên máy của thành viên nhóm, truy cập qua tunnel |
+| Tài khoản | `demo.*@example.test`, mật khẩu do bạn đặt qua `DEMO_PASSWORD` | Người dùng thật và tài khoản trưng bày `showcase.*@example.test` (mục 9). Thông tin đăng nhập do nhóm cung cấp riêng, không có trong repo |
+| Thanh toán | Theo `apps/api/.env` (mặc định tắt) | payOS thật (tiền thật) |
+| Thời gian hoạt động | Khi bạn bật | Chỉ khi máy chủ của nhóm đang bật, không đảm bảo 24/7 |
 
 Mọi dữ liệu demo đều được đánh dấu rõ: tên hiển thị kết thúc bằng "(demo)", email dạng `*@example.test`, các khoản thanh toán đã seed được đánh dấu test mode (provider `seed`). `ielts_water_demo` không có tài khoản Arena giả hay bảng xếp hạng giả: Arena được trình diễn trực tiếp bằng hai học viên (riêng database chia sẻ có dữ liệu trưng bày tuỳ chọn, xem mục 9). Không có điểm AI giả: chấm Writing/Speaking bằng AI để dành cho phần demo trực tiếp.
 
 ## 1. Cần có trước
 
-- Node 24, `npm install` đã chạy ở thư mục gốc repo.
-- Docker Desktop.
-- Đã tạo client Prisma (thư mục sinh ra không nằm trong git), một lần sau khi clone hoặc khi schema đổi, từ thư mục gốc repo: `cd apps/api; npx prisma generate`.
-- File `apps/api/.env` đã có cấu hình MinIO (`STORAGE_DRIVER=s3`, `S3_ENDPOINT=http://localhost:19000`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`). `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY` phải trùng với `MINIO_ROOT_USER`/`MINIO_ROOT_PASSWORD` bạn đặt khi tạo container MinIO ở bước 2. Mẫu nằm trong `apps/api/.env.example`. MinIO bắt buộc: gia sư chỉ hiện trong danh sách khi có ảnh đại diện, và ảnh được lưu trong MinIO.
+### Phần mềm
+
+| Phần mềm | Phiên bản | Ghi chú |
+|---|---|---|
+| Node.js | 24.x | Phiên bản CI dùng (`engines` trong `package.json`) |
+| npm | đi kèm Node 24 | |
+| Git | bất kỳ | Để clone repository |
+| Docker Desktop | bản mới | Chạy PostgreSQL 16 và MinIO |
+| Trình duyệt | Chrome hoặc Edge bản mới | Listening dùng giọng đọc có sẵn của trình duyệt; Speaking cần quyền micro |
+| Expo Go (tùy chọn) | theo Expo SDK 57 | Chỉ khi muốn chạy app Mobile trên điện thoại |
+
+Các lệnh dưới đây viết cho PowerShell trên Windows. Nếu repository đang ở chế độ private, tài khoản GitHub của bạn cần được cấp quyền đọc thì mới clone được.
+
+### Cài đặt lần đầu
+
+```powershell
+git clone https://github.com/duyminhluong02082004/ielts-water.git
+cd ielts-water
+npm ci                                   # cài dependencies cho apps/web và apps/api (npm workspace)
+cd apps/api
+Copy-Item .env.example .env              # tạo file cấu hình, không commit file này
+npx prisma generate                      # tạo Prisma client (lặp lại khi schema thay đổi)
+```
+
+### Cấu hình `apps/api/.env`
+
+Mở `apps/api/.env` vừa tạo và sửa:
+
+- **Bắt buộc cho demo:** cấu hình MinIO.
+  - Đặt `STORAGE_DRIVER=s3` và điền `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`. Hai giá trị này phải trùng `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` bạn đặt khi tạo container MinIO ở bước 2.
+  - Các giá trị `S3_ENDPOINT=http://localhost:19000`, `S3_REGION`, `S3_BUCKET` trong mẫu dùng được ngay.
+  - MinIO là bắt buộc vì gia sư chỉ hiện trong danh sách khi có ảnh đại diện, và ảnh được lưu trong MinIO.
+- **Tùy chọn:** các dịch vụ ngoài. Để trống thì chức năng tương ứng báo "chưa khả dụng", phần còn lại vẫn chạy.
+
+| Chức năng | Biến cần đặt |
+|---|---|
+| AI: giải thích, chấm Writing và Speaking, AI Tutor, AI Coach | `AI_PROVIDER=gemini`, `GEMINI_API_KEY`. Kiểm tra bằng `npm run ai:check` |
+| Chấm phát âm và giọng giám khảo AI (Speaking) | `PRONUNCIATION_PROVIDER=azure`, `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` (cần cả MinIO) |
+| Tra nghĩa nhanh (Reading) | `DEEPL_API_KEY` |
+| Thanh toán đặt lịch và Premium | `PAYMENT_PROVIDER=payos` và ba khoá `PAYOS_*` (tiền thật, xem mục 4) |
+
+Không commit `.env` và không chia sẻ khoá API thật.
+
+`DEMO_PASSWORD` **không** cần ghi vào `.env`: đặt trong cửa sổ terminal ở bước 3.
 
 ## 2. Bật Postgres và MinIO
 
@@ -93,6 +144,33 @@ npm run build
 npm run start        # http://localhost:3000, tự chuyển /api/v1 sang API ở cổng 3001
 ```
 
+### Mobile (tùy chọn)
+
+Terminal thứ ba, khi API đang chạy. Mobile là package riêng, cài trong thư mục của nó:
+
+```powershell
+cd apps/mobile
+npm install
+npx expo start          # quét mã QR bằng Expo Go (điện thoại cùng mạng Wi-Fi với máy tính)
+npx expo start --web    # hoặc mở bản web của app trong trình duyệt
+```
+
+Điện thoại cùng Wi-Fi tự tìm API ở cổng 3001 của máy đang chạy `expo start`. Ở mạng khác, đặt `EXPO_PUBLIC_API_URL` trong `apps/mobile/.env` (xem `apps/mobile/.env.example` và [`apps/mobile/README.md`](../../apps/mobile/README.md)). Trên máy 8 GB RAM, không chạy Expo song song với web khi đang demo (mục 8).
+
+### Địa chỉ truy cập local
+
+| Thành phần | Địa chỉ |
+|---|---|
+| Web | `http://localhost:3000` |
+| API | `http://localhost:3001/api/v1` (kiểm tra tiến trình: `http://localhost:3001/api/v1/health`) |
+| PostgreSQL demo | `localhost:15432`, database `ielts_water_demo` |
+| MinIO (API S3 / bảng điều khiển) | `http://localhost:19000` / `http://localhost:19001` |
+
+### Dừng hệ thống
+
+1. Nhấn Ctrl+C ở terminal chạy web, API (và Expo nếu có).
+2. Dừng container: `docker stop demo-postgres demo-minio`. Dữ liệu vẫn còn, lần sau chỉ cần `docker start` (bước 2) rồi chạy lại bước 4 và 5. Không cần chạy lại `demo:setup`.
+
 ## 6. Tài khoản demo
 
 Tất cả dùng chung mật khẩu `DEMO_PASSWORD` bạn đã đặt (không ghi trong repo).
@@ -106,6 +184,29 @@ Tất cả dùng chung mật khẩu `DEMO_PASSWORD` bạn đã đặt (không gh
 | `demo.tutor.ducminh@example.test` | Thầy Đức Minh (demo) | Gia sư, Speaking và Listening, band 7.5 |
 | `demo.tutor.hailinh@example.test` | Cô Hải Linh (demo) | Gia sư, bốn kỹ năng, band 7.0 |
 | `demo.ungvien@example.test` | Ngọc Lan (demo) | Ứng viên gia sư, hồ sơ đang chờ duyệt |
+
+Về vai trò kỹ thuật: tất cả đều là `LEARNER`, trừ `demo.admin` là `ADMIN`. Gia sư là người học có hồ sơ gia sư đã được duyệt.
+
+### Bài kiểm tra đầu vào bắt buộc
+
+Mọi tài khoản `LEARNER` chưa làm bài kiểm tra đầu vào sẽ được chuyển tới `/placement` ở hầu hết các trang. Các trang được mở trong lúc này: tài khoản, cài đặt, điều khoản, đăng nhập. `demo:setup` không tạo sẵn kết quả kiểm tra đầu vào, nên **cả học viên và gia sư demo** đều gặp bài này ở lần đăng nhập đầu.
+
+Bài gồm: đặt band mục tiêu, một phần Reading (20 phút) và một phần Listening (phát một lần), tổng khoảng 30 phút. Làm xong một lần là tài khoản dùng bình thường. Muốn trình diễn nhanh, hãy làm trước bài này cho tài khoản sẽ dùng (sau mỗi lần chạy lại `demo:setup` phải làm lại). Tài khoản `ADMIN` không bị chặn.
+
+### Kiểm duyệt viên và Premium
+
+Seed **không** có sẵn tài khoản kiểm duyệt viên hay tài khoản Premium.
+
+- **Kiểm duyệt viên:**
+  1. Đăng nhập `demo.admin`, mở `/admin/users`, chọn một tài khoản.
+  2. Đổi vai trò thành `MODERATOR`. Phải ghi lý do; thao tác được lưu vào nhật ký.
+  3. Đây là quy trình có sẵn trong giao diện quản trị.
+  4. Nên dùng một tài khoản tự đăng ký (`/register`, email `@example.test`, mã xác minh in ở log API) để không làm thay đổi tài khoản demo khác.
+  5. Khi xong, đổi vai trò về `LEARNER`. Muốn về đúng trạng thái ban đầu, chạy lại `demo:setup`.
+- **Premium:**
+  - Chỉ có được bằng cách mua gói qua payOS (10.000đ / 30 ngày, tiền thật, cần `PAYMENT_PROVIDER=payos` và địa chỉ HTTPS công khai cho webhook).
+  - Không có chức năng hay script nào để cấp Premium trực tiếp. Không sửa database để giả lập Premium.
+  - Theo mã nguồn, tài khoản `ADMIN`, `MODERATOR` và `TEACHER` được dùng hạn mức AI của Premium và AI Coach mà không cần mua.
 
 ### Dữ liệu đi kèm
 
@@ -123,6 +224,8 @@ Tất cả dùng chung mật khẩu `DEMO_PASSWORD` bạn đã đặt (không gh
 
 ## 7. Đặt lại về trạng thái ban đầu
 
+> **Cảnh báo:** đặt lại sẽ **xoá toàn bộ người dùng và dữ liệu** trong `ielts_water_demo`, gồm cả tài khoản bạn tự đăng ký, bài làm, kết quả kiểm tra đầu vào và vai trò đã đổi. Không có cách hoàn tác. Lệnh chỉ chạy trên `ielts_water_demo` ở `localhost`, không bao giờ chạm vào database khác.
+
 Chạy lại `npm run demo:setup` (bước 3), sau khi dừng API. Nó xoá người dùng, bài làm, bài viết, đặt lịch, đơn hàng, sổ cái và các trận Arena trong `ielts_water_demo`, xoá trong MinIO các ảnh đại diện, file ghi âm và tài liệu gia sư mà database demo đang tham chiếu (chỉ các khoá đọc từ database demo), rồi dựng lại. Giọng đọc của giám khảo AI được lưu đệm trong MinIO không gắn với người dùng nên không bị xoá. Sổ cái bị khoá chống sửa/xoá bằng trigger của database; script tạm tắt trigger đó, chỉ trong `ielts_water_demo` và trong một transaction, rồi bật lại. Database `ielts_water` không bị chạm tới.
 
 Muốn xoá hẳn database demo: `DROP DATABASE` không xoá các file trong MinIO, nên 7 ảnh đại diện của lần dựng gần nhất sẽ còn lại (vài chục KB, vô hại; xoá tay trong bảng điều khiển MinIO ở `http://localhost:19001` nếu muốn): `docker exec demo-postgres psql -U ielts_water -d postgres -c "DROP DATABASE ielts_water_demo"`.
@@ -137,6 +240,8 @@ Muốn xoá hẳn database demo: `DROP DATABASE` không xoá các file trong Min
 - Demo Arena cần hai trình duyệt (hoặc một cửa sổ ẩn danh) đăng nhập bằng hai học viên khác nhau.
 
 ## 9. Dữ liệu trưng bày cho database chia sẻ
+
+Mục này dành cho người quản lý môi trường chia sẻ của nhóm, không cần cho demo local.
 
 Database chia sẻ (`ielts_water_shared`, bạn bè truy cập qua tunnel) chỉ có người đăng ký thật: chưa có bài cộng đồng, gia sư hay trận Arena nào. Lệnh `npm run seed:showcase` thêm dữ liệu mẫu để ứng dụng trông như đã có người dùng. Đây là ngoại lệ do chủ dự án yêu cầu so với nguyên tắc "không có tài khoản Arena giả" ở đầu tài liệu: các trận Arena này được dựng sẵn, và được đánh dấu rõ là demo (bên dưới).
 
@@ -181,3 +286,24 @@ Lệnh dùng `tsc` biên dịch sang thư mục riêng `.showcase-dist` (không 
 **Các lớp bảo vệ cứng** (`showcase-guards.ts`): `SHOWCASE_DATABASE_URL` là bắt buộc (không có mặc định); từ chối nếu `NODE_ENV=production`, nếu máy chủ không phải `localhost`/`127.0.0.1`, nếu tên database không đúng `ielts_water_shared` hoặc `ielts_water_demo`, hoặc nếu địa chỉ có query string, fragment, hay phần đường dẫn không đúng từng ký tự tên database (không chấp nhận tên viết dưới dạng mã hoá phần trăm như `ielts_water_%73hared`, chữ hoa, dấu `/` thừa hay `/../`). Riêng mật khẩu trong địa chỉ vẫn được mã hoá phần trăm bình thường (`@` thành `%40`). `DEMO_PASSWORD` bắt buộc, dài 10 đến 128 ký tự, chỉ được băm, không bao giờ in ra.
 
 **Kiểm thử**: `test/showcase-seed.e2e-spec.ts` chạy lõi của seed với Prisma client được truyền vào và storage giả trên database dev `ielts_water` (`TEST_DATABASE_URL=postgresql://ielts_water:ielts_water_dev@localhost:15432/ielts_water`), dùng không gian tên tạm rồi xoá sạch: kiểm tra idempotency, không dòng nào không phải của seed bị đổi, rating và lịch sử khớp với phép phát lại Elo, giới hạn cặp mỗi ngày, nội dung qua quy tắc liên lạc. Lớp bảo vệ của CLI được kiểm bằng test thuần, không cần database.
+
+## 10. Lỗi thường gặp
+
+| Hiện tượng | Nguyên nhân và cách xử lý |
+|---|---|
+| `demo:setup` báo thiếu hoặc sai `DEMO_PASSWORD` | Đặt `$env:DEMO_PASSWORD = '...'` (10–200 ký tự, dùng dấu nháy đơn) trong **cùng** cửa sổ terminal rồi chạy lại. |
+| `demo:setup` báo "File storage is not configured" | `apps/api/.env` chưa có `STORAGE_DRIVER=s3` và các biến `S3_*` (mục 1). |
+| API không khởi động, báo thiếu một biến `S3_*` | Khi đã đặt `STORAGE_DRIVER`, mọi biến `S3_*` đều bắt buộc. Điền đủ hoặc để trống `STORAGE_DRIVER`. |
+| API không khởi động vì `PAYMENT_PROVIDER` | Giá trị `mock`, `sepay` đã bị gỡ. Chỉ dùng `payos` (kèm ba khoá `PAYOS_*`) hoặc để trống / `none`. |
+| Lỗi không tìm thấy Prisma client hoặc `src/generated/prisma` | Chạy `cd apps/api; npx prisma generate`. |
+| `demo:setup` từ chối địa chỉ database | Chỉ chấp nhận `ielts_water_demo` trên `localhost`/`127.0.0.1`, không có query string. Ký tự đặc biệt trong mật khẩu phải mã hoá phần trăm (`@` thành `%40`). |
+| Không kết nối được database | Container chưa chạy (`docker ps`; `docker start demo-postgres demo-minio`) hoặc cổng 15432 đã bị chương trình khác dùng. |
+| Cổng 3000 hoặc 3001 đã bị dùng | Tắt tiến trình đang chiếm cổng (một bản web/API khác đang chạy) rồi chạy lại. |
+| Danh sách gia sư trống | MinIO chưa chạy hoặc khoá S3 không khớp `MINIO_ROOT_USER`/`MINIO_ROOT_PASSWORD`. Sửa rồi chạy lại `demo:setup`. |
+| Chức năng AI báo "chưa khả dụng" | Chưa đặt `AI_PROVIDER=gemini` và `GEMINI_API_KEY`, hoặc tài khoản đã dùng hết hạn mức AI trong 24 giờ (hạn mức xem ở hướng dẫn sử dụng, phần Premium). Kiểm tra khoá bằng `npm run ai:check`. |
+| Speaking không có điểm phát âm | Chưa cấu hình Azure Speech (`PRONUNCIATION_PROVIDER=azure`). Ghi âm vẫn lưu và nghe lại được. |
+| Listening không phát âm thanh | Trình duyệt không có giọng đọc tiếng Anh. Dùng Chrome hoặc Edge bản mới. |
+| Đăng nhập xong luôn bị chuyển tới `/placement` | Đúng thiết kế: tài khoản học viên phải làm bài kiểm tra đầu vào một lần (mục 6). |
+| Không thấy mã xác minh email | Ở chế độ demo, email không được gửi: mã in trong log của terminal chạy `demo:start`. |
+| Đặt lịch báo thanh toán chưa sẵn sàng | `PAYMENT_PROVIDER` đang tắt. Các buổi học đã seed vẫn xem, huỷ, hoàn tiền được (mục 4). |
+| Lỡ chạy `npm run start` trong `apps/api` | Lệnh này dùng database dev trong `.env` và email thật. Dừng lại, dùng `npm run demo:start`. |

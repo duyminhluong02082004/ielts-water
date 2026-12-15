@@ -1,143 +1,103 @@
-# IELTS Water
+<p align="center">
+  <img src="apps/web/src/app/icon.png" alt="IELTS Water" width="96" />
+</p>
 
-An IELTS learning platform built around one idea: a learner should understand *why* an answer was wrong, not just that it was.
+<h1 align="center">IELTS Water</h1>
 
-Reading is the module that exists. Listening, Writing and Speaking are planned and currently render as Coming Soon.
-
----
-
-## Current state
-
-Everything below runs today, in the browser, with **no backend and no accounts**. All learner data lives in that browser's `localStorage`.
-
-| Surface | Route | State |
-|---|---|---|
-| Home | `/` | Live |
-| Reading — lesson list | `/reading` | Live |
-| Reading — scope & start | `/reading/[testId]/start` | Live |
-| Reading — Exam / Practice | `/reading/[testId]/exam` | Live |
-| Reading — Study Mode | `/reading/[testId]/study` | Live |
-| Reading — attempt review | `/reading/[testId]/attempts/[attemptId]` | Live |
-| Vocabulary | `/vocabulary` | Live |
-| Listening · Writing · Speaking · Progress | — | Coming Soon |
-
-Six Reading lessons ship as data: `kakapo-demo`, `urban-farming-demo`, `urban-noise-demo`, `expertise-practice-demo`, `full-reading-test-demo`, `complete-ielts-reading-exam`.
-
-What a learner can do end to end today: pick a lesson and a scope, sit it as a timed exam or an assisted practice, submit, review each question against passage evidence, read inline Study Help, save vocabulary from the passage or the questions, then review those words on a spaced-repetition schedule at `/vocabulary`.
-
-**No learner data persists server-side yet.** Clearing site data clears everything. `BE-01` stood up the backend's dev environment (NestJS app, local PostgreSQL, Prisma toolchain) with zero business models — see [`apps/api/README.md`](apps/api/README.md). Actually persisting learner data is `BE-02` → `BE-03`, with `ACC-01` for identity.
+<p align="center">
+  Hệ thống hỗ trợ luyện thi IELTS thông minh, tích hợp công nghệ đánh giá và phản hồi tự động.<br />
+  Khóa luận tốt nghiệp — Nhóm 104.
+</p>
 
 ---
 
-## Running it
+## Giới thiệu
 
-Requires **Node 24** (the version CI pins) and npm.
+IELTS Water giúp người học luyện đủ bốn kỹ năng IELTS. Hệ thống không chỉ cho biết câu trả lời đúng hay sai mà còn giải thích **vì sao**: chỉ ra bằng chứng trong bài đọc, giải thích bằng AI, chấm bài viết và bài nói theo tiêu chí IELTS.
 
-```bash
-npm ci               # from the repo root — installs the whole workspace
-cd apps/web
-npm run dev          # http://localhost:3000
-```
+Hệ thống gồm ba ứng dụng dùng chung một backend:
 
-Other commands, all from `apps/web`:
+- **Web** (`apps/web`): ứng dụng chính cho người học, gia sư, kiểm duyệt viên và quản trị viên.
+- **API** (`apps/api`): backend REST `/api/v1`, lưu dữ liệu tài khoản trong PostgreSQL.
+- **Mobile** (`apps/mobile`): ứng dụng Expo cho người học, dùng chung tài khoản và dữ liệu với web.
 
-```bash
-npm run build                      # production build
-npm run start                      # serve the build
-npx tsc --noEmit -p tsconfig.json  # typecheck
-npm run lint                       # ESLint
-```
+## Chức năng chính
 
----
-
-## Repository layout
-
-```
-package.json            npm workspace root — "workspaces": ["apps/*"]
-package-lock.json       the one canonical lockfile, for every app
-apps/
-  web/                 Next.js 16 app (React 19, Tailwind 4, TypeScript)
-    src/app/           routes
-    src/components/    UI, grouped by surface (reading-exam, reading-study, vocabulary, home)
-    src/data/reading/  lessons as structured data — passages, questions, lexicon
-    src/lib/           pure logic: scoring, scheduling, resolvers
-    src/storage/       localStorage adapters
-    src/types/         shared types
-  api/                 NestJS app — dev-environment foundation only (BE-01), see apps/api/README.md
-    src/               main.ts, health/, config/ (env validation), prisma/ (PrismaService)
-    prisma/            schema.prisma — zero models, zero migrations
-docs/
-  architecture/        decision records
-  backlog/             the master backlog — the real task list
-  product/             product architecture decisions
-.github/
-  workflows/ci.yml     typecheck → lint → build
-  scripts/             CI tooling
-AGENTS.md              working instructions and product vision
-```
-
-`apps/*` is an npm workspace as of `BE-01` — the plain `workspaces: ["apps/*"]` root `PLAT-01` called for, no Turborepo/Nx/Lerna. `apps/api` now exists as `BE-01`'s dev-environment foundation (NestJS, local Postgres, Prisma toolchain — zero business models); see [`apps/api/README.md`](apps/api/README.md) for running it locally.
-
-### Lessons are data, not components
-
-A Reading lesson is structured data that flows through `adapter → validator → resolver → reusable UI`. Exam, Practice, Review, Study Mode and the Teacher readiness audit all render from the same lesson object. **Do not hard-code a lesson into a component** — adding a lesson should mean adding data.
-
----
-
-## Decisions
-
-Read these before changing anything architectural. They exist so settled questions are not silently reopened.
-
-| Document | Settles |
+| Nhóm | Nội dung |
 |---|---|
-| [`docs/product/product-architecture-v1-decision-record.md`](docs/product/product-architecture-v1-decision-record.md) | Product positioning, information architecture, the shell taxonomy, what is deliberately deferred |
-| [`docs/architecture/plat-01-repository-runtime-topology-decision.md`](docs/architecture/plat-01-repository-runtime-topology-decision.md) | Staged monorepo; `apps/web` and `apps/api` independently deployable, coupled only by HTTP under `/api/v1` |
-| [`docs/architecture/plat-02-cross-client-api-contract.md`](docs/architecture/plat-02-cross-client-api-contract.md) | Entity IDs, request/response shape, error shape, versioning, what may live in `packages/contracts` |
-| [`docs/architecture/voc-03-cross-skill-vocabulary-architecture-decision.md`](docs/architecture/voc-03-cross-skill-vocabulary-architecture-decision.md) | Vocabulary identity is shared; provenance is owned per skill |
-| [`docs/architecture/reading-sentence-breakdown-integrity.md`](docs/architecture/reading-sentence-breakdown-integrity.md) | Sentence-breakdown data integrity rules |
+| **Reading** | Chế độ Exam (tính giờ), Practice (có hỗ trợ) và Study Mode. Chấm điểm, xem lại từng câu kèm bằng chứng trong bài, giải thích bằng AI, Paraphrase Map, tra nghĩa nhanh. |
+| **Listening** | 10 đề luyện theo phần hoặc theo đề đầy đủ, mock test, transcript, giải thích bằng AI. Đề không có file audio được phát bằng giọng đọc có sẵn của trình duyệt. |
+| **Writing** | 40 đề Task 1 và Task 2, trình soạn bài, lịch sử nộp bài, chấm và nhận xét bằng AI theo bốn tiêu chí IELTS. |
+| **Speaking** | 52 chủ đề Part 1, 2, 3 và 10 mock test, ghi âm, chấm phát âm (Azure Speech), nhận xét bằng AI, giám khảo AI. |
+| **AI Tutor, AI Feedback** | Trợ lý chat theo ngữ cảnh trang đang học. Trước khi nộp bài, AI chỉ gợi ý, không đưa đáp án. |
+| **Từ vựng** | Lưu từ từ bài đọc và câu hỏi, sắp xếp theo thư mục và bộ sưu tập, ôn tập theo lặp lại ngắt quãng (Spaced Repetition). |
+| **Placement Test, Study Plan** | Bài kiểm tra đầu vào bắt buộc (Reading và Listening), band mục tiêu, kế hoạch học theo tuần, theo dõi tiến bộ band. |
+| **Theo dõi tiến độ** | Tổng quan, chuỗi ngày học, thống kê theo dạng câu hỏi, phân tích điểm yếu, thông báo, thành tích. |
+| **Arena** | Đấu từ vựng 1v1 theo thời gian thực, xếp hạng Elo, bảng xếp hạng, xem lại trận. |
+| **Community** | Bảng tin, bài viết, bình luận, bình chọn, thẻ, báo cáo vi phạm. Tự động chặn việc đăng thông tin liên lạc. |
+| **Gia sư, đặt lịch** | Đăng ký làm gia sư, duyệt hồ sơ, lịch rảnh, đặt lịch, thanh toán qua payOS, đánh giá, báo cáo sự cố, hoàn tiền. |
+| **Premium** | Gói 30 ngày thanh toán qua payOS. Nâng hạn mức AI mỗi ngày và mở khóa AI Coach. |
+| **Kiểm duyệt, quản trị** | Hàng chờ báo cáo, ẩn hoặc khôi phục nội dung, quản lý người dùng và vai trò, tạm khóa và kháng nghị, quản lý nội dung, duyệt gia sư, thanh toán, khiếu nại, nhật ký kiểm toán. |
+| **Web và Mobile** | Web có đầy đủ chức năng. Mobile tập trung vào người học: bốn kỹ năng, từ vựng, tiến độ, Arena, gia sư, AI Tutor, Premium. |
 
-Two rules from those records that bite early:
+Một số chức năng cần dịch vụ bên ngoài (xem [Lưu ý](#lưu-ý)). Khi chưa cấu hình, hệ thống báo "chưa khả dụng", không tạo kết quả giả.
 
-- **Authored content IDs are not database IDs.** `kakapo-demo`, `lex-critically-endangered`, question `id: 14`, `paragraphId: "p3"` are all hand-written in lesson files, editable, and unique only within their own scope. They travel as content *references*, never as keys.
-- **Backend stack is decided, not open.** PostgreSQL as the system of record, Node + TypeScript + NestJS as a modular monolith, versioned REST with shared Zod contracts. `BE-01` implements those; it does not re-decide them.
+## Công nghệ
 
----
+| Thành phần | Công nghệ |
+|---|---|
+| Web | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 |
+| API | NestJS, Prisma 7, PostgreSQL 16, Zod, Socket.IO (Arena) |
+| Mobile | Expo SDK 57, React Native, expo-router |
+| Lưu trữ file | S3-compatible storage (MinIO khi chạy local) |
+| Dịch vụ ngoài (tùy chọn) | Google Gemini (AI), Azure AI Speech (phát âm, giọng giám khảo), DeepL (tra nghĩa nhanh), payOS (thanh toán), SMTP (email) |
+| CI | GitHub Actions. Web: typecheck, lint, build. API: Prisma generate, typecheck, lint, build, e2e |
 
-## Working on this
+## Cấu trúc dự án
 
-The backlog at [`docs/backlog/master-backlog.md`](docs/backlog/master-backlog.md) is the task list. Every task has an ID (`RD-*`, `VOC-*`, `PLAT-*`, `BE-*`, …), a status and its dependencies. **It is the source of truth.** A Notion Project Hub exists but is **archive only** as of 26 August 2026 — do not read task state from it.
-
-Two people work in parallel lanes. The split is negotiated per wave rather than fixed by task prefix — `PLAT-02` and `BE-01` both unblocked at the same time and went to different people — so **check the backlog for who holds a task; do not infer it from the ID.** A task being worked on right now reads `In Progress — @handle` in its `Status` cell. Broadly, one lane has carried Reading and the other Vocabulary and Platform/Architecture.
-
-Per task: one branch, one PR. `main` is PR-protected and is never pushed to directly.
-
-```bash
-git checkout main && git pull --ff-only origin main   # always branch from current main
-git checkout -b <task-id>/<short-slug>                # e.g. plat-02/cross-client-api-contract
+```
+package.json            npm workspace gốc (apps/web, apps/api)
+apps/
+  web/                  Next.js: routes trong src/app, giao diện trong src/components, logic trong src/lib
+  api/                  NestJS: mỗi thư mục trong src/ là một module (auth, reading, listening,
+                        writing, speaking, vocabulary, placement, study-plan, arena, community,
+                        tutors, bookings, payments, premium, admin, ai, ...)
+                        prisma/: schema và migration · src/scripts/: seed và demo
+  mobile/               Ứng dụng Expo, cài đặt riêng (không thuộc npm workspace)
+docs/
+  demo/                 Hướng dẫn cài đặt, chạy demo, hướng dẫn sử dụng
+  architecture/         Các quyết định kiến trúc
+  product/              Đặc tả sản phẩm
+  evidence/             Kết quả kiểm thử chức năng và ảnh chụp màn hình
+  backlog/              Danh sách công việc
+.github/workflows/      CI
 ```
 
-Branching from a stale `main` is how work gets duplicated — it has already happened once. Before starting, check `git log origin/main` for the task ID, then claim it: set the task's `Status` to `In Progress — @handle` as the first commit on your new branch, and push the branch straight away so the claim is visible.
+## Bắt đầu sử dụng
 
-When a PR merges, the person who merges it updates the backlog — status to **Done**, handle removed.
+| Tài liệu | Nội dung |
+|---|---|
+| [Hướng dẫn cài đặt và khởi chạy](docs/demo/README.md) | Cài đặt từ đầu, dựng dữ liệu demo, chạy Web, API, Mobile, tài khoản demo, lỗi thường gặp |
+| [Hướng dẫn sử dụng](docs/demo/user-guide.md) | Các luồng chính theo vai trò: khách, người học, Premium, gia sư, kiểm duyệt viên, quản trị viên |
+| [Hướng dẫn Mobile](apps/mobile/README.md) | Chạy ứng dụng di động bằng Expo |
+| [Kết quả kiểm thử chức năng (QA-08)](docs/evidence/functional-evaluation-qa08.md) | 89 mục kiểm thử trên môi trường demo, kèm ảnh chụp màn hình |
 
-### CI
+Tóm tắt: cần Node 24, npm và Docker Desktop. Khi chạy local, web ở `http://localhost:3000`, API ở `http://localhost:3001`.
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and PR to `main`, as two independent jobs so a failure in one never blocks or hides the other: `apps/web` (**typecheck → lint → build**) and `apps/api` (**Prisma generate → typecheck → lint → build → e2e**). Install runs at the workspace root for both. `apps/api`'s job needs no live PostgreSQL — a syntactically valid, non-secret placeholder `DATABASE_URL` lets env validation and Prisma's config load pass without ever connecting.
+## Lưu ý
 
-Lint is a **ratchet**, not a clean gate. `apps/web` carries pre-existing ESLint errors; `apps/api` currently sits at a baseline of 0, so its ratchet is in practice already a clean-lint gate. [`.github/eslint-baseline.json`](.github/eslint-baseline.json) records both counts, and CI fails in both directions:
+- **Dịch vụ ngoài là tùy chọn:**
+  - AI (giải thích, chấm Writing và Speaking, AI Tutor, AI Coach) cần khóa Google Gemini.
+  - Chấm phát âm và giọng giám khảo AI cần Azure AI Speech.
+  - Tra nghĩa nhanh cần DeepL.
+  - Thanh toán (đặt lịch có phí, Premium) cần tài khoản payOS và một địa chỉ HTTPS công khai để nhận webhook.
+- **Email khi chạy demo local** được in ra console của API, không gửi thư thật.
+- **Đây là đồ án học thuật.** Hệ thống chưa được kiểm chứng là sẵn sàng cho production. Hệ thống có thể self-host để trình diễn. Địa chỉ trình diễn (nếu có) do nhóm cung cấp riêng và không hoạt động liên tục 24/7.
+- Repository **không chứa** mật khẩu, API key hay thông tin xác thực thật. Mật khẩu các tài khoản demo do người cài đặt tự đặt qua biến `DEMO_PASSWORD`.
 
-- **more** errors than the baseline — you introduced one; fix it, do not raise the number
-- **fewer** — you fixed some; lower the baseline so the new floor holds
+## Dành cho người phát triển
 
-The number only goes down. At zero the ratchet becomes an ordinary clean-lint gate.
-
----
-
-## Conventions
-
-- **CSS Modules** for reusable UI blocks. Inline styles only for dynamic or one-off states.
-- **Learner-facing copy is Vietnamese and friendly.** Never leak internal identifiers into learner UI — "Đoạn 1", not `p1`. Teacher-facing surfaces may be more technical.
-- **Small, focused changes.** Do not refactor unrelated code, delete features, or change data structures without stating the migration impact.
-- Run typecheck and build before opening a PR. CI will, but a red PR wastes a review.
-
-[`AGENTS.md`](AGENTS.md) carries the fuller version of this, plus the product vision and the Reading testing checklist.
+- [`AGENTS.md`](AGENTS.md): quy ước làm việc và tầm nhìn sản phẩm.
+- [`apps/web/README.md`](apps/web/README.md), [`apps/api/README.md`](apps/api/README.md): lệnh và cấu trúc riêng của từng ứng dụng.
+- [`docs/backlog/master-backlog.md`](docs/backlog/master-backlog.md): danh sách công việc, mỗi việc có một mã (`RD-*`, `VOC-*`, `BE-*`, ...).
+- Mỗi việc một branch, một PR. `main` được bảo vệ, không push trực tiếp.
