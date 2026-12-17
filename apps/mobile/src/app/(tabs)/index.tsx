@@ -59,7 +59,14 @@ export default function HomeScreen() {
           </View>
           <View style={{ alignItems: "center", gap: space.xs }}>
             <NotificationBell />
-            <Owl size={56} pose="happy" />
+            <Pressable
+              onPress={() => router.push("/tutor")}
+              accessibilityRole="button"
+              accessibilityLabel="Mở IELTS AI Tutor"
+              style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}
+            >
+              <Owl size={56} pose="happy" />
+            </Pressable>
           </View>
         </View>
 

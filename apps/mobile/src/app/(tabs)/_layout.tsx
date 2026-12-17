@@ -1,5 +1,6 @@
 import { Redirect, Tabs } from "expo-router";
 import { Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "../../components/Icon";
 import { BrandLoading } from "../../components/BrandMark";
 import { TutorFab } from "../../components/TutorFab";
@@ -7,7 +8,7 @@ import { Button, Notice, Screen } from "../../components/ui";
 import { useAccount } from "../../lib/account";
 import { API_BASE_URL } from "../../lib/api";
 import { isHeldAtPlacement } from "../../lib/learnerRules";
-import { colors } from "../../lib/theme";
+import { colors, TAB_BAR_CONTENT_HEIGHT } from "../../lib/theme";
 
 const TABS: { name: string; title: string; icon: IconName }[] = [
   { name: "index", title: "Trang chủ", icon: "home" },
@@ -20,6 +21,7 @@ const TABS: { name: string; title: string; icon: IconName }[] = [
 
 export default function TabsLayout() {
   const { state, refresh } = useAccount();
+  const insets = useSafeAreaInsets();
 
   if (state.status === "loading") return <BrandLoading />;
   if (state.status === "offline") {
@@ -41,7 +43,7 @@ export default function TabsLayout() {
           headerShown: false,
           tabBarActiveTintColor: colors.brandStrong,
           tabBarInactiveTintColor: colors.textFaint,
-          tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.borderCyan, height: 64 },
+          tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.borderCyan, height: TAB_BAR_CONTENT_HEIGHT + insets.bottom, paddingBottom: insets.bottom },
           tabBarItemStyle: { paddingHorizontal: 0 },
           sceneStyle: { backgroundColor: colors.tint },
         }}

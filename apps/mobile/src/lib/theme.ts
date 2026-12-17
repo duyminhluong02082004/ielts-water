@@ -41,3 +41,6 @@ export const type = {
 export const shadow = {
   card: { shadowColor: "#0f172a", shadowOpacity: 0.06, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 2 },
 };
+
+/** Visible content height of the bottom tab bar (the system safe-area inset is added on top). */
+export const TAB_BAR_CONTENT_HEIGHT = 64;
