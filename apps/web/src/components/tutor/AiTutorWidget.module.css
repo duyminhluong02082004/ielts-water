@@ -7,6 +7,10 @@
   --tutor-soft: #eef1fc;
   --tutor-line: #d8ddf3;
   --tutor-gold: #f5b335;
+  /* Sticky site header (AppHeader: 68px, 60px at <=1000px) the panel must stay below. */
+  --tutor-header-h: 68px;
+  /* Space below the panel: mascot (92px) + flex gap (10px). */
+  --tutor-below-panel: 102px;
 
   position: fixed;
   right: 18px;
@@ -231,13 +235,19 @@
   display: flex;
   flex-direction: column;
   width: min(380px, calc(100vw - 32px));
-  height: min(560px, calc(100vh - 140px));
+  /* Keep the top 12px below the sticky header (header + bottom offset + mascot/gap + 12px). */
+  height: max(140px, min(560px, calc(100vh - var(--tutor-header-h) - 24px - var(--tutor-below-panel) - 12px)));
   overflow: hidden;
   border: 1px solid var(--tutor-line);
   border-radius: 20px;
   background: #fff;
   box-shadow: 0 24px 60px rgba(31, 42, 92, 0.25);
   animation: pop 260ms ease-out both;
+}
+@supports (height: 100dvh) {
+  .panel {
+    height: max(140px, min(560px, calc(100dvh - var(--tutor-header-h) - 24px - var(--tutor-below-panel) - 12px)));
+  }
 }
 
 .header {
@@ -535,8 +545,15 @@
 
 /* ---- small screens ---- */
 
+@media (max-width: 1000px) {
+  .root {
+    --tutor-header-h: 60px;
+  }
+}
+
 @media (max-width: 640px) {
   .root {
+    --tutor-below-panel: 82px;
     right: 10px;
     bottom: 10px;
   }
@@ -557,7 +574,12 @@
 
   .panel {
     width: calc(100vw - 20px);
-    height: min(560px, calc(100vh - 110px));
+    height: max(140px, min(560px, calc(100vh - var(--tutor-header-h) - 10px - var(--tutor-below-panel) - 12px)));
+  }
+  @supports (height: 100dvh) {
+    .panel {
+      height: max(140px, min(560px, calc(100dvh - var(--tutor-header-h) - 10px - var(--tutor-below-panel) - 12px)));
+    }
   }
 }
 
@@ -634,25 +656,33 @@
 }
 
 /* Reading Practice and review (RD-TUT-01/02): the owl rides above the fixed question
-   navigator, whose height varies (passage tabs, wrapping buttons). The widget
-   measures it at runtime and sets --tutor-bottom-offset on the root (navigator
-   height + its bottom offset + a gap). Placed last, at .root.rootAboveNavigator
-   specificity, so it beats the mobile .root rule. The panel sits above the
-   mascot (92px, 72px on small screens) plus the 10px gap, and keeps a 16px
-   margin from the top; the 200px floor means very short screens scroll the
-   messages instead of collapsing the panel. */
+   navigator. The widget measures the navigator at runtime and sets
+   --tutor-bottom-offset on the root. These rules come last so they beat the mobile
+   .root rule. The panel height leaves room for the mascot, and its top stays 12px
+   below the sticky header; on very short screens it bottoms out at 120px and the
+   messages scroll. */
 .root.rootAboveNavigator {
   bottom: var(--tutor-bottom-offset, 24px);
 }
 
 .root.rootAboveNavigator .panel {
-  height: max(200px, min(560px, calc(100vh - var(--tutor-bottom-offset, 24px) - 118px)));
-  height: max(200px, min(560px, calc(100dvh - var(--tutor-bottom-offset, 24px) - 118px)));
+  height: max(120px, min(560px, calc(100vh - var(--tutor-header-h) - var(--tutor-bottom-offset, 24px) - var(--tutor-below-panel) - 12px)));
+}
+@supports (height: 100dvh) {
+  .root.rootAboveNavigator .panel {
+    height: max(120px, min(560px, calc(100dvh - var(--tutor-header-h) - var(--tutor-bottom-offset, 24px) - var(--tutor-below-panel) - 12px)));
+  }
 }
 
 @media (max-width: 640px) {
   .root.rootAboveNavigator .panel {
-    height: max(200px, min(560px, calc(100vh - var(--tutor-bottom-offset, 10px) - 98px)));
-    height: max(200px, min(560px, calc(100dvh - var(--tutor-bottom-offset, 10px) - 98px)));
+    height: max(120px, min(560px, calc(100vh - var(--tutor-header-h) - var(--tutor-bottom-offset, 10px) - var(--tutor-below-panel) - 12px)));
+  }
+}
+@supports (height: 100dvh) {
+  @media (max-width: 640px) {
+    .root.rootAboveNavigator .panel {
+      height: max(120px, min(560px, calc(100dvh - var(--tutor-header-h) - var(--tutor-bottom-offset, 10px) - var(--tutor-below-panel) - 12px)));
+    }
   }
 }
