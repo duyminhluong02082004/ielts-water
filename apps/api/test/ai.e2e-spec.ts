@@ -140,7 +140,7 @@ describe("Gemini provider", () => {
       expect((await provider.generate(live)).model).toBe("good");
       expect(calls.map((call) => `${call.model}:${call.thinking ? "think0" : "plain"}`)).toEqual(["bad:think0", "bad:plain", "good:think0"]);
       calls.length = 0;
-      await provider.generate(live);
+      await provider.generate({ ...request, lowLatency: true }); // configured order (live would start with the sticky "good")
       expect(calls[0]).toEqual({ model: "bad", thinking: { thinkingBudget: 0 } }); // still tried the normal way
     });
 
@@ -309,7 +309,7 @@ describe("Gemini provider", () => {
       expect(Date.now() - started).toBeLessThan(2_000);
     });
 
-    it("stops the chain at the deadline with a capacity error, and does not mark a clipped attempt", async () => {
+    it("stops the chain at the deadline with a capacity error, and cools timed-out models even when clipped", async () => {
       const calls: string[] = [];
       const hang = ["a", "b"];
       // a: full 900ms attempt; b: clipped to about 800ms; under 750ms left, so c never starts.
@@ -318,11 +318,11 @@ describe("Gemini provider", () => {
       expect(error).toBeInstanceOf(AiError);
       expect(error.code).toBe("TIMEOUT");
       expect(calls).toEqual(["a", "b"]);
-      // Only a (full attempt) is cooling: the next live call starts with b.
+      // Both timed out (even the clipped b) and are cooling: the next live call starts with c.
       calls.length = 0;
       hang.length = 0;
       await provider.generate(live);
-      expect(calls).toEqual(["b"]);
+      expect(calls).toEqual(["c"]);
     });
 
     it("sends nothing when too little of the budget is left", async () => {
@@ -355,14 +355,14 @@ describe("Gemini provider", () => {
       calls.length = 0;
       await provider.generate(live);
       expect(calls).toEqual(["b"]);
-      // Non-live requests keep the configured order, and a success clears the mark.
+      // Non-live requests keep the configured order, and a success clears the mark (b stays sticky for live).
       calls.length = 0;
       aDown = false;
       await provider.generate(request);
       expect(calls).toEqual(["a"]);
       calls.length = 0;
       await provider.generate(live);
-      expect(calls).toEqual(["a"]);
+      expect(calls).toEqual(["b"]);
     });
 
     it("still tries every model when all are marked", async () => {
@@ -379,6 +379,110 @@ describe("Gemini provider", () => {
       down = false;
       await provider.generate(live);
       expect(calls).toEqual(["a"]);
+    });
+  });
+
+  describe("live hedging (AI-LIVE-01)", () => {
+    const live = { ...request, lowLatency: true, live: true };
+    const modelOf = (url: string) => /models\/([^:]+):/.exec(url)![1];
+    const chain = { ...config, model: "a", fallbackModels: ["b", "c"], timeoutMs: 60_000, lowLatencyAttemptMs: 5_000, lowLatencyDeadlineMs: 10_000, liveStaggerMs: 60 };
+    // Models in `hang` never answer until aborted; the rest answer at once. Aborts are recorded.
+    const stub = (hang: string[], calls: string[], aborted: string[] = []) =>
+      ((url: string, init: RequestInit) => {
+        const model = modelOf(url);
+        calls.push(model);
+        if (!hang.includes(model)) return Promise.resolve(json(200, answer("{}", { modelVersion: model })));
+        return new Promise((_resolve, reject) =>
+          init.signal?.addEventListener("abort", () => {
+            aborted.push(model);
+            reject(new Error("aborted"));
+          }),
+        );
+      }) as unknown as typeof fetch;
+
+    it("answers through the fallback after about one stagger, not after the attempt timeout", async () => {
+      const calls: string[] = [];
+      const provider = new GeminiProvider(chain, stub(["a"], calls));
+      const started = Date.now();
+      expect((await provider.generate(live)).model).toBe("b");
+      expect(Date.now() - started).toBeLessThan(1_000);
+      expect(calls).toEqual(["a", "b"]);
+    });
+
+    it("tries the model that answered last first on the next live request", async () => {
+      const calls: string[] = [];
+      const provider = new GeminiProvider(chain, stub(["a"], calls));
+      await provider.generate(live);
+      calls.length = 0;
+      expect((await provider.generate(live)).model).toBe("b");
+      expect(calls).toEqual(["b"]);
+    });
+
+    it("aborts the requests still in flight once one answers", async () => {
+      const calls: string[] = [];
+      const aborted: string[] = [];
+      const provider = new GeminiProvider(chain, stub(["a", "b"], calls, aborted));
+      expect((await provider.generate(live)).model).toBe("c");
+      expect(calls).toEqual(["a", "b", "c"]);
+      expect(aborted.sort()).toEqual(["a", "b"]);
+      // c is now sticky and answers alone.
+      calls.length = 0;
+      await provider.generate(live);
+      expect(calls).toEqual(["c"]);
+    });
+
+    it("starts the next model at once when one fails immediately", async () => {
+      const calls: string[] = [];
+      const fetchMock = (async (url: string) => {
+        calls.push(modelOf(url));
+        return modelOf(url) === "c" ? json(200, answer("{}")) : json(503, {});
+      }) as unknown as typeof fetch;
+      const provider = new GeminiProvider({ ...chain, liveStaggerMs: 5_000 }, fetchMock);
+      const started = Date.now();
+      await provider.generate(live);
+      expect(calls).toEqual(["a", "b", "c"]);
+      expect(Date.now() - started).toBeLessThan(1_000);
+    });
+
+    it("cools a model that timed out so the next requests skip it", async () => {
+      const calls: string[] = [];
+      const provider = new GeminiProvider({ ...chain, lowLatencyAttemptMs: 100, liveStaggerMs: 5_000 }, stub(["a", "b"], calls));
+      await provider.generate(live); // a, b time out, c answers
+      calls.length = 0;
+      const spy = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 16 * 60_000); // sticky expired, cooling (5 min) too
+      try {
+        await provider.generate(live);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(calls[0]).toBe("a");
+      calls.length = 0;
+      await provider.generate(live); // within the cooldown: a and b go last, c is first
+      expect(calls).toEqual(["c"]);
+    });
+
+    it("keeps background requests on the configured order, one model at a time", async () => {
+      const calls: string[] = [];
+      const provider = new GeminiProvider({ ...chain, timeoutMs: 120 }, stub(["a"], calls));
+      await provider.generate(live); // makes b sticky for live
+      calls.length = 0;
+      const started = Date.now();
+      expect((await provider.generate({ ...request, lowLatency: true })).model).toBe("b");
+      expect(calls).toEqual(["a", "b"]);
+      expect(Date.now() - started).toBeGreaterThanOrEqual(100); // waited for a's full timeout
+    });
+
+    it("fails with the same error as before when nothing answers", async () => {
+      const busy = (async () => json(503, {})) as unknown as typeof fetch;
+      expect(await codeOf(new GeminiProvider(chain, busy).generate(live))).toBe("PROVIDER_ERROR");
+      const refuse = (async () => json(404, {})) as unknown as typeof fetch;
+      expect(await codeOf(new GeminiProvider(chain, refuse).generate(live))).toBe("INVALID_REQUEST");
+      const mixed = (async (url: string) => (modelOf(url) === "a" ? json(404, {}) : json(503, {}))) as unknown as typeof fetch;
+      expect(await codeOf(new GeminiProvider(chain, mixed).generate(live))).toBe("PROVIDER_ERROR");
+      const badKey = (async () => json(403, {})) as unknown as typeof fetch;
+      expect(await codeOf(new GeminiProvider(chain, badKey).generate(live))).toBe("AUTH_ERROR");
+      const hung = stub(["a", "b", "c"], []);
+      expect(await codeOf(new GeminiProvider({ ...chain, lowLatencyAttemptMs: 100 }, hung).generate(live))).toBe("TIMEOUT");
     });
   });
 });

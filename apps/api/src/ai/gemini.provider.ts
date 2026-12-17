@@ -17,8 +17,10 @@ export class GeminiProvider implements AiProvider {
   readonly name = "gemini";
   readonly model: string;
   readonly requestsPerMinute: number;
-  /** model -> time until which it is tried last for live requests, after a capacity failure. */
+  /** model -> time until which it is tried last for live requests, after a capacity failure or a timeout. */
   private readonly coolingUntil = new Map<string, number>();
+  /** The model that most recently answered a live request; live requests try it first for STICKY_TTL_MS. */
+  private lastGood: { model: string; at: number } | null = null;
   /**
    * Models that answered 400 to thinkingBudget 0 and then 200 to the same request without it
    * (gemini-3.5-flash-lite does). Remembered in memory only: later low-latency calls omit it directly.
@@ -35,65 +37,133 @@ export class GeminiProvider implements AiProvider {
 
   /**
    * Tries the configured model, then each fallback, moving on when a model
-   * is overloaded or out of quota (429/5xx/timeout) or refuses the request
+   * is overloaded or out of free quota (429/5xx/timeout) or refuses the request
    * (400/404). Each free-tier model has its own quota, so a fallback often
    * answers when the first is busy. Auth, safety and output errors are
-   * returned straight away.
+   * returned straight away. Busy beats broken when nothing answers.
    *
-   * A live request (a person is waiting) gives each model a short
-   * attempt and the whole chain a deadline, then fails with the capacity
-   * error so the caller reports "busy" instead of outlasting the web proxy.
-   * Models that just failed on capacity are tried last for a short while.
+   * A live request (a person is waiting) is hedged instead, see generateLive.
    */
   async generate(request: AiRequest): Promise<AiRawResponse> {
+    if (request.live === true) return this.generateLive(request);
     let capacityError: AiError | null = null;
     let modelError: AiError | null = null;
-    const live = request.live === true;
-    const deadline = Date.now() + this.config.lowLatencyDeadlineMs;
-    for (const model of this.modelOrder(live)) {
-      // At most two passes per model: the second only when thinkingBudget 0 was refused.
-      let thinkingOff = request.lowLatency === true && !this.refusesZeroThinking(model);
-      let learnsThinking = false;
-      for (;;) {
-        let timeoutMs = this.config.timeoutMs;
-        if (live) {
-          const remaining = deadline - Date.now();
-          // Too little time left for a real answer: do not send a doomed request.
-          if (remaining < MIN_ATTEMPT_MS) return this.busy(capacityError);
-          timeoutMs = Math.min(this.config.lowLatencyAttemptMs, remaining);
-        }
-        // Only a model that had its full attempt is marked: a clipped one proves nothing.
-        const fullAttempt = live && timeoutMs === this.config.lowLatencyAttemptMs;
-        try {
-          const response = await this.generateWith(model, request, timeoutMs, thinkingOff);
-          this.coolingUntil.delete(model);
-          // The same request only succeeded once thinkingConfig was left out: this model refuses it.
-          if (learnsThinking) this.noZeroThinkingUntil.set(model, Date.now() + ZERO_THINKING_MEMORY_MS);
-          return response;
-        } catch (error: unknown) {
-          if (!(error instanceof AiError)) throw error;
-          // A generic 400 on a request that carried thinkingConfig: try this same model once without it.
-          if (thinkingOff && error instanceof GeminiRequestRefused && error.mayBeThinkingConfig) {
-            // Kept so that, if no model ends on a capacity error, the refusal is what gets reported (a live call that runs out of budget is reported as busy instead).
-            modelError ??= error;
-            thinkingOff = false;
-            learnsThinking = true;
-            continue;
-          }
-          if (CAPACITY_ERRORS.has(error.code)) {
-            capacityError = error;
-            if (fullAttempt) this.coolingUntil.set(model, Date.now() + MODEL_COOLDOWN_MS);
-          }
-          // A retired model (404) or one that refuses this request shape (400)
-          // says nothing about the next model, so keep going.
-          else if (error.code === "INVALID_REQUEST") modelError ??= error;
-          else throw error;
-          break;
-        }
+    for (const model of [this.model, ...this.config.fallbackModels]) {
+      try {
+        return await this.attemptModel(model, request, { live: false, deadline: 0 });
+      } catch (error: unknown) {
+        if (!(error instanceof AiError)) throw error;
+        if (CAPACITY_ERRORS.has(error.code)) capacityError = error;
+        // A retired model (404) or one that refuses this request shape (400) says nothing about the next model.
+        else if (error.code === "INVALID_REQUEST") modelError ??= error;
+        else throw error;
       }
     }
-    // Busy beats broken: a capacity error is worth retrying later.
     throw (capacityError ?? modelError) as AiError;
+  }
+
+  /**
+   * Live requests race the models. The first one in order (the last model that answered, unless it is
+   * cooling, then the configured order, cooling models last) starts at once; every `liveStaggerMs` without an
+   * answer the next one starts as well (at most MAX_IN_FLIGHT at a time), and a model that fails frees its slot
+   * so the next starts immediately. The first answer wins and aborts the rest. Each attempt is capped by
+   * lowLatencyAttemptMs and the whole call by lowLatencyDeadlineMs.
+   */
+  private generateLive(request: AiRequest): Promise<AiRawResponse> {
+    const queue = this.liveOrder();
+    const deadline = Date.now() + this.config.lowLatencyDeadlineMs;
+    const staggerMs = this.config.liveStaggerMs ?? LIVE_STAGGER_MS;
+    const controllers = new Set<AbortController>();
+    return new Promise<AiRawResponse>((resolve, reject) => {
+      let settled = false;
+      let inFlight = 0;
+      let capacityError: AiError | null = null;
+      let modelError: AiError | null = null;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+
+      const settle = (finish: () => void) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        for (const controller of controllers) controller.abort();
+        finish();
+      };
+
+      const startNext = () => {
+        if (settled) return;
+        clearTimeout(timer);
+        const outOfTime = deadline - Date.now() < MIN_ATTEMPT_MS;
+        while (queue.length > 0 && inFlight < MAX_IN_FLIGHT && !outOfTime) {
+          const model = queue.shift() as string;
+          const controller = new AbortController();
+          controllers.add(controller);
+          inFlight += 1;
+          this.attemptModel(model, request, { live: true, deadline, signal: controller.signal }).then(
+            (response) => {
+              this.lastGood = { model, at: Date.now() };
+              settle(() => resolve(response));
+            },
+            (error: unknown) => {
+              controllers.delete(controller);
+              inFlight -= 1;
+              if (settled) return;
+              if (!(error instanceof AiError)) return settle(() => reject(error));
+              if (error === OUT_OF_BUDGET) {
+                // not sent: nothing to record
+              } else if (CAPACITY_ERRORS.has(error.code)) capacityError = error;
+              else if (error.code === "INVALID_REQUEST") modelError ??= error;
+              else return settle(() => reject(error));
+              startNext(); // the freed slot starts the next model right away
+            },
+          );
+          break; // one start per call: the next waits for the stagger or a freed slot
+        }
+        if (settled) return;
+        if (inFlight === 0 && (queue.length === 0 || outOfTime)) {
+          // Out of models: the last error. Out of time: busy, never "broken".
+          const error = outOfTime && queue.length > 0 ? (capacityError ?? this.busyError()) : (capacityError ?? modelError ?? this.busyError());
+          return settle(() => reject(error));
+        }
+        if (queue.length > 0 && !outOfTime) timer = setTimeout(startNext, staggerMs);
+      };
+      startNext();
+    });
+  }
+
+  /** One model, with the thinkingConfig retry; the live budget and abort signal apply only to live calls. */
+  private async attemptModel(model: string, request: AiRequest, opts: { live: boolean; deadline: number; signal?: AbortSignal }): Promise<AiRawResponse> {
+    // At most two passes: the second only when thinkingBudget 0 was refused.
+    let thinkingOff = request.lowLatency === true && !this.refusesZeroThinking(model);
+    let learnsThinking = false;
+    for (;;) {
+      let timeoutMs = this.config.timeoutMs;
+      if (opts.live) {
+        const remaining = opts.deadline - Date.now();
+        // Too little time left for a real answer: do not send a doomed request.
+        if (remaining < MIN_ATTEMPT_MS) throw OUT_OF_BUDGET;
+        timeoutMs = Math.min(this.config.lowLatencyAttemptMs, remaining);
+      }
+      try {
+        const response = await this.generateWith(model, request, timeoutMs, thinkingOff, opts.signal);
+        this.coolingUntil.delete(model);
+        // The same request only succeeded once thinkingConfig was left out: this model refuses it.
+        if (learnsThinking) this.noZeroThinkingUntil.set(model, Date.now() + ZERO_THINKING_MEMORY_MS);
+        return response;
+      } catch (error: unknown) {
+        // A generic 400 on a request that carried thinkingConfig: try this same model once without it.
+        if (error instanceof GeminiRequestRefused && thinkingOff && error.mayBeThinkingConfig && !opts.signal?.aborted) {
+          thinkingOff = false;
+          learnsThinking = true;
+          continue;
+        }
+        // Cooling is for live calls, and never for an attempt we aborted ourselves because another model won.
+        if (opts.live && !opts.signal?.aborted && error instanceof AiError && CAPACITY_ERRORS.has(error.code)) {
+          // A timeout (even one clipped by the deadline) is a model that is hung: skip it for minutes. 429/5xx: a minute.
+          this.coolingUntil.set(model, Date.now() + (error.code === "TIMEOUT" ? TIMEOUT_COOLDOWN_MS : MODEL_COOLDOWN_MS));
+        }
+        throw error;
+      }
+    }
   }
 
   /** Remembered for an hour, then tried again in case the model has since accepted it. */
@@ -101,20 +171,22 @@ export class GeminiProvider implements AiProvider {
     return (this.noZeroThinkingUntil.get(model) ?? 0) > Date.now();
   }
 
-  /** Configured order; for live requests, models still cooling down go last (all cooling: unchanged). */
-  private modelOrder(live: boolean): string[] {
+  /** Live order: last good model first (if recent and not cooling), then configured order; cooling models go last. */
+  private liveOrder(): string[] {
     const models = [this.model, ...this.config.fallbackModels];
-    if (!live) return models;
     const now = Date.now();
     const cooling = (model: string) => (this.coolingUntil.get(model) ?? 0) > now;
-    return [...models.filter((model) => !cooling(model)), ...models.filter(cooling)];
+    const good = this.lastGood;
+    const sticky = good && now - good.at < STICKY_TTL_MS && models.includes(good.model) && !cooling(good.model) ? good.model : null;
+    const rest = models.filter((model) => model !== sticky);
+    return [...(sticky ? [sticky] : []), ...rest.filter((model) => !cooling(model)), ...rest.filter(cooling)];
   }
 
-  private busy(capacityError: AiError | null): never {
-    throw capacityError ?? new AiError("TIMEOUT", `Gemini did not answer within ${this.config.lowLatencyDeadlineMs}ms`);
+  private busyError(): AiError {
+    return new AiError("TIMEOUT", `Gemini did not answer within ${this.config.lowLatencyDeadlineMs}ms`);
   }
 
-  private async generateWith(model: string, request: AiRequest, timeoutMs: number, thinkingOff: boolean): Promise<AiRawResponse> {
+  private async generateWith(model: string, request: AiRequest, timeoutMs: number, thinkingOff: boolean, outer?: AbortSignal): Promise<AiRawResponse> {
     const url = `${this.config.baseUrl}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
     const body = {
       systemInstruction: { parts: [{ text: request.system }] },
@@ -131,6 +203,10 @@ export class GeminiProvider implements AiProvider {
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    // The caller (a live race that was won elsewhere) can cancel this attempt too.
+    const onOuterAbort = () => controller.abort();
+    if (outer?.aborted) controller.abort();
+    else outer?.addEventListener("abort", onOuterAbort, { once: true });
     let response: Response;
     let payload: GeminiResponse;
     try {
@@ -148,6 +224,7 @@ export class GeminiProvider implements AiProvider {
       throw new AiError("PROVIDER_ERROR", `Gemini request failed: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       clearTimeout(timer);
+      outer?.removeEventListener("abort", onOuterAbort);
     }
 
     if (!response.ok) throw httpError(response.status, payload);
@@ -185,8 +262,21 @@ const MIN_ATTEMPT_MS = 750;
 /** How long a model that refused thinkingBudget 0 is sent requests without it before trying again. */
 const ZERO_THINKING_MEMORY_MS = 60 * 60_000;
 
-/** How long a model that just failed on capacity is tried last for live requests. */
+/** How long a model that answered 429/5xx is tried last for live requests. */
 const MODEL_COOLDOWN_MS = 60_000;
+
+/** How long a model that timed out on a live attempt is tried last (hung models stay hung for a while). */
+const TIMEOUT_COOLDOWN_MS = 5 * 60_000;
+
+/** How long the last model that answered a live request stays first in line. */
+const STICKY_TTL_MS = 15 * 60_000;
+
+/** Live hedging: the next model starts after this long without an answer (overridable via config), at most this many at once. */
+const LIVE_STAGGER_MS = 2_500;
+const MAX_IN_FLIGHT = 3;
+
+/** Internal: a live attempt that was not sent because the deadline is too close. */
+const OUT_OF_BUDGET = new AiError("TIMEOUT", "live budget exhausted");
 
 function httpError(status: number, payload: GeminiResponse): AiError {
   const detail = `${status} ${payload.error?.status ?? ""} ${(payload.error?.message ?? "").slice(0, 200)}`.trim();

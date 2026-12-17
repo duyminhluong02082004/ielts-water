@@ -31,6 +31,8 @@ const GeminiEnvSchema = z.object({
   // answer or a clean "busy" comes back before the web proxy gives up (~30 s).
   AI_LOW_LATENCY_ATTEMPT_MS: positiveInt(1_000, 60_000).default(8_000),
   AI_LOW_LATENCY_DEADLINE_MS: positiveInt(2_000, 120_000).default(20_000),
+  // Live calls hedge: the next model also starts after this long without an answer.
+  AI_LIVE_STAGGER_MS: positiveInt(100, 30_000).default(2_500),
   // Gemini's free tier is rate-limited per minute; calls are spaced to stay under it.
   AI_REQUESTS_PER_MINUTE: positiveInt(1, 1_000).default(5),
   GEMINI_API_BASE_URL: z.string().url().default("https://generativelanguage.googleapis.com"),
@@ -43,6 +45,7 @@ export type GeminiConfig = {
   timeoutMs: number;
   lowLatencyAttemptMs: number;
   lowLatencyDeadlineMs: number;
+  liveStaggerMs?: number;
   requestsPerMinute: number;
   baseUrl: string;
 };
@@ -65,6 +68,7 @@ export function validateAiEnv(rawEnv: Record<string, unknown>): AiAvailability {
     AI_TIMEOUT_MS: blank(rawEnv.AI_TIMEOUT_MS),
     AI_LOW_LATENCY_ATTEMPT_MS: blank(rawEnv.AI_LOW_LATENCY_ATTEMPT_MS),
     AI_LOW_LATENCY_DEADLINE_MS: blank(rawEnv.AI_LOW_LATENCY_DEADLINE_MS),
+    AI_LIVE_STAGGER_MS: blank(rawEnv.AI_LIVE_STAGGER_MS),
     AI_REQUESTS_PER_MINUTE: blank(rawEnv.AI_REQUESTS_PER_MINUTE),
     GEMINI_API_BASE_URL: blank(rawEnv.GEMINI_API_BASE_URL),
   });
@@ -83,6 +87,7 @@ export function validateAiEnv(rawEnv: Record<string, unknown>): AiAvailability {
       timeoutMs: result.data.AI_TIMEOUT_MS,
       lowLatencyAttemptMs: result.data.AI_LOW_LATENCY_ATTEMPT_MS,
       lowLatencyDeadlineMs: result.data.AI_LOW_LATENCY_DEADLINE_MS,
+      liveStaggerMs: result.data.AI_LIVE_STAGGER_MS,
       requestsPerMinute: result.data.AI_REQUESTS_PER_MINUTE,
       baseUrl: result.data.GEMINI_API_BASE_URL.replace(/\/+$/, ""),
     },
