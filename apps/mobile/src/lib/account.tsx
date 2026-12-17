@@ -38,7 +38,7 @@ type AccountContextValue = {
   state: AccountState;
   refresh: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<AuthOutcome>;
-  register: (email: string, password: string, displayName?: string) => Promise<AuthOutcome>;
+  register: (email: string, password: string, acceptTerms: true, displayName?: string) => Promise<AuthOutcome>;
   verifyEmail: (email: string, code: string) => Promise<string | null>;
   signOut: () => Promise<void>;
   /** The entry test has been submitted (or the server says it is not owed): lift the gate without another round trip. */
@@ -144,10 +144,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     return { kind: "signed-in" };
   }, []);
 
-  const register = useCallback(async (email: string, password: string, displayName?: string): Promise<AuthOutcome> => {
+  const register = useCallback(async (email: string, password: string, acceptTerms: true, displayName?: string): Promise<AuthOutcome> => {
     const name = displayName?.trim();
     const result = await api<Account | { verificationRequired: true; email: string }>("/auth/register", {
-      body: { email: email.trim(), password, ...(name ? { displayName: name } : {}), acceptTerms: true },
+      body: { email: email.trim(), password, ...(name ? { displayName: name } : {}), acceptTerms },
     });
     if (!result.ok) return { kind: "error", message: authErrorMessage(result.failure) };
     // 202: no session yet — a code was emailed and signs the account in once entered.

@@ -33,7 +33,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
     }
     setBusy(true);
     setError(null);
-    const outcome = isLogin ? await signIn(email, password) : await register(email, password, displayName);
+    const outcome = isLogin ? await signIn(email, password) : await register(email, password, true, displayName);
     setBusy(false);
     setModeration(null);
     if (outcome.kind === "error") {

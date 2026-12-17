@@ -63,10 +63,13 @@ describe.skipIf(!DATABASE_URL)("Email codes for sign-up and password reset (ACC-
   it("registering records when and under which version the Terms were accepted (ACC-10)", async () => {
     const before = Date.now();
     const agreed = `terms-ok-${Date.now()}@example.com`;
-    await http().post("/api/v1/auth/register").send({ email: agreed, password, acceptTerms: true }).expect(202);
+    const accepted = await http().post("/api/v1/auth/register").send({ email: agreed, password, acceptTerms: true }).expect(202);
+    expect(accepted.body).not.toHaveProperty("termsVersion");
+    expect(accepted.body).not.toHaveProperty("termsAcceptedAt");
     const row = await app.get(PrismaService).user.findUnique({ where: { email: agreed } });
     expect(row?.termsVersion).toBe(CURRENT_TERMS_VERSION);
     expect(row?.termsAcceptedAt?.getTime()).toBeGreaterThanOrEqual(before - 1000);
+    expect(row?.termsAcceptedAt?.getTime()).toBeLessThanOrEqual(Date.now());
   });
 
   it("registering emails a 6-digit code and does not sign in", async () => {

@@ -166,7 +166,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
               name="acceptTerms"
               type="checkbox"
               checked={acceptedTerms}
-              onChange={(event) => setAcceptedTerms(event.target.checked)}
+              aria-required="true"
+              onChange={(event) => {
+                setAcceptedTerms(event.target.checked);
+                if (event.target.checked) setError(null);
+              }}
               className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-cyan-700 focus:ring-cyan-600"
             />
             <label htmlFor="acceptTerms" className="text-sm leading-relaxed text-slate-700">

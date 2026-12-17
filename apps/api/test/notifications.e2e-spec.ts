@@ -79,6 +79,8 @@ describe.skipIf(!DATABASE_URL)("in-app notifications (NOTIF-02, real database)",
 
   const signUp = async (account: { email: string; password: string }, userAgent: string) => {
     const response = await http().post("/api/v1/auth/register").set("User-Agent", userAgent).send({ ...account, acceptTerms: true }).expect(201);
+    // ACC-10: signing up records the accepted Terms version.
+    expect((await prisma.user.findUnique({ where: { id: response.body.id as string } }))?.termsVersion).toBeTruthy();
     return { cookie: String(response.headers["set-cookie"]).split(";")[0], id: response.body.id as string };
   };
 
