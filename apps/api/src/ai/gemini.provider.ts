@@ -100,7 +100,7 @@ export class GeminiProvider implements AiProvider {
           inFlight += 1;
           this.attemptModel(model, request, { live: true, deadline, signal: controller.signal }).then(
             (response) => {
-              this.lastGood = { model, at: Date.now() };
+              if (!settled) this.lastGood = { model, at: Date.now() }; // only the winner becomes sticky
               settle(() => resolve(response));
             },
             (error: unknown) => {

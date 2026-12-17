@@ -431,6 +431,20 @@ describe("Gemini provider", () => {
       expect(calls).toEqual(["c"]);
     });
 
+    it("does not cool a loser that was aborted because another model won", async () => {
+      const calls: string[] = [];
+      const provider = new GeminiProvider(chain, stub(["a"], calls));
+      await provider.generate(live); // a aborted, b wins and is sticky
+      const spy = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 16 * 60_000); // sticky expired; a would still be cooling if it had been marked
+      calls.length = 0;
+      try {
+        await provider.generate(live);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(calls[0]).toBe("a");
+    });
+
     it("starts the next model at once when one fails immediately", async () => {
       const calls: string[] = [];
       const fetchMock = (async (url: string) => {
