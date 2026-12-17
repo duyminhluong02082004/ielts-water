@@ -237,15 +237,17 @@
   width: min(380px, calc(100vw - 32px));
   /* Keep the top 12px below the sticky header (header + bottom offset + mascot/gap + 12px). */
   height: max(140px, min(560px, calc(100vh - var(--tutor-header-h) - 24px - var(--tutor-below-panel) - 12px)));
-  @supports (height: 100dvh) {
-    height: max(140px, min(560px, calc(100dvh - var(--tutor-header-h) - 24px - var(--tutor-below-panel) - 12px)));
-  }
   overflow: hidden;
   border: 1px solid var(--tutor-line);
   border-radius: 20px;
   background: #fff;
   box-shadow: 0 24px 60px rgba(31, 42, 92, 0.25);
   animation: pop 260ms ease-out both;
+}
+@supports (height: 100dvh) {
+  .panel {
+    height: max(140px, min(560px, calc(100dvh - var(--tutor-header-h) - 24px - var(--tutor-below-panel) - 12px)));
+  }
 }
 
 .header {
@@ -573,7 +575,9 @@
   .panel {
     width: calc(100vw - 20px);
     height: max(140px, min(560px, calc(100vh - var(--tutor-header-h) - 10px - var(--tutor-below-panel) - 12px)));
-    @supports (height: 100dvh) {
+  }
+  @supports (height: 100dvh) {
+    .panel {
       height: max(140px, min(560px, calc(100dvh - var(--tutor-header-h) - 10px - var(--tutor-below-panel) - 12px)));
     }
   }
@@ -663,7 +667,9 @@
 
 .root.rootAboveNavigator .panel {
   height: max(120px, min(560px, calc(100vh - var(--tutor-header-h) - var(--tutor-bottom-offset, 24px) - var(--tutor-below-panel) - 12px)));
-  @supports (height: 100dvh) {
+}
+@supports (height: 100dvh) {
+  .root.rootAboveNavigator .panel {
     height: max(120px, min(560px, calc(100dvh - var(--tutor-header-h) - var(--tutor-bottom-offset, 24px) - var(--tutor-below-panel) - 12px)));
   }
 }
@@ -671,7 +677,11 @@
 @media (max-width: 640px) {
   .root.rootAboveNavigator .panel {
     height: max(120px, min(560px, calc(100vh - var(--tutor-header-h) - var(--tutor-bottom-offset, 10px) - var(--tutor-below-panel) - 12px)));
-    @supports (height: 100dvh) {
+  }
+}
+@supports (height: 100dvh) {
+  @media (max-width: 640px) {
+    .root.rootAboveNavigator .panel {
       height: max(120px, min(560px, calc(100dvh - var(--tutor-header-h) - var(--tutor-bottom-offset, 10px) - var(--tutor-below-panel) - 12px)));
     }
   }
