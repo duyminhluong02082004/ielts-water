@@ -135,6 +135,12 @@ model User {
   // Nothing is gated on it yet.
   emailVerified Boolean @default(false)
 
+  // ACC-10: when, and under which version of the Terms of Use / Privacy
+  // Policy, the account holder agreed at sign-up. Null for accounts created
+  // before ACC-10 (no backfill — they never agreed to a recorded version).
+  termsAcceptedAt DateTime?
+  termsVersion    String?
+
   // Login throttling (§6 of the ACC-01 record). Deliberately per-account and
   // not a general rate limiter — PLAT-02 left that open.
   failedLoginAttempts Int       @default(0)

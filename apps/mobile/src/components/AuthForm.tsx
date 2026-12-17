@@ -1,7 +1,7 @@
 import { Link, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import * as Linking from "expo-linking";
-import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from "react-native";
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { WEB_BASE_URL } from "../lib/api";
 import { PASSWORD_MIN_LENGTH, useAccount } from "../lib/account";
 import { colors, space, type } from "../lib/theme";
@@ -16,6 +16,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [moderation, setModeration] = useState<{ kind: "suspended" | "banned"; contactEmail: string | null } | null>(null);
@@ -26,9 +27,13 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       setError("Hãy nhập email và mật khẩu.");
       return;
     }
+    if (!isLogin && !acceptedTerms) {
+      setError("Bạn cần đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư để tạo tài khoản.");
+      return;
+    }
     setBusy(true);
     setError(null);
-    const outcome = isLogin ? await signIn(email, password) : await register(email, password, displayName);
+    const outcome = isLogin ? await signIn(email, password) : await register(email, password, true, displayName);
     setBusy(false);
     setModeration(null);
     if (outcome.kind === "error") {
@@ -72,6 +77,30 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             accessibilityLabel="Mật khẩu"
           />
           {!isLogin ? <Text style={type.small}>Ít nhất {PASSWORD_MIN_LENGTH} ký tự. Chúng tôi sẽ gửi mã xác thực tới email của bạn.</Text> : null}
+          {!isLogin ? (
+            <View style={styles.consent}>
+              <Pressable
+                onPress={() => setAcceptedTerms((value) => !value)}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: acceptedTerms }}
+                accessibilityLabel="Tôi đã đọc và đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư"
+                hitSlop={8}
+                style={[styles.checkbox, acceptedTerms && styles.checkboxOn]}
+              >
+                {acceptedTerms ? <Text style={styles.checkmark}>✓</Text> : null}
+              </Pressable>
+              <Text style={[type.small, { flex: 1 }]}>
+                <Text onPress={() => setAcceptedTerms((value) => !value)}>Tôi đã đọc và đồng ý với </Text>
+                <Text style={styles.link} accessibilityRole="link" onPress={() => void Linking.openURL(`${WEB_BASE_URL}/terms`)}>
+                  Điều khoản sử dụng
+                </Text>
+                <Text onPress={() => setAcceptedTerms((value) => !value)}> và </Text>
+                <Text style={styles.link} accessibilityRole="link" onPress={() => void Linking.openURL(`${WEB_BASE_URL}/privacy`)}>
+                  Chính sách quyền riêng tư
+                </Text>
+              </Text>
+            </View>
+          ) : null}
           {isLogin && reset === "1" && !error ? <Notice tone="success">Đã đặt lại mật khẩu. Hãy đăng nhập bằng mật khẩu mới.</Notice> : null}
           {error ? <Notice tone="danger">{error}</Notice> : null}
           {moderation?.kind === "suspended" ? <Button label="Khiếu nại / gửi bằng chứng" variant="ghost" onPress={() => void Linking.openURL(`${WEB_BASE_URL}/appeal`)} /> : null}
@@ -80,7 +109,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
               Liên hệ quản trị viên: {moderation.contactEmail}
             </Text>
           ) : null}
-          <Button label={isLogin ? "Đăng nhập" : "Tạo tài khoản"} onPress={() => void submit()} loading={busy} />
+          <Button label={isLogin ? "Đăng nhập" : "Tạo tài khoản"} onPress={() => void submit()} loading={busy} disabled={!isLogin && !acceptedTerms} />
           {isLogin ? (
             <Link href="/forgot-password" style={[styles.link, { textAlign: "center", paddingVertical: space.xs }]}>
               Quên mật khẩu?
@@ -102,4 +131,8 @@ const styles = StyleSheet.create({
   hero: { alignItems: "center", gap: space.sm, paddingTop: space.xl, paddingBottom: space.sm },
   brand: { fontSize: 28, fontWeight: "800", color: colors.text, letterSpacing: -0.5 },
   link: { color: colors.brandStrong, fontWeight: "700" },
+  consent: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
+  checkbox: { width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: colors.textFaint, alignItems: "center", justifyContent: "center" },
+  checkboxOn: { backgroundColor: colors.brandStrong, borderColor: colors.brandStrong },
+  checkmark: { color: "#fff", fontSize: 14, fontWeight: "800", lineHeight: 16 },
 });

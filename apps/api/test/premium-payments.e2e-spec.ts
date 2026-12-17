@@ -116,7 +116,7 @@ describe.skipIf(!DATABASE_URL)("paying for Premium through payOS (PREM-01, real 
     prisma = app.get(PrismaService);
     paymentsService = app.get(PaymentsService);
     for (const key of who) {
-      const response = await http().post("/api/v1/auth/register").send({ email: emails[key], password: `premium-test-password-${key}` }).expect(201);
+      const response = await http().post("/api/v1/auth/register").send({ email: emails[key], password: `premium-test-password-${key}`, acceptTerms: true }).expect(201);
       cookies[key] = String(response.headers["set-cookie"]).split(";")[0];
       ids[key] = response.body.id;
     }

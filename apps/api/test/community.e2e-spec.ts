@@ -88,7 +88,7 @@ describe.skipIf(!DATABASE_URL)("community (SOC-01, real database)", () => {
     prisma = app.get(PrismaService);
 
     for (const key of Object.keys(emails) as (keyof typeof emails)[]) {
-      const response = await http().post("/api/v1/auth/register").send({ email: emails[key], password: `soc-test-password-${key}` }).expect(201);
+      const response = await http().post("/api/v1/auth/register").send({ email: emails[key], password: `soc-test-password-${key}`, acceptTerms: true }).expect(201);
       cookies[key] = String(response.headers["set-cookie"]).split(";")[0];
       ids[key] = response.body.id;
     }

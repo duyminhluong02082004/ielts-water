@@ -162,7 +162,7 @@ describe("Auth endpoints (e2e, no database)", () => {
       reset();
       const response = await request(app.getHttpServer())
         .post("/api/v1/auth/register")
-        .send({ email: ACCOUNT.email, password: "a-long-enough-password" })
+        .send({ email: ACCOUNT.email, password: "a-long-enough-password", acceptTerms: true })
         .expect(201);
 
       const cookie = String(response.headers["set-cookie"]);
@@ -209,7 +209,7 @@ describe("Auth endpoints (e2e, no database)", () => {
       reset();
       const response = await request(app.getHttpServer())
         .post("/api/v1/auth/register")
-        .send({ email: ACCOUNT.email, password: "x".repeat(PASSWORD_MIN_LENGTH - 1) });
+        .send({ email: ACCOUNT.email, password: "x".repeat(PASSWORD_MIN_LENGTH - 1), acceptTerms: true });
 
       expect(response.status).toBe(400);
       expect(response.body.error.code).toBe("VALIDATION_FAILED");
@@ -221,7 +221,7 @@ describe("Auth endpoints (e2e, no database)", () => {
       reset();
       const response = await request(app.getHttpServer())
         .post("/api/v1/auth/register")
-        .send({ email: ACCOUNT.email, password: "a-long-enough-password", role: "ADMIN" });
+        .send({ email: ACCOUNT.email, password: "a-long-enough-password", role: "ADMIN", acceptTerms: true });
 
       // Specifically this one: a caller must never be able to hand themselves
       // a role. ACC-09 grants roles; registration does not.
@@ -230,11 +230,26 @@ describe("Auth endpoints (e2e, no database)", () => {
       expect(calls).toHaveLength(0);
     });
 
+    it("rejects registration without agreeing to the Terms, and says which field (ACC-10)", async () => {
+      reset();
+      const base = { email: ACCOUNT.email, password: "a-long-enough-password" };
+      const missing = await request(app.getHttpServer()).post("/api/v1/auth/register").send(base);
+      expect(missing.status).toBe(400);
+      expect(missing.body.error.code).toBe("VALIDATION_FAILED");
+      expect(missing.body.error.details.fields.acceptTerms).toBe("REQUIRED");
+      const declined = await request(app.getHttpServer())
+        .post("/api/v1/auth/register")
+        .send({ ...base, acceptTerms: false });
+      expect(declined.status).toBe(400);
+      expect(declined.body.error.details.fields.acceptTerms).toBe("INVALID");
+      expect(calls).toHaveLength(0);
+    });
+
     it("rejects a malformed email", async () => {
       reset();
       await request(app.getHttpServer())
         .post("/api/v1/auth/register")
-        .send({ email: "not-an-email", password: "a-long-enough-password" })
+        .send({ email: "not-an-email", password: "a-long-enough-password", acceptTerms: true })
         .expect(400);
       expect(calls).toHaveLength(0);
     });
@@ -594,7 +609,7 @@ describe("Auth endpoints (e2e, no database)", () => {
       reset();
       const response = await request(app.getHttpServer())
         .post("/api/v1/auth/register")
-        .send({ email: "pending@example.invalid", password: "a-long-enough-password" })
+        .send({ email: "pending@example.invalid", password: "a-long-enough-password", acceptTerms: true })
         .expect(202);
       expect(response.body).toEqual({ verificationRequired: true, email: "pending@example.invalid" });
       expect(response.headers["set-cookie"]).toBeUndefined();

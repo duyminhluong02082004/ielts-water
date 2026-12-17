@@ -33,6 +33,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
+  // ACC-10: sign-up needs an explicit agreement; the API enforces it too.
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // ACC-08. Reactivation is a separate call, so a deactivated account needs an
@@ -47,6 +49,10 @@ export function AuthForm({ mode }: { mode: Mode }) {
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting) return;
+    if (isRegister && !acceptedTerms) {
+      setError("Bạn cần đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư để tạo tài khoản.");
+      return;
+    }
 
     setSubmitting(true);
     setError(null);
@@ -58,6 +64,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
           email,
           password,
           ...(displayName.trim() ? { displayName: displayName.trim() } : {}),
+          acceptTerms: true,
         })
       : await login({ email, password });
 
@@ -152,6 +159,33 @@ export function AuthForm({ mode }: { mode: Mode }) {
           />
         </Field>
 
+        {isRegister ? (
+          <div className="flex items-start gap-2">
+            <input
+              id="acceptTerms"
+              name="acceptTerms"
+              type="checkbox"
+              checked={acceptedTerms}
+              aria-required="true"
+              onChange={(event) => {
+                setAcceptedTerms(event.target.checked);
+                if (event.target.checked) setError(null);
+              }}
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-cyan-700 focus:ring-cyan-600"
+            />
+            <label htmlFor="acceptTerms" className="text-sm leading-relaxed text-slate-700">
+              Tôi đã đọc và đồng ý với{" "}
+              <Link href="/terms" target="_blank" rel="noopener noreferrer" className="font-medium text-cyan-700 hover:underline">
+                Điều khoản sử dụng
+              </Link>{" "}
+              và{" "}
+              <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="font-medium text-cyan-700 hover:underline">
+                Chính sách quyền riêng tư
+              </Link>
+            </label>
+          </div>
+        ) : null}
+
         {error ? (
           <div role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm leading-relaxed text-rose-800">
             <p>{error}</p>
@@ -195,7 +229,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
 
         <button
           type="submit"
-          disabled={submitting}
+          disabled={submitting || (isRegister && !acceptedTerms)}
           className="w-full rounded-lg bg-cyan-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-cyan-800 disabled:cursor-not-allowed disabled:bg-slate-300"
         >
           {submitting
@@ -299,6 +333,9 @@ function messageFor(failure: AuthFailure, mode: Mode): string {
       // stay exhaustive.
       return "Không đăng nhập được lúc này. Bạn thử lại sau một chút nhé.";
     case "validation":
+      if (failure.fields.acceptTerms) {
+        return "Bạn cần đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư để tạo tài khoản.";
+      }
       if (failure.fields.password) {
         return `Mật khẩu cần ít nhất ${PASSWORD_MIN_LENGTH} ký tự.`;
       }

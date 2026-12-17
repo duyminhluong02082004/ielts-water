@@ -329,7 +329,7 @@ describe.skipIf(!DATABASE_URL)("paying through payOS (PAY-04, real database)", (
     prisma = app.get(PrismaService);
     paymentsService = app.get(PaymentsService);
     for (const key of Object.keys(emails) as (keyof typeof emails)[]) {
-      const response = await http().post("/api/v1/auth/register").send({ email: emails[key], password: `payos-test-password-${key}` }).expect(201);
+      const response = await http().post("/api/v1/auth/register").send({ email: emails[key], password: `payos-test-password-${key}`, acceptTerms: true }).expect(201);
       cookies[key] = String(response.headers["set-cookie"]).split(";")[0];
       ids[key] = response.body.id;
     }

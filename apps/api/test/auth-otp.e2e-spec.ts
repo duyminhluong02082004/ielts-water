@@ -3,6 +3,8 @@ import { Test } from "@nestjs/testing";
 import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
 import { HttpExceptionFilter } from "../src/common/filters/http-exception.filter";
+import { PrismaService } from "../src/prisma/prisma.service";
+import { CURRENT_TERMS_VERSION } from "../src/auth/terms";
 import { EMAIL_PROVIDER, type EmailMessage, type EmailProvider } from "../src/messaging/email-provider";
 
 /**
@@ -48,8 +50,30 @@ describe.skipIf(!DATABASE_URL)("Email codes for sign-up and password reset (ACC-
     else process.env.AUTH_EMAIL_VERIFICATION = original.AUTH_EMAIL_VERIFICATION;
   });
 
+  it("registering without agreeing to the Terms is a 400 and creates nothing (ACC-10)", async () => {
+    const noTerms = `terms-none-${Date.now()}@example.com`;
+    const missing = await http().post("/api/v1/auth/register").send({ email: noTerms, password }).expect(400);
+    expect(missing.body.error.code).toBe("VALIDATION_FAILED");
+    expect(missing.body.error.details.fields.acceptTerms).toBeDefined();
+    const declined = await http().post("/api/v1/auth/register").send({ email: noTerms, password, acceptTerms: false }).expect(400);
+    expect(declined.body.error.details.fields.acceptTerms).toBeDefined();
+    expect(await app.get(PrismaService).user.findUnique({ where: { email: noTerms } })).toBeNull();
+  });
+
+  it("registering records when and under which version the Terms were accepted (ACC-10)", async () => {
+    const before = Date.now();
+    const agreed = `terms-ok-${Date.now()}@example.com`;
+    const accepted = await http().post("/api/v1/auth/register").send({ email: agreed, password, acceptTerms: true }).expect(202);
+    expect(accepted.body).not.toHaveProperty("termsVersion");
+    expect(accepted.body).not.toHaveProperty("termsAcceptedAt");
+    const row = await app.get(PrismaService).user.findUnique({ where: { email: agreed } });
+    expect(row?.termsVersion).toBe(CURRENT_TERMS_VERSION);
+    expect(row?.termsAcceptedAt?.getTime()).toBeGreaterThanOrEqual(before - 1000);
+    expect(row?.termsAcceptedAt?.getTime()).toBeLessThanOrEqual(Date.now());
+  });
+
   it("registering emails a 6-digit code and does not sign in", async () => {
-    const response = await http().post("/api/v1/auth/register").send({ email, password }).expect(202);
+    const response = await http().post("/api/v1/auth/register").send({ email, password, acceptTerms: true }).expect(202);
     expect(response.body).toEqual({ verificationRequired: true, email });
     expect(response.headers["set-cookie"]).toBeUndefined();
     expect(codeFor(email, "xác thực")).toMatch(/^\d{6}$/);
@@ -86,7 +110,7 @@ describe.skipIf(!DATABASE_URL)("Email codes for sign-up and password reset (ACC-
 
   it("five wrong guesses spend a code, even the right one afterwards", async () => {
     const other = `otp-guess-${Date.now()}@example.com`;
-    await http().post("/api/v1/auth/register").send({ email: other, password }).expect(202);
+    await http().post("/api/v1/auth/register").send({ email: other, password, acceptTerms: true }).expect(202);
     const code = codeFor(other, "xác thực") as string;
     const wrong = code === "999999" ? "888888" : "999999";
     for (let i = 0; i < 5; i++) await http().post("/api/v1/auth/email-verification/verify").send({ email: other, code: wrong }).expect(401);

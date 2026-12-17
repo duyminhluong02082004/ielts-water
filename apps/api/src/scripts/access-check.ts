@@ -121,8 +121,8 @@ async function main(): Promise<void> {
   const term = `ownership-${stamp}`;
 
   try {
-    const a = await call("POST", "/auth/register", { body: { email: emailA, password } });
-    const b = await call("POST", "/auth/register", { body: { email: emailB, password } });
+    const a = await call("POST", "/auth/register", { body: { email: emailA, password, acceptTerms: true } });
+    const b = await call("POST", "/auth/register", { body: { email: emailB, password, acceptTerms: true } });
     const sessionA = sessionFrom(a.setCookie) as string;
     const sessionB = sessionFrom(b.setCookie) as string;
     check("two learners exist with their own sessions", Boolean(sessionA && sessionB && sessionA !== sessionB));

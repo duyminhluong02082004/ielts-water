@@ -136,7 +136,7 @@ async function main(): Promise<void> {
   try {
     // --- ACC-01: registration and the session cookie ---------------------------
     const registered = await call("POST", "/auth/register", {
-      body: { email: emailA, password: passwordA, displayName: "Learner A" },
+      body: { email: emailA, password: passwordA, displayName: "Learner A", acceptTerms: true },
     });
     check("register → 201", registered.status === 201, JSON.stringify(registered.json));
     check(
@@ -171,7 +171,7 @@ async function main(): Promise<void> {
     );
 
     const duplicate = await call("POST", "/auth/register", {
-      body: { email: emailA.toUpperCase(), password: passwordA },
+      body: { email: emailA.toUpperCase(), password: passwordA, acceptTerms: true },
     });
     check(
       "registering the same email again → 409, case-insensitively",
@@ -179,7 +179,7 @@ async function main(): Promise<void> {
     );
 
     const weak = await call("POST", "/auth/register", {
-      body: { email: `weak-${stamp}@example.invalid`, password: "short" },
+      body: { email: `weak-${stamp}@example.invalid`, password: "short", acceptTerms: true },
     });
     check(
       "a password below the length floor → 400 VALIDATION_FAILED",
@@ -298,7 +298,7 @@ async function main(): Promise<void> {
     const bystanderEmail = `bystander-${stamp}@example.invalid`;
     const bystander = sessionFrom(
       (await call("POST", "/auth/register", {
-        body: { email: bystanderEmail, password: `${passwordA}-bystander` },
+        body: { email: bystanderEmail, password: `${passwordA}-bystander`, acceptTerms: true },
       })).setCookie,
     ) as string;
     check(
@@ -375,7 +375,7 @@ async function main(): Promise<void> {
     const emailReset = `api-check-reset-${stamp}@example.invalid`;
     const passwordReset = `reset-password-${stamp}`;
     const resetRegistered = await call("POST", "/auth/register", {
-      body: { email: emailReset, password: passwordReset },
+      body: { email: emailReset, password: passwordReset, acceptTerms: true },
     });
     const resetUserId = resetRegistered.json.id as string;
     const resetOriginalSession = sessionFrom(resetRegistered.setCookie) as string;
@@ -474,7 +474,7 @@ async function main(): Promise<void> {
     const emailVerify = `api-check-verify-${stamp}@example.invalid`;
     clearLastEmail();
     const verifyRegistered = await call("POST", "/auth/register", {
-      body: { email: emailVerify, password: `verify-password-${stamp}` },
+      body: { email: emailVerify, password: `verify-password-${stamp}`, acceptTerms: true },
     });
     const verifyUserId = verifyRegistered.json.id as string;
     const verifySession = sessionFrom(verifyRegistered.setCookie) as string;
@@ -535,7 +535,7 @@ async function main(): Promise<void> {
     // An expired token answers the same as an invalid one, proved directly
     // against the row.
     const expiryProbe = await call("POST", "/auth/register", {
-      body: { email: `api-check-verify-expiry-${stamp}@example.invalid`, password: `verify-expiry-${stamp}` },
+      body: { email: `api-check-verify-expiry-${stamp}@example.invalid`, password: `verify-expiry-${stamp}`, acceptTerms: true },
     });
     const expiryUserId = expiryProbe.json.id as string;
     const expiredVerifyToken = decodeURIComponent(/token=([^\s&]+)/.exec(lastEmailSent()?.text ?? "")?.[1] ?? "");
@@ -558,7 +558,7 @@ async function main(): Promise<void> {
     const leaverEmail = `leaver-${stamp}@example.invalid`;
     const leaverPassword = `leaver-password-${stamp}`;
     const leaver = await call("POST", "/auth/register", {
-      body: { email: leaverEmail, password: leaverPassword },
+      body: { email: leaverEmail, password: leaverPassword, acceptTerms: true },
     });
     const leaverSession = sessionFrom(leaver.setCookie) as string;
     const leaverId = leaver.json.id as string;
@@ -658,7 +658,7 @@ async function main(): Promise<void> {
     );
     check(
       "…and the email is free again, so the person can come back",
-      (await call("POST", "/auth/register", { body: { email: leaverEmail, password: leaverPassword } })).status === 201,
+      (await call("POST", "/auth/register", { body: { email: leaverEmail, password: leaverPassword, acceptTerms: true } })).status === 201,
     );
 
     // --- ACC-01: CSRF -----------------------------------------------------------
@@ -682,7 +682,7 @@ async function main(): Promise<void> {
 
     // --- a second learner, for the isolation checks ------------------------------
     const registeredB = await call("POST", "/auth/register", {
-      body: { email: emailB, password: `${passwordA}-b` },
+      body: { email: emailB, password: `${passwordA}-b`, acceptTerms: true },
     });
     userB = sessionFrom(registeredB.setCookie) ?? undefined;
     check("a second learner registers and gets their own session", Boolean(userB) && userB !== userA);

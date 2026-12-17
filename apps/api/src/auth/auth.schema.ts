@@ -33,6 +33,10 @@ export const RegisterRequestSchema = z
     email: EmailSchema,
     password: PasswordSchema,
     displayName: z.string().trim().min(1).max(100).optional(),
+    // ACC-10 — agreement to the Terms of Use and Privacy Policy. Must be the
+    // literal `true`: missing or false is a 400 VALIDATION_FAILED naming
+    // `acceptTerms`, so a client cannot create an account without it.
+    acceptTerms: z.literal(true),
   })
   .strict();
 

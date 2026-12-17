@@ -58,7 +58,7 @@ describe.skipIf(!DATABASE_URL)("profile picture (ACC-11, real database + storage
     await app.init();
     prisma = app.get(PrismaService);
     storage = app.get(STORAGE_SERVICE);
-    const response = await http().post("/api/v1/auth/register").send(account).expect(201);
+    const response = await http().post("/api/v1/auth/register").send({ ...account, acceptTerms: true }).expect(201);
     cookie = String(response.headers["set-cookie"]).split(";")[0];
     expect(response.body.avatarUrl).toBeNull();
   });

@@ -212,7 +212,7 @@ describe.skipIf(!DATABASE_URL)("admin area (ADM-01, real database)", () => {
     prisma = app.get(PrismaService);
 
     for (const key of keys) {
-      const response = await http().post("/api/v1/auth/register").set("Origin", origin).send({ email: emails[key], password: password(key) }).expect(201);
+      const response = await http().post("/api/v1/auth/register").set("Origin", origin).send({ email: emails[key], password: password(key), acceptTerms: true }).expect(201);
       cookies[key] = String(response.headers["set-cookie"]).split(";")[0];
       ids[key] = response.body.id;
     }

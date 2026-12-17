@@ -107,6 +107,7 @@ export async function register(input: {
   email: string;
   password: string;
   displayName?: string;
+  acceptTerms: true;
 }): Promise<AuthResult | { ok: true; pendingVerification: string }> {
   const response = await post("/auth/register", input);
   if (!response) return { ok: false, failure: { kind: "network" } };

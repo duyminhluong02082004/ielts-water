@@ -23,6 +23,7 @@ import {
 } from "./password";
 import { isEmailVerificationRequired } from "../messaging/smtp.env";
 import { adminContactEmail } from "../admin/contact-email";
+import { CURRENT_TERMS_VERSION } from "./terms";
 import { MAX_AVATAR_BYTES, detectAvatarType, mimeForAvatarKey } from "./avatar";
 import { OTP_LIFETIME_MS, OTP_MAX_ATTEMPTS, OTP_RESEND_COOLDOWN_MS, createOtp, hashOtp, normalizeOtp, otpMatches } from "./otp";
 import {
@@ -151,6 +152,9 @@ export class AuthService {
           // ACC-01 creates unverified accounts and gates nothing on it.
           // ACC-04 owns making that mean something.
           emailVerified: false,
+          // ACC-10: the schema guarantees acceptTerms === true by here.
+          termsAcceptedAt: new Date(),
+          termsVersion: CURRENT_TERMS_VERSION,
         },
       });
     } catch (error) {
