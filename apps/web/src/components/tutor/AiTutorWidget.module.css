@@ -235,9 +235,11 @@
   display: flex;
   flex-direction: column;
   width: min(380px, calc(100vw - 32px));
-  /* top stays under the header: viewport - header - bottom offset - mascot/gap - 12px margin (11px visible gap under the header's 1px bottom border); the floor is capped so the panel never leaves the screen */
-  height: max(min(280px, calc(100vh - 24px - var(--tutor-below-panel) - 8px)), min(560px, calc(100vh - var(--tutor-header-h) - 24px - var(--tutor-below-panel) - 12px)));
-  height: max(min(280px, calc(100dvh - 24px - var(--tutor-below-panel) - 8px)), min(560px, calc(100dvh - var(--tutor-header-h) - 24px - var(--tutor-below-panel) - 12px)));
+  /* Keep the top 12px below the sticky header (header + bottom offset + mascot/gap + 12px). */
+  height: max(140px, min(560px, calc(100vh - var(--tutor-header-h) - 24px - var(--tutor-below-panel) - 12px)));
+  @supports (height: 100dvh) {
+    height: max(140px, min(560px, calc(100dvh - var(--tutor-header-h) - 24px - var(--tutor-below-panel) - 12px)));
+  }
   overflow: hidden;
   border: 1px solid var(--tutor-line);
   border-radius: 20px;
@@ -570,8 +572,10 @@
 
   .panel {
     width: calc(100vw - 20px);
-    height: max(min(280px, calc(100vh - 10px - var(--tutor-below-panel) - 8px)), min(560px, calc(100vh - var(--tutor-header-h) - 10px - var(--tutor-below-panel) - 12px)));
-    height: max(min(280px, calc(100dvh - 10px - var(--tutor-below-panel) - 8px)), min(560px, calc(100dvh - var(--tutor-header-h) - 10px - var(--tutor-below-panel) - 12px)));
+    height: max(140px, min(560px, calc(100vh - var(--tutor-header-h) - 10px - var(--tutor-below-panel) - 12px)));
+    @supports (height: 100dvh) {
+      height: max(140px, min(560px, calc(100dvh - var(--tutor-header-h) - 10px - var(--tutor-below-panel) - 12px)));
+    }
   }
 }
 
@@ -648,25 +652,27 @@
 }
 
 /* Reading Practice and review (RD-TUT-01/02): the owl rides above the fixed question
-   navigator, whose height varies (passage tabs, wrapping buttons). The widget
-   measures it at runtime and sets --tutor-bottom-offset on the root (navigator
-   height + its bottom offset + a gap). Placed last, at .root.rootAboveNavigator
-   specificity, so it beats the mobile .root rule. The panel sits above the
-   mascot (92px, 72px on small screens) plus the 10px gap, and stays below the sticky
-   header (--tutor-header-h) with a 12px gap; the 200px floor means very short screens scroll the
-   messages instead of collapsing the panel. */
+   navigator. The widget measures the navigator at runtime and sets
+   --tutor-bottom-offset on the root. These rules come last so they beat the mobile
+   .root rule. The panel height leaves room for the mascot, and its top stays 12px
+   below the sticky header; on very short screens it bottoms out at 120px and the
+   messages scroll. */
 .root.rootAboveNavigator {
   bottom: var(--tutor-bottom-offset, 24px);
 }
 
 .root.rootAboveNavigator .panel {
-  height: max(min(200px, calc(100vh - var(--tutor-bottom-offset, 24px) - var(--tutor-below-panel) - 8px)), min(560px, calc(100vh - var(--tutor-header-h) - var(--tutor-bottom-offset, 24px) - var(--tutor-below-panel) - 12px)));
-  height: max(min(200px, calc(100dvh - var(--tutor-bottom-offset, 24px) - var(--tutor-below-panel) - 8px)), min(560px, calc(100dvh - var(--tutor-header-h) - var(--tutor-bottom-offset, 24px) - var(--tutor-below-panel) - 12px)));
+  height: max(120px, min(560px, calc(100vh - var(--tutor-header-h) - var(--tutor-bottom-offset, 24px) - var(--tutor-below-panel) - 12px)));
+  @supports (height: 100dvh) {
+    height: max(120px, min(560px, calc(100dvh - var(--tutor-header-h) - var(--tutor-bottom-offset, 24px) - var(--tutor-below-panel) - 12px)));
+  }
 }
 
 @media (max-width: 640px) {
   .root.rootAboveNavigator .panel {
-    height: max(min(200px, calc(100vh - var(--tutor-bottom-offset, 10px) - var(--tutor-below-panel) - 8px)), min(560px, calc(100vh - var(--tutor-header-h) - var(--tutor-bottom-offset, 10px) - var(--tutor-below-panel) - 12px)));
-    height: max(min(200px, calc(100dvh - var(--tutor-bottom-offset, 10px) - var(--tutor-below-panel) - 8px)), min(560px, calc(100dvh - var(--tutor-header-h) - var(--tutor-bottom-offset, 10px) - var(--tutor-below-panel) - 12px)));
+    height: max(120px, min(560px, calc(100vh - var(--tutor-header-h) - var(--tutor-bottom-offset, 10px) - var(--tutor-below-panel) - 12px)));
+    @supports (height: 100dvh) {
+      height: max(120px, min(560px, calc(100dvh - var(--tutor-header-h) - var(--tutor-bottom-offset, 10px) - var(--tutor-below-panel) - 12px)));
+    }
   }
 }
