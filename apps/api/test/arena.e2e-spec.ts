@@ -162,7 +162,7 @@ describe.skipIf(!DATABASE_URL)("arena match (ARN-01, real database)", () => {
     baseUrl = (await app.getUrl()).replace("[::1]", "localhost");
     prisma = app.get(PrismaService);
     for (const key of ["a", "b", "c", "d"] as const) {
-      const response = await request(app.getHttpServer()).post("/api/v1/auth/register").send({ email: emails[key], password: `arena-test-password-${key}` }).expect(201);
+      const response = await request(app.getHttpServer()).post("/api/v1/auth/register").send({ email: emails[key], password: `arena-test-password-${key}`, acceptTerms: true }).expect(201);
       cookies[key] = String(response.headers["set-cookie"]).split(";")[0];
       ids[key] = response.body.id;
     }

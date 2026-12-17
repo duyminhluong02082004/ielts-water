@@ -175,7 +175,7 @@ describe.skipIf(!DATABASE_URL)("AI tutor page context (real database)", () => {
     await app.init();
     prisma = app.get(PrismaService);
     for (const key of ["a", "b"] as const) {
-      const response = await http().post("/api/v1/auth/register").send({ email: emails[key], password: `tutor-context-password-${key}` }).expect(201);
+      const response = await http().post("/api/v1/auth/register").send({ email: emails[key], password: `tutor-context-password-${key}`, acceptTerms: true }).expect(201);
       cookies[key] = String(response.headers["set-cookie"]).split(";")[0];
       ids[key] = response.body.id;
     }

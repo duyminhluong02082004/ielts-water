@@ -111,7 +111,7 @@ describe.skipIf(!DATABASE_URL)("admin content management (ADM-02, real database)
 
     for (const key of keys) {
       const email = `adm02-${key}-${stamp}@example.test`;
-      const response = await http().post("/api/v1/auth/register").set("Origin", origin).send({ email, password: `adm02-password-${key}` }).expect(201);
+      const response = await http().post("/api/v1/auth/register").set("Origin", origin).send({ email, password: `adm02-password-${key}`, acceptTerms: true }).expect(201);
       cookies[key] = String(response.headers["set-cookie"]).split(";")[0];
       ids[key] = response.body.id;
     }

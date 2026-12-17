@@ -395,7 +395,7 @@ describe.skipIf(!DATABASE_URL)("booking and paying for a tutor (TUT-02 / PAY-01,
     prisma = app.get(PrismaService);
     paymentsService = app.get(PaymentsService);
     for (const key of Object.keys(emails) as (keyof typeof emails)[]) {
-      const response = await http().post("/api/v1/auth/register").send({ email: emails[key], password: `pay-test-password-${key}` }).expect(201);
+      const response = await http().post("/api/v1/auth/register").send({ email: emails[key], password: `pay-test-password-${key}`, acceptTerms: true }).expect(201);
       cookies[key] = String(response.headers["set-cookie"]).split(";")[0];
       ids[key] = response.body.id;
     }

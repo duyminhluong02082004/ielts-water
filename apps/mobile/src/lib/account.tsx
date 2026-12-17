@@ -68,6 +68,7 @@ export function authErrorMessage(failure: ApiFailure): string {
       return "Tài khoản đã bị khoá vĩnh viễn.";
     case "VALIDATION_FAILED": {
       const fields = failure.fields ?? {};
+      if (fields.acceptTerms) return "Bạn cần đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư để tạo tài khoản.";
       if (fields.newPassword || fields.password) return `Mật khẩu cần ít nhất ${PASSWORD_MIN_LENGTH} ký tự.`;
       if (fields.code) return "Mã gồm đúng 6 chữ số.";
       if (fields.email) return "Email chưa đúng định dạng.";
@@ -146,7 +147,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const register = useCallback(async (email: string, password: string, displayName?: string): Promise<AuthOutcome> => {
     const name = displayName?.trim();
     const result = await api<Account | { verificationRequired: true; email: string }>("/auth/register", {
-      body: { email: email.trim(), password, ...(name ? { displayName: name } : {}) },
+      body: { email: email.trim(), password, ...(name ? { displayName: name } : {}), acceptTerms: true },
     });
     if (!result.ok) return { kind: "error", message: authErrorMessage(result.failure) };
     // 202: no session yet — a code was emailed and signs the account in once entered.

@@ -178,7 +178,7 @@ describe("Role authorization (ACC-09)", () => {
       as(null);
       const response = await request(app.getHttpServer())
         .post("/api/v1/auth/register")
-        .send({ email: "x@example.invalid", password: "a-long-enough-password", role: "ADMIN" });
+        .send({ email: "x@example.invalid", password: "a-long-enough-password", role: "ADMIN", acceptTerms: true });
 
       expect(response.status).toBe(400);
       expect(response.body.error.details.fields.role).toBe("UNKNOWN_FIELD");

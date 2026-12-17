@@ -99,7 +99,7 @@ describe.skipIf(!DATABASE_URL)("journal and achievements (SOC-02, real database)
     await app.init();
     prisma = app.get(PrismaService);
 
-    const response = await http().post("/api/v1/auth/register").send({ email, password: "soc2-test-password" }).expect(201);
+    const response = await http().post("/api/v1/auth/register").send({ email, password: "soc2-test-password", acceptTerms: true }).expect(201);
     cookie = String(response.headers["set-cookie"]).split(";")[0];
     userId = response.body.id;
 

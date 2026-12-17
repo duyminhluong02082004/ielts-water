@@ -78,7 +78,7 @@ describe.skipIf(!DATABASE_URL)("in-app notifications (NOTIF-02, real database)",
   let userId = "";
 
   const signUp = async (account: { email: string; password: string }, userAgent: string) => {
-    const response = await http().post("/api/v1/auth/register").set("User-Agent", userAgent).send(account).expect(201);
+    const response = await http().post("/api/v1/auth/register").set("User-Agent", userAgent).send({ ...account, acceptTerms: true }).expect(201);
     return { cookie: String(response.headers["set-cookie"]).split(";")[0], id: response.body.id as string };
   };
 
