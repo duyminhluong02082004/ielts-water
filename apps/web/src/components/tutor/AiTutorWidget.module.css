@@ -235,9 +235,9 @@
   display: flex;
   flex-direction: column;
   width: min(380px, calc(100vw - 32px));
-  /* top stays under the header: viewport - header - bottom offset - mascot/gap - 12px margin */
-  height: max(280px, min(560px, calc(100vh - var(--tutor-header-h) - 24px - var(--tutor-below-panel) - 12px)));
-  height: max(280px, min(560px, calc(100dvh - var(--tutor-header-h) - 24px - var(--tutor-below-panel) - 12px)));
+  /* top stays under the header: viewport - header - bottom offset - mascot/gap - 12px margin (11px visible gap under the header's 1px bottom border); the floor is capped so the panel never leaves the screen */
+  height: max(min(280px, calc(100vh - 24px - var(--tutor-below-panel) - 8px)), min(560px, calc(100vh - var(--tutor-header-h) - 24px - var(--tutor-below-panel) - 12px)));
+  height: max(min(280px, calc(100dvh - 24px - var(--tutor-below-panel) - 8px)), min(560px, calc(100dvh - var(--tutor-header-h) - 24px - var(--tutor-below-panel) - 12px)));
   overflow: hidden;
   border: 1px solid var(--tutor-line);
   border-radius: 20px;
@@ -570,8 +570,8 @@
 
   .panel {
     width: calc(100vw - 20px);
-    height: max(280px, min(560px, calc(100vh - var(--tutor-header-h) - 10px - var(--tutor-below-panel) - 12px)));
-    height: max(280px, min(560px, calc(100dvh - var(--tutor-header-h) - 10px - var(--tutor-below-panel) - 12px)));
+    height: max(min(280px, calc(100vh - 10px - var(--tutor-below-panel) - 8px)), min(560px, calc(100vh - var(--tutor-header-h) - 10px - var(--tutor-below-panel) - 12px)));
+    height: max(min(280px, calc(100dvh - 10px - var(--tutor-below-panel) - 8px)), min(560px, calc(100dvh - var(--tutor-header-h) - 10px - var(--tutor-below-panel) - 12px)));
   }
 }
 
@@ -660,13 +660,13 @@
 }
 
 .root.rootAboveNavigator .panel {
-  height: max(200px, min(560px, calc(100vh - var(--tutor-bottom-offset, 24px) - var(--tutor-below-panel) - var(--tutor-header-h) - 12px)));
-  height: max(200px, min(560px, calc(100dvh - var(--tutor-bottom-offset, 24px) - var(--tutor-below-panel) - var(--tutor-header-h) - 12px)));
+  height: max(min(200px, calc(100vh - var(--tutor-bottom-offset, 24px) - var(--tutor-below-panel) - 8px)), min(560px, calc(100vh - var(--tutor-header-h) - var(--tutor-bottom-offset, 24px) - var(--tutor-below-panel) - 12px)));
+  height: max(min(200px, calc(100dvh - var(--tutor-bottom-offset, 24px) - var(--tutor-below-panel) - 8px)), min(560px, calc(100dvh - var(--tutor-header-h) - var(--tutor-bottom-offset, 24px) - var(--tutor-below-panel) - 12px)));
 }
 
 @media (max-width: 640px) {
   .root.rootAboveNavigator .panel {
-    height: max(200px, min(560px, calc(100vh - var(--tutor-bottom-offset, 10px) - var(--tutor-below-panel) - var(--tutor-header-h) - 12px)));
-    height: max(200px, min(560px, calc(100dvh - var(--tutor-bottom-offset, 10px) - var(--tutor-below-panel) - var(--tutor-header-h) - 12px)));
+    height: max(min(200px, calc(100vh - var(--tutor-bottom-offset, 10px) - var(--tutor-below-panel) - 8px)), min(560px, calc(100vh - var(--tutor-header-h) - var(--tutor-bottom-offset, 10px) - var(--tutor-below-panel) - 12px)));
+    height: max(min(200px, calc(100dvh - var(--tutor-bottom-offset, 10px) - var(--tutor-below-panel) - 8px)), min(560px, calc(100dvh - var(--tutor-header-h) - var(--tutor-bottom-offset, 10px) - var(--tutor-below-panel) - 12px)));
   }
 }
