@@ -2,7 +2,7 @@ import { router, usePathname } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, shadow } from "../lib/theme";
+import { colors, shadow, TAB_BAR_CONTENT_HEIGHT } from "../lib/theme";
 import { Owl } from "./Owl";
 
 const GREETING: Record<string, string> = {
@@ -38,7 +38,7 @@ export function TutorFab() {
     setBubbleFor(null);
     router.push("/tutor");
   };
-  const bottom = 64 + insets.bottom;
+  const bottom = TAB_BAR_CONTENT_HEIGHT + insets.bottom;
   if (HIDDEN_ON.has(pathname)) return null;
 
   return (
