@@ -71,7 +71,6 @@ export function HomeHero() {
             <a href={ANDROID_APK_URL} className={hero.appLink} download>
               <PhoneIcon />
               Tải app Android
-              <span className={hero.chipTag}>iPhone sắp có</span>
             </a>
           ) : (
             // Deliberately not shaped like a button — informational only,
