@@ -198,6 +198,11 @@ async function main() {
   const reaches = projectionCopy({ goal, projection: { atExamDate: "2027-03-20", byPlanBand: 6.5, reachesTarget: true, hoursShortfallPerWeek: null, byTrendBand: null } });
   check("projection reaches", [reaches?.tone, reaches?.lines], ["ok", ["Nếu học đúng kế hoạch 6 giờ/tuần, đến ngày thi 20/03/2027 bạn ước tính đạt mục tiêu 6.5 ✓."]]);
   check("projection is empty without data", [projectionCopy({ goal, projection: null }), projectionCopy({ goal, projection: undefined })], [null, null]);
+  const capped = projectionCopy({ goal, eta: { exceedsMaxHours: true, maxWeeklyHours: 40 }, projection: { atExamDate: "2027-03-20", byPlanBand: 5.5, reachesTarget: false, hoursShortfallPerWeek: 0, byTrendBand: null } });
+  check("projection at the hours cap with no shortfall", capped?.lines[1], "Kể cả học tối đa 40 giờ/tuần vẫn chưa kịp đến ngày thi — cân nhắc dời ngày thi hoặc điều chỉnh mục tiêu (ước tính).");
+  const nearCap = projectionCopy({ goal, eta: { exceedsMaxHours: true, maxWeeklyHours: 40 }, projection: { atExamDate: "2027-03-20", byPlanBand: 5.5, reachesTarget: false, hoursShortfallPerWeek: 20, byTrendBand: null } });
+  check("projection over the cap mentions it", nearCap?.lines[1]?.includes("40 giờ/tuần"), true);
+  check("projection without cap has no extra line", short?.lines.length, 2);
   check("daily: no attempts", dailyHasData([{ day: "2026-12-18", reading: null, listening: null, readingAttempts: 0, listeningAttempts: 0 }]), false);
   check("daily: with attempts", dailyHasData([{ day: "2026-12-18", reading: 0.5, listening: null, readingAttempts: 1, listeningAttempts: 0 }]), true);
   check("daily empty copy", DAILY_EMPTY, "Làm bài Reading hoặc Listening để thấy tiến bộ theo ngày.");

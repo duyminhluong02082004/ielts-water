@@ -121,17 +121,25 @@ export function targetLine(item: Pick<PlanItem, "targetAccuracy" | "targetBand">
   return `Cần đạt ≥ ${targetPercent(item.targetAccuracy)}% mỗi bài (mốc band ${formatBand(item.targetBand)}, ước tính)`;
 }
 
-/** "Tốt nhất tuần này: 72% ✓ Đạt" or "Tốt nhất tuần này: 55% · Chưa đạt"; null when no attempt counted. */
-export function bestLine(item: Pick<PlanItem, "bestAccuracy" | "metTarget">): { text: string; met: boolean } | null {
+/**
+ * "Tốt nhất tuần này: 72% ✓ Đạt" or "Tốt nhất tuần này: 55% · Chưa đạt"; null when no attempt counted.
+ * The best result is rounded DOWN (the target is rounded up), so "Chưa đạt" never sits beside an equal percentage.
+ * A question-type item shows the attempt's whole-test accuracy, so it says "(cả bài)".
+ */
+export function bestLine(item: Pick<PlanItem, "bestAccuracy" | "metTarget"> & { kind?: PlanItem["kind"] }): { text: string; met: boolean } | null {
   if (item.bestAccuracy == null || item.metTarget == null) return null;
-  const value = `${Math.round(item.bestAccuracy * 100)}%`;
-  return item.metTarget ? { text: `Tốt nhất tuần này: ${value} ✓ Đạt`, met: true } : { text: `Tốt nhất tuần này: ${value} · Chưa đạt`, met: false };
+  const value = `${Math.floor(item.bestAccuracy * 100 + 1e-9)}%`;
+  const label = item.kind === "QUESTION_TYPE" ? "Tốt nhất tuần này (cả bài)" : "Tốt nhất tuần này";
+  return item.metTarget ? { text: `${label}: ${value} ✓ Đạt`, met: true } : { text: `${label}: ${value} · Chưa đạt`, met: false };
 }
+
+/** Round a band UP to a half band, like the API (5.8 -> 6.0, 6.0 -> 6.0). */
+export const ceilToHalfBand = (band: number): number => Math.ceil(band * 2 - 1e-9) / 2;
 
 /** Writing/Speaking have no score to hit: "Mục tiêu tuần: band 6.0 (ước tính)" when there is a milestone or a goal. */
 export function skillTargetLine(plan: Pick<StudyPlan, "goal" | "milestone">, item: Pick<PlanItem, "skill" | "kind">): string | null {
   if (item.kind !== "SKILL" || (item.skill !== "WRITING" && item.skill !== "SPEAKING")) return null;
-  const band = plan.milestone?.band ?? plan.goal?.targetBand ?? null;
+  const band = plan.milestone ? ceilToHalfBand(plan.milestone.band) : (plan.goal?.targetBand ?? null);
   return band === null ? null : `Mục tiêu tuần: band ${formatBand(band)} (ước tính)`;
 }
 
@@ -139,5 +147,5 @@ export function skillTargetLine(plan: Pick<StudyPlan, "goal" | "milestone">, ite
 export function milestoneLine(plan: Pick<StudyPlan, "milestone">): string | null {
   const milestone = plan.milestone;
   if (!milestone) return null;
-  return `Tuần ${milestone.weekIndex}/${milestone.totalWeeks} · mốc band ước tính ${formatBand(milestone.band)}`;
+  return `Tuần ${milestone.weekIndex}/${milestone.totalWeeks} · mốc band ước tính ${formatBand(ceilToHalfBand(milestone.band))}`;
 }

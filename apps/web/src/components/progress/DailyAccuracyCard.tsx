@@ -34,13 +34,13 @@ export function DailyAccuracyCard({ progress }: { progress: Pick<BandProgress, "
           <Chart daily={daily} target={target} />
           <ul className={styles.legend} aria-label="Chú thích biểu đồ">
             {SERIES.map((series) => (
-              <li key={series.key} style={{ color: series.color }}>
-                <span className={styles.swatchLine} aria-hidden /> <span style={{ color: "var(--color-text-muted)" }}>{series.label}</span>
+              <li key={series.key} className={series.key === "reading" ? styles.readingColor : styles.listeningColor}>
+                <span className={styles.swatchLine} aria-hidden /> <span className={styles.legendText}>{series.label}</span>
               </li>
             ))}
             {SERIES.filter((series) => target[series.key] !== null).map((series) => (
-              <li key={`${series.key}-target`} style={{ color: series.color }}>
-                <span className={styles.swatchTarget} aria-hidden /> <span style={{ color: "var(--color-text-muted)" }}>{dailyTargetLabel(series.label, target[series.key]!)}</span>
+              <li key={`${series.key}-target`} className={series.key === "reading" ? styles.readingColor : styles.listeningColor}>
+                <span className={styles.swatchTarget} aria-hidden /> <span className={styles.legendText}>{dailyTargetLabel(series.label, target[series.key]!)}</span>
               </li>
             ))}
           </ul>

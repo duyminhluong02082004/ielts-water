@@ -1,7 +1,7 @@
 // Pure wording and chart maths for band progress (PLAN-03): no React, so scripts/verify-band-progress.ts can run it.
 // Every band, week and hour figure is an estimate and says "ước tính".
 
-import type { BandProgress, BandTrend } from "../api/bandProgressClient";
+import type { BandEta, BandProgress, BandTrend } from "../api/bandProgressClient";
 import type { PlacementResult } from "../api/placementClient";
 import { formatBand } from "../placement/placementLabels";
 
@@ -24,6 +24,12 @@ export function formatDate(iso: string, timeZone?: string): string {
 /** An instant as "dd/mm" for the chart axis. */
 export function formatDayMonth(iso: string, timeZone?: string): string {
   return formatDate(iso, timeZone).slice(0, 5);
+}
+
+/** Axis label: "dd/mm", or "dd/mm/yy" when the chart spans more than about a year. */
+export function formatAxisDate(iso: string, timeZone: string | undefined, withYear: boolean): string {
+  const full = formatDate(iso, timeZone);
+  return withYear ? `${full.slice(0, 6)}${full.slice(8)}` : full.slice(0, 5);
 }
 
 /** "2027-08-06" -> "tháng 8/2027" */
@@ -93,7 +99,7 @@ export const PROJECTION_NOTE = "Ước tính theo quy ước khoảng 100 giờ 
 export type ProjectionCopy = { tone: "ok" | "warn"; lines: string[]; note: string };
 
 /** What the learner gets at the exam if they follow the planned weekly hours (and, separately, their real trend). Null without an exam date. */
-export function projectionCopy(progress: Pick<BandProgress, "goal" | "projection">): ProjectionCopy | null {
+export function projectionCopy(progress: Pick<BandProgress, "goal" | "projection"> & { eta?: Pick<BandEta, "exceedsMaxHours" | "maxWeeklyHours"> | null }): ProjectionCopy | null {
   const { goal, projection } = progress;
   if (!goal || !projection) return null;
   const date = formatIsoDay(projection.atExamDate);
@@ -105,6 +111,14 @@ export function projectionCopy(progress: Pick<BandProgress, "goal" | "projection
     const extra = projection.hoursShortfallPerWeek;
     const more = extra !== null && extra > 0 ? ` Cần thêm khoảng ${Math.round(extra)} giờ/tuần.` : "";
     lines.push(`${lead} ước tính đạt band ${formatBand(projection.byPlanBand)} — chưa tới mục tiêu ${formatBand(goal.targetBand)}.${more}`);
+    if (progress.eta?.exceedsMaxHours) {
+      const cap = progress.eta.maxWeeklyHours ?? MAX_WEEKLY_HOURS;
+      lines.push(
+        extra !== null && extra > 0
+          ? `Lưu ý: mức này gần chạm trần ${cap} giờ/tuần, rất khó duy trì — cân nhắc dời ngày thi hoặc điều chỉnh mục tiêu (ước tính).`
+          : `Kể cả học tối đa ${cap} giờ/tuần vẫn chưa kịp đến ngày thi — cân nhắc dời ngày thi hoặc điều chỉnh mục tiêu (ước tính).`,
+      );
+    }
   }
   if (projection.byTrendBand !== null) lines.push(`Theo tốc độ tiến bộ thực tế của bạn: ước tính band ${formatBand(projection.byTrendBand)} vào ngày thi.`);
   return { tone: projection.reachesTarget ? "ok" : "warn", lines, note: PROJECTION_NOTE };

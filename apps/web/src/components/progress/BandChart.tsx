@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import type { BandProgress, BandPoint } from "../../lib/api/bandProgressClient";
-import { CHART_NOTE, chartSummary, formatDate, formatDayMonth, targetLabel, xScale, yDomain } from "../../lib/progress/bandProgressLabels";
+import { CHART_NOTE, chartSummary, formatDate, formatAxisDate, targetLabel, xScale, yDomain } from "../../lib/progress/bandProgressLabels";
 import { formatBand } from "../../lib/placement/placementLabels";
 import { useContainerWidth } from "./ActivityChart";
 import styles from "./BandProgress.module.css";
@@ -89,7 +89,7 @@ function ChartBody({ progress, width, timeZone }: { progress: BandProgress; widt
 
       {dateTicks.map((time) => (
         <text key={time} className={styles.axis} x={Math.min(right - 8, Math.max(left + 8, x(time)))} y={HEIGHT - 8} textAnchor="middle">
-          {formatDayMonth(new Date(time).toISOString(), timeZone)}
+          {formatAxisDate(new Date(time).toISOString(), timeZone, maxTime - minTime > 370 * 86_400_000)}
         </text>
       ))}
 

@@ -68,6 +68,18 @@
   gap: 6px;
 }
 
+.readingColor {
+  color: #06b6d4;
+}
+
+.listeningColor {
+  color: #8b5cf6;
+}
+
+.legendText {
+  color: var(--color-text-muted);
+}
+
 .swatchLine {
   display: inline-block;
   width: 16px;

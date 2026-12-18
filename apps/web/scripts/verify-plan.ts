@@ -126,6 +126,10 @@ check("target line rounds the percentage up", targetLine({ targetAccuracy: 0.675
 check("target line is empty without a target", targetLine({ targetAccuracy: null, targetBand: null }), null);
 check("best line: met", bestLine({ bestAccuracy: 0.72, metTarget: true }), { text: "Tốt nhất tuần này: 72% ✓ Đạt", met: true });
 check("best line: not met", bestLine({ bestAccuracy: 0.55, metTarget: false }), { text: "Tốt nhất tuần này: 55% · Chưa đạt", met: false });
+check("best line rounds down so it never equals a higher target", [targetLine({ targetAccuracy: 0.65, targetBand: 6 }), bestLine({ bestAccuracy: 0.645, metTarget: false })?.text], ["Cần đạt ≥ 65% mỗi bài (mốc band 6.0, ước tính)", "Tốt nhất tuần này: 64% · Chưa đạt"]);
+check("best line for a question type says whole test", bestLine({ kind: "QUESTION_TYPE", bestAccuracy: 0.72, metTarget: true })?.text, "Tốt nhất tuần này (cả bài): 72% ✓ Đạt");
+check("milestone line shows the half band rounded up", milestoneLine({ milestone: { weekIndex: 2, totalWeeks: 9, band: 5.8 } }), "Tuần 2/9 · mốc band ước tính 6.0");
+check("Writing line shows the half band rounded up", skillTargetLine({ goal: null, milestone: { weekIndex: 2, totalWeeks: 9, band: 5.8 } }, { kind: "SKILL", skill: "WRITING" }), "Mục tiêu tuần: band 6.0 (ước tính)");
 check("best line is empty without an attempt", bestLine({ bestAccuracy: null, metTarget: null }), null);
 check("Writing target line uses the milestone band", skillTargetLine({ goal: { targetBand: 7, examDate: null, weeklyHours: 6 }, milestone: { weekIndex: 3, totalWeeks: 10, band: 6 } }, { kind: "SKILL", skill: "WRITING" }), "Mục tiêu tuần: band 6.0 (ước tính)");
 check("Writing target line falls back to the goal", skillTargetLine({ goal: { targetBand: 7, examDate: null, weeklyHours: 6 }, milestone: null }, { kind: "SKILL", skill: "SPEAKING" }), "Mục tiêu tuần: band 7.0 (ước tính)");
