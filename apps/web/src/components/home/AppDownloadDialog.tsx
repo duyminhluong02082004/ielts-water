@@ -7,7 +7,7 @@ import styles from "./AppDownloadDialog.module.css";
 type QrState = { kind: "loading" } | { kind: "ready"; svg: string } | { kind: "failed" };
 
 /**
- * Opened from the hero's "Tải app Android" link: a QR code of the APK URL so a
+ * Opened from the hero's "Tải app" link: a QR code of the APK URL so a
  * learner on desktop can scan it with their phone, plus a direct download.
  * The QR is drawn in the browser (qrcode is loaded only when this opens).
  */
@@ -65,15 +65,15 @@ export function AppDownloadDialog({ url, onClose }: { url: string; onClose: () =
           ✕
         </button>
         <h2 id={titleId} className={styles.title}>
-          Tải app IELTS Water cho Android
+          Tải app IELTS Water
         </h2>
         <p className={styles.lead}>
-          {qr.kind === "failed" ? "Bấm nút bên dưới để tải file cài đặt (APK)." : "Quét mã QR bằng camera điện thoại để tải file cài đặt (APK)."}
+          {qr.kind === "failed" ? "Bấm nút bên dưới để tải app." : "Quét mã QR bằng camera điện thoại để tải app."}
         </p>
 
         {qr.kind === "loading" ? <div className={`${styles.qrBox} ${styles.placeholder}`} aria-hidden="true" /> : null}
         {qr.kind === "ready" ? (
-          <div className={styles.qrBox} role="img" aria-label="Mã QR tải app Android" dangerouslySetInnerHTML={{ __html: qr.svg }} />
+          <div className={styles.qrBox} role="img" aria-label="Mã QR tải app" dangerouslySetInnerHTML={{ __html: qr.svg }} />
         ) : null}
 
         <a href={url} className={styles.download} download>
