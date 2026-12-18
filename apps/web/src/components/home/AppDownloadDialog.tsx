@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import styles from "./AppDownloadDialog.module.css";
 
 type QrState = { kind: "loading" } | { kind: "ready"; svg: string } | { kind: "failed" };
@@ -12,6 +13,7 @@ type QrState = { kind: "loading" } | { kind: "ready"; svg: string } | { kind: "f
  */
 export function AppDownloadDialog({ url, onClose }: { url: string; onClose: () => void }) {
   const [qr, setQr] = useState<QrState>({ kind: "loading" });
+  const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
 
@@ -48,7 +50,7 @@ export function AppDownloadDialog({ url, onClose }: { url: string; onClose: () =
     };
   }, []);
 
-  return (
+  return createPortal(
     <div className={styles.backdrop} role="presentation" onClick={onClose}>
       <div
         ref={dialogRef}
@@ -56,16 +58,18 @@ export function AppDownloadDialog({ url, onClose }: { url: string; onClose: () =
         className={styles.dialog}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="app-download-title"
+        aria-labelledby={titleId}
         onClick={(event) => event.stopPropagation()}
       >
         <button type="button" className={styles.close} aria-label="Đóng" onClick={onClose}>
           ✕
         </button>
-        <h2 id="app-download-title" className={styles.title}>
+        <h2 id={titleId} className={styles.title}>
           Tải app IELTS Water cho Android
         </h2>
-        <p className={styles.lead}>Quét mã QR bằng camera điện thoại để tải file cài đặt (APK).</p>
+        <p className={styles.lead}>
+          {qr.kind === "failed" ? "Bấm nút bên dưới để tải file cài đặt (APK)." : "Quét mã QR bằng camera điện thoại để tải file cài đặt (APK)."}
+        </p>
 
         {qr.kind === "loading" ? <div className={`${styles.qrBox} ${styles.placeholder}`} aria-hidden="true" /> : null}
         {qr.kind === "ready" ? (
@@ -77,6 +81,7 @@ export function AppDownloadDialog({ url, onClose }: { url: string; onClose: () =
         </a>
         <p className={styles.hint}>Nếu điện thoại hỏi, hãy cho phép cài ứng dụng từ nguồn này.</p>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
