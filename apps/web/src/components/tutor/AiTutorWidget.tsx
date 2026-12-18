@@ -16,6 +16,7 @@ import {
 import { TutorOwl, type OwlPose } from "./TutorOwl";
 import { GREETING, SKILL_STARTERS, WELCOME, contextStarters, isReadingNavigatorPage, isTutorHidden, pageContextFromPath, skillFromPath } from "./tutorContext";
 import styles from "./AiTutorWidget.module.css";
+import { useSpeechInput } from "./useSpeechInput";
 import { UpgradePrompt } from "../premium/UpgradePrompt";
 
 /*
@@ -274,10 +275,20 @@ export function AiTutorWidget() {
     return () => clearTimeout(timer);
   }, [happy]);
 
+  const voice = useSpeechInput(setDraft);
+  const cancelVoice = voice.cancel;
+  const clearVoiceError = voice.clearError;
+
+  useEffect(() => {
+    if (!open) cancelVoice();
+  }, [open, cancelVoice]);
+
   const send = useCallback(
     async (text: string) => {
       const content = text.trim();
       if (!content || sending || chat.kind !== "ready") return;
+      cancelVoice();
+      clearVoiceError();
       setFailure(null);
       setSending(true);
       setDraft("");
@@ -309,11 +320,13 @@ export function AiTutorWidget() {
       if (reduceMotion) setHappy(true);
       else setRevealing({ id: reply.id, shown: 0 });
     },
-    [chat, sending, skill, attached, page, pageKey],
+    [chat, sending, skill, attached, page, pageKey, cancelVoice, clearVoiceError],
   );
 
   async function newConversation() {
     if (sending) return;
+    cancelVoice();
+    clearVoiceError();
     const started = await startTutorConversation();
     if (started.ok) {
       setChat((current) => (current.kind === "ready" ? { ...current, conversationId: started.data.id, messages: [] } : current));
@@ -466,6 +479,11 @@ export function AiTutorWidget() {
             </div>
           ) : null}
 
+          {voice.error ? (
+            <p className={styles.voiceError} role="alert">
+              {voice.error}
+            </p>
+          ) : null}
           <form
             className={styles.composer}
             onSubmit={(event) => {
@@ -476,14 +494,45 @@ export function AiTutorWidget() {
             <textarea
               ref={inputRef}
               value={draft}
-              onChange={(event) => setDraft(event.target.value.slice(0, MAX_CHARS))}
+              onChange={(event) => {
+                setDraft(event.target.value.slice(0, MAX_CHARS));
+                clearVoiceError();
+              }}
+              readOnly={voice.listening}
               onKeyDown={onInputKey}
               rows={1}
-              placeholder={signedIn ? "Hỏi bất cứ điều gì về IELTS…" : "Đăng nhập để hỏi AI Tutor"}
+              placeholder={voice.listening ? "Đang nghe…" : signedIn ? "Hỏi bất cứ điều gì về IELTS…" : "Đăng nhập để hỏi AI Tutor"}
               disabled={!ready || !ready.aiAvailable || sending}
               className={styles.input}
               aria-label="Tin nhắn cho AI Tutor"
             />
+            {voice.supported && signedIn && !sending ? (
+              <>
+                <button
+                  type="button"
+                  className={styles.langChip}
+                  onClick={voice.toggleLang}
+                  disabled={voice.listening}
+                  aria-label={`Ngôn ngữ giọng nói: ${voice.lang === "vi-VN" ? "Tiếng Việt" : "English"}. Bấm để đổi`}
+                >
+                  {voice.lang === "vi-VN" ? "VI" : "EN"}
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.mic} ${voice.listening ? styles.micOn : ""}`}
+                  onClick={() => {
+                    if (voice.listening) voice.stop();
+                    else voice.start(draft);
+                  }}
+                  disabled={!ready || !ready.aiAvailable}
+                  aria-pressed={voice.listening}
+                  aria-label={voice.listening ? "Dừng ghi âm" : "Hỏi bằng giọng nói"}
+                  title={voice.listening ? "Dừng ghi âm" : "Hỏi bằng giọng nói"}
+                >
+                  {voice.listening ? <span className={styles.micDot} aria-hidden /> : "🎤"}
+                </button>
+              </>
+            ) : null}
             <button type="submit" className={styles.send} disabled={!draft.trim() || !ready || !ready.aiAvailable || sending} aria-label="Gửi">
               ➤
             </button>

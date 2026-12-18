@@ -27,6 +27,7 @@
     "verify:provenance": "tsx scripts/verify-content-provenance.ts",
     "verify:reading-multi-select": "tsx scripts/verify-reading-multi-select.ts",
     "verify:paged-lists": "tsx scripts/verify-paged-lists.ts",
+    "verify:speech-input": "tsx scripts/verify-speech-input.ts",
     "verify:tutor-context": "tsx scripts/verify-tutor-context.ts",
     "verify:placement": "tsx scripts/verify-placement.ts",
     "verify:plan": "tsx scripts/verify-plan.ts",
