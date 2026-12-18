@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { getStudyPlan, type StudyPlan } from "../../lib/api/planClient";
-import { ctaLabel, gapLine, itemReason, itemTitle, minutesLabel, paceNote, progressPercent, progressText, weekLabel } from "../../lib/plan/planLabels";
+import { bestLine, ctaLabel, gapLine, itemReason, itemTitle, milestoneLine, minutesLabel, paceNote, progressPercent, progressText, skillTargetLine, targetLine, weekLabel } from "../../lib/plan/planLabels";
 import { useAccount } from "../auth/AccountProvider";
 import { useScrollToHashOnce } from "../progress/useScrollToHashOnce";
 import styles from "./WeeklyPlan.module.css";
@@ -37,6 +37,7 @@ export function WeeklyPlanCard() {
 
   const gap = gapLine(plan);
   const pace = paceNote(plan);
+  const milestone = milestoneLine(plan);
   const warn = plan.pace?.enoughTime === false;
 
   return (
@@ -45,6 +46,7 @@ export function WeeklyPlanCard() {
         <h2 className={styles.title}>Kế hoạch tuần này</h2>
         <span className={styles.week}>{weekLabel(plan.weekStart, plan.weekEnd)}</span>
       </div>
+      {milestone ? <p className={styles.milestone}>{milestone}</p> : null}
       {gap ? <p className={styles.summary}>{gap}</p> : null}
       {pace ? <p className={`${styles.pace} ${warn ? styles.paceWarn : ""}`}>{pace}</p> : null}
       <div className={styles.totals}>
@@ -55,11 +57,16 @@ export function WeeklyPlanCard() {
       </div>
 
       <ul className={styles.list}>
-        {plan.items.map((item) => (
+        {plan.items.map((item) => {
+          const target = targetLine(item) ?? skillTargetLine(plan, item);
+          const best = bestLine(item);
+          return (
           <li key={item.key} className={`${styles.item} ${item.completed ? styles.itemDone : ""}`}>
             <div className={styles.itemBody}>
               <p className={styles.itemTitle}>{itemTitle(item)}</p>
               <p className={styles.itemReason}>{itemReason(item)}</p>
+              {target ? <p className={styles.itemTarget}>{target}</p> : null}
+              {best ? <p className={`${styles.itemBest} ${best.met ? styles.itemBestMet : ""}`}>{best.text}</p> : null}
               {item.lessonTitle ? (
                 <p className={styles.itemLesson}>
                   Gợi ý: {item.lessonTitle}
@@ -78,7 +85,8 @@ export function WeeklyPlanCard() {
               {ctaLabel(item)}
             </Link>
           </li>
-        ))}
+          );
+        })}
       </ul>
 
       <div className={styles.foot}>

@@ -109,3 +109,35 @@ export function practiseTypeHref(skill: PlanSkill, questionType: string): string
   const type = encodeURIComponent(questionType);
   return skill === "LISTENING" ? `/listening?type=${type}` : `/reading?type=${type}`;
 }
+
+// --- PLAN-04: target score per exercise and the week's milestone ---------------------
+
+/** 0.675 -> 68. Rounded UP so "≥" is never understated. */
+export const targetPercent = (accuracy: number): number => Math.ceil(accuracy * 100 - 1e-9);
+
+/** "Cần đạt ≥ 68% mỗi bài (mốc band 6.0, ước tính)"; null for items without a target (Writing, Speaking, entry test). */
+export function targetLine(item: Pick<PlanItem, "targetAccuracy" | "targetBand">): string | null {
+  if (item.targetAccuracy == null || item.targetBand == null) return null;
+  return `Cần đạt ≥ ${targetPercent(item.targetAccuracy)}% mỗi bài (mốc band ${formatBand(item.targetBand)}, ước tính)`;
+}
+
+/** "Tốt nhất tuần này: 72% ✓ Đạt" or "Tốt nhất tuần này: 55% · Chưa đạt"; null when no attempt counted. */
+export function bestLine(item: Pick<PlanItem, "bestAccuracy" | "metTarget">): { text: string; met: boolean } | null {
+  if (item.bestAccuracy == null || item.metTarget == null) return null;
+  const value = `${Math.round(item.bestAccuracy * 100)}%`;
+  return item.metTarget ? { text: `Tốt nhất tuần này: ${value} ✓ Đạt`, met: true } : { text: `Tốt nhất tuần này: ${value} · Chưa đạt`, met: false };
+}
+
+/** Writing/Speaking have no score to hit: "Mục tiêu tuần: band 6.0 (ước tính)" when there is a milestone or a goal. */
+export function skillTargetLine(plan: Pick<StudyPlan, "goal" | "milestone">, item: Pick<PlanItem, "skill" | "kind">): string | null {
+  if (item.kind !== "SKILL" || (item.skill !== "WRITING" && item.skill !== "SPEAKING")) return null;
+  const band = plan.milestone?.band ?? plan.goal?.targetBand ?? null;
+  return band === null ? null : `Mục tiêu tuần: band ${formatBand(band)} (ước tính)`;
+}
+
+/** "Tuần 3/10 · mốc band ước tính 6.0"; null without a milestone path. */
+export function milestoneLine(plan: Pick<StudyPlan, "milestone">): string | null {
+  const milestone = plan.milestone;
+  if (!milestone) return null;
+  return `Tuần ${milestone.weekIndex}/${milestone.totalWeeks} · mốc band ước tính ${formatBand(milestone.band)}`;
+}

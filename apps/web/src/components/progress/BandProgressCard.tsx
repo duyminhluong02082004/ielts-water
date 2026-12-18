@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { getBandProgress, type BandProgress } from "../../lib/api/bandProgressClient";
 import { formatBand } from "../../lib/placement/placementLabels";
-import { etaLine, formatDate, paceAdvice, retakeLine, stateCopy, trendLine } from "../../lib/progress/bandProgressLabels";
+import { etaLine, formatDate, paceAdvice, projectionCopy, retakeLine, stateCopy, trendLine } from "../../lib/progress/bandProgressLabels";
 import { useAccount } from "../auth/AccountProvider";
 import { BandChart } from "./BandChart";
+import { DailyAccuracyCard } from "./DailyAccuracyCard";
 import styles from "./BandProgress.module.css";
 import { useScrollToHashOnce } from "./useScrollToHashOnce";
 
@@ -40,10 +41,12 @@ export function BandProgressCard() {
   const headline = etaLine(progress);
   const advice = paceAdvice(progress);
   const trend = trendLine(progress.trend);
+  const projection = projectionCopy(progress);
   const retake = retakeLine(progress.retake);
   const { baseline, current } = progress;
 
   return (
+    <>
     <section id="band-progress" className={styles.card} aria-label="Tiến bộ band">
       <div className={styles.head}>
         <h2 className={styles.title}>Tiến bộ band (ước tính)</h2>
@@ -86,6 +89,14 @@ export function BandProgressCard() {
       {headline ? <p className={styles.headline}>{headline}</p> : null}
       {advice ? <p className={`${styles.advice} ${advice.tone === "warn" ? styles.adviceWarn : advice.tone === "ok" ? styles.adviceOk : ""}`}>{advice.text}{advice.href ? <> <Link href={advice.href}>Cập nhật mục tiêu</Link></> : null}</p> : null}
       {trend ? <p className={styles.trend}>{trend}</p> : null}
+      {projection ? (
+        <div className={`${styles.projection} ${projection.tone === "ok" ? styles.projectionOk : styles.projectionWarn}`}>
+          {projection.lines.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+          <p className={styles.projectionNote}>{projection.note}</p>
+        </div>
+      ) : null}
 
       {progress.points.length > 0 ? <BandChart progress={progress} timeZone={timeZone} /> : null}
       {progress.points.filter((point) => point.source === "PLACEMENT").length === 1 && baseline ? (
@@ -110,5 +121,7 @@ export function BandProgressCard() {
         </div>
       ) : null}
     </section>
+    <DailyAccuracyCard progress={progress} />
+    </>
   );
 }

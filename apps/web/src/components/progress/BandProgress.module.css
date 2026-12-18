@@ -239,6 +239,44 @@
   border-top: 2px dashed #b45309;
 }
 
+.swatchMilestone {
+  display: inline-block;
+  width: 16px;
+  border-top: 2px dotted #7c3aed;
+}
+
+.projection {
+  margin: var(--space-sm) 0 0;
+  border-radius: var(--radius-md);
+  background: var(--color-brand-soft);
+  padding: var(--space-sm) var(--space-md);
+  font-size: 0.925rem;
+  line-height: 1.6;
+}
+
+.projectionOk {
+  background: #ecfdf5;
+  color: #064e3b;
+}
+
+.projectionWarn {
+  background: #fffbeb;
+  color: #78350f;
+}
+
+.projection p {
+  margin: 0;
+}
+
+.projection p + p {
+  margin-top: 4px;
+}
+
+.projectionNote {
+  font-size: 0.8rem;
+  color: var(--color-text-faint);
+}
+
 .note {
   margin: var(--space-xs) 0 0;
   font-size: 0.8rem;

@@ -86,6 +86,36 @@ export function paceAdvice(progress: Pick<BandProgress, "goal" | "eta">): PaceAd
   return { tone: "warn", text: `Kỳ thi còn ${eta.weeksLeft} tuần — nên tăng lên khoảng ${eta.suggestedWeeklyHours} giờ/tuần (ước tính).` };
 }
 
+// --- PLAN-04: "if I follow the plan" -----------------------------------------------
+
+export const PROJECTION_NOTE = "Ước tính theo quy ước khoảng 100 giờ học cho mỗi 0,5 band; không phải cam kết.";
+
+export type ProjectionCopy = { tone: "ok" | "warn"; lines: string[]; note: string };
+
+/** What the learner gets at the exam if they follow the planned weekly hours (and, separately, their real trend). Null without an exam date. */
+export function projectionCopy(progress: Pick<BandProgress, "goal" | "projection">): ProjectionCopy | null {
+  const { goal, projection } = progress;
+  if (!goal || !projection) return null;
+  const date = formatIsoDay(projection.atExamDate);
+  const lead = `Nếu học đúng kế hoạch ${goal.weeklyHours} giờ/tuần, đến ngày thi ${date} bạn`;
+  const lines: string[] = [];
+  if (projection.reachesTarget) {
+    lines.push(`${lead} ước tính đạt mục tiêu ${formatBand(goal.targetBand)} ✓.`);
+  } else {
+    const extra = projection.hoursShortfallPerWeek;
+    const more = extra !== null && extra > 0 ? ` Cần thêm khoảng ${Math.round(extra)} giờ/tuần.` : "";
+    lines.push(`${lead} ước tính đạt band ${formatBand(projection.byPlanBand)} — chưa tới mục tiêu ${formatBand(goal.targetBand)}.${more}`);
+  }
+  if (projection.byTrendBand !== null) lines.push(`Theo tốc độ tiến bộ thực tế của bạn: ước tính band ${formatBand(projection.byTrendBand)} vào ngày thi.`);
+  return { tone: projection.reachesTarget ? "ok" : "warn", lines, note: PROJECTION_NOTE };
+}
+
+/** "2027-03-20" -> "20/03/2027" */
+export function formatIsoDay(isoDay: string): string {
+  const [year, month, day] = isoDay.split("-");
+  return `${day}/${month}/${year}`;
+}
+
 /** One line on where the sittings are heading; null with fewer than two sittings two weeks apart. */
 export function trendLine(trend: BandTrend | null): string | null {
   if (!trend) return null;

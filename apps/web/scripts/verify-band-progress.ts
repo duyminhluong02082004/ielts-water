@@ -6,6 +6,8 @@
 import { getBandProgress, type BandEta, type BandProgress } from "../src/lib/api/bandProgressClient";
 import { getStudyPlan } from "../src/lib/api/planClient";
 import { fetchWithTimeZone } from "../src/lib/api/timeZoneRetry";
+import { DAILY_EMPTY, dailyHasData, dailyTargetLabel } from "../src/lib/progress/dailyAccuracyLabels";
+import { projectionCopy } from "../src/lib/progress/bandProgressLabels";
 import { canStartTest, entryStep, stepAfterGoalSaved } from "../src/lib/placement/placementFlow";
 import {
   CHART_NOTE,
@@ -184,6 +186,22 @@ async function main() {
   calls = stubFetch([400, 400], {});
   const response = await fetchWithTimeZone((tz) => `/x?tz=${tz}`, "Mars/Olympus");
   check("two 400s end after one retry", [calls.length, response.status], [2, 400]);
+
+  // --- PLAN-04 ---
+  const goal = { targetBand: 6.5, examDate: "2027-03-20", weeklyHours: 6 };
+  const short = projectionCopy({ goal, projection: { atExamDate: "2027-03-20", byPlanBand: 6, reachesTarget: false, hoursShortfallPerWeek: 14, byTrendBand: 6.5 } });
+  check("projection falls short", short?.lines, [
+    "Nếu học đúng kế hoạch 6 giờ/tuần, đến ngày thi 20/03/2027 bạn ước tính đạt band 6.0 — chưa tới mục tiêu 6.5. Cần thêm khoảng 14 giờ/tuần.",
+    "Theo tốc độ tiến bộ thực tế của bạn: ước tính band 6.5 vào ngày thi.",
+  ]);
+  check("projection note", short?.note, "Ước tính theo quy ước khoảng 100 giờ học cho mỗi 0,5 band; không phải cam kết.");
+  const reaches = projectionCopy({ goal, projection: { atExamDate: "2027-03-20", byPlanBand: 6.5, reachesTarget: true, hoursShortfallPerWeek: null, byTrendBand: null } });
+  check("projection reaches", [reaches?.tone, reaches?.lines], ["ok", ["Nếu học đúng kế hoạch 6 giờ/tuần, đến ngày thi 20/03/2027 bạn ước tính đạt mục tiêu 6.5 ✓."]]);
+  check("projection is empty without data", [projectionCopy({ goal, projection: null }), projectionCopy({ goal, projection: undefined })], [null, null]);
+  check("daily: no attempts", dailyHasData([{ day: "2026-12-18", reading: null, listening: null, readingAttempts: 0, listeningAttempts: 0 }]), false);
+  check("daily: with attempts", dailyHasData([{ day: "2026-12-18", reading: 0.5, listening: null, readingAttempts: 1, listeningAttempts: 0 }]), true);
+  check("daily empty copy", DAILY_EMPTY, "Làm bài Reading hoặc Listening để thấy tiến bộ theo ngày.");
+  check("daily target label", dailyTargetLabel("Reading", 0.675), "Mức cần đạt Reading ≥ 68%");
 
   globalThis.fetch = realFetch;
   console.log(`\n${pass} passed, ${fail} failed`);

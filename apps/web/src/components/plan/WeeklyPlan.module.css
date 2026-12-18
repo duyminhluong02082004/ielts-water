@@ -194,3 +194,30 @@
   font-weight: 800;
   color: var(--color-brand-strong);
 }
+
+/* PLAN-04 — weekly milestone and the target score per exercise */
+
+.milestone {
+  margin: var(--space-xs) 0 0;
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--color-brand-strong);
+}
+
+.itemTarget {
+  margin: 2px 0 0;
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: var(--color-text);
+}
+
+.itemBest {
+  margin: 2px 0 0;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #92400e;
+}
+
+.itemBestMet {
+  color: #047857;
+}
