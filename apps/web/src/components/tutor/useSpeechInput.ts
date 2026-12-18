@@ -32,7 +32,7 @@ interface SpeechRecognitionLike {
   stop(): void;
   abort(): void;
 }
-type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
+export type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
 export type SpeechLang = "vi-VN" | "en-US";
 const LANG_KEY = "ielts-water.tutor.voiceLang";
@@ -71,67 +71,126 @@ export function speechErrorMessage(code: string): string | null {
   }
 }
 
+export interface RecognitionSession {
+  /** Ask the engine to finish; a final result may still be delivered. */
+  stop(): void;
+  /** Drop everything: no further text/error callbacks are delivered. */
+  cancel(): void;
+}
+
+/** Wires one recognition run to callbacks. Exported so the wiring can be tested with a fake engine. */
+export function createRecognitionSession(
+  Ctor: SpeechRecognitionCtor,
+  opts: {
+    lang: string;
+    base: string;
+    onText: (text: string) => void;
+    onError: (message: string | null) => void;
+    onEnd: () => void;
+  },
+): RecognitionSession {
+  const rec = new Ctor();
+  let dead = false;
+  rec.lang = opts.lang;
+  rec.continuous = false;
+  rec.interimResults = true;
+  rec.onresult = (event) => {
+    if (dead) return;
+    let finalText = "";
+    let interimText = "";
+    for (let i = 0; i < event.results.length; i += 1) {
+      const result = event.results[i];
+      const text = result[0]?.transcript ?? "";
+      if (result.isFinal) finalText += ` ${text}`;
+      else interimText += ` ${text}`;
+    }
+    opts.onText(mergeTranscript(opts.base, finalText, interimText));
+  };
+  rec.onerror = (event) => {
+    if (!dead) opts.onError(speechErrorMessage(event.error));
+  };
+  rec.onend = () => {
+    if (dead) return;
+    dead = true;
+    opts.onEnd();
+  };
+  rec.start();
+  return {
+    stop: () => rec.stop(),
+    cancel: () => {
+      dead = true;
+      rec.onresult = null;
+      rec.onerror = null;
+      rec.onend = null;
+      rec.abort();
+    },
+  };
+}
+
+const langListeners = new Set<() => void>();
+function subscribeLang(listener: () => void): () => void {
+  langListeners.add(listener);
+  return () => {
+    langListeners.delete(listener);
+  };
+}
+function readLang(): SpeechLang {
+  try {
+    return window.localStorage.getItem(LANG_KEY) === "en-US" ? "en-US" : "vi-VN";
+  } catch {
+    return "vi-VN";
+  }
+}
+
 /**
  * Speech-to-text for a text field. Never sends anything: it only reports the
  * merged text through `onText` so the learner can review before sending.
  */
 export function useSpeechInput(onText: (text: string) => void) {
   const supported = useSyncExternalStore(subscribeNever, () => getCtor() !== null, () => false);
+  const lang = useSyncExternalStore(subscribeLang, readLang, () => "vi-VN" as SpeechLang);
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [lang, setLang] = useState<SpeechLang>("vi-VN");
-  const recRef = useRef<SpeechRecognitionLike | null>(null);
+  const sessionRef = useRef<RecognitionSession | null>(null);
   const onTextRef = useRef(onText);
 
   useEffect(() => {
     onTextRef.current = onText;
   });
 
-  useEffect(() => {
-    try {
-      // Read the persisted language after hydration (SSR renders the default).
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      if (window.localStorage.getItem(LANG_KEY) === "en-US") setLang("en-US");
-    } catch {
-      /* storage unavailable */
-    }
+  /** User tapped the mic to finish: keep what was recognised. */
+  const stop = useCallback(() => {
+    sessionRef.current?.stop();
   }, []);
 
-  const stop = useCallback(() => {
-    recRef.current?.stop();
+  /** Discard the session (send, close, new chat, unmount): late results are ignored. */
+  const cancel = useCallback(() => {
+    const session = sessionRef.current;
+    if (!session) return;
+    sessionRef.current = null;
+    session.cancel();
+    setListening(false);
   }, []);
 
   const start = useCallback(
     (base: string) => {
       const Ctor = getCtor();
-      if (!Ctor || recRef.current) return;
+      if (!Ctor || sessionRef.current) return;
       setError(null);
-      const rec = new Ctor();
-      rec.lang = lang;
-      rec.continuous = false;
-      rec.interimResults = true;
-      rec.onresult = (event) => {
-        let finalText = "";
-        let interimText = "";
-        for (let i = 0; i < event.results.length; i += 1) {
-          const result = event.results[i];
-          const text = result[0]?.transcript ?? "";
-          if (result.isFinal) finalText += ` ${text}`;
-          else interimText += ` ${text}`;
-        }
-        onTextRef.current(mergeTranscript(base, finalText, interimText));
-      };
-      rec.onerror = (event) => setError(speechErrorMessage(event.error));
-      rec.onend = () => {
-        recRef.current = null;
-        setListening(false);
-      };
-      recRef.current = rec;
       try {
-        rec.start();
+        sessionRef.current = createRecognitionSession(Ctor, {
+          lang,
+          base,
+          onText: (text) => onTextRef.current(text),
+          onError: setError,
+          onEnd: () => {
+            sessionRef.current = null;
+            setListening(false);
+          },
+        });
         setListening(true);
       } catch {
-        recRef.current = null;
+        sessionRef.current = null;
         setError("Không nhận được giọng nói. Bạn thử lại nhé.");
       }
     },
@@ -140,32 +199,17 @@ export function useSpeechInput(onText: (text: string) => void) {
 
   const toggleLang = useCallback(() => {
     setError(null);
-    setLang((current) => {
-      const next: SpeechLang = current === "vi-VN" ? "en-US" : "vi-VN";
-      try {
-        window.localStorage.setItem(LANG_KEY, next);
-      } catch {
-        /* storage unavailable */
-      }
-      return next;
-    });
+    try {
+      window.localStorage.setItem(LANG_KEY, readLang() === "vi-VN" ? "en-US" : "vi-VN");
+    } catch {
+      /* storage unavailable */
+    }
+    langListeners.forEach((listener) => listener());
   }, []);
 
   const clearError = useCallback(() => setError(null), []);
 
-  useEffect(
-    () => () => {
-      const rec = recRef.current;
-      if (rec) {
-        rec.onresult = null;
-        rec.onerror = null;
-        rec.onend = null;
-        rec.abort();
-        recRef.current = null;
-      }
-    },
-    [],
-  );
+  useEffect(() => cancel, [cancel]);
 
-  return { supported, listening, error, lang, start, stop, toggleLang, clearError };
+  return { supported, listening, error, lang, start, stop, cancel, toggleLang, clearError };
 }

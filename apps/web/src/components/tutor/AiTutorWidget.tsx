@@ -276,14 +276,18 @@ export function AiTutorWidget() {
   }, [happy]);
 
   const voice = useSpeechInput(setDraft);
-  const stopVoice = voice.stop;
+  const cancelVoice = voice.cancel;
   const clearVoiceError = voice.clearError;
+
+  useEffect(() => {
+    if (!open) cancelVoice();
+  }, [open, cancelVoice]);
 
   const send = useCallback(
     async (text: string) => {
       const content = text.trim();
       if (!content || sending || chat.kind !== "ready") return;
-      stopVoice();
+      cancelVoice();
       clearVoiceError();
       setFailure(null);
       setSending(true);
@@ -316,11 +320,13 @@ export function AiTutorWidget() {
       if (reduceMotion) setHappy(true);
       else setRevealing({ id: reply.id, shown: 0 });
     },
-    [chat, sending, skill, attached, page, pageKey, stopVoice, clearVoiceError],
+    [chat, sending, skill, attached, page, pageKey, cancelVoice, clearVoiceError],
   );
 
   async function newConversation() {
     if (sending) return;
+    cancelVoice();
+    clearVoiceError();
     const started = await startTutorConversation();
     if (started.ok) {
       setChat((current) => (current.kind === "ready" ? { ...current, conversationId: started.data.id, messages: [] } : current));
@@ -351,14 +357,13 @@ export function AiTutorWidget() {
     if (!open) return;
     const onKey = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape") {
-        stopVoice();
         setOpen(false);
         mascotRef.current?.focus();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, stopVoice]);
+  }, [open]);
 
   if (hidden) return null;
 
@@ -489,7 +494,11 @@ export function AiTutorWidget() {
             <textarea
               ref={inputRef}
               value={draft}
-              onChange={(event) => setDraft(event.target.value.slice(0, MAX_CHARS))}
+              onChange={(event) => {
+                setDraft(event.target.value.slice(0, MAX_CHARS));
+                clearVoiceError();
+              }}
+              readOnly={voice.listening}
               onKeyDown={onInputKey}
               rows={1}
               placeholder={voice.listening ? "Đang nghe…" : signedIn ? "Hỏi bất cứ điều gì về IELTS…" : "Đăng nhập để hỏi AI Tutor"}
