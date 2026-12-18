@@ -8,9 +8,9 @@
  * pins each rule.
  */
 
-import { gapToTarget } from "../placement/placement.rules";
+import { ACADEMIC_READING_BAND_TABLE, LISTENING_BAND_TABLE, gapToTarget } from "../placement/placement.rules";
 import { dayKey, shiftDay } from "../progress/progress-rules";
-import type { PlanItemResource, PlanPhase, PlanSkill, StudyPlanResource } from "./study-plan.schema";
+import type { MilestonePoint, PlanItemResource, PlanPhase, PlanSkill, StudyPlanResource } from "./study-plan.schema";
 
 /** Rough effort for half a band, a common rule of thumb. An estimate, never a promise. */
 export const HOURS_PER_HALF_BAND = 100;
@@ -64,6 +64,9 @@ export type WeekAttempt = {
   submittedAt: Date;
   /** Distinct question types the attempt has a graded answer for (Reading and Listening only). */
   types: string[];
+  /** PLAN-04: the stored raw score and its maximum; absent or null when the attempt has none. */
+  score?: number | null;
+  maxScore?: number | null;
 };
 
 export type ReadingCandidate = { slug: string; title: string; questions: number; passages: number; types: Record<string, number> };
@@ -83,6 +86,8 @@ export type PlanInput = {
   /** Every Reading lessonId and Listening lessonId ("slug" or "slug:section-n") the learner has submitted, ever. */
   attemptedReading: ReadonlySet<string>;
   attemptedListening: ReadonlySet<string>;
+  /** PLAN-04: the weekly band path (band-progress.rules `milestonesFor`); empty or absent when there is none. */
+  milestones?: readonly MilestonePoint[];
 };
 
 // --- calendar --------------------------------------------------------------------
@@ -127,6 +132,57 @@ export function suggestedWeeklyHours(gap: number, weeksLeft: number): number {
   return Math.min(MAX_SUGGESTED_WEEKLY_HOURS, Math.max(1, raw));
 }
 
+// --- PLAN-04: target score per exercise and weekly milestones -----------------------
+
+export const MAX_MILESTONES = 104;
+const MILESTONE_EPSILON = 1e-9;
+const round1 = (value: number) => Math.round(value * 10) / 10;
+
+/** Round a band UP to the next half band (6.2 -> 6.5, 6.5 -> 6.5). */
+export const ceilToHalfBand = (band: number): number => Math.ceil(band * 2 - MILESTONE_EPSILON) / 2;
+
+/**
+ * Share of a 40-question paper the learner must answer correctly to reach `band` on the published conversion
+ * table: the minimum raw score of the smallest table band at or above `band` (rounded up to a half band), over 40.
+ * Above the top row it is the top row (39/40); below the lowest row it is the lowest row. An estimate.
+ */
+export function requiredAccuracy(skill: "READING" | "LISTENING", band: number): number {
+  const table = skill === "READING" ? ACADEMIC_READING_BAND_TABLE : LISTENING_BAND_TABLE;
+  const wanted = ceilToHalfBand(band);
+  const reachable = table.filter(([, rowBand]) => rowBand >= wanted); // highest first, so the last is the smallest band >= wanted
+  const [minRaw] = reachable.length > 0 ? reachable[reachable.length - 1] : table[0];
+  return Math.round((minRaw / 40) * 1000) / 1000;
+}
+
+/**
+ * A straight path from the entry-test baseline to the target at `endDate`: one point per week (the Monday of each
+ * week from the baseline's week, while it is before endDate) and a last point at endDate with the target. Bands are
+ * rounded to 0.1. Empty when the baseline already meets the target or endDate is not after the baseline date.
+ * At most MAX_MILESTONES points: a longer path is cut (the end point is then not included).
+ */
+export function buildMilestones(input: { baselineBand: number; baselineDate: string; targetBand: number; endDate: string }): MilestonePoint[] {
+  const { baselineBand, baselineDate, targetBand, endDate } = input;
+  const total = daysBetween(baselineDate, endDate);
+  if (baselineBand >= targetBand || total <= 0) return [];
+  const points: MilestonePoint[] = [];
+  for (let week = weekStartOf(baselineDate); week < endDate && points.length < MAX_MILESTONES; week = shiftDay(week, 7)) {
+    const elapsed = Math.min(Math.max(daysBetween(baselineDate, week), 0), total);
+    points.push({ weekStart: week, band: round1(baselineBand + ((targetBand - baselineBand) * elapsed) / total) });
+  }
+  if (points.length < MAX_MILESTONES) points.push({ weekStart: endDate, band: round1(targetBand) });
+  return points;
+}
+
+/** The point for the week starting `weekStart` and how many weeks the path has, or null when that week is not on it. */
+export function milestoneForWeek(points: readonly MilestonePoint[], targetBand: number, weekStart: string): { weekIndex: number; totalWeeks: number; band: number } | null {
+  if (points.length === 0) return null;
+  // The path ends with the target at the end date (not a week of its own); a capped path has no such point.
+  const complete = points[points.length - 1].band >= round1(targetBand) - MILESTONE_EPSILON;
+  const totalWeeks = complete ? points.length - 1 : points.length;
+  const index = points.findIndex((point, position) => position < totalWeeks && point.weekStart === weekStart);
+  return index < 0 ? null : { weekIndex: index + 1, totalWeeks, band: points[index].band };
+}
+
 // --- the split -------------------------------------------------------------------
 
 export function skillShares(phase: PlanPhase, baseline: PlanBaseline | null): Record<PlanSkill, number> {
@@ -160,6 +216,7 @@ export function sessionCounts(budgetMinutes: number, shares: Record<PlanSkill, n
 export type WeakType = { type: string; source: "INSIGHTS" | "PLACEMENT"; correct: number; answered: number; accuracy: number };
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
+const NO_TARGET = { targetAccuracy: null, targetBand: null, bestAccuracy: null, metTarget: null } as const;
 
 export function weakTypesFor(skill: "READING" | "LISTENING", insights: InsightTypes[], baseline: PlanBaseline | null): WeakType[] {
   const max = skill === "READING" ? MAX_READING_TYPES : MAX_LISTENING_TYPES;
@@ -226,7 +283,7 @@ export function buildStudyPlan(input: PlanInput): StudyPlanResource {
   const weekEnd = shiftDay(weekStart, 6);
 
   if (!goal) {
-    return { status: "NO_GOAL", timeZone, weekStart, weekEnd, goal: null, baseline: null, gapToGoal: null, pace: null, minutesPlanned: 0, items: [], completedItems: 0, totalItems: 0 };
+    return { status: "NO_GOAL", timeZone, weekStart, weekEnd, goal: null, baseline: null, gapToGoal: null, pace: null, milestone: null, minutesPlanned: 0, items: [], completedItems: 0, totalItems: 0 };
   }
 
   const gap = baseline ? gapToTarget(goal.targetBand, baseline.overallBand) : null;
@@ -240,13 +297,35 @@ export function buildStudyPlan(input: PlanInput): StudyPlanResource {
   const doneInSkill = (skill: PlanSkill) => attempts.filter((attempt) => attempt.skill === skill).length;
   const doneOfType = (skill: PlanSkill, type: string) => attempts.filter((attempt) => attempt.skill === skill && attempt.types.includes(type)).length;
 
+  // PLAN-04: this week's milestone band (rounded up to a half band) is the target of each Reading/Listening item;
+  // without a milestone path it is the goal band.
+  const milestone = milestoneForWeek(input.milestones ?? [], goal.targetBand, weekStart);
+  const targetBand = ceilToHalfBand(milestone ? milestone.band : goal.targetBand);
+  /**
+   * Target accuracy and best result this week for a Reading/Listening item. The best result is the highest
+   * score/maxScore among the given attempts. For a QUESTION_TYPE item that is the attempt's OVERALL accuracy, not
+   * its accuracy on that type: per-type accuracy per attempt is not stored on the plan's attempt rows.
+   */
+  const targetFields = (skill: PlanSkill, counted: readonly WeekAttempt[]): Pick<PlanItemResource, "targetAccuracy" | "targetBand" | "bestAccuracy" | "metTarget"> => {
+    if (skill !== "READING" && skill !== "LISTENING") return NO_TARGET;
+    const targetAccuracy = requiredAccuracy(skill, targetBand);
+    let best: number | null = null;
+    for (const attempt of counted) {
+      if (typeof attempt.score !== "number" || typeof attempt.maxScore !== "number" || attempt.maxScore <= 0) continue;
+      const ratio = Math.min(1, Math.max(0, attempt.score / attempt.maxScore));
+      if (best === null || ratio > best) best = ratio;
+    }
+    const bestAccuracy = best === null ? null : round3(best);
+    return { targetAccuracy, targetBand, bestAccuracy, metTarget: best === null ? null : best >= targetAccuracy - MILESTONE_EPSILON };
+  };
+
   const items: PlanItemResource[] = [];
 
   // Placement first when it is missing (or just taken this week: it is this week's first win).
   if (!baseline) {
-    items.push({ key: "placement", kind: "PLACEMENT", skill: null, questionType: null, source: "PLACEMENT", evidence: null, target: 1, done: 0, completed: false, minutes: PLACEMENT_MINUTES, href: "/placement", lessonTitle: null });
+    items.push({ key: "placement", kind: "PLACEMENT", skill: null, questionType: null, source: "PLACEMENT", evidence: null, target: 1, done: 0, completed: false, minutes: PLACEMENT_MINUTES, href: "/placement", lessonTitle: null, ...NO_TARGET });
   } else if (dayKey(baseline.takenAt, timeZone) >= weekStart) {
-    items.push({ key: "placement", kind: "PLACEMENT", skill: null, questionType: null, source: "PLACEMENT", evidence: null, target: 1, done: 1, completed: true, minutes: PLACEMENT_MINUTES, href: "/placement", lessonTitle: null });
+    items.push({ key: "placement", kind: "PLACEMENT", skill: null, questionType: null, source: "PLACEMENT", evidence: null, target: 1, done: 1, completed: true, minutes: PLACEMENT_MINUTES, href: "/placement", lessonTitle: null, ...NO_TARGET });
   }
 
   // Rule 5: a sprint with enough hours includes one full Reading test, if there is one to give.
@@ -290,6 +369,7 @@ export function buildStudyPlan(input: PlanInput): StudyPlanResource {
           minutes: target * SESSION_MINUTES[skill],
           href: link.href,
           lessonTitle: link.lessonTitle,
+          ...targetFields(skill, attempts.filter((attempt) => attempt.skill === skill && attempt.types.includes(row.type))),
           ...(link.sectionNumber !== undefined ? { sectionNumber: link.sectionNumber } : {}),
         } });
       });
@@ -310,6 +390,7 @@ export function buildStudyPlan(input: PlanInput): StudyPlanResource {
       minutes: sessions * SESSION_MINUTES[skill],
       href: SKILL_HREF[skill],
       lessonTitle: null,
+      ...targetFields(skill, attempts.filter((attempt) => attempt.skill === skill)),
     });
   }
 
@@ -332,6 +413,7 @@ export function buildStudyPlan(input: PlanInput): StudyPlanResource {
       minutes: FULL_TEST_MINUTES,
       href: `/reading/${fullTest.slug}/start`,
       lessonTitle: fullTest.title,
+      ...targetFields("READING", attempts.filter((attempt) => attempt.skill === "READING" && fullTestSlugs.has(attempt.lessonId))),
     });
   }
   items.push(...skillItems);
@@ -347,6 +429,7 @@ export function buildStudyPlan(input: PlanInput): StudyPlanResource {
       : null,
     gapToGoal: gap,
     pace,
+    milestone,
     minutesPlanned: items.filter((item) => item.kind !== "PLACEMENT").reduce((sum, item) => sum + item.minutes, 0),
     items,
     completedItems: items.filter((item) => item.completed).length,
