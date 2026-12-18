@@ -568,6 +568,16 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  color: #475569;
+}
+
+.mic:hover:not(:disabled) {
+  color: var(--tutor-blue);
+}
+
+.mic svg {
+  width: 20px;
+  height: 20px;
 }
 
 .langChip {

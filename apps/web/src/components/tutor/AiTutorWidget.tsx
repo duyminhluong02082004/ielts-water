@@ -529,7 +529,7 @@ export function AiTutorWidget() {
                   aria-label={voice.listening ? "Dừng ghi âm" : "Hỏi bằng giọng nói"}
                   title={voice.listening ? "Dừng ghi âm" : "Hỏi bằng giọng nói"}
                 >
-                  {voice.listening ? <span className={styles.micDot} aria-hidden /> : "🎤"}
+                  {voice.listening ? <span className={styles.micDot} aria-hidden /> : <MicIcon />}
                 </button>
               </>
             ) : null}
@@ -578,6 +578,27 @@ export function AiTutorWidget() {
         <span className={styles.shadow} aria-hidden />
       </button>
     </div>
+  );
+}
+
+function MicIcon() {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0" />
+      <path d="M12 18v3" />
+    </svg>
   );
 }
 
