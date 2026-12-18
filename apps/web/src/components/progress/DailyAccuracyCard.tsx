@@ -4,15 +4,15 @@ import type { BandProgress, DailyAccuracy } from "../../lib/api/bandProgressClie
 import { DAILY_EMPTY, DAILY_NOTE, dailyHasData, dailySummary, dailyTargetLabel, formatDailyDay, percentLabel } from "../../lib/progress/dailyAccuracyLabels";
 import { useContainerWidth } from "./ActivityChart";
 import styles from "./DailyAccuracy.module.css";
-import { SKILL_META } from "./progressLabels";
 
 const HEIGHT = 200;
 const PAD = { top: 14, right: 12, bottom: 26, left: 38 };
 
 type SkillKey = "reading" | "listening";
-const SERIES: { key: SkillKey; label: string; color: string }[] = [
-  { key: "reading", label: "Reading", color: SKILL_META.READING.swatch },
-  { key: "listening", label: "Listening", color: SKILL_META.LISTENING.swatch },
+// One colour source: the CSS Module classes; SVG strokes use currentColor.
+const SERIES: { key: SkillKey; label: string }[] = [
+  { key: "reading", label: "Reading" },
+  { key: "listening", label: "Listening" },
 ];
 
 /**
@@ -78,7 +78,7 @@ function Chart({ daily, target }: { daily: DailyAccuracy[]; target: { reading: n
           ))}
           {SERIES.map((series) => {
             const goal = target[series.key];
-            return goal === null ? null : <line key={`${series.key}-target`} x1={left} x2={right} y1={y(goal)} y2={y(goal)} stroke={series.color} strokeWidth={1.5} strokeDasharray="6 4" opacity={0.7} />;
+            return goal === null ? null : <line key={`${series.key}-target`} x1={left} x2={right} y1={y(goal)} y2={y(goal)} stroke="currentColor" strokeWidth={1.5} strokeDasharray="6 4" opacity={0.7} className={series.key === "reading" ? styles.readingColor : styles.listeningColor} />;
           })}
           {labelIndexes.map((index, position) => (
             <text key={index} className={styles.axis} x={x(index)} y={HEIGHT - 8} textAnchor={position === 0 ? "start" : position === labelIndexes.length - 1 ? "end" : "middle"}>
@@ -88,10 +88,10 @@ function Chart({ daily, target }: { daily: DailyAccuracy[]; target: { reading: n
           {SERIES.map((series) => {
             const points = daily.flatMap((entry, index) => (entry[series.key] === null ? [] : [{ index, value: entry[series.key] as number }]));
             return (
-              <g key={series.key}>
-                {points.length > 1 ? <polyline points={points.map((point) => `${x(point.index).toFixed(1)},${y(point.value).toFixed(1)}`).join(" ")} fill="none" stroke={series.color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" /> : null}
+              <g key={series.key} className={series.key === "reading" ? styles.readingColor : styles.listeningColor}>
+                {points.length > 1 ? <polyline points={points.map((point) => `${x(point.index).toFixed(1)},${y(point.value).toFixed(1)}`).join(" ")} fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" /> : null}
                 {points.map((point) => (
-                  <circle key={point.index} cx={x(point.index)} cy={y(point.value)} r={4} fill={series.color} stroke="#fff" strokeWidth={1.5} />
+                  <circle key={point.index} cx={x(point.index)} cy={y(point.value)} r={4} fill="currentColor" stroke="#fff" strokeWidth={1.5} />
                 ))}
               </g>
             );

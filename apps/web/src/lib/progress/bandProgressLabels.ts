@@ -32,6 +32,9 @@ export function formatAxisDate(iso: string, timeZone: string | undefined, withYe
   return withYear ? `${full.slice(0, 6)}${full.slice(8)}` : full.slice(0, 5);
 }
 
+/** The chart is labelled with the year once its x-range is longer than this (a little over 12 months). */
+export const AXIS_YEAR_SPAN_DAYS = 370;
+
 /** "2027-08-06" -> "tháng 8/2027" */
 export function monthYear(isoDay: string): string {
   const [year, month] = isoDay.split("-");
@@ -87,7 +90,7 @@ export function paceAdvice(progress: Pick<BandProgress, "goal" | "eta">): PaceAd
   if (!goal.examDate || eta.weeksLeft === null) return { tone: "info", text: "Thêm ngày thi để biết có kịp không.", href: GOAL_EDIT_HREF };
   if (eta.onTrack) return { tone: "ok", text: `Kỳ thi còn ${eta.weeksLeft} tuần — bạn đang đi đúng nhịp (ước tính).` };
   if (eta.exceedsMaxHours || eta.suggestedWeeklyHours === null) {
-    return { tone: "warn", text: `Kỳ thi còn ${eta.weeksLeft} tuần — để kịp, ước tính bạn cần hơn ${eta.maxWeeklyHours ?? MAX_WEEKLY_HOURS} giờ/tuần, rất khó thực hiện. Hãy cân nhắc lùi ngày thi hoặc điều chỉnh mục tiêu.` };
+    return { tone: "warn", text: `Kỳ thi còn ${eta.weeksLeft} tuần — để kịp, ước tính bạn cần hơn ${eta.maxWeeklyHours ?? MAX_WEEKLY_HOURS} giờ/tuần, rất khó thực hiện. Hãy cân nhắc dời ngày thi hoặc điều chỉnh mục tiêu.` };
   }
   return { tone: "warn", text: `Kỳ thi còn ${eta.weeksLeft} tuần — nên tăng lên khoảng ${eta.suggestedWeeklyHours} giờ/tuần (ước tính).` };
 }
@@ -96,7 +99,7 @@ export function paceAdvice(progress: Pick<BandProgress, "goal" | "eta">): PaceAd
 
 export const PROJECTION_NOTE = "Ước tính theo quy ước khoảng 100 giờ học cho mỗi 0,5 band; không phải cam kết.";
 
-export type ProjectionCopy = { tone: "ok" | "warn"; lines: string[]; note: string };
+export type ProjectionCopy = { tone: "ok" | "warn"; lines: string[]; note: string; /** True when a line already says the exam cannot be met even at the weekly-hours cap. */ hasCapWarning: boolean };
 
 /** What the learner gets at the exam if they follow the planned weekly hours (and, separately, their real trend). Null without an exam date. */
 export function projectionCopy(progress: Pick<BandProgress, "goal" | "projection"> & { eta?: Pick<BandEta, "exceedsMaxHours" | "maxWeeklyHours"> | null }): ProjectionCopy | null {
@@ -105,23 +108,23 @@ export function projectionCopy(progress: Pick<BandProgress, "goal" | "projection
   const date = formatIsoDay(projection.atExamDate);
   const lead = `Nếu học đúng kế hoạch ${goal.weeklyHours} giờ/tuần, đến ngày thi ${date} bạn`;
   const lines: string[] = [];
+  let capWarning = false;
   if (projection.reachesTarget) {
     lines.push(`${lead} ước tính đạt mục tiêu ${formatBand(goal.targetBand)} ✓.`);
   } else {
     const extra = projection.hoursShortfallPerWeek;
-    const more = extra !== null && extra > 0 ? ` Cần thêm khoảng ${Math.round(extra)} giờ/tuần.` : "";
+    const overCap = progress.eta?.exceedsMaxHours === true;
+    // Over the cap the real need is MORE than the cap, so "need X more hours" would wrongly imply the cap is enough.
+    const more = !overCap && extra !== null && extra > 0 ? ` Cần thêm khoảng ${Math.round(extra)} giờ/tuần.` : "";
     lines.push(`${lead} ước tính đạt band ${formatBand(projection.byPlanBand)} — chưa tới mục tiêu ${formatBand(goal.targetBand)}.${more}`);
-    if (progress.eta?.exceedsMaxHours) {
-      const cap = progress.eta.maxWeeklyHours ?? MAX_WEEKLY_HOURS;
-      lines.push(
-        extra !== null && extra > 0
-          ? `Lưu ý: mức này gần chạm trần ${cap} giờ/tuần, rất khó duy trì — cân nhắc dời ngày thi hoặc điều chỉnh mục tiêu (ước tính).`
-          : `Kể cả học tối đa ${cap} giờ/tuần vẫn chưa kịp đến ngày thi — cân nhắc dời ngày thi hoặc điều chỉnh mục tiêu (ước tính).`,
-      );
+    if (overCap) {
+      capWarning = true;
+      const cap = progress.eta?.maxWeeklyHours ?? MAX_WEEKLY_HOURS;
+      lines.push(`Kể cả học tối đa ${cap} giờ/tuần vẫn chưa kịp đến ngày thi — cân nhắc dời ngày thi hoặc điều chỉnh mục tiêu (ước tính).`);
     }
   }
   if (projection.byTrendBand !== null) lines.push(`Theo tốc độ tiến bộ thực tế của bạn: ước tính band ${formatBand(projection.byTrendBand)} vào ngày thi.`);
-  return { tone: projection.reachesTarget ? "ok" : "warn", lines, note: PROJECTION_NOTE };
+  return { tone: projection.reachesTarget ? "ok" : "warn", lines, note: PROJECTION_NOTE, hasCapWarning: capWarning };
 }
 
 /** "2027-03-20" -> "20/03/2027" */

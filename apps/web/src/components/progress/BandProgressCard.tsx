@@ -87,7 +87,7 @@ export function BandProgressCard() {
       ) : null}
 
       {headline ? <p className={styles.headline}>{headline}</p> : null}
-      {advice ? <p className={`${styles.advice} ${advice.tone === "warn" ? styles.adviceWarn : advice.tone === "ok" ? styles.adviceOk : ""}`}>{advice.text}{advice.href ? <> <Link href={advice.href}>Cập nhật mục tiêu</Link></> : null}</p> : null}
+      {advice && !projection?.hasCapWarning ? <p className={`${styles.advice} ${advice.tone === "warn" ? styles.adviceWarn : advice.tone === "ok" ? styles.adviceOk : ""}`}>{advice.text}{advice.href ? <> <Link href={advice.href}>Cập nhật mục tiêu</Link></> : null}</p> : null}
       {trend ? <p className={styles.trend}>{trend}</p> : null}
       {projection ? (
         <div className={`${styles.projection} ${projection.tone === "ok" ? styles.projectionOk : styles.projectionWarn}`}>

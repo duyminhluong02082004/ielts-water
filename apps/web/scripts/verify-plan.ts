@@ -126,6 +126,9 @@ check("target line rounds the percentage up", targetLine({ targetAccuracy: 0.675
 check("target line is empty without a target", targetLine({ targetAccuracy: null, targetBand: null }), null);
 check("best line: met", bestLine({ bestAccuracy: 0.72, metTarget: true }), { text: "Tốt nhất tuần này: 72% ✓ Đạt", met: true });
 check("best line: not met", bestLine({ bestAccuracy: 0.55, metTarget: false }), { text: "Tốt nhất tuần này: 55% · Chưa đạt", met: false });
+for (const [accuracy, shown] of [[0.575, "58%"], [0.475, "48%"], [0.675, "68%"]] as const) {
+  check(`best line at the exact threshold ${accuracy} matches the target`, [targetLine({ targetAccuracy: accuracy, targetBand: 6 }), bestLine({ bestAccuracy: accuracy, metTarget: true })?.text], [`Cần đạt ≥ ${shown} mỗi bài (mốc band 6.0, ước tính)`, `Tốt nhất tuần này: ${shown} ✓ Đạt`]);
+}
 check("best line rounds down so it never equals a higher target", [targetLine({ targetAccuracy: 0.65, targetBand: 6 }), bestLine({ bestAccuracy: 0.645, metTarget: false })?.text], ["Cần đạt ≥ 65% mỗi bài (mốc band 6.0, ước tính)", "Tốt nhất tuần này: 64% · Chưa đạt"]);
 check("best line for a question type says whole test", bestLine({ kind: "QUESTION_TYPE", bestAccuracy: 0.72, metTarget: true })?.text, "Tốt nhất tuần này (cả bài): 72% ✓ Đạt");
 check("milestone line shows the half band rounded up", milestoneLine({ milestone: { weekIndex: 2, totalWeeks: 9, band: 5.8 } }), "Tuần 2/9 · mốc band ước tính 6.0");

@@ -7,7 +7,7 @@ import { getBandProgress, type BandEta, type BandProgress } from "../src/lib/api
 import { getStudyPlan } from "../src/lib/api/planClient";
 import { fetchWithTimeZone } from "../src/lib/api/timeZoneRetry";
 import { DAILY_EMPTY, dailyHasData, dailyTargetLabel } from "../src/lib/progress/dailyAccuracyLabels";
-import { projectionCopy } from "../src/lib/progress/bandProgressLabels";
+import { AXIS_YEAR_SPAN_DAYS, formatAxisDate, projectionCopy } from "../src/lib/progress/bandProgressLabels";
 import { canStartTest, entryStep, stepAfterGoalSaved } from "../src/lib/placement/placementFlow";
 import {
   CHART_NOTE,
@@ -96,7 +96,7 @@ check("no exam date asks for one", paceAdvice(view(eta({}))), { tone: "info", te
 check("a passed exam asks for a new date", paceAdvice(view(eta({ examPassed: true }), { ...goal, examDate: "2026-12-01" })), { tone: "info", text: "Ngày thi đã qua — cập nhật ngày thi mới để biết bạn có kịp không.", href: "/placement?goal=1" });
 check("on track is calm and labelled", paceAdvice(view(eta({ weeksLeft: 40, onTrack: true }), { ...goal, examDate: "2027-09-01" })), { tone: "ok", text: "Kỳ thi còn 40 tuần — bạn đang đi đúng nhịp (ước tính)." });
 check("behind: raise the hours (pinned example)", paceAdvice(view(eta({ weeksLeft: 16, onTrack: false, suggestedWeeklyHours: 13, exceedsMaxHours: false }), { ...goal, examDate: "2027-04-02" })), { tone: "warn", text: "Kỳ thi còn 16 tuần — nên tăng lên khoảng 13 giờ/tuần (ước tính)." });
-check("behind beyond what a week holds: move the exam or the goal", paceAdvice(view(eta({ weeksLeft: 8, onTrack: false, suggestedWeeklyHours: 40, exceedsMaxHours: true }), { ...goal, examDate: "2027-02-05" }))?.text.includes("cân nhắc lùi ngày thi hoặc điều chỉnh mục tiêu"), true);
+check("behind beyond what a week holds: move the exam or the goal", paceAdvice(view(eta({ weeksLeft: 8, onTrack: false, suggestedWeeklyHours: 40, exceedsMaxHours: true }), { ...goal, examDate: "2027-02-05" }))?.text.includes("cân nhắc dời ngày thi hoặc điều chỉnh mục tiêu"), true);
 
 // --- trend and retake ---------------------------------------------------------------
 
@@ -202,6 +202,11 @@ async function main() {
   check("projection at the hours cap with no shortfall", capped?.lines[1], "Kể cả học tối đa 40 giờ/tuần vẫn chưa kịp đến ngày thi — cân nhắc dời ngày thi hoặc điều chỉnh mục tiêu (ước tính).");
   const nearCap = projectionCopy({ goal, eta: { exceedsMaxHours: true, maxWeeklyHours: 40 }, projection: { atExamDate: "2027-03-20", byPlanBand: 5.5, reachesTarget: false, hoursShortfallPerWeek: 20, byTrendBand: null } });
   check("projection over the cap mentions it", nearCap?.lines[1]?.includes("40 giờ/tuần"), true);
+  check("projection over the cap does not say 'need more hours'", nearCap?.lines.some((line) => line.includes("Cần thêm khoảng")), false);
+  check("projection over the cap flags a cap warning", [nearCap?.hasCapWarning, short?.hasCapWarning], [true, false]);
+  check("axis date without year", formatAxisDate("2027-03-20T00:00:00Z", "UTC", false), "20/03");
+  check("axis date with year", formatAxisDate("2027-03-20T00:00:00Z", "UTC", true), "20/03/27");
+  check("axis year threshold", AXIS_YEAR_SPAN_DAYS, 370);
   check("projection without cap has no extra line", short?.lines.length, 2);
   check("daily: no attempts", dailyHasData([{ day: "2026-12-18", reading: null, listening: null, readingAttempts: 0, listeningAttempts: 0 }]), false);
   check("daily: with attempts", dailyHasData([{ day: "2026-12-18", reading: 0.5, listening: null, readingAttempts: 1, listeningAttempts: 0 }]), true);

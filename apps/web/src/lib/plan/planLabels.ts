@@ -123,12 +123,13 @@ export function targetLine(item: Pick<PlanItem, "targetAccuracy" | "targetBand">
 
 /**
  * "Tốt nhất tuần này: 72% ✓ Đạt" or "Tốt nhất tuần này: 55% · Chưa đạt"; null when no attempt counted.
- * The best result is rounded DOWN (the target is rounded up), so "Chưa đạt" never sits beside an equal percentage.
+ * Rounded by outcome: UP when the target is met (like the target), DOWN when not, so the text never contradicts the verdict.
  * A question-type item shows the attempt's whole-test accuracy, so it says "(cả bài)".
  */
 export function bestLine(item: Pick<PlanItem, "bestAccuracy" | "metTarget"> & { kind?: PlanItem["kind"] }): { text: string; met: boolean } | null {
   if (item.bestAccuracy == null || item.metTarget == null) return null;
-  const value = `${Math.floor(item.bestAccuracy * 100 + 1e-9)}%`;
+  // Same rule as targetPercent when the target is met (so "58%" never sits beside a met "≥ 58%"), floor otherwise.
+  const value = `${item.metTarget ? targetPercent(item.bestAccuracy) : Math.floor(item.bestAccuracy * 100 + 1e-9)}%`;
   const label = item.kind === "QUESTION_TYPE" ? "Tốt nhất tuần này (cả bài)" : "Tốt nhất tuần này";
   return item.metTarget ? { text: `${label}: ${value} ✓ Đạt`, met: true } : { text: `${label}: ${value} · Chưa đạt`, met: false };
 }
