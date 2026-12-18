@@ -90,7 +90,7 @@ export function HomeHero() {
               }}
             >
               <PhoneIcon />
-              Tải app Android
+              Tải app
             </a>
           ) : (
             // Deliberately not shaped like a button — informational only,

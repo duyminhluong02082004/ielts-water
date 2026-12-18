@@ -16,7 +16,7 @@ The website is in the same situation, so both wait for the same step.
 - **`apps/mobile/eas.json`** defines two build profiles:
   - `preview` builds an **APK** with internal distribution: a file anyone can install directly.
   - `production` builds an **AAB** (Android App Bundle) for Google Play, with the version number increased by EAS on each build.
-- **The website's hero chip.** When `NEXT_PUBLIC_ANDROID_APK_URL` is set at build time, the "App di động · Sắp ra mắt" chip becomes a **"Tải app Android"** download link (no iPhone tag). When the variable is unset, the chip stays as it is.
+- **The website's hero chip.** When `NEXT_PUBLIC_ANDROID_APK_URL` is set at build time, the "App di động · Sắp ra mắt" chip becomes a **"Tải app"** download link (no iPhone tag). When the variable is unset, the chip stays as it is.
 - **The app's identity is already set** in `app.json`: Android package and iOS bundle ID `com.ieltswater.app`, and the Vietnamese microphone permission text.
 
 ## 3. Releasing, once DEP-01 has a public API
