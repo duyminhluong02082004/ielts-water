@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useRef, useState } from "react";
 import type { PointerEvent } from "react";
+import { AppDownloadDialog } from "./AppDownloadDialog";
 import hero from "./HomeHero.module.css";
 
 /**
@@ -46,6 +48,13 @@ function resetPointer(event: PointerEvent<HTMLDivElement>) {
 // nothing product-literal: layered cards that drift slowly on their own and
 // lean towards the pointer.
 export function HomeHero() {
+  const [qrOpen, setQrOpen] = useState(false);
+  const triggerRef = useRef<HTMLAnchorElement>(null);
+  const closeQr = () => {
+    setQrOpen(false);
+    triggerRef.current?.focus();
+  };
+
   return (
     <section className={hero.hero}>
       <div className={hero.copy}>
@@ -67,8 +76,19 @@ export function HomeHero() {
           </Link>
 
           {ANDROID_APK_URL ? (
-            // MOB-09: once an Android build is published, the chip becomes its download.
-            <a href={ANDROID_APK_URL} className={hero.appLink} download>
+            // MOB-09: once an Android build is published, the chip opens a QR dialog
+            // (the href stays as a no-JS fallback straight to the download).
+            <a
+              ref={triggerRef}
+              href={ANDROID_APK_URL}
+              className={hero.appLink}
+              download
+              aria-haspopup="dialog"
+              onClick={(event) => {
+                event.preventDefault();
+                setQrOpen(true);
+              }}
+            >
               <PhoneIcon />
               Tải app Android
             </a>
@@ -82,6 +102,7 @@ export function HomeHero() {
             </span>
           )}
         </div>
+        {qrOpen && ANDROID_APK_URL ? <AppDownloadDialog url={ANDROID_APK_URL} onClose={closeQr} /> : null}
       </div>
 
       <div className={`${hero.visual} ${hero.enterVisual}`} onPointerMove={followPointer} onPointerLeave={resetPointer}>
