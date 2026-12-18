@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import type { BandProgress, BandPoint } from "../../lib/api/bandProgressClient";
-import { CHART_NOTE, chartSummary, formatDate, formatDayMonth, targetLabel, xScale, yDomain } from "../../lib/progress/bandProgressLabels";
+import { CHART_NOTE, chartSummary, formatDate, AXIS_YEAR_SPAN_DAYS, formatAxisDate, targetLabel, xScale, yDomain } from "../../lib/progress/bandProgressLabels";
 import { formatBand } from "../../lib/placement/placementLabels";
 import { useContainerWidth } from "./ActivityChart";
 import styles from "./BandProgress.module.css";
@@ -13,6 +13,7 @@ const PAD = { top: 18, right: 14, bottom: 28, left: 30 };
 const LABEL_SPACING_PX = 64;
 const BRAND = "#0e7490";
 const TARGET_COLOR = "#b45309";
+const MILESTONE_COLOR = "#7c3aed";
 
 type PlacementPoint = Extract<BandPoint, { source: "PLACEMENT" }>;
 type FullTestPoint = Extract<BandPoint, { source: "FULL_TEST" }>;
@@ -29,7 +30,7 @@ export function BandChart({ progress, timeZone }: { progress: BandProgress; time
       <div ref={ref} className={styles.chartBox}>
         <ChartBody progress={progress} width={Math.max(260, width)} timeZone={timeZone} />
       </div>
-      <Legend />
+      <Legend withMilestones={(progress.milestones ?? []).length > 1} />
       <PointsList points={progress.points} timeZone={timeZone} />
       <p className={styles.note}>{CHART_NOTE}</p>
     </div>
@@ -42,8 +43,10 @@ function ChartBody({ progress, width, timeZone }: { progress: BandProgress; widt
   const fullTests = useMemo(() => progress.points.filter((point): point is FullTestPoint => point.source === "FULL_TEST"), [progress.points]);
 
   const bandOf = (point: BandPoint) => (point.source === "PLACEMENT" ? point.overallBand : point.band);
-  const [low, high] = yDomain(progress.points.map(bandOf), target);
-  const times = progress.points.map((point) => new Date(point.date).getTime());
+  // PLAN-04: the weekly milestone path runs on to the exam (or estimated) date, so it widens both axes.
+  const milestones = useMemo(() => (progress.milestones ?? []).map((point) => ({ time: Date.parse(`${point.weekStart}T00:00:00Z`), band: point.band })), [progress.milestones]);
+  const [low, high] = yDomain([...progress.points.map(bandOf), ...milestones.map((point) => point.band)], target);
+  const times = [...progress.points.map((point) => new Date(point.date).getTime()), ...milestones.map((point) => point.time)];
   const left = PAD.left;
   const right = width - PAD.right;
   const x = xScale(times, left + 8, right - 8);
@@ -59,6 +62,7 @@ function ChartBody({ progress, width, timeZone }: { progress: BandProgress; widt
   const labelCount = minTime === maxTime ? 1 : Math.max(2, Math.min(6, Math.floor((right - left) / LABEL_SPACING_PX)));
   const dateTicks = Array.from({ length: labelCount }, (_, index) => (labelCount === 1 ? minTime : minTime + ((maxTime - minTime) * index) / (labelCount - 1)));
 
+  const milestoneLine = milestones.map((point) => `${x(point.time).toFixed(1)},${y(point.band).toFixed(1)}`).join(" ");
   const line = placements.map((point) => `${x(new Date(point.date).getTime()).toFixed(1)},${y(point.overallBand).toFixed(1)}`).join(" ");
 
   return (
@@ -81,9 +85,11 @@ function ChartBody({ progress, width, timeZone }: { progress: BandProgress; widt
         </g>
       ) : null}
 
+      {milestones.length > 1 ? <polyline points={milestoneLine} fill="none" stroke={MILESTONE_COLOR} strokeWidth={2} strokeDasharray="2 4" strokeLinecap="round" /> : null}
+
       {dateTicks.map((time) => (
         <text key={time} className={styles.axis} x={Math.min(right - 8, Math.max(left + 8, x(time)))} y={HEIGHT - 8} textAnchor="middle">
-          {formatDayMonth(new Date(time).toISOString(), timeZone)}
+          {formatAxisDate(new Date(time).toISOString(), timeZone, maxTime - minTime > AXIS_YEAR_SPAN_DAYS * 86_400_000)}
         </text>
       ))}
 
@@ -123,7 +129,7 @@ function ChartBody({ progress, width, timeZone }: { progress: BandProgress; widt
   );
 }
 
-function Legend() {
+function Legend({ withMilestones }: { withMilestones: boolean }) {
   return (
     <ul className={styles.legend} aria-label="Chú thích biểu đồ">
       <li>
@@ -138,6 +144,11 @@ function Legend() {
       <li>
         <span className={styles.swatchTarget} aria-hidden /> Mục tiêu
       </li>
+      {withMilestones ? (
+        <li>
+          <span className={styles.swatchMilestone} aria-hidden /> Lộ trình mốc tuần (ước tính)
+        </li>
+      ) : null}
     </ul>
   );
 }

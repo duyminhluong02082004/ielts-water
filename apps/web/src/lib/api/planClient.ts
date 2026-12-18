@@ -25,6 +25,12 @@ export type PlanItem = {
   href: string;
   lessonTitle: string | null;
   sectionNumber?: number;
+  /** PLAN-04 (absent in older responses): target share of correct answers per exercise, 0..1. Reading/Listening items only. */
+  targetAccuracy?: number | null;
+  targetBand?: number | null;
+  /** Best score/maxScore this week among counted attempts; null when none. */
+  bestAccuracy?: number | null;
+  metTarget?: boolean | null;
 };
 
 export type StudyPlan = {
@@ -36,6 +42,8 @@ export type StudyPlan = {
   baseline: { source: "PLACEMENT"; overallBand: number; readingBand: number; listeningBand: number; takenAt: string } | null;
   gapToGoal: number | null;
   pace: { phase: PlanPhase; weeksLeft: number | null; suggestedWeeklyHours: number | null; enoughTime: boolean | null } | null;
+  /** PLAN-04: this week on the weekly band path (estimate); null/absent when there is no path. */
+  milestone?: { weekIndex: number; totalWeeks: number; band: number } | null;
   minutesPlanned: number;
   items: PlanItem[];
   completedItems: number;

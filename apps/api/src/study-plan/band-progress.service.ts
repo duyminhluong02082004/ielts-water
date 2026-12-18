@@ -5,7 +5,7 @@ import { PlacementService } from "../placement/placement.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { dayKey } from "../progress/progress-rules";
 import { readingLessons } from "../reading/reading-content";
-import { buildBandProgress, type FullTestAttempt, type ReadingLessonFacts } from "./band-progress.rules";
+import { buildBandProgress, DAILY_DAYS, type DailyAttempt, type FullTestAttempt, type ReadingLessonFacts } from "./band-progress.rules";
 import type { BandProgressQuery, BandProgressResource } from "./study-plan.schema";
 
 const MAX_ATTEMPTS_READ = 200;
@@ -37,7 +37,7 @@ export class BandProgressService {
   ) {}
 
   async getBandProgress(userId: string, role: string, query: BandProgressQuery, now: Date = new Date()): Promise<BandProgressResource> {
-    const [goal, resultRows, readingRows, listeningRows, listeningTests] = await Promise.all([
+    const [goal, resultRows, readingRows, listeningRows, listeningTests, dailyAttempts] = await Promise.all([
       this.placement.getGoal(userId),
       this.prisma.placementResult.findMany({
         where: { userId },
@@ -47,6 +47,7 @@ export class BandProgressService {
       this.attempts(userId, "READING"),
       this.attempts(userId, "LISTENING"),
       this.prisma.listeningTest.findMany({ where: { status: "PUBLISHED" }, select: { slug: true, title: true } }),
+      this.dailyAttempts(userId, now),
     ]);
 
     const results = resultRows.map((row) => ({
@@ -65,6 +66,7 @@ export class BandProgressService {
       listeningAttempts: listeningRows,
       readingLessons: readingLessonFacts(),
       listeningTests: new Map(listeningTests.map((test) => [test.slug, test.title])),
+      dailyAttempts,
       timeZone: query.tz,
       today: dayKey(now, query.tz),
       retake,
@@ -81,5 +83,15 @@ export class BandProgressService {
       select: { lessonId: true, score: true, maxScore: true, submittedAt: true },
     });
     return rows.flatMap((row) => (row.submittedAt ? [{ lessonId: row.lessonId, score: row.score, maxScore: row.maxScore, submittedAt: row.submittedAt }] : []));
+  }
+
+  /** PLAN-04: one query for the daily accuracy series (all submitted Reading/Listening attempts with a score, last 30 days plus a margin for the zone offset). */
+  private async dailyAttempts(userId: string, now: Date): Promise<DailyAttempt[]> {
+    const since = new Date(now.getTime() - (DAILY_DAYS + 2) * 86_400_000);
+    const rows = await this.prisma.attempt.findMany({
+      where: { userId, skill: { in: ["READING", "LISTENING"] }, status: "SUBMITTED", score: { not: null }, maxScore: { not: null }, submittedAt: { gte: since } },
+      select: { skill: true, score: true, maxScore: true, submittedAt: true },
+    });
+    return rows.flatMap((row) => (row.submittedAt ? [{ skill: row.skill as "READING" | "LISTENING", score: row.score, maxScore: row.maxScore, submittedAt: row.submittedAt }] : []));
   }
 }

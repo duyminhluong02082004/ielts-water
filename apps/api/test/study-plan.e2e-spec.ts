@@ -445,6 +445,8 @@ describe("GET /learner/plan (e2e, in-memory database)", () => {
       status: "SUBMITTED",
       lessonId: "kakapo-demo",
       submittedAt: new Date(),
+      score: 0,
+      maxScore: kakapoTfng.length,
       responses: kakapoTfng.map((question) => ({ questionId: question.id, questionNumber: question.questionNumber, userAnswer: "wrong", correctAnswerSnapshot: question.correctAnswer, isCorrect: false })),
     });
 
@@ -495,6 +497,10 @@ describe("GET /learner/plan (e2e, in-memory database)", () => {
     });
     const tfng = response.body.items.find((item: { questionType: string }) => item.questionType === "TRUE_FALSE_NOT_GIVEN");
     expect(tfng).toMatchObject({ kind: "QUESTION_TYPE", skill: "READING", source: "INSIGHTS", evidence: { correct: 0, answered: kakapoTfng.length, accuracy: 0 }, done: 1 });
+    // PLAN-04: target fields on a Reading item, the week's milestone on the plan.
+    expect(tfng).toMatchObject({ targetAccuracy: expect.any(Number), targetBand: expect.any(Number), bestAccuracy: 0, metTarget: false });
+    expect(response.body.milestone).toMatchObject({ weekIndex: expect.any(Number), totalWeeks: expect.any(Number), band: expect.any(Number) });
+    expect(response.body.items.filter((item: { skill: string }) => item.skill === "WRITING").every((item: { targetAccuracy: null; metTarget: null }) => item.targetAccuracy === null && item.metTarget === null)).toBe(true);
     expect(tfng.href).toMatch(/^\/reading\/[a-z0-9-]+\/start\?scope=type:TRUE_FALSE_NOT_GIVEN$/);
     expect(tfng.href).not.toContain(PLACEMENT_CONFIG.reading.lessonSlug);
     expect(response.body.items.map((item: { href: string }) => item.href).every((href: string) => href.startsWith("/"))).toBe(true);

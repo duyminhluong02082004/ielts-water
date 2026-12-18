@@ -31,6 +31,18 @@ export type BandEta = {
 
 export type BandTrend = { sittings: number; spanWeeks: number; direction: "UP" | "FLAT" | "DOWN"; bandsPerMonth: number; weeksToTarget: number | null };
 
+export type BandMilestone = { weekStart: string; band: number };
+
+export type DailyAccuracy = { day: string; reading: number | null; listening: number | null; readingAttempts: number; listeningAttempts: number };
+
+export type BandProjection = {
+  atExamDate: string;
+  byPlanBand: number;
+  reachesTarget: boolean;
+  hoursShortfallPerWeek: number | null;
+  byTrendBand: number | null;
+};
+
 export type BandProgress = {
   status: "NO_GOAL" | "NO_BASELINE" | "REACHED" | "ESTIMATE";
   timeZone: string;
@@ -40,6 +52,11 @@ export type BandProgress = {
   points: BandPoint[];
   eta: BandEta | null;
   trend: BandTrend | null;
+  /** PLAN-04 fields: absent in responses from an older API. */
+  milestones?: BandMilestone[];
+  daily?: DailyAccuracy[];
+  dailyTarget?: { reading: number | null; listening: number | null };
+  projection?: BandProjection | null;
   retake: { availableNow: boolean; nextAvailableAt: string | null; cooldownDays: number };
 };
 

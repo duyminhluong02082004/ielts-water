@@ -32,7 +32,17 @@ export type PlanItemResource = {
   href: string;
   lessonTitle: string | null;
   sectionNumber?: number;
+  /** PLAN-04 (Reading/Listening items only, otherwise null): share of the questions to get right per exercise, 0..1. An estimate. */
+  targetAccuracy: number | null;
+  /** The (half) band the target accuracy is for: this week's milestone, or the goal band. */
+  targetBand: number | null;
+  /** Best score/maxScore this week among the attempts counted for this item; null when there is none. */
+  bestAccuracy: number | null;
+  metTarget: boolean | null;
 };
+
+/** One point of the weekly band path (PLAN-04): `weekStart` is a Monday, except the last point which is the end date. */
+export type MilestonePoint = { weekStart: string; band: number };
 
 export type StudyPlanResource = {
   status: "READY" | "NO_GOAL";
@@ -43,6 +53,8 @@ export type StudyPlanResource = {
   baseline: { source: "PLACEMENT"; overallBand: number; readingBand: number; listeningBand: number; takenAt: string } | null;
   gapToGoal: number | null;
   pace: { phase: PlanPhase; weeksLeft: number | null; suggestedWeeklyHours: number | null; enoughTime: boolean | null } | null;
+  /** PLAN-04: this week on the path to the goal band (estimate); null when there is no path. */
+  milestone: { weekIndex: number; totalWeeks: number; band: number } | null;
   minutesPlanned: number;
   items: PlanItemResource[];
   completedItems: number;
@@ -86,6 +98,20 @@ export type BandProgressTrend = {
   weeksToTarget: number | null;
 };
 
+export type BandProgressDaily = { day: string; reading: number | null; listening: number | null; readingAttempts: number; listeningAttempts: number };
+
+export type BandProgressProjection = {
+  /** The exam date (YYYY-MM-DD). */
+  atExamDate: string;
+  /** Estimated band at the exam when the learner studies the planned weekly hours. */
+  byPlanBand: number;
+  reachesTarget: boolean;
+  /** Extra hours a week needed to reach the target; null when the plan already reaches it. */
+  hoursShortfallPerWeek: number | null;
+  /** Estimated band at the exam if the entry-test trend continues; null without a trend. */
+  byTrendBand: number | null;
+};
+
 export type BandProgressResource = {
   status: "NO_GOAL" | "NO_BASELINE" | "REACHED" | "ESTIMATE";
   timeZone: string;
@@ -95,6 +121,12 @@ export type BandProgressResource = {
   points: BandProgressPoint[];
   eta: BandProgressEta | null;
   trend: BandProgressTrend | null;
+  /** PLAN-04: weekly band path from the baseline to the goal band at the exam (or estimated) date; empty when none. */
+  milestones: MilestonePoint[];
+  /** PLAN-04: last 30 days in the learner's zone, every day present. Accuracy, never a band. */
+  daily: BandProgressDaily[];
+  dailyTarget: { reading: number | null; listening: number | null };
+  projection: BandProgressProjection | null;
   retake: { availableNow: boolean; nextAvailableAt: string | null; cooldownDays: number };
 };
 

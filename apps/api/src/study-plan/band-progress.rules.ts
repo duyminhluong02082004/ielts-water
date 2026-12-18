@@ -10,10 +10,31 @@
  * Every figure is an estimate (100 hours per half band is a rule of thumb) and the web says "ước tính".
  */
 
-import { estimateListeningBand, estimateReadingBand, gapToTarget, groupSittings } from "../placement/placement.rules";
-import { shiftDay } from "../progress/progress-rules";
-import { HOURS_PER_HALF_BAND, MAX_SUGGESTED_WEEKLY_HOURS, isFullTest, suggestedWeeklyHours, weeksLeftUntilExam, type ReadingCandidate } from "./study-plan.rules";
-import type { BandProgressEta, BandProgressPoint, BandProgressResource, BandProgressSnapshot, BandProgressTrend } from "./study-plan.schema";
+import { estimateListeningBand, estimateReadingBand, gapToTarget, groupSittings, roundToHalfBand } from "../placement/placement.rules";
+import { dayKey, shiftDay } from "../progress/progress-rules";
+import {
+  HOURS_PER_HALF_BAND,
+  MAX_SUGGESTED_WEEKLY_HOURS,
+  buildMilestones,
+  ceilToHalfBand,
+  isFullTest,
+  milestoneForWeek,
+  requiredAccuracy,
+  suggestedWeeklyHours,
+  weekStartOf,
+  weeksLeftUntilExam,
+  type ReadingCandidate,
+} from "./study-plan.rules";
+import type {
+  BandProgressDaily,
+  BandProgressEta,
+  BandProgressPoint,
+  BandProgressProjection,
+  BandProgressResource,
+  BandProgressSnapshot,
+  BandProgressTrend,
+  MilestonePoint,
+} from "./study-plan.schema";
 
 /** Beyond this the ETA is shown as "more than 2 years" instead of a date. */
 export const ETA_MAX_WEEKS = 104;
@@ -57,7 +78,11 @@ export type BandProgressInput = {
   retake: { availableNow: boolean; nextAvailableAt: string | null };
   redoWindowHours: number;
   cooldownDays: number;
+  /** PLAN-04: submitted Reading/Listening attempts of the last 30 days or so; the rules pick the days they use. */
+  dailyAttempts?: DailyAttempt[];
 };
+
+export type DailyAttempt = { skill: "READING" | "LISTENING"; score: number | null; maxScore: number | null; submittedAt: Date };
 
 // --- full-test eligibility --------------------------------------------------------
 
@@ -131,21 +156,101 @@ export function computeTrend(sittings: readonly { date: Date; overallBand: numbe
   return { sittings: sittings.length, spanWeeks: round1(spanWeeks), direction, bandsPerMonth: round1(slope * WEEKS_PER_MONTH), weeksToTarget };
 }
 
+// --- PLAN-04: milestones, daily accuracy, projection --------------------------------
+
+export const DAILY_DAYS = 30;
+const round3 = (value: number) => Math.round(value * 1000) / 1000;
+
+/** One representative result per sitting: the last one (a slip can be redone within the sitting window). Mapped by position, not by timestamp. */
+export function sittingRepresentatives(results: readonly PlacementRow[], redoWindowHours: number): PlacementRow[] {
+  const ordered = [...results].sort((a, b) => a.takenAt.getTime() - b.takenAt.getTime());
+  const sittings = groupSittings(ordered.map((row) => row.takenAt), redoWindowHours);
+  let consumed = 0;
+  return sittings.map((sitting) => {
+    consumed += sitting.count;
+    return ordered[consumed - 1];
+  });
+}
+
+/**
+ * The weekly band path from the first entry-test sitting to the goal band. It ends on the exam date when that is
+ * today or later, otherwise on the ETA date from the weekly hours. Empty without a goal or baseline, when the goal is
+ * reached, or when there is no end date (beyond the ETA horizon, exam date passed and no ETA date).
+ */
+export function milestonesFor(input: {
+  goal: { targetBand: number; examDate: string | null; weeklyHours: number } | null;
+  baseline: { takenAt: Date; overallBand: number } | null;
+  currentBand: number | null;
+  timeZone: string;
+  today: string;
+}): MilestonePoint[] {
+  const { goal, baseline, currentBand, timeZone, today } = input;
+  if (!goal || !baseline || currentBand === null || gapToTarget(goal.targetBand, currentBand) <= 0) return [];
+  let endDate: string | null = null;
+  if (weeksLeftUntilExam(goal.examDate, today) !== null) endDate = goal.examDate;
+  else endDate = computeEta({ targetBand: goal.targetBand, currentBand, examDate: goal.examDate, weeklyHours: goal.weeklyHours, today })?.estimatedReachDate ?? null;
+  if (!endDate) return [];
+  return buildMilestones({ baselineBand: baseline.overallBand, baselineDate: dayKey(baseline.takenAt, timeZone), targetBand: goal.targetBand, endDate });
+}
+
+/** Per-day accuracy of the last DAILY_DAYS days ending today (learner's zone): sum(score) / sum(maxScore) of that day's attempts. Every day is present. */
+export function buildDailySeries(attempts: readonly DailyAttempt[], today: string, timeZone: string): BandProgressDaily[] {
+  const days = Array.from({ length: DAILY_DAYS }, (_, index) => shiftDay(today, index - (DAILY_DAYS - 1)));
+  const sums = new Map<string, { score: number; max: number; count: number }>();
+  for (const attempt of attempts) {
+    if (attempt.score === null || attempt.maxScore === null || attempt.maxScore <= 0 || attempt.score < 0) continue;
+    const key = `${dayKey(attempt.submittedAt, timeZone)}|${attempt.skill}`;
+    const sum = sums.get(key) ?? { score: 0, max: 0, count: 0 };
+    sum.score += Math.min(attempt.score, attempt.maxScore);
+    sum.max += attempt.maxScore;
+    sum.count += 1;
+    sums.set(key, sum);
+  }
+  const accuracy = (day: string, skill: string) => {
+    const sum = sums.get(`${day}|${skill}`);
+    return sum ? round3(sum.score / sum.max) : null;
+  };
+  return days.map((day) => ({
+    day,
+    reading: accuracy(day, "READING"),
+    listening: accuracy(day, "LISTENING"),
+    readingAttempts: sums.get(`${day}|READING`)?.count ?? 0,
+    listeningAttempts: sums.get(`${day}|LISTENING`)?.count ?? 0,
+  }));
+}
+
+/**
+ * "If I follow the plan": the band at the exam date. Null without an upcoming exam date or when the target is reached.
+ *  - byPlanBand = min(target, current + floor(weeklyHours x weeksLeft / 100) x 0.5)  (100 hours per half band)
+ *  - hoursShortfallPerWeek = suggestedWeeklyHours - weeklyHours (never below 0) when the plan falls short
+ *  - byTrendBand = current + (bandsPerMonth / 4.345) x weeksLeft, clamped to 0..9, nearest half band
+ */
+export function projectAtExam(input: {
+  currentBand: number;
+  targetBand: number;
+  examDate: string | null;
+  weeklyHours: number;
+  weeksLeft: number | null;
+  suggestedWeeklyHours: number | null;
+  trend: Pick<BandProgressTrend, "direction" | "bandsPerMonth"> | null;
+}): BandProgressProjection | null {
+  const { currentBand, targetBand, examDate, weeklyHours, weeksLeft, trend } = input;
+  if (!examDate || weeksLeft === null || gapToTarget(targetBand, currentBand) <= 0) return null;
+  const halfBandsEarned = Math.floor((weeklyHours * weeksLeft) / HOURS_PER_HALF_BAND + EPSILON);
+  const byPlanBand = Math.min(targetBand, currentBand + halfBandsEarned * 0.5);
+  const reachesTarget = byPlanBand >= targetBand;
+  const hoursShortfallPerWeek = reachesTarget || input.suggestedWeeklyHours === null ? null : Math.max(0, input.suggestedWeeklyHours - weeklyHours);
+  const byTrendBand = trend ? Math.min(9, Math.max(0, roundToHalfBand(currentBand + (trend.bandsPerMonth / WEEKS_PER_MONTH) * weeksLeft))) : null;
+  return { atExamDate: examDate, byPlanBand, reachesTarget, hoursShortfallPerWeek, byTrendBand };
+}
+
 // --- the resource ------------------------------------------------------------------
 
 export function buildBandProgress(input: BandProgressInput): BandProgressResource {
   const { goal, timeZone } = input;
   const retake = { ...input.retake, cooldownDays: input.cooldownDays };
 
-  // One representative result per sitting: the last one (a slip can be redone within the sitting window).
-  // Mapped by position, not by timestamp: two rows saved at the same instant must not collapse into one.
-  const ordered = [...input.results].sort((a, b) => a.takenAt.getTime() - b.takenAt.getTime());
-  const sittings = groupSittings(ordered.map((row) => row.takenAt), input.redoWindowHours);
-  let consumed = 0;
-  const reps: PlacementRow[] = sittings.map((sitting) => {
-    consumed += sitting.count;
-    return ordered[consumed - 1];
-  });
+  const reps = sittingRepresentatives(input.results, input.redoWindowHours);
 
   const snapshot = (row: PlacementRow): BandProgressSnapshot => ({ date: row.takenAt.toISOString(), overallBand: row.overallBand, readingBand: row.readingBand, listeningBand: row.listeningBand });
   const baseline = reps.length ? snapshot(reps[0]) : null;
@@ -181,5 +286,23 @@ export function buildBandProgress(input: BandProgressInput): BandProgressResourc
     eta = computeEta({ targetBand: goal.targetBand, currentBand: current.overallBand, examDate: goal.examDate, weeklyHours: goal.weeklyHours, today: input.today });
   }
 
-  return { status, timeZone, goal: goalResource, baseline, current, points, eta, trend, retake };
+  // PLAN-04
+  const milestones = status === "ESTIMATE" ? milestonesFor({ goal, baseline: reps.length ? { takenAt: reps[0].takenAt, overallBand: reps[0].overallBand } : null, currentBand: current ? current.overallBand : null, timeZone, today: input.today }) : [];
+  const weekBand = goal ? ceilToHalfBand(milestoneForWeek(milestones, goal.targetBand, weekStartOf(input.today))?.band ?? goal.targetBand) : null;
+  const dailyTarget = { reading: weekBand === null ? null : requiredAccuracy("READING", weekBand), listening: weekBand === null ? null : requiredAccuracy("LISTENING", weekBand) };
+  const daily = buildDailySeries(input.dailyAttempts ?? [], input.today, timeZone);
+  const projection =
+    status === "ESTIMATE" && goal && current && eta && eta.weeksLeft !== null
+      ? projectAtExam({
+          currentBand: current.overallBand,
+          targetBand: goal.targetBand,
+          examDate: goal.examDate,
+          weeklyHours: goal.weeklyHours,
+          weeksLeft: eta.weeksLeft,
+          suggestedWeeklyHours: suggestedWeeklyHours(eta.gap, eta.weeksLeft),
+          trend,
+        })
+      : null;
+
+  return { status, timeZone, goal: goalResource, baseline, current, points, eta, trend, milestones, daily, dailyTarget, projection, retake };
 }

@@ -2,7 +2,7 @@
 //
 //   cd apps/web && npm run verify:plan
 
-import { ctaLabel, gapLine, itemReason, itemTitle, minutesLabel, paceNote, practiseTypeHref, progressPercent, progressText, weekLabel } from "../src/lib/plan/planLabels";
+import { bestLine, ctaLabel, gapLine, itemReason, itemTitle, milestoneLine, minutesLabel, paceNote, practiseTypeHref, progressPercent, progressText, skillTargetLine, targetLine, weekLabel } from "../src/lib/plan/planLabels";
 import { getInitialScopeIds, sameScopeSet, type StartScopeSections } from "../src/lib/reading/startScope";
 import { gapToTarget } from "../src/lib/placement/placementLabels";
 import { isAllowedWhileGated, isHeldAtPlacement } from "../src/lib/placement/placementGate";
@@ -119,6 +119,26 @@ check("every authored Reading question group is single-type", mixedGroups, []);
 
 check("gate: /logout is no longer special-cased", isAllowedWhileGated("/logout"), false);
 check("held at placement: learners owing the test, on any page", [isHeldAtPlacement({ role: "LEARNER", placementRequired: true }), isHeldAtPlacement({ role: "LEARNER", placementRequired: false }), isHeldAtPlacement({ role: "ADMIN", placementRequired: true })], [true, false, false]);
+
+// --- PLAN-04 ---------------------------------------------------------------------------
+
+check("target line rounds the percentage up", targetLine({ targetAccuracy: 0.675, targetBand: 6 }), "Cần đạt ≥ 68% mỗi bài (mốc band 6.0, ước tính)");
+check("target line is empty without a target", targetLine({ targetAccuracy: null, targetBand: null }), null);
+check("best line: met", bestLine({ bestAccuracy: 0.72, metTarget: true }), { text: "Tốt nhất tuần này: 72% ✓ Đạt", met: true });
+check("best line: not met", bestLine({ bestAccuracy: 0.55, metTarget: false }), { text: "Tốt nhất tuần này: 55% · Chưa đạt", met: false });
+for (const [accuracy, shown] of [[0.575, "58%"], [0.475, "48%"], [0.675, "68%"]] as const) {
+  check(`best line at the exact threshold ${accuracy} matches the target`, [targetLine({ targetAccuracy: accuracy, targetBand: 6 }), bestLine({ bestAccuracy: accuracy, metTarget: true })?.text], [`Cần đạt ≥ ${shown} mỗi bài (mốc band 6.0, ước tính)`, `Tốt nhất tuần này: ${shown} ✓ Đạt`]);
+}
+check("best line rounds down so it never equals a higher target", [targetLine({ targetAccuracy: 0.65, targetBand: 6 }), bestLine({ bestAccuracy: 0.645, metTarget: false })?.text], ["Cần đạt ≥ 65% mỗi bài (mốc band 6.0, ước tính)", "Tốt nhất tuần này: 64% · Chưa đạt"]);
+check("best line for a question type says whole test", bestLine({ kind: "QUESTION_TYPE", bestAccuracy: 0.72, metTarget: true })?.text, "Tốt nhất tuần này (cả bài): 72% ✓ Đạt");
+check("milestone line shows the half band rounded up", milestoneLine({ milestone: { weekIndex: 2, totalWeeks: 9, band: 5.8 } }), "Tuần 2/9 · mốc band ước tính 6.0");
+check("Writing line shows the half band rounded up", skillTargetLine({ goal: null, milestone: { weekIndex: 2, totalWeeks: 9, band: 5.8 } }, { kind: "SKILL", skill: "WRITING" }), "Mục tiêu tuần: band 6.0 (ước tính)");
+check("best line is empty without an attempt", bestLine({ bestAccuracy: null, metTarget: null }), null);
+check("Writing target line uses the milestone band", skillTargetLine({ goal: { targetBand: 7, examDate: null, weeklyHours: 6 }, milestone: { weekIndex: 3, totalWeeks: 10, band: 6 } }, { kind: "SKILL", skill: "WRITING" }), "Mục tiêu tuần: band 6.0 (ước tính)");
+check("Writing target line falls back to the goal", skillTargetLine({ goal: { targetBand: 7, examDate: null, weeklyHours: 6 }, milestone: null }, { kind: "SKILL", skill: "SPEAKING" }), "Mục tiêu tuần: band 7.0 (ước tính)");
+check("Reading items get no skill target line", skillTargetLine({ goal: null, milestone: null }, { kind: "SKILL", skill: "READING" }), null);
+check("milestone line", milestoneLine({ milestone: { weekIndex: 3, totalWeeks: 10, band: 6 } }), "Tuần 3/10 · mốc band ước tính 6.0");
+check("milestone line is empty without a path", milestoneLine({ milestone: null }), null);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

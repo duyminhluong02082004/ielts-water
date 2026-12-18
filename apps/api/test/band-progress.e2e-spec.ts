@@ -265,8 +265,18 @@ function makeFakePrisma() {
         Promise.resolve([...results].filter((item) => item.userId === where.userId).sort((a, b) => (b.takenAt as Date).getTime() - (a.takenAt as Date).getTime())[0] ?? null),
     },
     attempt: {
-      findMany: ({ where }: { where: { userId: string; skill: string } }) =>
-        Promise.resolve(attempts.filter((item) => item.userId === where.userId && item.skill === where.skill && item.status === "SUBMITTED" && item.score !== null && item.maxScore !== null)),
+      findMany: ({ where }: { where: { userId: string; skill: string | { in: string[] }; submittedAt?: { gte: Date } } }) =>
+        Promise.resolve(
+          attempts.filter(
+            (item) =>
+              item.userId === where.userId &&
+              (typeof where.skill === "string" ? item.skill === where.skill : where.skill.in.includes(item.skill as string)) &&
+              item.status === "SUBMITTED" &&
+              item.score !== null &&
+              item.maxScore !== null &&
+              (!where.submittedAt || (item.submittedAt as Date) >= where.submittedAt.gte),
+          ),
+        ),
     },
     listeningTest: { findMany: () => Promise.resolve(seedListeningTests.map((test) => ({ slug: test.slug, title: test.title }))) },
   };
@@ -361,6 +371,15 @@ describe("GET /learner/band-progress (e2e, in-memory database)", () => {
     expect(body).toMatchObject({ status: "ESTIMATE", timeZone: "UTC", goal: { targetBand: 7 }, baseline: { overallBand: 5.5 }, current: { overallBand: 6 } });
     expect(body.eta).toMatchObject({ gap: 1, hoursNeeded: 200, weeksAtCurrentHours: 34, beyondHorizon: false });
     expect(body.trend).toMatchObject({ sittings: 2, direction: "UP" }); // 5.5 to 6.0 over about six weeks
+    // PLAN-04: the new fields exist. No exam date and 34 weeks at 6 h/week: a milestone path to the ETA date, no projection.
+    expect(body.milestones.length).toBeGreaterThan(2);
+    expect(body.milestones.at(-1)).toMatchObject({ band: 7, weekStart: body.eta.estimatedReachDate });
+    expect(body.projection).toBeNull();
+    expect(body.daily).toHaveLength(30);
+    // Reading 30/40 (10 days ago), the 13/13 and stub 40/40 attempts, Listening 28/40 (15 days ago) and 10/10 (14 days ago): all count as accuracy.
+    expect(body.daily.filter((entry: { readingAttempts: number }) => entry.readingAttempts > 0)).toHaveLength(3);
+    expect(body.daily.filter((entry: { listeningAttempts: number }) => entry.listeningAttempts > 0)).toHaveLength(2);
+    expect(body.dailyTarget).toEqual({ reading: expect.any(Number), listening: expect.any(Number) });
     // 2 sittings + the one full Reading test + the one full Listening test; partial, stub and section attempts are not bands.
     expect(body.points).toHaveLength(4);
     const dates: string[] = body.points.map((point: { date: string }) => point.date);
