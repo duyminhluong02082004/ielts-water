@@ -53,6 +53,7 @@ export function VocabularyCard({
 }: VocabularyCardProps) {
   const [isEditingNote, setIsEditingNote] = useState(false);
   const [noteValue, setNoteValue] = useState(item.userNote || "");
+  const [hasNoteError, setHasNoteError] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
   function handlePlayAudio() {
@@ -64,15 +65,25 @@ export function VocabularyCard({
     // (same underlying record as "manual", distinguished only by
     // sourceKind) — its note lives on that record's own `note` field,
     // never on SavedLexiconItem.userNote, so it must take the same path.
-    if (item.sourceKind === "manual" || item.sourceKind === "quick_translate") {
-      updateManualLexiconSelectionNote(item.id, noteValue);
-    } else {
-      updateSavedLexiconItemFields({
-        lessonId: item.lessonId,
-        entryId: item.id,
-        userNote: noteValue,
-      });
+    let isSaved = false;
+    try {
+      isSaved =
+        item.sourceKind === "manual" || item.sourceKind === "quick_translate"
+          ? updateManualLexiconSelectionNote(item.id, noteValue)
+          : updateSavedLexiconItemFields({
+              savedVocabularyItemId: item.savedVocabularyItemId,
+              lessonId: item.lessonId,
+              entryId: item.id,
+              userNote: noteValue,
+            });
+    } catch {
+      // storage full or blocked: reported below
     }
+
+    // Not saved: keep the editor open, with the learner's text in it.
+    setHasNoteError(!isSaved);
+    if (!isSaved) return;
+
     setIsEditingNote(false);
     onItemUpdated();
   }
@@ -326,10 +337,18 @@ export function VocabularyCard({
               value={noteValue}
               onChange={(e) => setNoteValue(e.target.value)}
             />
+            {hasNoteError && (
+              <p role="alert" className="text-xs text-rose-700 mt-1">
+                Chưa lưu được ghi chú. Tải lại trang rồi thử lại.
+              </p>
+            )}
             <div className="flex justify-end gap-2 mt-1">
               <button
                 type="button"
-                onClick={() => setIsEditingNote(false)}
+                onClick={() => {
+                  setHasNoteError(false);
+                  setIsEditingNote(false);
+                }}
                 className="text-xs px-2 py-1 text-slate-600 hover:bg-slate-200 rounded"
               >
                 Hủy

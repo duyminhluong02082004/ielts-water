@@ -11,7 +11,9 @@ import {
 import {
   appendVocabReviewLogV2,
   applyReviewScheduleById,
-  resolveSavedVocabularyItemId,
+  removeVocabReviewLogV2ById,
+  resolveSavedVocabularyItemForUpdate,
+  type SavedVocabularyItemReference,
 } from "./vocabularyIdentityStorage";
 
 const VOCAB_REVIEW_LOGS_STORAGE_KEY =
@@ -114,38 +116,41 @@ export function listVocabReviewLogsByEntry(
  * migration to retroactively separate quiz answers from scheduled reviews in
  * those existing numbers, only a guarantee that no new write mixes them in.
  *
- * VOC-08 Foundation B — repointed: resolves the source-facing caller's
- * (entryId, lessonId) to a savedVocabularyItemId (lookup-only, never
- * creates — Quiz only ever plays on already-saved items) and appends a
- * VocabReviewLogV2 keyed by that id. A resolution failure (should not
- * happen — Quiz's pool is built from already-loaded saved items) is a
- * controlled no-match: nothing is written, no identity is fabricated, no
- * crash.
+ * Appends a VocabReviewLogV2 keyed by the learner-owned id: the one the
+ * caller passes, or (quiz inside a lesson) the one its source reference
+ * resolves to. Never creates an identity. Returns whether the answer was
+ * stored — false when the word no longer exists or the browser refused the
+ * write — so the UI can say so.
  */
 export function recordQuizAnswer({
+  savedVocabularyItemId: knownId,
   lessonId,
   entryId,
   mode,
   result,
-}: {
-  lessonId: string;
-  entryId: string;
+}: SavedVocabularyItemReference & {
   mode: VocabReviewMode;
   result: VocabReviewResult;
-}) {
-  const savedVocabularyItemId = resolveSavedVocabularyItemId({
+}): boolean {
+  const savedVocabularyItemId = resolveSavedVocabularyItemForUpdate({
+    savedVocabularyItemId: knownId,
     entryId,
     lessonId,
   });
-  if (savedVocabularyItemId === null) return;
+  if (savedVocabularyItemId === null) return false;
 
-  appendVocabReviewLogV2({
-    id: createVocabReviewLogId(),
-    savedVocabularyItemId,
-    mode,
-    result,
-    reviewedAt: new Date().toISOString(),
-  });
+  try {
+    appendVocabReviewLogV2({
+      id: createVocabReviewLogId(),
+      savedVocabularyItemId,
+      mode,
+      result,
+      reviewedAt: new Date().toISOString(),
+    });
+    return true;
+  } catch {
+    return false; // storage full or blocked
+  }
 }
 
 /**
@@ -159,25 +164,22 @@ export function recordQuizAnswer({
  * interval is the smallest evidence of the schedule actually moving,
  * without snapshotting the whole item into every log entry.
  *
- * VOC-08 Foundation B — repointed: resolves the source-facing caller's
- * (entryId, lessonId) to a savedVocabularyItemId (lookup-only), then
- * mutates scheduler state and appends history by that id — never by
- * compound legacy identity. `computeNextSchedule` (the scheduler itself)
- * is untouched: this function only changes WHICH identity the outcome is
- * written against, never how the outcome is computed. The schedule is
- * always computed and returned even if resolution fails (so the UI's
- * interval preview never breaks), but nothing is written to storage
- * without a resolved identity — no fabricated identity, no crash.
+ * History and schedule are written against the learner-owned id, never by
+ * compound legacy identity, and never against a fabricated one.
+ * `computeNextSchedule` (the scheduler itself) is untouched. The schedule is
+ * always computed and returned, but only `saved: true` means it was stored:
+ * the caller must not announce it otherwise. The log entry and the schedule
+ * are kept together or not at all — sync sends one review per count, read
+ * from the log.
  */
 export function recordReviewQueueGrade({
+  savedVocabularyItemId: knownId,
   lessonId,
   entryId,
   grade,
   state,
   now = new Date(),
-}: {
-  lessonId: string;
-  entryId: string;
+}: SavedVocabularyItemReference & {
   grade: VocabReviewGrade;
   state: VocabReviewSchedulingState;
   now?: Date;
@@ -185,14 +187,18 @@ export function recordReviewQueueGrade({
   const outcome = computeNextSchedule({ grade, state, now });
   const reviewedAt = now.toISOString();
 
-  const savedVocabularyItemId = resolveSavedVocabularyItemId({
+  const savedVocabularyItemId = resolveSavedVocabularyItemForUpdate({
+    savedVocabularyItemId: knownId,
     entryId,
     lessonId,
   });
+  if (savedVocabularyItemId === null) return { ...outcome, saved: false };
 
-  if (savedVocabularyItemId !== null) {
+  const logId = createVocabReviewLogId();
+  let isLogWritten = false;
+  try {
     appendVocabReviewLogV2({
-      id: createVocabReviewLogId(),
+      id: logId,
       savedVocabularyItemId,
       mode: "quick_recall",
       result: outcome.result,
@@ -201,6 +207,7 @@ export function recordReviewQueueGrade({
       intervalBeforeDays: state.intervalDays,
       intervalAfterDays: outcome.intervalDays,
     });
+    isLogWritten = true;
 
     applyReviewScheduleById(savedVocabularyItemId, {
       result: outcome.result,
@@ -210,7 +217,10 @@ export function recordReviewQueueGrade({
       reviewIntervalDays: outcome.intervalDays,
       reviewedAt,
     });
+    return { ...outcome, saved: true };
+  } catch {
+    // Storage full or blocked. Taking the entry back only shrinks the store.
+    if (isLogWritten) removeVocabReviewLogV2ById(logId);
+    return { ...outcome, saved: false };
   }
-
-  return outcome;
 }

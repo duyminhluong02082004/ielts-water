@@ -16,6 +16,10 @@ export type VocabQuizPoolItem = {
   // multiple lessons, since LexiconEntry ids aren't guaranteed globally
   // unique.
   itemKey: string;
+  // The learner-owned id, when the pool's source knows it (the Vocabulary
+  // page does). Required for words with no source reference to look up;
+  // lesson pools leave it out and are resolved by (lessonId, entryId).
+  savedVocabularyItemId?: string;
   entryId: string;
   lessonId: string;
   lessonTitle?: string;

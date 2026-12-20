@@ -19,6 +19,8 @@ import styles from "../../styles/readingStudy.module.css";
 type AnsweredQuestionResult = {
   question: VocabQuizQuestion;
   wasCorrect: boolean;
+  /** False when the answer could not be stored for at least one of the question's words. */
+  wasSaved: boolean;
 };
 
 // This component is reused across future quiz scopes (one lesson, all
@@ -54,6 +56,7 @@ function VocabQuizQuestionView({
   onSelectOption,
   onNext,
   isLastQuestion,
+  isAnswerUnsaved,
 }: {
   question: VocabQuizQuestion;
   questionNumber: number;
@@ -63,6 +66,7 @@ function VocabQuizQuestionView({
   onSelectOption: (optionIndex: number) => void;
   onNext: () => void;
   isLastQuestion: boolean;
+  isAnswerUnsaved: boolean;
 }) {
   const hasAnswered = selectedOptionIndex !== null;
   const wasCorrect = selectedOptionIndex === question.correctOptionIndex;
@@ -139,6 +143,7 @@ function VocabQuizQuestionView({
         >
           <p className={styles.vocabQuizFeedbackText}>
             {wasCorrect ? "🎉 Chính xác!" : "Chưa đúng — đáp án đúng ở trên."}
+            {isAnswerUnsaved && " Chưa lưu được kết quả câu này."}
           </p>
 
           <button
@@ -186,6 +191,9 @@ function VocabQuizSummaryView({
     (result) => result.wasCorrect,
   ).length;
   const missedResults = answeredResults.filter((result) => !result.wasCorrect);
+  const unsavedCount = answeredResults.filter(
+    (result) => !result.wasSaved,
+  ).length;
   const accuracyPercent =
     totalQuestions === 0 ? 0 : Math.round((correctCount / totalQuestions) * 100);
 
@@ -201,6 +209,12 @@ function VocabQuizSummaryView({
           {accuracyPercent}%
         </span>
       </p>
+
+      {unsavedCount > 0 && (
+        <p role="alert" className={styles.lexiconEmptyState}>
+          Chưa lưu được kết quả của {unsavedCount} câu.
+        </p>
+      )}
 
       {missedResults.length > 0 ? (
         <div className={styles.vocabQuizMissedList}>
@@ -311,27 +325,31 @@ export function VocabQuizModal({
     const wasCorrect = optionIndex === currentQuestion.correctOptionIndex;
     const result = wasCorrect ? "correct" : "wrong";
 
+    // A question can represent more than one underlying saved item (see
+    // buildVocabQuizSession's dedupe grouping) — every one of them was
+    // effectively just answered, so every one gets its own log entry and
+    // stat update, not just the first.
+    let wasSaved = true;
+    for (const poolItem of currentQuestion.poolItems) {
+      const isStored = recordQuizAnswer({
+        savedVocabularyItemId: poolItem.savedVocabularyItemId,
+        lessonId: poolItem.lessonId,
+        entryId: poolItem.entryId,
+        mode: "multiple_choice",
+        result,
+      });
+      wasSaved = wasSaved && isStored;
+    }
+
     setSelectedOptionIndex(optionIndex);
     setAnsweredResults((previous) => [
       ...previous,
       {
         question: currentQuestion,
         wasCorrect,
+        wasSaved,
       },
     ]);
-
-    // A question can represent more than one underlying saved item (see
-    // buildVocabQuizSession's dedupe grouping) — every one of them was
-    // effectively just answered, so every one gets its own log entry and
-    // stat update, not just the first.
-    for (const poolItem of currentQuestion.poolItems) {
-      recordQuizAnswer({
-        lessonId: poolItem.lessonId,
-        entryId: poolItem.entryId,
-        mode: "multiple_choice",
-        result,
-      });
-    }
   }
 
   function handleNext() {
@@ -474,6 +492,9 @@ export function VocabQuizModal({
             onSelectOption={handleSelectOption}
             onNext={handleNext}
             isLastQuestion={currentIndex === totalQuestions - 1}
+            isAnswerUnsaved={
+              hasAnsweredCurrent && answeredResults.at(-1)?.wasSaved === false
+            }
           />
         ) : null}
       </div>
