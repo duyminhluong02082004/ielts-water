@@ -10,9 +10,11 @@ import {
   listVocabularyProvenanceRecords,
   removeSavedVocabularyItemById,
   resolveOrCreateSavedVocabularyItemId,
+  resolveSavedVocabularyItemForUpdate,
   resolveSavedVocabularyItemId,
   setSavedVocabularyItemFavoriteById,
   updateSavedVocabularyItemFieldsById,
+  type SavedVocabularyItemReference,
 } from "./vocabularyIdentityStorage";
 
 /**
@@ -285,31 +287,37 @@ export function removeSavedLexiconItem({
 /**
  * Patches the learner-owned fields of a saved item (status, personal note).
  *
- * VOC-08 Foundation B — repointed: resolves to the learner-owned id first
- * (lookup-only, never creates), then patches by id. Does nothing if no
- * matching item exists, same as the legacy behavior it replaces.
+ * Patches by the learner-owned id: the one the caller passes, or the one its
+ * source reference resolves to (lookup-only, never creates). Returns whether
+ * the change was stored — false when no matching item exists or the browser
+ * refused the write.
  */
 export function updateSavedLexiconItemFields({
+  savedVocabularyItemId: knownId,
   lessonId,
   entryId,
   status,
   userNote,
-}: {
-  lessonId: string;
-  entryId: string;
+}: SavedVocabularyItemReference & {
   status?: SavedLexiconStatus;
   userNote?: string;
-}): void {
-  const savedVocabularyItemId = resolveSavedVocabularyItemId({
+}): boolean {
+  const savedVocabularyItemId = resolveSavedVocabularyItemForUpdate({
+    savedVocabularyItemId: knownId,
     entryId,
     lessonId,
   });
-  if (savedVocabularyItemId === null) return;
+  if (savedVocabularyItemId === null) return false;
 
-  updateSavedVocabularyItemFieldsById(savedVocabularyItemId, {
-    status,
-    userNote,
-  });
+  try {
+    updateSavedVocabularyItemFieldsById(savedVocabularyItemId, {
+      status,
+      userNote,
+    });
+    return true;
+  } catch {
+    return false; // storage full or blocked
+  }
 }
 
 /**

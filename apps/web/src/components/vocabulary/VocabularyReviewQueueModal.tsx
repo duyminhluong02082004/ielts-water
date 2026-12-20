@@ -96,9 +96,11 @@ export function VocabularyReviewQueueModal({
   const [gradedCount, setGradedCount] = useState(0);
   const [againCount, setAgainCount] = useState(0);
   const [masteredCount, setMasteredCount] = useState(0);
+  const [unsavedCount, setUnsavedCount] = useState(0);
   const [lastScheduleLabel, setLastScheduleLabel] = useState<string | null>(
     null,
   );
+  const [unsavedTerm, setUnsavedTerm] = useState<string | null>(null);
 
   const [plannedCardCount] = useState(() => queue.length);
   const currentCard = queue[0] ?? null;
@@ -114,12 +116,26 @@ export function VocabularyReviewQueueModal({
       if (!currentCard || !isAnswerShown) return;
 
       const outcome = recordReviewQueueGrade({
+        savedVocabularyItemId: currentCard.item.savedVocabularyItemId,
         lessonId: currentCard.item.lessonId,
         entryId: currentCard.item.id,
         grade,
         state: currentCard.state,
       });
 
+      if (!outcome.saved) {
+        // Nothing was stored, so nothing may be announced as scheduled. The
+        // word keeps its old schedule and comes back in a later session.
+        setUnsavedCount((count) => count + 1);
+        setUnsavedTerm(currentCard.item.term);
+        setLastScheduleLabel(null);
+        setQueue((previousQueue) => previousQueue.slice(1));
+        setIsAnswerShown(false);
+        onSessionProgress();
+        return;
+      }
+
+      setUnsavedTerm(null);
       setGradedCount((count) => count + 1);
       if (grade === "again") setAgainCount((count) => count + 1);
       if (outcome.intervalDays >= KNOWN_INTERVAL_DAYS) {
@@ -200,7 +216,7 @@ export function VocabularyReviewQueueModal({
   const progressPercent =
     plannedCardCount === 0
       ? 100
-      : Math.min(100, Math.round((gradedCount / plannedCardCount) * 100));
+      : Math.min(100, Math.round(((gradedCount + unsavedCount) / plannedCardCount) * 100));
 
   return (
     <div
@@ -244,16 +260,22 @@ export function VocabularyReviewQueueModal({
 
         {isFinished ? (
           <div className="p-6 sm:p-10 text-center">
-            <div className="text-4xl mb-3">{gradedCount > 0 ? "🎉" : "✅"}</div>
+            <div className="text-4xl mb-3">
+              {unsavedCount > 0 ? "⚠️" : gradedCount > 0 ? "🎉" : "✅"}
+            </div>
             <h3 className="text-xl font-bold text-slate-900 mb-2">
-              {gradedCount > 0
-                ? "Bạn đã ôn hết số từ đến hạn"
-                : "Hiện không có từ nào đến hạn"}
+              {unsavedCount > 0
+                ? `Chưa lưu được ${unsavedCount} lượt ôn`
+                : gradedCount > 0
+                  ? "Bạn đã ôn hết số từ đến hạn"
+                  : "Hiện không có từ nào đến hạn"}
             </h3>
             <p className="text-sm text-slate-600 mb-6 max-w-md mx-auto leading-relaxed">
-              {gradedCount > 0
-                ? "Mỗi từ đã được xếp lịch ôn lại theo mức độ bạn tự chấm. Quay lại đúng hạn để giữ nhịp ghi nhớ."
-                : "Hãy lưu thêm từ mới trong bài đọc, hoặc quay lại khi các từ đã lưu tới hạn ôn."}
+              {unsavedCount > 0
+                ? "Những từ này giữ nguyên lịch cũ. Tải lại trang rồi ôn lại; từ đã bị xóa sẽ không còn trong danh sách."
+                : gradedCount > 0
+                  ? "Mỗi từ đã được xếp lịch ôn lại theo mức độ bạn tự chấm. Quay lại đúng hạn để giữ nhịp ghi nhớ."
+                  : "Hãy lưu thêm từ mới trong bài đọc, hoặc quay lại khi các từ đã lưu tới hạn ôn."}
             </p>
 
             {gradedCount > 0 && (
@@ -452,6 +474,11 @@ export function VocabularyReviewQueueModal({
             {lastScheduleLabel && (
               <p className="text-[11px] text-slate-400 text-center mt-4 truncate">
                 Vừa xếp lịch: {lastScheduleLabel}
+              </p>
+            )}
+            {unsavedTerm && (
+              <p role="alert" className="text-xs text-rose-700 text-center mt-4">
+                Chưa lưu được lượt ôn của từ “{unsavedTerm}”. Từ này giữ nguyên lịch cũ.
               </p>
             )}
           </div>

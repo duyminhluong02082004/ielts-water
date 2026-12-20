@@ -333,6 +333,39 @@ export function resolveSavedVocabularyItemId({
 }
 
 /**
+ * The identity an update to an already-saved word must be written against.
+ *
+ * A caller that holds `savedVocabularyItemId` is taken at its word: that id
+ * is used directly, and `null` is returned if the word no longer exists.
+ * It never falls back to a source lookup, because for words brought down
+ * from the account and words saved from a wrong answer
+ * `UnifiedVocabularyItem.id` is the saved id, not a source reference, so the
+ * lookup cannot find them. Only a caller that knows nothing but the source
+ * reference (the quiz inside a lesson) is resolved through provenance.
+ */
+export type SavedVocabularyItemReference = {
+  savedVocabularyItemId?: string;
+  entryId: string;
+  lessonId: string;
+};
+
+export function resolveSavedVocabularyItemForUpdate({
+  savedVocabularyItemId,
+  entryId,
+  lessonId,
+}: SavedVocabularyItemReference): string | null {
+  if (savedVocabularyItemId === undefined) {
+    return resolveSavedVocabularyItemId({ entryId, lessonId });
+  }
+
+  return listSavedVocabularyItems().some(
+    (item) => item.id === savedVocabularyItemId,
+  )
+    ? savedVocabularyItemId
+    : null;
+}
+
+/**
  * Resolve-or-create: the save-path resolver. Reuses an existing learner-
  * owned identity if this exact source occurrence/content reference was
  * already saved; otherwise mints exactly one new `SavedVocabularyItem` +
@@ -585,6 +618,15 @@ export function applyReviewScheduleById(
 export function appendVocabReviewLogV2(log: VocabReviewLogV2): void {
   ensureVocabularyIdentityMigrated();
   writeStorageArray(VOCAB_REVIEW_LOGS_V2_KEY, [...listVocabReviewLogsV2(), log]);
+}
+
+/** Takes back one log entry whose schedule could not be written. History is
+ * otherwise append-only. */
+export function removeVocabReviewLogV2ById(logId: string): void {
+  writeStorageArray(
+    VOCAB_REVIEW_LOGS_V2_KEY,
+    listVocabReviewLogsV2().filter((log) => log.id !== logId),
+  );
 }
 
 /** Every review-log entry for one learner-owned item — the

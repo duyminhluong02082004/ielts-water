@@ -221,14 +221,22 @@ export function removeManualLexiconSelection(id: string) {
  * The note/meaning lives here, on the manual selection itself — never on
  * SavedLexiconItem — so editing it is automatically reflected everywhere
  * the selection is shown (Manual Selections tab and My Lexicon alike),
- * with no separate sync step.
+ * with no separate sync step. Returns false, writing nothing, when the
+ * selection no longer exists.
  */
-export function updateManualLexiconSelectionNote(id: string, note: string) {
+export function updateManualLexiconSelectionNote(
+  id: string,
+  note: string,
+): boolean {
+  const selections = readManualLexiconSelections();
+  if (!selections.some((selection) => selection.id === id)) return false;
+
   writeManualLexiconSelections(
-    readManualLexiconSelections().map((selection) =>
+    selections.map((selection) =>
       selection.id === id
         ? { ...selection, note: note || undefined }
         : selection,
     ),
   );
+  return true;
 }

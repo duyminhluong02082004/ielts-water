@@ -10,6 +10,7 @@
     "reading:export": "tsx scripts/export-reading-content.ts",
     "verify:vocabulary-identity-migration": "tsx scripts/verify-vocabulary-identity-migration.ts",
     "verify:vocabulary-cutover": "tsx scripts/verify-vocabulary-cutover.ts",
+    "verify:vocabulary-saved-item-writes": "tsx scripts/verify-vocabulary-saved-item-writes.ts",
     "verify:vocabulary-copy": "tsx scripts/verify-vocabulary-copy.ts",
     "verify:vocabulary-collections": "tsx scripts/verify-vocabulary-collections.ts",
     "verify:vocabulary-folder-tree": "tsx scripts/verify-vocabulary-folder-tree.ts",

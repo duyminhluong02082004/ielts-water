@@ -492,6 +492,7 @@ export function calculateVocabularyStats(items: UnifiedVocabularyItem[]): Vocabu
 export function buildGlobalVocabQuizPool(items: UnifiedVocabularyItem[]): VocabQuizPoolItem[] {
   return items.map((item) => ({
     itemKey: `${item.lessonId}:${item.id}`,
+    savedVocabularyItemId: item.savedVocabularyItemId,
     entryId: item.id,
     lessonId: item.lessonId,
     lessonTitle: item.lessonTitle,
